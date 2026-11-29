@@ -1,0 +1,171 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  cleanupTestUploads,
+  startTestServer,
+  TestClient,
+  type TestServer,
+} from "../helpers/http.ts";
+import { makeRequestPayload } from "../helpers/factories.ts";
+import { closeTestDb, resetTestDb, testDb } from "../helpers/testDb.ts";
+import {
+  rebuildDuplicateIndex,
+  resetDuplicateIndex,
+  searchDuplicateIndex,
+} from "../../src/modules/duplicates/indexLifecycle.ts";
+import type { CreateRequestPayload } from "../../src/modules/DTOs/requests/RequestRequests.dto.ts";
+import type { CreateRequestResponse } from "../../src/modules/DTOs/requests/RequestResponse.dto.ts";
+
+vi.mock("../../src/database/conection.ts", async () => {
+  const { testDb } = await import("../helpers/testDb.ts");
+  return { default: testDb };
+});
+
+const RARE_TERM = "xilofonecanario213";
+const PII_EMAIL = "canario.pii@example.com";
+const PII_CPF = "123.456.789-00";
+const PII_PHONE = "+55 11 91234-5678";
+
+let server: TestServer;
+
+beforeAll(async () => {
+  server = await startTestServer();
+});
+
+beforeEach(async () => {
+  await resetTestDb();
+  resetDuplicateIndex();
+  await testDb("system_settings")
+    .where({ settings_id: 1 })
+    .update({ duplicate_detection_enabled: true });
+});
+
+afterAll(async () => {
+  resetDuplicateIndex();
+  await server.close();
+  await cleanupTestUploads();
+  await closeTestDb();
+});
+
+async function createRequest(payload: CreateRequestPayload): Promise<CreateRequestResponse> {
+  const client = new TestClient(server.baseUrl);
+  const form = new FormData();
+  form.append("payload", JSON.stringify(payload));
+  const response = await client.request<CreateRequestResponse>("POST", "/requests", {
+    rawBody: form,
+  });
+  expect(response.status).toBe(201);
+  return response.body;
+}
+
+const FORBIDDEN_DTO_KEYS = [
+  "protocol",
+  "requestId",
+  "request_id",
+  "id",
+  "description",
+  "problem",
+  "expectedResult",
+  "expected_result",
+  "justification",
+  "handlesRestrictedInfo",
+  "handles_restricted_info",
+  "requesterName",
+  "requester_name",
+  "requesterEmail",
+  "requester_email",
+  "requesterUserId",
+  "requester_user_id",
+];
+
+describe("DB — canário de RN04 (issue #213)", () => {
+  it("não vaza termo raro, PII ou chaves proibidas em DTO, índice ou log", async () => {
+    const consoleSpies = ["log", "warn", "error", "info", "debug"].map((method) => {
+      const spy = vi.spyOn(console, method as "log").mockImplementation(() => {});
+      return { method, spy };
+    });
+
+    const logs: string[] = [];
+    for (const { spy } of consoleSpies) {
+      spy.mockImplementation((...args: unknown[]) => {
+        logs.push(args.map((value) => String(value)).join(" "));
+      });
+    }
+
+    const payload = makeRequestPayload();
+    payload.demand.title = `Canário ${RARE_TERM}`;
+    payload.demand.description = `Descrição interna com ${RARE_TERM} e ${PII_CPF}.`;
+    payload.demand.problem = `Problema interno com ${PII_EMAIL}.`;
+    payload.demand.expectedResult = `Resultado com ${PII_PHONE}.`;
+    payload.demand.justification = `Justificativa interna ${RARE_TERM}.`;
+    payload.complementary = {
+      ...payload.complementary,
+      handlesRestrictedInfo: `Contém dados sensíveis: ${PII_EMAIL}, ${PII_CPF}, ${PII_PHONE}.`,
+    };
+
+    const restricted = await createRequest(payload);
+
+    // A projeção da restrita deve estar suprimida.
+    const request = await testDb("requests").where({ protocol: restricted.protocol }).first();
+    const projection = await testDb("request_public_projections")
+      .where({ request_id: request.request_id })
+      .first();
+    expect(projection).toMatchObject({
+      publication_status: "suppressed",
+      suppression_reason: "restricted_request",
+    });
+
+    await rebuildDuplicateIndex();
+
+    // Busca direta no índice com o termo raro e com a PII não pode retornar
+    // a projeção restrita nem mencionar o termo/PII.
+    const directHits = searchDuplicateIndex(RARE_TERM, 20);
+    const serializedHits = JSON.stringify(directHits);
+    expect(serializedHits).not.toContain(restricted.protocol);
+    expect(serializedHits).not.toContain(RARE_TERM);
+    expect(serializedHits).not.toContain(PII_EMAIL);
+    expect(serializedHits).not.toContain(PII_CPF);
+    expect(serializedHits).not.toContain(PII_PHONE);
+
+    // Busca por PII deve degradar em vazio ou não mencionar a PII.
+    const piiHits = searchDuplicateIndex(PII_EMAIL, 20);
+    expect(JSON.stringify(piiHits)).not.toContain(PII_EMAIL);
+
+    // POST /requests/duplicates/check com a demanda contendo o termo raro.
+    const client = new TestClient(server.baseUrl);
+    const checkResponse = await client.post("/requests/duplicates/check", {
+      demand: {
+        title: RARE_TERM,
+        requestType: payload.demand.requestType,
+        category: payload.demand.category,
+        processName: RARE_TERM,
+        description: `Descrição com ${PII_EMAIL} e ${PII_CPF}.`,
+        problem: `Problema com ${PII_PHONE}.`,
+        expectedResult: RARE_TERM,
+        justification: RARE_TERM,
+      },
+    });
+    expect(checkResponse.status).toBe(200);
+    expect(checkResponse.body).toEqual({ confidence: "none", items: [] });
+
+    const checkBodyText = JSON.stringify(checkResponse.body);
+    expect(checkBodyText).not.toContain(restricted.protocol);
+    expect(checkBodyText).not.toContain(RARE_TERM);
+    expect(checkBodyText).not.toContain(PII_EMAIL);
+    expect(checkBodyText).not.toContain(PII_CPF);
+    expect(checkBodyText).not.toContain(PII_PHONE);
+    for (const key of FORBIDDEN_DTO_KEYS) {
+      expect(checkBodyText).not.toContain(`"${key}"`);
+    }
+
+    // Logs capturados não podem conter o termo raro nem a PII.
+    const allLogs = logs.join("\n");
+    expect(allLogs).not.toContain(RARE_TERM);
+    expect(allLogs).not.toContain(PII_EMAIL);
+    expect(allLogs).not.toContain(PII_CPF);
+    expect(allLogs).not.toContain(PII_PHONE);
+
+    for (const { spy } of consoleSpies) {
+      spy.mockRestore();
+    }
+  });
+});

@@ -1,11 +1,15 @@
 import type { DuplicateConfidence } from "../../shared/types/duplicates.ts";
 
 /**
- * Regra de faixa do Alerta de duplicidade (issue #209).
+ * Regra de faixa do Alerta de duplicidade (issue #209, calibrada na #213).
  *
  * A similaridade bruta do motor (BM25 no MiniSearch) é normalizada para
  * `score / (score + 1)` antes de comparar com o piso, para que a regra seja
- * portável entre motores. O piso é provisório até a calibração da issue #213.
+ * portável entre motores. A versão `calibrated-v1` foi adotada pela varredura
+ * de `npm run duplicates:calibrate` sobre o conjunto rotulado
+ * `scripts/duplicates/calibration-dataset.json`; o relatório com a faixa
+ * varrida e as métricas fica em
+ * `docs/operations/duplicate-detection-calibration.md`.
  */
 export interface DuplicateConfidenceConfig {
   readonly version: string;
@@ -14,15 +18,30 @@ export interface DuplicateConfidenceConfig {
 }
 
 /**
- * Configuração versionada e injetável: a calibração da issue #213 pode passar
- * um conjunto próprio sem alterar a regra, mantendo o valor provisório como
- * default.
+ * Configuração versionada e injetável: a calibração pode passar um conjunto
+ * próprio sem alterar a regra. O valor abaixo é o resultado da calibração da
+ * issue #213 e deve ser refeito com uma amostra rotulada do corpus real antes
+ * do piloto em produção.
  */
 export const DUPLICATE_CONFIDENCE_CONFIG = {
-  version: "provisional-v1",
-  floor: 0.34,
-  margin: 1.15,
+  version: "calibrated-v1",
+  floor: 0.48,
+  margin: 1.24,
 } as const satisfies DuplicateConfidenceConfig;
+
+/**
+ * Limite de itens por faixa do DTO. Fica junto da regra de faixa para que a
+ * calibração e o serviço usem o mesmo número.
+ */
+export const DUPLICATE_CONFIDENCE_ITEM_LIMITS = {
+  high: 3,
+  medium: 5,
+  none: 0,
+} as const satisfies Record<DuplicateConfidence, number>;
+
+export function duplicateConfidenceItemLimit(confidence: DuplicateConfidence): number {
+  return DUPLICATE_CONFIDENCE_ITEM_LIMITS[confidence];
+}
 
 /** Normaliza a similaridade bruta do motor para o intervalo [0, 1). */
 export function normalizeSimilarityScore(score: number): number {

@@ -4,11 +4,11 @@
 
 ## Resumo
 
-- Arquivos-fonte analisados: **199**.
-- Tipos nomeados: **335** â€” 236 interfaces, 96 aliases `type`, 3 classes e 0 enums.
-- DeclaraÃ§Ãµes sem anotaÃ§Ã£o explÃ­cita: **2115** â€” 1579 variÃ¡veis, 268 parÃ¢metros e 268 retornos de funÃ§Ãµes/mÃ©todos.
+- Arquivos-fonte analisados: **200**.
+- Tipos nomeados: **341** â€” 242 interfaces, 96 aliases `type`, 3 classes e 0 enums.
+- DeclaraÃ§Ãµes sem anotaÃ§Ã£o explÃ­cita: **2165** â€” 1612 variÃ¡veis, 278 parÃ¢metros e 275 retornos de funÃ§Ãµes/mÃ©todos.
 - DeclaraÃ§Ãµes com tipo efetivo `any` detectado pelo checker: **48**; ocorrÃªncias com a palavra-chave `any` explÃ­cita no cÃ³digo-fonte: **0**.
-- Arquivos com pelo menos uma declaraÃ§Ã£o sem anotaÃ§Ã£o: **153**; arquivos sem ocorrÃªncias sÃ£o omitidos das seÃ§Ãµes 2 e 3.
+- Arquivos com pelo menos uma declaraÃ§Ã£o sem anotaÃ§Ã£o: **154**; arquivos sem ocorrÃªncias sÃ£o omitidos das seÃ§Ãµes 2 e 3.
 - Erros de typecheck no momento da geraÃ§Ã£o: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
 ## Como interpretar
@@ -1426,6 +1426,79 @@ interface ConcludedCandidate {
 }
 ```
 
+### [src/modules/duplicates/calibration.ts](../src/modules/duplicates/calibration.ts)
+
+#### L20 â€” interface CalibrationObservation
+
+```ts
+export interface CalibrationObservation {
+  /** Hits já ordenados do melhor para o pior (top 20 do motor). */
+  readonly hits: readonly SimilarityHit[];
+  /** `publicId`s que o conjunto rotulado marca como relevantes. */
+  readonly relevantPublicIds: readonly string[];
+}
+```
+
+#### L27 â€” interface CalibrationMetrics
+
+```ts
+export interface CalibrationMetrics {
+  readonly precision: number;
+  readonly recall: number;
+  readonly f1: number;
+  readonly predicted: number;
+  readonly actualPositive: number;
+  readonly truePositives: number;
+  readonly falsePositives: number;
+  readonly falseNegatives: number;
+  readonly selectedItems: number;
+  readonly relevantSelectedItems: number;
+}
+```
+
+#### L40 â€” interface CalibrationCandidate
+
+```ts
+export interface CalibrationCandidate {
+  readonly config: DuplicateConfidenceConfig;
+  readonly high: CalibrationMetrics;
+  readonly any: CalibrationMetrics;
+  readonly score: number;
+}
+```
+
+#### L47 â€” interface CalibrationGrid
+
+```ts
+export interface CalibrationGrid {
+  readonly floors: readonly number[];
+  readonly margins: readonly number[];
+}
+```
+
+#### L52 â€” interface CalibrationOptions
+
+```ts
+export interface CalibrationOptions {
+  /** Versão gravada na configuração adotada, ex.: `calibrated-v1`. */
+  readonly version: string;
+  readonly grid?: CalibrationGrid;
+}
+```
+
+#### L58 â€” interface CalibrationResult
+
+```ts
+export interface CalibrationResult {
+  readonly best: CalibrationCandidate;
+  readonly candidates: readonly CalibrationCandidate[];
+  readonly grid: CalibrationGrid;
+  readonly observations: number;
+  readonly positives: number;
+  readonly negatives: number;
+}
+```
+
 ### [src/modules/duplicates/completedWindow.ts](../src/modules/duplicates/completedWindow.ts)
 
 #### L21 â€” interface DuplicateCompletedWindow
@@ -1473,7 +1546,7 @@ export interface AuditEventForReplay {
 
 ### [src/modules/duplicates/confidence.ts](../src/modules/duplicates/confidence.ts)
 
-#### L10 â€” interface DuplicateConfidenceConfig
+#### L14 â€” interface DuplicateConfidenceConfig
 
 ```ts
 export interface DuplicateConfidenceConfig {
@@ -4413,6 +4486,60 @@ interface GroupedIssues {
 - L221 â€” variÃ¡vel: `outcome`
 - L222 â€” variÃ¡vel: `eventsByProtocol`
 
+### [src/modules/duplicates/calibration.ts](../src/modules/duplicates/calibration.ts)
+
+- L67 â€” variÃ¡vel: `HIGH_WEIGHT`
+- L68 â€” variÃ¡vel: `ANY_WEIGHT`
+- L70 â€” variÃ¡vel: `CALIBRATION_FLOOR_MIN`
+- L71 â€” variÃ¡vel: `CALIBRATION_FLOOR_MAX`
+- L72 â€” variÃ¡vel: `CALIBRATION_FLOOR_STEP`
+- L73 â€” variÃ¡vel: `CALIBRATION_MARGIN_MIN`
+- L74 â€” variÃ¡vel: `CALIBRATION_MARGIN_MAX`
+- L75 â€” variÃ¡vel: `CALIBRATION_MARGIN_STEP`
+- L77 â€” variÃ¡vel: `CALIBRATION_FLOOR_COUNT`
+- L80 â€” variÃ¡vel: `CALIBRATION_MARGIN_COUNT`
+- L89 â€” variÃ¡vel: `DEFAULT_CALIBRATION_GRID`
+- L90 â€” parÃ¢metro: `_`
+- L90 â€” parÃ¢metro: `index`
+- L90 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
+- L93 â€” parÃ¢metro: `_`
+- L93 â€” parÃ¢metro: `index`
+- L93 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
+- L107 â€” variÃ¡vel: `sum`
+- L131 â€” variÃ¡vel: `predicted`
+- L132 â€” variÃ¡vel: `truePositives`
+- L133 â€” variÃ¡vel: `falsePositives`
+- L134 â€” variÃ¡vel: `actualPositive`
+- L135 â€” variÃ¡vel: `selectedItems`
+- L136 â€” variÃ¡vel: `relevantSelectedItems`
+- L138 â€” variÃ¡vel: `observation`
+- L139 â€” variÃ¡vel: `relevant`
+- L140 â€” variÃ¡vel: `confidence`
+- L141 â€” parÃ¢metro: `hit`
+- L141 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
+- L144 â€” variÃ¡vel: `inBand`
+- L151 â€” variÃ¡vel: `selected`
+- L152 â€” parÃ¢metro: `hit`
+- L152 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
+- L152 â€” variÃ¡vel: `relevantSelected`
+- L166 â€” variÃ¡vel: `precision`
+- L167 â€” variÃ¡vel: `recall`
+- L188 â€” variÃ¡vel: `high`
+- L189 â€” variÃ¡vel: `any`
+- L204 â€” variÃ¡vel: `floor`
+- L210 â€” variÃ¡vel: `margin`
+- L225 â€” variÃ¡vel: `grid`
+- L230 â€” variÃ¡vel: `floor`
+- L231 â€” variÃ¡vel: `margin`
+- L242 â€” parÃ¢metro: `left`
+- L242 â€” parÃ¢metro: `right`
+- L242 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
+- L253 â€” variÃ¡vel: `best`
+- L263 â€” parÃ¢metro: `observation`
+- L263 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
+- L265 â€” parÃ¢metro: `observation`
+- L265 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
+
 ### [src/modules/duplicates/completedWindow.ts](../src/modules/duplicates/completedWindow.ts)
 
 - L8 â€” variÃ¡vel: `DUPLICATE_COMPLETED_WINDOW_MONTHS`
@@ -4442,12 +4569,13 @@ interface GroupedIssues {
 
 ### [src/modules/duplicates/confidence.ts](../src/modules/duplicates/confidence.ts)
 
-- L21 â€” variÃ¡vel: `DUPLICATE_CONFIDENCE_CONFIG`
-- L41 â€” variÃ¡vel: `top`
-- L45 â€” variÃ¡vel: `normalizedTop`
-- L48 â€” variÃ¡vel: `second`
-- L49 â€” variÃ¡vel: `normalizedSecond`
-- L50 â€” variÃ¡vel: `marginSatisfied`
+- L26 â€” variÃ¡vel: `DUPLICATE_CONFIDENCE_CONFIG`
+- L36 â€” variÃ¡vel: `DUPLICATE_CONFIDENCE_ITEM_LIMITS`
+- L60 â€” variÃ¡vel: `top`
+- L64 â€” variÃ¡vel: `normalizedTop`
+- L67 â€” variÃ¡vel: `second`
+- L68 â€” variÃ¡vel: `normalizedSecond`
+- L69 â€” variÃ¡vel: `marginSatisfied`
 
 ### [src/modules/duplicates/duplicates.controller.ts](../src/modules/duplicates/duplicates.controller.ts)
 
@@ -4514,17 +4642,15 @@ interface GroupedIssues {
 
 ### [src/modules/duplicates/duplicates.service.ts](../src/modules/duplicates/duplicates.service.ts)
 
-- L25 â€” variÃ¡vel: `HIGH_CONFIDENCE_ITEM_LIMIT`
-- L26 â€” variÃ¡vel: `MEDIUM_CONFIDENCE_ITEM_LIMIT`
-- L61 â€” parÃ¢metro: `hit`
-- L61 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
-- L61 â€” variÃ¡vel: `confidence`
-- L83 â€” variÃ¡vel: `query`
-- L105 â€” variÃ¡vel: `query`
-- L111 â€” variÃ¡vel: `ownPublicId`
-- L117 â€” variÃ¡vel: `hits`
-- L118 â€” parÃ¢metro: `hit`
-- L118 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
+- L51 â€” parÃ¢metro: `hit`
+- L51 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
+- L51 â€” variÃ¡vel: `confidence`
+- L73 â€” variÃ¡vel: `query`
+- L95 â€” variÃ¡vel: `query`
+- L101 â€” variÃ¡vel: `ownPublicId`
+- L107 â€” variÃ¡vel: `hits`
+- L108 â€” parÃ¢metro: `hit`
+- L108 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
 
 ### [src/modules/duplicates/indexLifecycle.ts](../src/modules/duplicates/indexLifecycle.ts)
 
