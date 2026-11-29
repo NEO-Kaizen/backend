@@ -25,6 +25,7 @@ import {
   addParagraph,
   addSectionTitle,
   buildPdf,
+  type ReportDocument,
 } from "./reports.pdf.ts";
 import * as repository from "./reports.repository.ts";
 
@@ -84,10 +85,7 @@ function formatScore(detail: RequestInternalDetailDTO): string {
   return `${score.toFixed(1)} / ${maxScore}${label ? ` — ${label}` : ""}`;
 }
 
-function renderInternalIdentification(
-  doc: PDFKit.PDFDocument,
-  detail: RequestInternalDetailDTO,
-): void {
+function renderInternalIdentification(doc: ReportDocument, detail: RequestInternalDetailDTO): void {
   addSectionTitle(doc, "Identificação");
   addFieldPair(
     doc,
@@ -118,7 +116,7 @@ function renderInternalIdentification(
   );
 }
 
-function renderInternalRequester(doc: PDFKit.PDFDocument, detail: RequestInternalDetailDTO): void {
+function renderInternalRequester(doc: ReportDocument, detail: RequestInternalDetailDTO): void {
   addSectionTitle(doc, "Solicitante");
   addFieldPair(
     doc,
@@ -137,7 +135,7 @@ function renderInternalRequester(doc: PDFKit.PDFDocument, detail: RequestInterna
   );
 }
 
-function renderInternalDemand(doc: PDFKit.PDFDocument, detail: RequestInternalDetailDTO): void {
+function renderInternalDemand(doc: ReportDocument, detail: RequestInternalDetailDTO): void {
   addSectionTitle(doc, "Demanda");
   addField(doc, "Processo", detail.demand.processName);
   addField(doc, "Descrição da necessidade", detail.demand.description);
@@ -149,10 +147,7 @@ function renderInternalDemand(doc: PDFKit.PDFDocument, detail: RequestInternalDe
   addField(doc, "Justificativa", detail.demand.justification);
 }
 
-function renderInternalOperational(
-  doc: PDFKit.PDFDocument,
-  detail: RequestInternalDetailDTO,
-): void {
+function renderInternalOperational(doc: ReportDocument, detail: RequestInternalDetailDTO): void {
   addSectionTitle(doc, "Operação");
   addField(doc, "Descrição do processo", detail.operational.processDescription);
   addField(doc, "Etapas do processo", detail.operational.processSteps);
@@ -187,10 +182,7 @@ function renderInternalOperational(
   );
 }
 
-function renderInternalComplementary(
-  doc: PDFKit.PDFDocument,
-  detail: RequestInternalDetailDTO,
-): void {
+function renderInternalComplementary(doc: ReportDocument, detail: RequestInternalDetailDTO): void {
   const complementary = detail.complementary;
   if (!complementary) return;
 
@@ -206,7 +198,7 @@ function renderInternalComplementary(
   addField(doc, "Observações adicionais", complementary.additionalNotes ?? "");
 }
 
-function renderInternalAssignees(doc: PDFKit.PDFDocument, detail: RequestInternalDetailDTO): void {
+function renderInternalAssignees(doc: ReportDocument, detail: RequestInternalDetailDTO): void {
   addSectionTitle(doc, "Responsáveis");
   addField(
     doc,
@@ -224,7 +216,7 @@ function renderInternalAssignees(doc: PDFKit.PDFDocument, detail: RequestInterna
   );
 }
 
-function renderSchedulePreferences(doc: PDFKit.PDFDocument, preferences: string[] | null): void {
+function renderSchedulePreferences(doc: ReportDocument, preferences: string[] | null): void {
   if (!preferences || preferences.length === 0) return;
 
   addSectionTitle(doc, "Preferências de horário");
@@ -233,7 +225,7 @@ function renderSchedulePreferences(doc: PDFKit.PDFDocument, preferences: string[
   }
 }
 
-function renderAttachments(doc: PDFKit.PDFDocument, attachments: readonly PdfAttachment[]): void {
+function renderAttachments(doc: ReportDocument, attachments: readonly PdfAttachment[]): void {
   addSectionTitle(doc, "Anexos");
 
   if (attachments.length === 0) {
@@ -246,10 +238,7 @@ function renderAttachments(doc: PDFKit.PDFDocument, attachments: readonly PdfAtt
   }
 }
 
-function renderInternalObservations(
-  doc: PDFKit.PDFDocument,
-  detail: RequestInternalDetailDTO,
-): void {
+function renderInternalObservations(doc: ReportDocument, detail: RequestInternalDetailDTO): void {
   if (!detail.internalObservations) return;
 
   addSectionTitle(doc, "Observações internas");
@@ -279,7 +268,7 @@ function renderInternalRequestPdf(detail: RequestInternalDetailDTO): Promise<Buf
 }
 
 function renderTrackingCommonSections(
-  doc: PDFKit.PDFDocument,
+  doc: ReportDocument,
   details: PublicRequestDetails | RequesterRequestDetails,
 ): void {
   addSectionTitle(doc, "Identificação");
@@ -330,7 +319,7 @@ function renderTrackingCommonSections(
   addField(doc, "Justificativa", details.demand.justification);
 }
 
-function renderPublicImpacts(doc: PDFKit.PDFDocument, impacts: PublicOperationalImpacts): void {
+function renderPublicImpacts(doc: ReportDocument, impacts: PublicOperationalImpacts): void {
   addSectionTitle(doc, "Impactos");
   addFieldPair(
     doc,
@@ -345,16 +334,13 @@ function renderPublicImpacts(doc: PDFKit.PDFDocument, impacts: PublicOperational
   addField(doc, "Prazo desejado", formatDateOnly(impacts.desiredDeadline));
 }
 
-function renderTrackingPublicSections(
-  doc: PDFKit.PDFDocument,
-  details: PublicRequestDetails,
-): void {
+function renderTrackingPublicSections(doc: ReportDocument, details: PublicRequestDetails): void {
   renderTrackingCommonSections(doc, details);
   renderPublicImpacts(doc, details.impacts);
 }
 
 function renderTrackingAuthenticatedSections(
-  doc: PDFKit.PDFDocument,
+  doc: ReportDocument,
   details: RequesterRequestDetails,
 ): void {
   renderTrackingCommonSections(doc, details);

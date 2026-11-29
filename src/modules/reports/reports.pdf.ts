@@ -1,9 +1,11 @@
+import { readFile } from "node:fs/promises";
 import path from "node:path";
+import PDFDocument from "pdfkit";
 import SVGtoPDF from "svg-to-pdfkit";
 import Config from "../../configs.ts";
-import { getSettingsRow } from "../portalConfig/portalConfig.repository.ts";
-import { readFile } from "node:fs/promises";
-import PDFDocument from "pdfkit";
+import type { ThemeTokens } from "../../shared/types/portalConfig.ts";
+import { themeFromRow } from "../portalConfig/portalConfig.mappers.ts";
+import { getSettingsRow, getThemeRow } from "../portalConfig/portalConfig.repository.ts";
 
 const MARGIN = 48;
 const BOTTOM_MARGIN = 54;
@@ -11,13 +13,8 @@ const COLUMN_GAP = 20;
 const FIELD_GAP = 5;
 const BODY_SIZE = 10.5;
 const LABEL_SIZE = 9;
-const COLORS = {
-  primary: "#00236F",
-  secondary: "#0058BE",
-  tint: "#D6E7FB",
-  text: "#3C3E47",
-  rule: "#E5E7EB",
-};
+const LOGO_WIDTH = 108;
+const LOGO_HEIGHT = 33;
 const ASSETS = new URL("../../../assets/", import.meta.url);
 
 interface Artwork {
@@ -41,13 +38,9 @@ async function loadArtwork(): Promise<Artwork> {
   return artwork;
 }
 
-async function loadPortalLogo(defaultLogo: string): Promise<string | Buffer> {
-  const { logo_light_url } = await getSettingsRow();
-
+async function loadPortalLogo(defaultLogo: string, url: string | null): Promise<string | Buffer> {
   // O upload pelo painel ADM salva a imagem em /uploads/portal/.
-  const name = /^\/uploads\/portal\/([\w.-]+\.(?:svg|png))$/i.exec(
-    logo_light_url ?? "",
-  )?.[1];
+  const name = /^\/uploads\/portal\/([\w.-]+\.(?:svg|png))$/i.exec(url ?? "")?.[1];
 
   if (!name) return defaultLogo;
 
@@ -60,43 +53,72 @@ async function loadPortalLogo(defaultLogo: string): Promise<string | Buffer> {
   }
 }
 
-type Document = PDFKit.PDFDocument;
+// O contrato do portal aceita #RRGGBBAA. O PDFKit recebe RGB e opacidade em separado.
+function pdfColor(hex: string): [rgb: string, opacity: number] {
+  return [hex.slice(0, 7), hex.length === 9 ? parseInt(hex.slice(7), 16) / 255 : 1];
+}
+
+function reportColors(light: ThemeTokens) {
+  return {
+    primary: pdfColor(light.primary),
+    secondary: pdfColor(light.secondary),
+    heading: pdfColor(light.heading),
+    tint: pdfColor(light.tint),
+    border: pdfColor(light.border),
+    text: pdfColor(light.textPrimary),
+    caption: pdfColor(light.textSecondary),
+  };
+}
+
+export type ReportDocument = PDFKit.PDFDocument & {
+  readonly colors: ReturnType<typeof reportColors>;
+};
 type Field = readonly [label: string, value: string];
 
-function contentWidth(doc: Document): number {
+function contentWidth(doc: ReportDocument): number {
   return doc.page.width - 2 * MARGIN;
 }
 
-function ensureSpace(doc: Document, height: number): void {
+function ensureSpace(doc: ReportDocument, height: number): void {
   if (doc.y + height > doc.page.height - BOTTOM_MARGIN) doc.addPage();
 }
 
-function labelStyle(doc: Document): Document {
-  return doc.font("Heading").fontSize(LABEL_SIZE).fillColor(COLORS.primary);
+function labelStyle(doc: ReportDocument): PDFKit.PDFDocument {
+  return doc
+    .font("Heading")
+    .fontSize(LABEL_SIZE)
+    .fillColor(...doc.colors.primary);
 }
 
-function bodyStyle(doc: Document): Document {
-  return doc.font("Body").fontSize(BODY_SIZE).fillColor(COLORS.text);
+function bodyStyle(doc: ReportDocument): PDFKit.PDFDocument {
+  return doc
+    .font("Body")
+    .fontSize(BODY_SIZE)
+    .fillColor(...doc.colors.text);
 }
 
-function rule(doc: Document, y: number): void {
+function rule(doc: ReportDocument, y: number): void {
   doc
     .moveTo(MARGIN, y)
     .lineTo(doc.page.width - MARGIN, y)
     .lineWidth(0.75)
-    .strokeColor(COLORS.rule)
+    .strokeColor(...doc.colors.border)
     .stroke();
 }
 
-export function addSectionTitle(doc: Document, title: string): void {
+export function addSectionTitle(doc: ReportDocument, title: string): void {
   ensureSpace(doc, 62);
   doc.y += 14;
-  doc.font("Heading").fontSize(12).fillColor(COLORS.primary).text(title);
+  doc
+    .font("Heading")
+    .fontSize(12)
+    .fillColor(...doc.colors.heading)
+    .text(title);
   rule(doc, doc.y + 2);
   doc.y += 9;
 }
 
-export function addField(doc: Document, label: string, value: string): void {
+export function addField(doc: ReportDocument, label: string, value: string): void {
   if (!value) return;
   ensureSpace(doc, 30);
   labelStyle(doc).text(label);
@@ -104,7 +126,7 @@ export function addField(doc: Document, label: string, value: string): void {
   doc.y += FIELD_GAP;
 }
 
-export function addFieldPair(doc: Document, left: Field, right: Field): void {
+export function addFieldPair(doc: ReportDocument, left: Field, right: Field): void {
   if (!left[1] || !right[1]) {
     addField(doc, ...left);
     addField(doc, ...right);
@@ -139,11 +161,11 @@ export function addFieldPair(doc: Document, left: Field, right: Field): void {
   doc.y = bottom + FIELD_GAP;
 }
 
-export function addParagraph(doc: Document, value: string): void {
+export function addParagraph(doc: ReportDocument, value: string): void {
   bodyStyle(doc).text(value);
 }
 
-export function addBullet(doc: Document, value: string): void {
+export function addBullet(doc: ReportDocument, value: string): void {
   addParagraph(doc, `• ${value}`);
   doc.y += 3;
 }
@@ -155,28 +177,81 @@ interface PdfHeader {
   generatedAt: string;
 }
 
-function renderHeader(doc: Document, header: PdfHeader, logo: string | Buffer): void {
+// Uma máscara alfa preserva o contorno, recortes e transparências do SVG,
+// inclusive em logos com gradientes ou imagens embutidas, como na máscara CSS do portal.
+function drawLogoInPrimaryColor(doc: ReportDocument, drawSvg: () => void): void {
+  const page = doc.page;
+  const pageContent = page.content;
+  const resources = doc.ref({});
+  const mask = doc.ref({
+    Type: "XObject",
+    Subtype: "Form",
+    BBox: [MARGIN, MARGIN, MARGIN + LOGO_WIDTH, MARGIN + LOGO_HEIGHT],
+    Group: { Type: "Group", S: "Transparency", CS: "DeviceRGB", I: true },
+    Resources: resources,
+  });
+
+  page.content = mask;
+  try {
+    drawSvg();
+  } finally {
+    page.content = pageContent;
+  }
+  Object.assign(resources.data, {
+    Font: page.fonts,
+    ExtGState: page.ext_gstates,
+    XObject: page.xobjects,
+    Pattern: page.patterns,
+  });
+  resources.end(undefined);
+  mask.end(undefined);
+
+  const [primary, opacity] = doc.colors.primary;
+  const state = doc.ref({
+    Type: "ExtGState",
+    SMask: {
+      S: "Alpha",
+      G: mask,
+      TR: { FunctionType: 2, Domain: [0, 1], C0: [0], C1: [opacity], N: 1 },
+    },
+  });
+  state.end(undefined);
+  page.ext_gstates.PortalLogoMask = state;
+  doc
+    .save()
+    .addContent("/PortalLogoMask gs")
+    .fillColor(primary, 1)
+    .rect(MARGIN, MARGIN, LOGO_WIDTH, LOGO_HEIGHT)
+    .fill()
+    .restore();
+}
+
+function renderHeader(
+  doc: ReportDocument,
+  header: PdfHeader,
+  logo: string | Buffer,
+  usePrimaryLogo: boolean,
+): void {
   const width = contentWidth(doc);
 
   if (typeof logo === "string") {
-    SVGtoPDF(doc, logo, MARGIN, MARGIN, {
-      width: 108,
-      height: 33,
-      preserveAspectRatio: "xMinYMid meet",
-      imageCallback: (href) =>
-        /^data:image\/(png|jpeg);base64,/i.test(href) ? href : "",
-    });
+    const drawSvg = () =>
+      SVGtoPDF(doc, logo, MARGIN, MARGIN, {
+        width: LOGO_WIDTH,
+        height: LOGO_HEIGHT,
+        preserveAspectRatio: "xMinYMid meet",
+        imageCallback: (href) => (/^data:image\/(png|jpeg);base64,/i.test(href) ? href : ""),
+      });
+    if (usePrimaryLogo) drawLogoInPrimaryColor(doc, drawSvg);
+    else drawSvg();
   } else {
-    doc.image(logo, MARGIN, MARGIN, {
-      fit: [108, 33],
-      valign: "center",
-    });
+    doc.image(logo, MARGIN, MARGIN, { fit: [LOGO_WIDTH, LOGO_HEIGHT], valign: "center" });
   }
 
   doc
     .font("Body")
     .fontSize(9)
-    .fillColor(COLORS.text)
+    .fillColor(...doc.colors.caption)
     .text(`Gerado em ${header.generatedAt}`, MARGIN + 120, MARGIN + 8, {
       width: width - 120,
       align: "right",
@@ -186,14 +261,18 @@ function renderHeader(doc: Document, header: PdfHeader, logo: string | Buffer): 
   doc
     .font("Heading")
     .fontSize(22)
-    .fillColor(COLORS.primary)
+    .fillColor(...doc.colors.heading)
     .text(header.title || "Relatório de solicitação", { lineGap: 3 });
 
   const padding = 13;
   const protocolWidth = 178;
   const statusX = MARGIN + padding + protocolWidth;
   const statusWidth = width - protocolWidth - 2 * padding;
-  const statusStyle = () => doc.font("Heading").fontSize(12).fillColor(COLORS.secondary);
+  const statusStyle = () =>
+    doc
+      .font("Heading")
+      .fontSize(12)
+      .fillColor(...doc.colors.secondary);
   const statusHeight = statusStyle().heightOfString(header.status, { width: statusWidth });
   const panelHeight = Math.max(60, 2 * padding + 15 + statusHeight);
   doc.y += 12;
@@ -207,20 +286,23 @@ function renderHeader(doc: Document, header: PdfHeader, logo: string | Buffer): 
 
   ensureSpace(doc, panelHeight);
   const top = doc.y;
-  doc.roundedRect(MARGIN, top, width, panelHeight, 8).fill(COLORS.tint);
+  doc
+    .fillColor(...doc.colors.tint)
+    .roundedRect(MARGIN, top, width, panelHeight, 8)
+    .fill();
   labelStyle(doc).text("Protocolo", MARGIN + padding, top + padding, { lineBreak: false });
   labelStyle(doc).text("Status", statusX, top + padding, { lineBreak: false });
   doc
     .font("Heading")
     .fontSize(17)
-    .fillColor(COLORS.primary)
+    .fillColor(...doc.colors.primary)
     .text(header.protocol, MARGIN + padding, top + padding + 15, { lineBreak: false });
   statusStyle().text(header.status, statusX, top + padding + 15, { width: statusWidth });
   doc.x = MARGIN;
   doc.y = top + panelHeight;
 }
 
-function renderPageMargins(doc: Document, protocol: string): void {
+function renderPageMargins(doc: ReportDocument, protocol: string): void {
   const { start, count } = doc.bufferedPageRange();
   for (let index = start; index < start + count; index++) {
     doc.switchToPage(index);
@@ -232,7 +314,10 @@ function renderPageMargins(doc: Document, protocol: string): void {
     const footer = `Página ${index - start + 1} de ${count}`;
     const footerY = doc.page.height - 33;
     rule(doc, footerY - 8);
-    doc.font("Body").fontSize(8).fillColor(COLORS.text);
+    doc
+      .font("Body")
+      .fontSize(8)
+      .fillColor(...doc.colors.caption);
     doc.text("MAAT Flow", MARGIN, footerY, { lineBreak: false });
     doc.text(footer, doc.page.width - MARGIN - doc.widthOfString(footer), footerY, {
       lineBreak: false,
@@ -242,21 +327,30 @@ function renderPageMargins(doc: Document, protocol: string): void {
 
 export async function buildPdf(
   header: PdfHeader,
-  render: (doc: Document) => void,
+  render: (doc: ReportDocument) => void,
 ): Promise<Buffer> {
-  const { defaultLogo, inter, montserrat } = await loadArtwork();
-const logo = await loadPortalLogo(defaultLogo);
+  const [{ defaultLogo, inter, montserrat }, settings, themeRow] = await Promise.all([
+    loadArtwork(),
+    getSettingsRow(),
+    getThemeRow(),
+  ]);
+  const logo = await loadPortalLogo(defaultLogo, settings.logo_light_url);
+  const colors = reportColors(themeFromRow(themeRow).light);
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({
-      size: "A4",
-      margins: { top: MARGIN, bottom: BOTTOM_MARGIN, left: MARGIN, right: MARGIN },
-      bufferPages: true,
-      info: {
-        Title: `Solicitação ${header.protocol}`,
-        Author: "Portal MAAT",
-        Subject: "Relatório de solicitação",
-      },
-    });
+    const doc = Object.assign(
+      new PDFDocument({
+        size: "A4",
+        pdfVersion: "1.4",
+        margins: { top: MARGIN, bottom: BOTTOM_MARGIN, left: MARGIN, right: MARGIN },
+        bufferPages: true,
+        info: {
+          Title: `Solicitação ${header.protocol}`,
+          Author: "Portal MAAT",
+          Subject: "Relatório de solicitação",
+        },
+      }),
+      { colors },
+    );
 
     const chunks: Buffer[] = [];
     doc.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -265,7 +359,7 @@ const logo = await loadPortalLogo(defaultLogo);
 
     try {
       doc.registerFont("Body", inter).registerFont("Heading", montserrat);
-      renderHeader(doc, header, logo);
+      renderHeader(doc, header, logo, settings.logo_use_primary_color);
       render(doc);
       renderPageMargins(doc, header.protocol);
       doc.end();
