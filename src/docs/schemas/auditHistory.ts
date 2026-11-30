@@ -10,7 +10,15 @@ export const AuditActor = {
 
 export const AuditHistorySummary = {
   type: "object",
-  required: ["audit_id", "entity_type", "entity_type_label", "action_type", "actor", "occurred_at"],
+  required: [
+    "audit_id",
+    "entity_type",
+    "entity_type_label",
+    "description",
+    "action_type",
+    "actor",
+    "occurred_at",
+  ],
   properties: {
     audit_id: { type: "integer", example: 1 },
     entity_type: {
@@ -20,6 +28,10 @@ export const AuditHistorySummary = {
       example: "request",
     },
     entity_type_label: { type: "string", example: "Usuários" },
+    description: {
+      type: "string",
+      description: "Nota do evento ou referência à entidade auditada.",
+    },
     action_type: { type: "string", example: "request.status_change" },
     actor: { $ref: "#/components/schemas/AuditActor" },
     occurred_at: { type: "string", format: "date-time" },

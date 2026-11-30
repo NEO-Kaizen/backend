@@ -4,6 +4,13 @@ export interface AuditHistoryQuery {
   page?: number;
   limit?: number;
   entityType?: AuditEntityType;
+  from?: string;
+  to?: string;
+  user?: string;
+  actionType?: string;
+  search?: string;
+  order?: "asc" | "desc";
+  format?: "xlsx";
 }
 
 export interface AuditActor {
@@ -17,6 +24,7 @@ export interface AuditHistorySummary {
   /** Valor persistido em `audit_history.entity_type`; histórico pode estar fora do catálogo. */
   entity_type: string;
   entity_type_label: string;
+  description: string;
   action_type: string; // histórico pode conter ações fora do catálogo atual
   actor: AuditActor;
   occurred_at: string;

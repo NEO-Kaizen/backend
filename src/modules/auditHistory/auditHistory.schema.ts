@@ -3,6 +3,24 @@ import { auditCatalog, type AuditEntityType } from "../../shared/audit/auditCata
 import type { AuditHistoryQuery } from "../DTOs/auditHistory/AuditHistory.dto.ts";
 
 const optionalPositiveInt = z.coerce.number().int().positive().optional();
+const optionalDate = z.iso
+  .date()
+  .refine((value) => !value.startsWith("0000-"), {
+    message: "Informe uma data com ano a partir de 0001.",
+  })
+  .optional();
+
+function optionalFilterText(maxLength: number) {
+  return z
+    .string()
+    .trim()
+    .min(1)
+    .max(maxLength)
+    .refine((value) => !value.includes("\u0000"), {
+      message: "Informe um texto sem caracteres nulos.",
+    })
+    .optional();
+}
 
 // Fonte única da verdade: valores derivados do auditCatalog. Novas entidades
 // auditáveis passam a ser aceitas aqui automaticamente.
@@ -13,22 +31,21 @@ export const auditHistoryQuerySchema = z
     page: optionalPositiveInt,
     limit: z.coerce.number().int().positive().max(100).optional(),
     entityType: z.enum(auditEntityNames).optional(),
+    from: optionalDate,
+    to: optionalDate,
+    user: optionalFilterText(200),
+    actionType: optionalFilterText(100),
+    search: optionalFilterText(200),
+    order: z.enum(["asc", "desc"]).optional(),
+    format: z.literal("xlsx").optional(),
   })
   .strict()
-  .refine((query) => !query.page || query.page >= 1, {
-    message: "Page deve ser maior ou igual a 1.",
-    path: ["page"],
-  })
-  .refine((query) => !query.limit || query.limit <= 100, {
-    message: "Limit não pode exceder 100.",
-    path: ["limit"],
-  })
-  .refine((query) => !query.page || !query.limit || query.page >= 1, {
-    message: "Page inválido.",
-    path: ["page"],
+  .refine(({ from, to }) => !from || !to || from <= to, {
+    message: "A data final deve ser igual ou posterior à data inicial.",
+    path: ["to"],
   })
   .transform((query) => ({
+    ...query,
     page: query.page ?? 1,
     limit: query.limit ?? 20,
-    entityType: query.entityType ?? undefined,
   })) satisfies z.ZodType<AuditHistoryQuery>;

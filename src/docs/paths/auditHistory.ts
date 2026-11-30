@@ -1,13 +1,15 @@
 import { protocolParam } from "../components/parameters.ts";
 import { error, json } from "../components/responses.ts";
 
+const xlsxType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
 export default {
   "/audit-history": {
     get: {
       tags: ["Auditoria"],
       summary: "Listar trilha de auditoria",
       description:
-        "Lista paginada dos eventos de auditoria, ordenada por `occurred_at DESC`. Query é estrita (parâmetro desconhecido → `400`). `total` é a contagem antes da paginação; `page`/`limit` ecoam os valores aplicados. Perfis: Administrador ou Gestor. Respostas com `Cache-Control: private, no-store`.",
+        "Lista eventos de auditoria em ordem de data e ID. O total é calculado antes da paginação. Com format=xlsx, retorna todos os eventos correspondentes, na mesma ordem, sem aplicar page ou limit. Perfis: Administrador ou Gestor. Respostas com Cache-Control: private, no-store.",
       operationId: "listAuditHistory",
       security: [{ cookieAuth: [] }],
       parameters: [
@@ -33,9 +35,52 @@ export default {
             enum: ["user", "prioritization", "request", "mapping", "settings", "pending_item"],
           },
         },
+        {
+          name: "from",
+          in: "query",
+          description: "Data inicial inclusiva em Brasília.",
+          schema: { type: "string", format: "date" },
+        },
+        {
+          name: "to",
+          in: "query",
+          description: "Data final inclusiva em Brasília.",
+          schema: { type: "string", format: "date" },
+        },
+        {
+          name: "user",
+          in: "query",
+          description: "Trecho literal do nome do usuário ou Sistema.",
+          schema: { type: "string", minLength: 1, maxLength: 200 },
+        },
+        {
+          name: "actionType",
+          in: "query",
+          description: "Código da ação, por exemplo request.assign.",
+          schema: { type: "string", minLength: 1, maxLength: 100 },
+        },
+        {
+          name: "search",
+          in: "query",
+          description:
+            "Busca literal por usuário, códigos de ação e entidade, identificadores ou descrição.",
+          schema: { type: "string", minLength: 1, maxLength: 200 },
+        },
+        {
+          name: "order",
+          in: "query",
+          schema: { type: "string", enum: ["asc", "desc"], default: "desc" },
+        },
+        { name: "format", in: "query", schema: { type: "string", enum: ["xlsx"] } },
       ],
       responses: {
-        "200": { description: "Página de eventos.", ...json("AuditHistoryListResponse") },
+        "200": {
+          description: "Página de eventos ou planilha Excel com todos os resultados.",
+          content: {
+            ...json("AuditHistoryListResponse").content,
+            [xlsxType]: { schema: { type: "string", format: "binary" } },
+          },
+        },
         "400": error("Query inválida."),
         "401": error("Sem sessão ou token inválido."),
         "403": error("Perfil sem acesso (Administrador ou Gestor)."),

@@ -1,3 +1,4 @@
+import { createAuditWorkbook } from "./auditHistory.xlsx.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import type { Role } from "../../shared/types/role.ts";
 import type {
@@ -15,17 +16,16 @@ function entityTypeLabel(entityType: string): string {
   return isAuditEntityName(entityType) ? auditCatalog[entityType].label : entityType;
 }
 
-export async function listAuditHistoryLogs(
-  filters: AuditHistoryQuery,
-): Promise<AuditHistoryListResponse> {
-  const { items, total } = await repository.listAuditHistory(filters);
-
-  const formatted: AuditHistorySummary[] = items.map((row) => ({
+function toSummary(
+  row: Awaited<ReturnType<typeof repository.listAuditHistoryForExport>>[number],
+): AuditHistorySummary {
+  return {
     audit_id: Number(row.audit_id),
     // Valores históricos podem estar fora do catálogo atual; o contrato expõe
     // o valor persistido e o label cai no fallback.
     entity_type: row.entity_type,
     entity_type_label: entityTypeLabel(row.entity_type),
+    description: row.note?.trim() || `${entityTypeLabel(row.entity_type)} · ${row.entity_id}`,
     action_type: row.action_type,
     actor: {
       kind: row.user_id === null ? "system" : "user",
@@ -33,10 +33,20 @@ export async function listAuditHistoryLogs(
       displayName: row.actor_name,
     },
     occurred_at: row.occurred_at instanceof Date ? row.occurred_at.toISOString() : row.occurred_at,
-  }));
+  };
+}
 
+export async function exportAuditHistory(filters: AuditHistoryQuery): Promise<Buffer> {
+  const rows = await repository.listAuditHistoryForExport(filters);
+  return createAuditWorkbook(rows.map(toSummary));
+}
+
+export async function listAuditHistoryLogs(
+  filters: AuditHistoryQuery,
+): Promise<AuditHistoryListResponse> {
+  const { items, total } = await repository.listAuditHistory(filters);
   return {
-    items: formatted,
+    items: items.map(toSummary),
     total,
     page: filters.page ?? 1,
     limit: filters.limit ?? 20,

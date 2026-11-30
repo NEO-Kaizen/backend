@@ -1,9 +1,12 @@
 import db from "../../database/conection.ts";
 import type { AuditHistoryQuery } from "../DTOs/auditHistory/AuditHistory.dto.ts";
+import { AUDIT_TIME_ZONE } from "./auditHistory.presentation.ts";
 
 interface AuditSummaryRow {
   audit_id: number;
   entity_type: string;
+  entity_id: string;
+  note: string | null;
   action_type: string;
   user_id: number | null;
   actor_name: string | null;
@@ -30,41 +33,84 @@ interface AuditHistoryDetailRow {
   occurred_at: Date | string;
 }
 
-export async function listAuditHistory(
-  filters: AuditHistoryQuery,
-): Promise<{ items: AuditSummaryRow[]; total: number }> {
-  const query = db("audit_history as a")
-    .leftJoin("users as u", "u.user_id", "a.user_id")
-    .select(
+const ACTOR_NAME = "CASE WHEN a.user_id IS NULL THEN 'Sistema' ELSE COALESCE(u.full_name, '—') END";
+
+function literalPattern(value: string): string {
+  return "%" + value.replace(/[!%_]/g, "!$&") + "%";
+}
+
+function filteredAuditHistory(filters: AuditHistoryQuery) {
+  const query = db("audit_history as a").leftJoin("users as u", "u.user_id", "a.user_id");
+  if (filters.entityType) query.where("a.entity_type", filters.entityType);
+  if (filters.actionType) query.where("a.action_type", filters.actionType);
+  if (filters.from) {
+    query.whereRaw("a.occurred_at >= (?::date::timestamp AT TIME ZONE ?)", [
+      filters.from,
+      AUDIT_TIME_ZONE,
+    ]);
+  }
+  if (filters.to) {
+    query.whereRaw("a.occurred_at < ((?::date + 1)::timestamp AT TIME ZONE ?)", [
+      filters.to,
+      AUDIT_TIME_ZONE,
+    ]);
+  }
+  if (filters.user) {
+    query.whereRaw(`${ACTOR_NAME} ILIKE ? ESCAPE '!'`, [literalPattern(filters.user)]);
+  }
+  if (filters.search) {
+    const pattern = literalPattern(filters.search);
+    query.where((search) => {
+      search.whereRaw(`${ACTOR_NAME} ILIKE ? ESCAPE '!'`, [pattern]);
+      for (const column of [
+        "a.action_type",
+        "a.entity_type",
+        "a.entity_id",
+        "a.note",
+        "a.audit_id",
+      ]) {
+        search.orWhereRaw("??::text ILIKE ? ESCAPE '!'", [column, pattern]);
+      }
+    });
+  }
+  return query;
+}
+
+function selectAuditHistory(filters: AuditHistoryQuery) {
+  const order = filters.order ?? "desc";
+  return filteredAuditHistory(filters)
+    .select<AuditSummaryRow[]>(
       "a.audit_id",
       "a.entity_type",
+      "a.entity_id",
+      "a.note",
       "a.action_type",
       "a.user_id",
       "u.full_name as actor_name",
       "a.occurred_at",
     )
-    .orderBy("a.occurred_at", "desc");
+    .orderBy("a.occurred_at", order)
+    .orderBy("a.audit_id", order);
+}
 
-  if (filters.entityType) {
-    query.where("a.entity_type", filters.entityType);
-  }
-
-  const totalRow = await db("audit_history")
-    .where((builder) => {
-      if (filters.entityType) {
-        builder.where("entity_type", filters.entityType);
-      }
-    })
-    .first<AuditCountRow>(db.raw("COUNT(*)::int AS total"));
-
-  const total = Number(totalRow?.total ?? 0);
-
+export async function listAuditHistory(
+  filters: AuditHistoryQuery,
+): Promise<{ items: AuditSummaryRow[]; total: number }> {
   const page = filters.page ?? 1;
   const limit = filters.limit ?? 20;
-  const offset = (page - 1) * limit;
-  const items = (await query.limit(limit).offset(offset)) as AuditSummaryRow[];
+  const [items, count] = await Promise.all([
+    selectAuditHistory(filters)
+      .limit(limit)
+      .offset((page - 1) * limit),
+    filteredAuditHistory(filters).first<AuditCountRow>(db.raw("COUNT(*) AS total")),
+  ]);
+  return { items, total: Number(count?.total ?? 0) };
+}
 
-  return { items, total };
+export async function listAuditHistoryForExport(
+  filters: AuditHistoryQuery,
+): Promise<AuditSummaryRow[]> {
+  return selectAuditHistory(filters);
 }
 
 export async function findAuditHistoryById(

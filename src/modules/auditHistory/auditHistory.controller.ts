@@ -4,6 +4,7 @@ import { formatZodIssues } from "../../shared/validation/zodErrors.ts";
 import { auditHistoryQuerySchema } from "./auditHistory.schema.ts";
 import {
   listAuditHistoryLogs,
+  exportAuditHistory,
   getAuditHistoryDetail,
   listAuditLogsByProtocol,
 } from "./auditHistory.service.ts";
@@ -13,6 +14,14 @@ export async function listAuditHistoryController(req: Request, res: Response): P
 
   if (!parsed.success) {
     throw new AppError(formatZodIssues(parsed.error, "query"), 400);
+  }
+
+  if (parsed.data.format === "xlsx") {
+    const workbook = await exportAuditHistory(parsed.data);
+    return res
+      .attachment("historico-de-logs.xlsx")
+      .type("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+      .send(workbook);
   }
 
   return res.status(200).json(await listAuditHistoryLogs(parsed.data));

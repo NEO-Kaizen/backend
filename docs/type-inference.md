@@ -4,11 +4,11 @@
 
 ## Resumo
 
-- Arquivos-fonte analisados: **172**.
+- Arquivos-fonte analisados: **174**.
 - Tipos nomeados: **293** â€” 204 interfaces, 87 aliases `type`, 2 classes e 0 enums.
-- DeclaraÃ§Ãµes sem anotaÃ§Ã£o explÃ­cita: **1828** â€” 1369 variÃ¡veis, 232 parÃ¢metros e 227 retornos de funÃ§Ãµes/mÃ©todos.
+- DeclaraÃ§Ãµes sem anotaÃ§Ã£o explÃ­cita: **1844** â€” 1384 variÃ¡veis, 231 parÃ¢metros e 229 retornos de funÃ§Ãµes/mÃ©todos.
 - DeclaraÃ§Ãµes com tipo efetivo `any` detectado pelo checker: **48**; ocorrÃªncias com a palavra-chave `any` explÃ­cita no cÃ³digo-fonte: **0**.
-- Arquivos com pelo menos uma declaraÃ§Ã£o sem anotaÃ§Ã£o: **129**; arquivos sem ocorrÃªncias sÃ£o omitidos das seÃ§Ãµes 2 e 3.
+- Arquivos com pelo menos uma declaraÃ§Ã£o sem anotaÃ§Ã£o: **132**; arquivos sem ocorrÃªncias sÃ£o omitidos das seÃ§Ãµes 2 e 3.
 - Erros de typecheck no momento da geraÃ§Ã£o: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
 ## Como interpretar
@@ -34,12 +34,14 @@ interface SwaggerInterceptorRequest {
 
 ### [src/modules/auditHistory/auditHistory.repository.ts](../src/modules/auditHistory/auditHistory.repository.ts)
 
-#### L4 â€” interface AuditSummaryRow
+#### L5 â€” interface AuditSummaryRow
 
 ```ts
 interface AuditSummaryRow {
   audit_id: number;
   entity_type: string;
+  entity_id: string;
+  note: string | null;
   action_type: string;
   user_id: number | null;
   actor_name: string | null;
@@ -47,7 +49,7 @@ interface AuditSummaryRow {
 }
 ```
 
-#### L13 â€” interface AuditCountRow
+#### L16 â€” interface AuditCountRow
 
 ```ts
 interface AuditCountRow {
@@ -55,7 +57,7 @@ interface AuditCountRow {
 }
 ```
 
-#### L17 â€” interface AuditHistoryDetailRow
+#### L20 â€” interface AuditHistoryDetailRow
 
 ```ts
 interface AuditHistoryDetailRow {
@@ -115,10 +117,17 @@ export interface AuditHistoryQuery {
   page?: number;
   limit?: number;
   entityType?: AuditEntityType;
+  from?: string;
+  to?: string;
+  user?: string;
+  actionType?: string;
+  search?: string;
+  order?: "asc" | "desc";
+  format?: "xlsx";
 }
 ```
 
-#### L9 â€” interface AuditActor
+#### L16 â€” interface AuditActor
 
 ```ts
 export interface AuditActor {
@@ -128,7 +137,7 @@ export interface AuditActor {
 }
 ```
 
-#### L15 â€” interface AuditHistorySummary
+#### L22 â€” interface AuditHistorySummary
 
 ```ts
 export interface AuditHistorySummary {
@@ -136,13 +145,14 @@ export interface AuditHistorySummary {
   /** Valor persistido em `audit_history.entity_type`; histórico pode estar fora do catálogo. */
   entity_type: string;
   entity_type_label: string;
+  description: string;
   action_type: string; // histórico pode conter ações fora do catálogo atual
   actor: AuditActor;
   occurred_at: string;
 }
 ```
 
-#### L25 â€” interface AuditHistoryDetail
+#### L33 â€” interface AuditHistoryDetail
 
 ```ts
 export interface AuditHistoryDetail {
@@ -165,7 +175,7 @@ export interface AuditHistoryDetail {
 }
 ```
 
-#### L44 â€” interface AuditHistoryListResponse
+#### L52 â€” interface AuditHistoryListResponse
 
 ```ts
 export interface AuditHistoryListResponse {
@@ -3474,6 +3484,10 @@ interface GroupedIssues {
 
 - L1 â€” variÃ¡vel: `openapiBase`
 
+### [src/docs/paths/auditHistory.ts](../src/docs/paths/auditHistory.ts)
+
+- L4 â€” variÃ¡vel: `xlsxType`
+
 ### [src/docs/paths/index.ts](../src/docs/paths/index.ts)
 
 - L13 â€” variÃ¡vel: `paths`
@@ -3491,8 +3505,8 @@ interface GroupedIssues {
 
 - L1 â€” variÃ¡vel: `AuditActor`
 - L11 â€” variÃ¡vel: `AuditHistorySummary`
-- L29 â€” variÃ¡vel: `AuditHistoryListResponse`
-- L40 â€” variÃ¡vel: `AuditHistoryDetail`
+- L41 â€” variÃ¡vel: `AuditHistoryListResponse`
+- L52 â€” variÃ¡vel: `AuditHistoryDetail`
 
 ### [src/docs/schemas/auth.ts](../src/docs/schemas/auth.ts)
 
@@ -3679,25 +3693,33 @@ interface GroupedIssues {
 
 ### [src/modules/auditHistory/auditHistory.controller.ts](../src/modules/auditHistory/auditHistory.controller.ts)
 
-- L12 â€” variÃ¡vel: `parsed`
-- L25 â€” variÃ¡vel: `id`
-- L31 â€” variÃ¡vel: `detail`
-- L43 â€” variÃ¡vel: `protocol`
-- L48 â€” variÃ¡vel: `logs`
+- L13 â€” variÃ¡vel: `parsed`
+- L20 â€” variÃ¡vel: `workbook`
+- L34 â€” variÃ¡vel: `id`
+- L40 â€” variÃ¡vel: `detail`
+- L52 â€” variÃ¡vel: `protocol`
+- L57 â€” variÃ¡vel: `logs`
+
+### [src/modules/auditHistory/auditHistory.presentation.ts](../src/modules/auditHistory/auditHistory.presentation.ts)
+
+- L1 â€” variÃ¡vel: `AUDIT_TIME_ZONE`
 
 ### [src/modules/auditHistory/auditHistory.repository.ts](../src/modules/auditHistory/auditHistory.repository.ts)
 
-- L36 â€” variÃ¡vel: `query`
-- L52 â€” variÃ¡vel: `totalRow`
-- L53 â€” parÃ¢metro: `builder`
-- L53 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
-- L60 â€” variÃ¡vel: `total`
-- L62 â€” variÃ¡vel: `page`
-- L63 â€” variÃ¡vel: `limit`
-- L64 â€” variÃ¡vel: `offset`
-- L65 â€” variÃ¡vel: `items`
-- L123 â€” parÃ¢metro: `rows`
-- L123 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
+- L36 â€” variÃ¡vel: `ACTOR_NAME`
+- L42 â€” retorno da funÃ§Ã£o: `filteredAuditHistory()`
+- L43 â€” variÃ¡vel: `query`
+- L62 â€” variÃ¡vel: `pattern`
+- L63 â€” parÃ¢metro: `search`
+- L63 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
+- L65 â€” variÃ¡vel: `column`
+- L79 â€” retorno da funÃ§Ã£o: `selectAuditHistory()`
+- L80 â€” variÃ¡vel: `order`
+- L99 â€” variÃ¡vel: `page`
+- L100 â€” variÃ¡vel: `limit`
+- L101 â€” variÃ¡vel: `[items, count]`
+- L169 â€” parÃ¢metro: `rows`
+- L169 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
 
 ### [src/modules/auditHistory/auditHistory.router.ts](../src/modules/auditHistory/auditHistory.router.ts)
 
@@ -3708,33 +3730,46 @@ interface GroupedIssues {
 ### [src/modules/auditHistory/auditHistory.schema.ts](../src/modules/auditHistory/auditHistory.schema.ts)
 
 - L5 â€” variÃ¡vel: `optionalPositiveInt`
-- L9 â€” variÃ¡vel: `auditEntityNames`
-- L11 â€” variÃ¡vel: `auditHistoryQuerySchema`
-- L18 â€” parÃ¢metro: `query`
-- L18 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
-- L22 â€” parÃ¢metro: `query`
-- L22 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
-- L26 â€” parÃ¢metro: `query`
-- L26 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
-- L30 â€” parÃ¢metro: `query`
-- L30 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
+- L6 â€” variÃ¡vel: `optionalDate`
+- L8 â€” parÃ¢metro: `value`
+- L8 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
+- L13 â€” retorno da funÃ§Ã£o: `optionalFilterText()`
+- L19 â€” parÃ¢metro: `value`
+- L19 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
+- L27 â€” variÃ¡vel: `auditEntityNames`
+- L29 â€” variÃ¡vel: `auditHistoryQuerySchema`
+- L43 â€” parÃ¢metro: `{ from, to }`
+- L43 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
+- L47 â€” parÃ¢metro: `query`
+- L47 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
 
 ### [src/modules/auditHistory/auditHistory.service.ts](../src/modules/auditHistory/auditHistory.service.ts)
 
-- L21 â€” variÃ¡vel: `{ items, total }`
-- L23 â€” parÃ¢metro: `row`
-- L23 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
-- L49 â€” variÃ¡vel: `occurredAt`
-- L51 â€” variÃ¡vel: `userId`
-- L73 â€” variÃ¡vel: `row`
-- L89 â€” variÃ¡vel: `normalized`
-- L90 â€” variÃ¡vel: `isManagerLike`
-- L92 â€” variÃ¡vel: `request`
-- L106 â€” variÃ¡vel: `isAssignee`
-- L108 â€” variÃ¡vel: `isMappingAssignee`
-- L120 â€” variÃ¡vel: `rows`
-- L121 â€” parÃ¢metro: `row`
-- L121 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
+- L40 â€” variÃ¡vel: `rows`
+- L47 â€” variÃ¡vel: `{ items, total }`
+- L59 â€” variÃ¡vel: `occurredAt`
+- L61 â€” variÃ¡vel: `userId`
+- L83 â€” variÃ¡vel: `row`
+- L99 â€” variÃ¡vel: `normalized`
+- L100 â€” variÃ¡vel: `isManagerLike`
+- L102 â€” variÃ¡vel: `request`
+- L116 â€” variÃ¡vel: `isAssignee`
+- L118 â€” variÃ¡vel: `isMappingAssignee`
+- L130 â€” variÃ¡vel: `rows`
+- L131 â€” parÃ¢metro: `row`
+- L131 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
+
+### [src/modules/auditHistory/auditHistory.xlsx.ts](../src/modules/auditHistory/auditHistory.xlsx.ts)
+
+- L5 â€” variÃ¡vel: `MAX_DATA_ROWS_PER_SHEET`
+- L6 â€” variÃ¡vel: `dateFormatter`
+- L13 â€” variÃ¡vel: `workbook`
+- L14 â€” variÃ¡vel: `sheetCount`
+- L15 â€” variÃ¡vel: `sheetIndex`
+- L16 â€” variÃ¡vel: `sheet`
+- L27 â€” variÃ¡vel: `start`
+- L28 â€” variÃ¡vel: `end`
+- L29 â€” variÃ¡vel: `log`
 
 ### [src/modules/auth/auth.controller.ts](../src/modules/auth/auth.controller.ts)
 

@@ -1890,6 +1890,7 @@
           "audit_id",
           "entity_type",
           "entity_type_label",
+          "description",
           "action_type",
           "actor",
           "occurred_at"
@@ -1902,6 +1903,10 @@
             "example": "request"
           },
           "entity_type_label": { "type": "string", "example": "Usuários" },
+          "description": {
+            "type": "string",
+            "description": "Nota do evento ou referência à entidade auditada."
+          },
           "action_type": { "type": "string", "example": "request.status_change" },
           "actor": { "$ref": "#/components/schemas/AuditActor" },
           "occurred_at": { "type": "string", "format": "date-time" }
@@ -4877,7 +4882,7 @@
       "get": {
         "tags": ["Auditoria"],
         "summary": "Listar trilha de auditoria",
-        "description": "Lista paginada dos eventos de auditoria, ordenada por `occurred_at DESC`. Query é estrita (parâmetro desconhecido → `400`). `total` é a contagem antes da paginação; `page`/`limit` ecoam os valores aplicados. Perfis: Administrador ou Gestor. Respostas com `Cache-Control: private, no-store`.",
+        "description": "Lista eventos de auditoria em ordem de data e ID. O total é calculado antes da paginação. Com format=xlsx, retorna todos os eventos correspondentes, na mesma ordem, sem aplicar page ou limit. Perfis: Administrador ou Gestor. Respostas com Cache-Control: private, no-store.",
         "operationId": "listAuditHistory",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -4902,14 +4907,53 @@
               "type": "string",
               "enum": ["user", "prioritization", "request", "mapping", "settings", "pending_item"]
             }
-          }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Data inicial inclusiva em Brasília.",
+            "schema": { "type": "string", "format": "date" }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Data final inclusiva em Brasília.",
+            "schema": { "type": "string", "format": "date" }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "description": "Trecho literal do nome do usuário ou Sistema.",
+            "schema": { "type": "string", "minLength": 1, "maxLength": 200 }
+          },
+          {
+            "name": "actionType",
+            "in": "query",
+            "description": "Código da ação, por exemplo request.assign.",
+            "schema": { "type": "string", "minLength": 1, "maxLength": 100 }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Busca literal por usuário, códigos de ação e entidade, identificadores ou descrição.",
+            "schema": { "type": "string", "minLength": 1, "maxLength": 200 }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["asc", "desc"], "default": "desc" }
+          },
+          { "name": "format", "in": "query", "schema": { "type": "string", "enum": ["xlsx"] } }
         ],
         "responses": {
           "200": {
-            "description": "Página de eventos.",
+            "description": "Página de eventos ou planilha Excel com todos os resultados.",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/AuditHistoryListResponse" }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": { "type": "string", "format": "binary" }
               }
             }
           },
