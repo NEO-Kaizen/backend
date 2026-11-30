@@ -203,8 +203,9 @@ desfecho da Triagem, pendências/RN-010 e revisão de campos. A atualização do
 
 - `system_settings.duplicate_detection_enabled` nasce `false`. O seed de
   desenvolvimento (`seeds/requester_request/014_duplicate_detection.js`) liga a
-  flag para demonstração. Produção permanece desligada até o canário de RN04 e
-  a calibração (issue #213).
+  flag para demonstração. Produção permanece desligada até o canário de RN04 e a
+  calibração da issue #213; depois do canário, a flag pode ser ligada em
+  staging, mas permanece desligada em produção até o piloto (issue #213).
 - `categories.is_publicly_listable` nasce `false` para cadastros novos; a
   migration liga as categorias existentes.
 - `statuses.is_duplicate_corpus_eligible` nasce `true`; os desfechos 10, 13, 17
@@ -250,9 +251,14 @@ nenhuma = resto
 ```
 
 Com um único candidato, a margem é satisfeita (segundo = 0) e o piso decide. A
-configuração provisória desta fatia é `piso = 0,34`, `margem = 1,15`, versão
-`provisional-v1`; a calibração com conjunto rotulado é pré-requisito para ligar
-a flag (issue #213). Não existe limiar absoluto universal de 0,80.
+configuração foi calibrada na issue #213 com o conjunto rotulado em
+`scripts/duplicates/calibration-dataset.json` e a varredura de piso/margem em
+`npm run duplicates:calibrate`; a versão adotada é `calibrated-v1`, com
+`piso = 0,48` e `margem = 1,24`, documentada em
+`docs/operations/duplicate-detection-calibration.md`. A faixa varrida foi piso
+`0,20`–`0,48` e margem `1,10`–`1,30`. A recalibração com uma amostra rotulada
+do corpus real é pré-requisito para ligar a flag em produção. Não existe limiar
+absoluto universal de 0,80.
 
 - **Alta:** "Possível duplicidade", até **3** itens.
 - **Média:** "Características em comum", até **5** itens.
@@ -271,7 +277,7 @@ registra as regras de negócio.
   `period`, sem Protocolo, medida de Similaridade, total, contagem, Notas internas, Triagem,
   Prioridade, Responsável, Anexos ou PII de terceiros;
 - a faixa de confiança (`high`, `medium` ou `none`) aplica piso e margem da
-  configuração provisória e limita a 3 itens em `high` e 5 em `medium`;
+  configuração `calibrated-v1` e limita a 3 itens em `high` e 5 em `medium`;
 - flag desligada, índice indisponível ou falha de busca degradam para `none`
   com lista vazia; o limite de requisições por IP segue a especificação.
 
@@ -296,7 +302,69 @@ registra as regras de negócio.
 - O canário de RN04 (issue #213) deve provar que termo raro, chave proibida e
   PII não aparecem no DTO, no índice ou no log.
 
-## Fora do escopo desta fatia
+## Ativação controlada (issue #213)
 
-- Marcação de duplicidade do RF25.
-- Canário, calibração e carga (issue #213).
+### Canário de RN04
+
+O canário cria uma Solicitação restrita com um termo raro e PII em campo
+interno, publica o corpus e executa a busca com o termo raro e com a PII. O
+teste `tests/db/duplicates.canary.test.ts` falha se o termo raro, uma chave
+proibida do DTO ou o valor de PII aparecer no DTO, no índice ou no log. A
+projeção da restrita fica suprimida com motivo `restricted_request` e a busca
+degrada para `none` com lista vazia.
+
+### Calibração
+
+A calibração é offline e reproduzível:
+
+- conjunto rotulado em `scripts/duplicates/calibration-dataset.json`;
+- varredura pura em `src/modules/duplicates/calibration.ts`;
+- script operacional `npm run duplicates:calibrate`, que monta o índice
+  MiniSearch real, executa as consultas rotuladas e grava
+  `docs/operations/duplicate-detection-calibration.md`.
+
+A configuração adotada é `calibrated-v1` (`piso = 0,48`, `margem = 1,24`),
+registrada em `DUPLICATE_CONFIDENCE_CONFIG`. A recalibração com uma amostra
+rotulada do corpus real é pré-requisito para ligar a flag em produção.
+
+### Carga
+
+O teste de carga `npm run duplicates:load` constrói 50 mil projeções sintéticas,
+reconstrói o índice e executa 5 clientes concorrentes com 200 consultas cada,
+medindo p95 e memória. O resultado fica em
+`docs/operations/duplicate-detection-load.md`. Ele **não** roda no CI
+(`npm run verify`), por decisão do issue pai #208.
+
+Resultado da última execução: p95 de 421,68 ms (critério ≤ 800 ms), RSS de
+340,83 MB após o rebuild e 866,70 MB ao final das consultas.
+
+### Rollout
+
+1. Canário de RN04 verde e calibração registrada.
+2. Ligar a flag em **staging** (`duplicate_detection_enabled = true`) e rodar o
+   canário contra o corpus real.
+3. **Produção permanece desligada** até o piloto; a ligação em produção exige
+   recalibração com amostra rotulada do corpus real e aprovação do piloto.
+4. A janela de concluídas começa em 3 meses e pode ser ajustada pelo
+   Administrador (1..36) conforme o piloto.
+
+O passo 2 é uma operação no ambiente deployado, fora deste repositório: fica
+posterior ao merge, com a evidência anexada à #213 quando executado, conforme
+ADR 0006. Produção permanece desligada até o piloto.
+
+### Riscos conhecidos
+
+- A faixa **alta** é conservadora na versão `calibrated-v1` (recall de 13% no
+  conjunto rotulado): a maioria dos alertas sai como **média**, porque a
+  normalização `score / (score + 1)` satura e a margem exige isolamento do topo.
+  Recalibrar com corpus real antes do piloto.
+- A memória do índice in-process para 50 mil documentos fica próxima de 0,9 GB
+  em cenários de carga; o ADR 0004 já prevê migração para um motor externo se a
+  escala crescer.
+- O gate de PII é conservador mas não valida dígito verificador de CPF/CNPJ e
+  não detecta nomes próprios sem contexto; por isso a flag nasce desligada e o
+  canário é obrigatório.
+- O conjunto rotulado da calibração é sintético e pequeno; as métricas são
+  indicativas do mecanismo, não da qualidade final.
+- A defasagem do índice é de 30–60 s; alertas podem não refletir Solicitações
+  recém-criadas.
