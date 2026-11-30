@@ -348,6 +348,10 @@ Resultado da última execução: p95 de 421,68 ms (critério ≤ 800 ms), RSS de
 4. A janela de concluídas começa em 3 meses e pode ser ajustada pelo
    Administrador (1..36) conforme o piloto.
 
+O passo 2 é uma operação no ambiente deployado, fora deste repositório: fica
+posterior ao merge, com a evidência anexada à #213 quando executado, conforme
+ADR 0006. Produção permanece desligada até o piloto.
+
 ### Riscos conhecidos
 
 - A faixa **alta** é conservadora na versão `calibrated-v1` (recall de 13% no
