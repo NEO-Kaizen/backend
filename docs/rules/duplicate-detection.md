@@ -335,8 +335,8 @@ medindo p95 e memória. O resultado fica em
 `docs/operations/duplicate-detection-load.md`. Ele **não** roda no CI
 (`npm run verify`), por decisão do issue pai #208.
 
-Resultado da última execução: p95 de 284,21 ms (critério ≤ 800 ms), RSS de
-335,89 MB após o rebuild e 898,56 MB ao final das consultas.
+Resultado da última execução: p95 de 421,68 ms (critério ≤ 800 ms), RSS de
+340,83 MB após o rebuild e 866,70 MB ao final das consultas.
 
 ### Rollout
 

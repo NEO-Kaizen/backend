@@ -16,7 +16,12 @@ import { resolve } from "node:path";
 import { MiniSearchIndex } from "../../src/modules/duplicates/miniSearchIndex.ts";
 import { buildDuplicateQuery } from "../../src/modules/duplicates/query.ts";
 import { DUPLICATE_SEARCH_LIMIT } from "../../src/modules/duplicates/similarityIndex.ts";
-import { readOption } from "./options.mjs";
+import {
+  readOption,
+  formatMs,
+  DUPLICATE_LOAD_P95_LIMIT_MS,
+  DUPLICATE_LOAD_MEMORY_LIMIT_MB,
+} from "./options.mjs";
 
 const ROOT_DIR = fileURLToPath(new URL("../../", import.meta.url));
 const DEFAULT_OUTPUT = resolve(ROOT_DIR, "docs/operations/duplicate-detection-load.md");
@@ -72,10 +77,6 @@ function percentile(sortedValues, percentile) {
   return sortedValues[Math.max(0, Math.min(sortedValues.length - 1, index))];
 }
 
-function formatMs(value) {
-  return `${value.toFixed(2)} ms`;
-}
-
 function formatMb(bytes) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
@@ -119,11 +120,15 @@ const latencies = [];
 let totalHits = 0;
 const queryStart = process.hrtime.bigint();
 
+// Cada cliente é uma promise independente; o "await setImmediate" cede o
+// controle ao event loop entre as consultas, de modo que os 5 clientes
+// intercalam de fato em vez de executarem em série.
 const clientRuns = Array.from({ length: clients }, (_, clientIndex) =>
   (async () => {
     for (let queryIndex = 0; queryIndex < queriesPerClient; queryIndex += 1) {
       const globalIndex = clientIndex * queriesPerClient + queryIndex;
       const queryText = buildDuplicateQuery(makeDemand(globalIndex));
+      await new Promise((resolve) => setImmediate(resolve));
       const start = process.hrtime.bigint();
       const hits = searchIndex.search(queryText, DUPLICATE_SEARCH_LIMIT);
       const elapsed = Number(process.hrtime.bigint() - start) / 1e6;
@@ -207,8 +212,8 @@ lexical de ponta a ponta.
 
 ## Critério de aceite
 
-- p95 da busca <= 800 ms: ${summary.p95Ms <= 800 ? "APROVADO" : "REPROVADO"} (${formatMs(summary.p95Ms)}).
-- Rebuild em memória compatível com a estimativa do ADR 0004 (0,5 a 0,8 GB para 50 mil documentos): ${summary.memoryRssAfterRebuildMb <= 1024 ? "APROVADO" : "ATENCAO"} (${formatMb(summary.memoryRssAfterRebuildMb * 1024 * 1024)} de RSS).
+- p95 da busca <= ${DUPLICATE_LOAD_P95_LIMIT_MS} ms: ${summary.p95Ms <= DUPLICATE_LOAD_P95_LIMIT_MS ? "APROVADO" : "REPROVADO"} (${formatMs(summary.p95Ms)}).
+- Rebuild em memória compatível com a estimativa do ADR 0004 (0,5 a 0,8 GB para 50 mil documentos): ${summary.memoryRssAfterRebuildMb <= DUPLICATE_LOAD_MEMORY_LIMIT_MB ? "APROVADO" : "ATENCAO"} (${summary.memoryRssAfterRebuildMb.toFixed(1)} MB de RSS).
 
 ## Limitações
 

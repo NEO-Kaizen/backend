@@ -1,5 +1,6 @@
 /**
- * Opções de linha de comando compartilhadas pelos scripts de duplicidade.
+ * Opções de linha de comando e utilitários compartilhados pelos scripts de
+ * duplicidade.
  */
 export function readOption(name, fallback, argv = process.argv) {
   const index = argv.indexOf(name);
@@ -10,3 +11,10 @@ export function readOption(name, fallback, argv = process.argv) {
   }
   return value;
 }
+
+export function formatMs(value) {
+  return `${value.toFixed(2)} ms`;
+}
+
+export const DUPLICATE_LOAD_P95_LIMIT_MS = 800;
+export const DUPLICATE_LOAD_MEMORY_LIMIT_MB = 1024;

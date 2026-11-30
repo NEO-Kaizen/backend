@@ -57,26 +57,61 @@ async function createRequest(payload: CreateRequestPayload): Promise<CreateReque
   return response.body;
 }
 
-const FORBIDDEN_DTO_KEYS = [
-  "protocol",
-  "requestId",
-  "request_id",
-  "id",
-  "description",
-  "problem",
-  "expectedResult",
-  "expected_result",
-  "justification",
-  "handlesRestrictedInfo",
-  "handles_restricted_info",
-  "requesterName",
-  "requester_name",
-  "requesterEmail",
-  "requester_email",
-  "requesterUserId",
-  "requester_user_id",
-];
+describe("DB — canário de RN04: Acompanhamento (issue #213)", () => {
+  it("GET /requests/:protocol/duplicates não vaza a restrita no DTO", async () => {
+    const payload = makeRequestPayload();
+    payload.demand.title = `Canário ${RARE_TERM}`;
+    payload.demand.description = `Descrição interna com ${RARE_TERM} e ${PII_CPF}.`;
+    payload.complementary = {
+      ...payload.complementary,
+      handlesRestrictedInfo: `Contém dados sensíveis: ${PII_EMAIL}, ${PII_CPF}.`,
+    };
 
+    const restricted = await createRequest(payload);
+    const neighbor = await createRequest(makeRequestPayload());
+
+    const request = await testDb("requests").where({ protocol: restricted.protocol }).first();
+    const projection = await testDb("request_public_projections")
+      .where({ request_id: request.request_id })
+      .first();
+    expect(projection).toMatchObject({
+      publication_status: "suppressed",
+      suppression_reason: "restricted_request",
+    });
+
+    await rebuildDuplicateIndex();
+
+    const identity = JSON.stringify({
+      name: payload.requester.fullName,
+      email: payload.requester.corporateEmail,
+    });
+    const client = new TestClient(server.baseUrl);
+    const response = await client.get(`/requests/${neighbor.protocol}/duplicates`, {
+      "x-requester-identity": identity,
+    });
+
+    const bodyText = JSON.stringify(response.body);
+    expect(bodyText).not.toContain(RARE_TERM);
+    expect(bodyText).not.toContain(PII_EMAIL);
+    expect(bodyText).not.toContain(PII_CPF);
+    expect(bodyText).not.toContain(PII_PHONE);
+    expect(bodyText).not.toContain(restricted.protocol);
+
+    if (response.status === 200) {
+      const body = response.body as { items: Record<string, unknown>[] };
+      for (const item of body.items) {
+        expect(Object.keys(item).sort()).toEqual([
+          "category",
+          "period",
+          "publicId",
+          "status",
+          "summary",
+          "title",
+        ]);
+      }
+    }
+  });
+});
 describe("DB — canário de RN04 (issue #213)", () => {
   it("não vaza termo raro, PII ou chaves proibidas em DTO, índice ou log", async () => {
     const consoleSpies = ["log", "warn", "error", "info", "debug"].map((method) => {
@@ -153,7 +188,25 @@ describe("DB — canário de RN04 (issue #213)", () => {
     expect(checkBodyText).not.toContain(PII_EMAIL);
     expect(checkBodyText).not.toContain(PII_CPF);
     expect(checkBodyText).not.toContain(PII_PHONE);
-    for (const key of FORBIDDEN_DTO_KEYS) {
+    for (const key of [
+      "protocol",
+      "requestId",
+      "request_id",
+      "id",
+      "description",
+      "problem",
+      "expectedResult",
+      "expected_result",
+      "justification",
+      "handlesRestrictedInfo",
+      "handles_restricted_info",
+      "requesterName",
+      "requester_name",
+      "requesterEmail",
+      "requester_email",
+      "requesterUserId",
+      "requester_user_id",
+    ]) {
       expect(checkBodyText).not.toContain(`"${key}"`);
     }
 

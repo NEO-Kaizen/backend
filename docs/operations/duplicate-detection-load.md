@@ -1,6 +1,6 @@
 # Teste de carga da detecção de duplicidade (RF16)
 
-Gerado por npm run duplicates:load em 2026-11-29T03:27:15.145Z.
+Gerado por npm run duplicates:load em 2026-11-30T01:00:14.469Z.
 
 ## Parâmetros
 
@@ -18,15 +18,15 @@ lexical de ponta a ponta.
 
 | Métrica                   | Valor           |
 | ------------------------- | --------------- |
-| Tempo de rebuild          | 4026.50 ms      |
-| Tempo total das consultas | 396710.78 ms    |
-| Vazão                     | 2.5 consultas/s |
-| Latência mínima           | 79.15 ms        |
-| Latência p50              | 368.22 ms       |
-| Latência p95              | 713.49 ms       |
-| Latência p99              | 942.03 ms       |
-| Latência máxima           | 1766.84 ms      |
-| Latência média            | 396.45 ms       |
+| Tempo de rebuild          | 3565.36 ms      |
+| Tempo total das consultas | 314702.22 ms    |
+| Vazão                     | 3.2 consultas/s |
+| Latência mínima           | 79.25 ms        |
+| Latência p50              | 307.82 ms       |
+| Latência p95              | 421.68 ms       |
+| Latência p99              | 536.52 ms       |
+| Latência máxima           | 695.62 ms       |
+| Latência média            | 311.97 ms       |
 | Total de hits retornados  | 20.000          |
 
 ## Memória
@@ -34,13 +34,13 @@ lexical de ponta a ponta.
 | Momento           | Heap usado | RSS      |
 | ----------------- | ---------- | -------- |
 | Antes do rebuild  | 33.0 MB    | -        |
-| Após o rebuild    | 203.4 MB   | 339.4 MB |
-| Após as consultas | 282.2 MB   | 860.2 MB |
+| Após o rebuild    | 205.4 MB   | 340.8 MB |
+| Após as consultas | 505.6 MB   | 866.7 MB |
 
 ## Critério de aceite
 
-- p95 da busca <= 800 ms: APROVADO (713.49 ms).
-- Rebuild em memória compatível com a estimativa do ADR 0004 (0,5 a 0,8 GB para 50 mil documentos): APROVADO (339.4 MB de RSS).
+- p95 da busca <= 800 ms: APROVADO (421.68 ms).
+- Rebuild em memória compatível com a estimativa do ADR 0004 (0,5 a 0,8 GB para 50 mil documentos): APROVADO (340.8 MB de RSS).
 
 ## Limitações
 
