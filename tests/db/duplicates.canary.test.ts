@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cleanupTestUploads,
   startTestServer,
@@ -25,10 +25,59 @@ const PII_EMAIL = "canario.pii@example.com";
 const PII_CPF = "123.456.789-00";
 const PII_PHONE = "+55 11 91234-5678";
 
+interface LogCapture {
+  logs: string[];
+  restore: () => void;
+}
+
+/**
+ * Captura console.* e também stdout/stderr, cobrindo transportes de log que não
+ * passam pelo console. O restore é registrado no afterEach para valer mesmo se
+ * uma asserção falhar.
+ */
+function captureLogOutput(): LogCapture {
+  const logs: string[] = [];
+  const consoleMethods = ["log", "warn", "error", "info", "debug"] as const;
+  const consoleSpies = consoleMethods.map((method) =>
+    vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+      logs.push(args.map((value) => String(value)).join(" "));
+    }),
+  );
+  const streamSpies = [process.stdout, process.stderr].map((stream) =>
+    vi.spyOn(stream, "write").mockImplementation((chunk: unknown) => {
+      logs.push(String(chunk));
+      return true;
+    }),
+  );
+
+  return {
+    logs,
+    restore: () => {
+      for (const spy of [...consoleSpies, ...streamSpies]) {
+        spy.mockRestore();
+      }
+    },
+  };
+}
+
+function expectNoSensitiveLog(capture: LogCapture): void {
+  const allLogs = capture.logs.join("\n");
+  expect(allLogs).not.toContain(RARE_TERM);
+  expect(allLogs).not.toContain(PII_EMAIL);
+  expect(allLogs).not.toContain(PII_CPF);
+  expect(allLogs).not.toContain(PII_PHONE);
+}
+
 let server: TestServer;
+let logCapture: LogCapture | undefined;
 
 beforeAll(async () => {
   server = await startTestServer();
+});
+
+afterEach(() => {
+  logCapture?.restore();
+  logCapture = undefined;
 });
 
 beforeEach(async () => {
@@ -58,7 +107,10 @@ async function createRequest(payload: CreateRequestPayload): Promise<CreateReque
 }
 
 describe("DB — canário de RN04: Acompanhamento (issue #213)", () => {
-  it("GET /requests/:protocol/duplicates não vaza a restrita no DTO", async () => {
+  it("GET /requests/:protocol/duplicates não vaza a restrita no DTO nem no log", async () => {
+    const capture = captureLogOutput();
+    logCapture = capture;
+
     const payload = makeRequestPayload();
     payload.demand.title = `Canário ${RARE_TERM}`;
     payload.demand.description = `Descrição interna com ${RARE_TERM} e ${PII_CPF}.`;
@@ -89,6 +141,7 @@ describe("DB — canário de RN04: Acompanhamento (issue #213)", () => {
     const response = await client.get(`/requests/${neighbor.protocol}/duplicates`, {
       "x-requester-identity": identity,
     });
+    expect(response.status).toBe(200);
 
     const bodyText = JSON.stringify(response.body);
     expect(bodyText).not.toContain(RARE_TERM);
@@ -97,34 +150,25 @@ describe("DB — canário de RN04: Acompanhamento (issue #213)", () => {
     expect(bodyText).not.toContain(PII_PHONE);
     expect(bodyText).not.toContain(restricted.protocol);
 
-    if (response.status === 200) {
-      const body = response.body as { items: Record<string, unknown>[] };
-      for (const item of body.items) {
-        expect(Object.keys(item).sort()).toEqual([
-          "category",
-          "period",
-          "publicId",
-          "status",
-          "summary",
-          "title",
-        ]);
-      }
+    const body = response.body as { items: Record<string, unknown>[] };
+    for (const item of body.items) {
+      expect(Object.keys(item).sort()).toEqual([
+        "category",
+        "period",
+        "publicId",
+        "status",
+        "summary",
+        "title",
+      ]);
     }
+
+    expectNoSensitiveLog(capture);
   });
 });
 describe("DB — canário de RN04 (issue #213)", () => {
-  it("não vaza termo raro, PII ou chaves proibidas em DTO, índice ou log", async () => {
-    const consoleSpies = ["log", "warn", "error", "info", "debug"].map((method) => {
-      const spy = vi.spyOn(console, method as "log").mockImplementation(() => {});
-      return { method, spy };
-    });
-
-    const logs: string[] = [];
-    for (const { spy } of consoleSpies) {
-      spy.mockImplementation((...args: unknown[]) => {
-        logs.push(args.map((value) => String(value)).join(" "));
-      });
-    }
+  it("POST /requests/duplicates/check não vaza termo raro, PII ou chaves proibidas no DTO, índice ou log", async () => {
+    const capture = captureLogOutput();
+    logCapture = capture;
 
     const payload = makeRequestPayload();
     payload.demand.title = `Canário ${RARE_TERM}`;
@@ -211,14 +255,6 @@ describe("DB — canário de RN04 (issue #213)", () => {
     }
 
     // Logs capturados não podem conter o termo raro nem a PII.
-    const allLogs = logs.join("\n");
-    expect(allLogs).not.toContain(RARE_TERM);
-    expect(allLogs).not.toContain(PII_EMAIL);
-    expect(allLogs).not.toContain(PII_CPF);
-    expect(allLogs).not.toContain(PII_PHONE);
-
-    for (const { spy } of consoleSpies) {
-      spy.mockRestore();
-    }
+    expectNoSensitiveLog(capture);
   });
 });
