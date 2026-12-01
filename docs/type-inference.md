@@ -82,7 +82,6 @@ export interface StatusRow {
 }
 ```
 
-
 #### L25 — interface AuditHistoryDetailRow
 
 ```ts

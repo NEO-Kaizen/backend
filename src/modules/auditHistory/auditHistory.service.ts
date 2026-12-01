@@ -306,13 +306,9 @@ async function assertRequestCustody(
   ipAddress: string | undefined,
 ): Promise<RequestStatusContext> {
   if (!request) {
-    await denyRequestAccess(
-      protocol.trim(),
-      actor.id,
-      ipAddress,
-      "request:read sem custódia",
-      ["request:read"],
-    );
+    await denyRequestAccess(protocol.trim(), actor.id, ipAddress, "request:read sem custódia", [
+      "request:read",
+    ]);
     throw new AppError("Solicitação não encontrada", 404);
   }
 
@@ -322,13 +318,9 @@ async function assertRequestCustody(
       request.mapping_assignee_user_id,
     ])
   ) {
-    await denyRequestAccess(
-      protocol.trim(),
-      actor.id,
-      ipAddress,
-      "request:read sem custódia",
-      ["request:read"],
-    );
+    await denyRequestAccess(protocol.trim(), actor.id, ipAddress, "request:read sem custódia", [
+      "request:read",
+    ]);
   }
   return request;
 }

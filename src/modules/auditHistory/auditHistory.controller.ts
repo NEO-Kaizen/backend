@@ -69,11 +69,7 @@ export async function getStatusTimesByProtocolController(
   }
   const protocol = parsedParams.data.protocol;
 
-  const result = await getStatusTimesByProtocol(
-    protocol,
-    permissionActorFromRequest(req),
-    req.ip,
-  );
+  const result = await getStatusTimesByProtocol(protocol, permissionActorFromRequest(req), req.ip);
 
   return res.status(200).json(result);
 }

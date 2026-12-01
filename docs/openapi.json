@@ -2001,14 +2001,19 @@
               "user.update_profile",
               "user.update",
               "prioritization.evaluate",
+              "prioritization.access_denied",
               "request.assign",
               "request.reassign",
               "request.unassign",
               "request.status_change",
+              "request.reopen",
               "request.update",
               "request.triage",
               "request.override_status_admin",
+              "request.status_override",
               "request.access_denied",
+              "queue.access_denied",
+              "reports.access_denied",
               "mapping.assign",
               "mapping.save",
               "mapping.complete",
@@ -2017,8 +2022,15 @@
               "pending_item.respond",
               "pending_item.attach",
               "pending_item.validate",
-              "pending_item.reopen"
+              "pending_item.reopen",
+              "profile.create",
+              "profile.update",
+              "profile.activate",
+              "profile.deactivate",
+              "profile.duplicate"
             ],
+            "example": "request.status_change"
+          },
           "actor": { "$ref": "#/components/schemas/AuditActor" },
           "occurred_at": {
             "type": "string",
@@ -2072,14 +2084,19 @@
               "user.update_profile",
               "user.update",
               "prioritization.evaluate",
+              "prioritization.access_denied",
               "request.assign",
               "request.reassign",
               "request.unassign",
               "request.status_change",
+              "request.reopen",
               "request.update",
               "request.triage",
               "request.override_status_admin",
+              "request.status_override",
               "request.access_denied",
+              "queue.access_denied",
+              "reports.access_denied",
               "mapping.assign",
               "mapping.save",
               "mapping.complete",
@@ -2088,7 +2105,12 @@
               "pending_item.respond",
               "pending_item.attach",
               "pending_item.validate",
-              "pending_item.reopen"
+              "pending_item.reopen",
+              "profile.create",
+              "profile.update",
+              "profile.activate",
+              "profile.deactivate",
+              "profile.duplicate"
             ],
             "example": "request.status_change"
           },
@@ -6341,7 +6363,17 @@
             "description": "Filtra pelo tipo de entidade auditada.",
             "schema": {
               "type": "string",
-              "enum": ["user", "prioritization", "request", "mapping", "settings", "pending_item"],
+              "enum": [
+                "user",
+                "prioritization",
+                "request",
+                "queue",
+                "reports",
+                "mapping",
+                "settings",
+                "pending_item",
+                "profile"
+              ],
               "example": "request"
             }
           }

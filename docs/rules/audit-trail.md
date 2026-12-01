@@ -45,6 +45,7 @@ A reconstrução falha se a trilha for inválida ou não terminar no Status atua
 persistido. As regras de domínio estão em
 [`status-time.md`](status-time.md); o formato e o acesso estão na
 [OpenAPI](../openapi.json).
+
 - A listagem administrativa exige `audit:read`; a Linha do tempo de uma
   solicitação exige `request:read` + Custódia do Responsável da triagem **ou**
   do Designado do mapeamento corrente.
