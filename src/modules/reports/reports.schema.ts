@@ -19,10 +19,7 @@ export const dashboardQuerySchema = z
     message: "A data inicial não pode ser posterior à data final.",
     path: ["from"],
   })
-  .refine(
-    (query) => !query.from || query.from <= new Date().toISOString().slice(0, 10),
-    {
-      message: "A data inicial não pode estar no futuro.",
-      path: ["from"],
-    },
-  ) satisfies z.ZodType<DashboardQuery>;
+  .refine((query) => !query.from || query.from <= new Date().toISOString().slice(0, 10), {
+    message: "A data inicial não pode estar no futuro.",
+    path: ["from"],
+  }) satisfies z.ZodType<DashboardQuery>;

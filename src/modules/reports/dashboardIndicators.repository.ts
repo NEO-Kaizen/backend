@@ -56,7 +56,9 @@ export async function fetchDashboardInactivityThreshold(): Promise<number> {
 
   const threshold = Number(row.inactivity_threshold_ms);
   if (!Number.isSafeInteger(threshold) || threshold <= 0) {
-    throw new Error("system_settings.inactivity_threshold_ms não contém um inteiro positivo seguro.");
+    throw new Error(
+      "system_settings.inactivity_threshold_ms não contém um inteiro positivo seguro.",
+    );
   }
 
   return threshold;

@@ -174,8 +174,7 @@ export async function getDashboardIndicators(
     : oldestRequestDate
       ? toDate(oldestRequestDate)
       : endAt;
-  const startAt =
-    requestedStartAt.getTime() > endAt.getTime() ? endAt : requestedStartAt;
+  const startAt = requestedStartAt.getTime() > endAt.getTime() ? endAt : requestedStartAt;
 
   const [rows, inactivityThresholdMs] = await Promise.all([
     repository.fetchDashboardIndicatorRows(startAt, endAt),
@@ -185,9 +184,7 @@ export async function getDashboardIndicators(
     return matchesCategoryFilter(row, filters) && matchesPriorityFilter(row, filters);
   });
 
-  const createdRows = matchingRows.filter((row) =>
-    isWithinPeriod(row.createdAt, startAt, endAt),
-  );
+  const createdRows = matchingRows.filter((row) => isWithinPeriod(row.createdAt, startAt, endAt));
   const completedRows = matchingRows.filter((row) =>
     isCompletedAtPeriodEnd(
       row.statusAtEndId,
@@ -219,7 +216,8 @@ export async function getDashboardIndicators(
   });
   const handlingDurations = completedRows.flatMap((row) => {
     if (row.statusAtEndEventAt === null || row.firstAssignedAt === null) return [];
-    const duration = toDate(row.statusAtEndEventAt).getTime() - toDate(row.firstAssignedAt).getTime();
+    const duration =
+      toDate(row.statusAtEndEventAt).getTime() - toDate(row.firstAssignedAt).getTime();
     return duration >= 0 ? [duration] : [];
   });
   const granularity = selectGranularity(startAt, endAt);
@@ -233,9 +231,7 @@ export async function getDashboardIndicators(
   }
   for (const row of completedRows) {
     if (row.statusAtEndEventAt !== null && isWithinPeriod(row.statusAtEndEventAt, startAt, endAt)) {
-      const period = timeSeriesByPeriod.get(
-        bucketKey(toDate(row.statusAtEndEventAt), granularity),
-      );
+      const period = timeSeriesByPeriod.get(bucketKey(toDate(row.statusAtEndEventAt), granularity));
       if (period) period.completed += 1;
     }
   }
@@ -354,9 +350,8 @@ export async function getDashboardIndicators(
         backlogAtStartRows.length + createdRows.length,
       ),
       unassigned: openAtEndRows.filter((row) => !row.assignedAtEnd).length,
-      stale: openAtEndRows.filter(
-        (row) => toDate(row.lastActivityAt).getTime() < inactivityCutoff,
-      ).length,
+      stale: openAtEndRows.filter((row) => toDate(row.lastActivityAt).getTime() < inactivityCutoff)
+        .length,
     },
     strategic: {
       inflowVsCompletion: timeSeries,
@@ -366,8 +361,7 @@ export async function getDashboardIndicators(
       priorityCreated: [...priorityCounts.values()]
         .sort(
           (left, right) =>
-            (left.order ?? Number.POSITIVE_INFINITY) -
-            (right.order ?? Number.POSITIVE_INFINITY),
+            (left.order ?? Number.POSITIVE_INFINITY) - (right.order ?? Number.POSITIVE_INFINITY),
         )
         .map(({ order: _order, ...item }) => item),
       categoryPareto,
