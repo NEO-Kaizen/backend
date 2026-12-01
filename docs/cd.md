@@ -3,8 +3,9 @@
 Workflow de entrega contínua do `NEO-Kaizen/backend` (issue #137). O CI que o
 dispara está no `ci.yml` e foi entregue pela issue #143.
 
-O CD publica o backend na mesma VM em dois ambientes: **produção** (`main`) e
-**staging** (`homolog`). Sem Docker e sem build na VM: o runner do GitHub monta o
+O CD publica o backend na mesma VM em dois ambientes: **staging** (`homolog`,
+deploy **automático** a cada push) e **produção** (`main`, deploy **manual** via
+`workflow_dispatch`). Sem Docker e sem build na VM: o runner do GitHub monta o
 artefato, conecta na VPN, envia o pacote por SSH e o `deploy.sh` o aplica no
 diretório do ambiente. O processo roda como serviço de usuário (`systemd --user`),
 sem `sudo` **na VM**. O runner usa `sudo` para instalar o OpenVPN, abrir o túnel e
@@ -103,14 +104,14 @@ primeira publicação.
 | `deploy`  | baixa o artifact, instala e conecta o OpenVPN, configura SSH, envia `release.tgz`, executa `deploy.sh` na VM e publica o resumo. Usa os segredos do repositório.                          |
 
 O job `deploy` só roda se o `gate` e o `package` passaram, ou em rollback manual.
-Em um `workflow_run`, `main` vira o alvo produção e `homolog` vira o alvo staging;
-no disparo manual o alvo vem do input `target`. O `gate` também impede deploys
-fora de ordem: quando um `workflow_run` antigo termina depois de um commit mais
-novo na branch, o SHA não é mais o topo e o deploy é pulado. O `deploy` repete
-essa checagem com a API do GitHub imediatamente antes de publicar. O `concurrency`
-fica só no job `deploy`, com um grupo por alvo (`cd-production`/`cd-staging`),
-então os PRs que rodam o `verify` não entram na fila e um deploy de staging não
-bloqueia produção.
+O `workflow_run` só dispara para push na `homolog` (staging automático); produção
+é sempre manual, com o alvo vindo do input `target`. O `gate` também impede
+deploys fora de ordem: quando um `workflow_run` antigo termina depois de um commit
+mais novo na branch, o SHA não é mais o topo e o deploy é pulado. O `deploy`
+repete essa checagem com a API do GitHub imediatamente antes de publicar. O
+`concurrency` fica só no job `deploy`, com um grupo por alvo
+(`cd-production`/`cd-staging`), então os PRs que rodam o `verify` não entram na
+fila e um deploy de staging não bloqueia produção.
 
 ## Pré-requisitos (uma única vez, no host)
 
@@ -286,8 +287,8 @@ rede da pessoa, não apenas acesso a esta VM. As proteções abaixo assumem isso
 ### No workflow
 
 - o job `package` e o `verify` não recebem segredos;
-- o `deploy` só roda para `push` na `main` (produção) ou na `homolog` (staging)
-  (`workflow_run.event == 'push'`) ou `workflow_dispatch`;
+- o `deploy` roda para `push` na `homolog` (staging automático) ou por
+  `workflow_dispatch` (staging/produção manual);
 - no disparo manual, o `gate` avalia o topo da branch do alvo (`main`/`homolog`):
   o ref escolhido na UI/API é aceito apenas se o SHA for ancestral e igual ao topo
   daquela branch;
@@ -330,12 +331,13 @@ arquivo.
 
 ## Operação
 
-- **Automático:** merge na `main` → CI verde → CD de produção; merge na `homolog`
-  → CI verde → CD de staging. O `workflow_run` só existe depois que o `ci.yml`
-  estiver na `main`; até lá, use o disparo manual.
+- **Automático (staging):** merge na `homolog` → CI verde → CD de staging. O
+  `workflow_run` só existe depois que o `ci.yml` estiver na `main`; até lá, use o
+  disparo manual.
 - **Manual:** `workflow_dispatch` com `target` (`production`/`staging`), disparado
-  da branch correspondente (`main`/`homolog`), sem input de SHA. O `gate` aceita
-  apenas o topo da branch do alvo e exige CI de `push` verde.
+  da branch correspondente (`main`/`homolog`), sem input de SHA. Produção é
+  **somente** manual. O `gate` aceita apenas o topo da branch do alvo e exige CI
+  de `push` verde.
 - **Sem migrations:** `workflow_dispatch` com `skip_migrations`.
 - **Rollback:** `workflow_dispatch` com `rollback` e o `target` do ambiente (não
   faz build; restaura `.deploy-previous` inteiro daquele ambiente).
@@ -401,7 +403,7 @@ Migrations destrutivas continuam sendo operação de risco (issue #142).
 | ----------------- | ---------------------------------- | ----------------------------------------------------------- |
 | automático        | qualquer falha após o snapshot     | restaura `.deploy-previous` inteiro, reinicia e falha o job |
 | manual, sem build | `workflow_dispatch` `rollback`     | restaura `.deploy-previous` e reinicia                      |
-| manual, com build | `workflow_dispatch` (topo da main) | deploy completo do commit atual da `main`                   |
+| manual, com build | `workflow_dispatch` (topo do alvo) | deploy completo do commit atual da branch do alvo           |
 | banco             | manual                             | restore no Supabase — migrations não são revertidas         |
 
 Na primeira execução não existe snapshot completo em `.deploy-previous`, então não
@@ -465,12 +467,16 @@ shellcheck deploy/deploy.sh deploy/deploy.test.sh
    incluindo as `STAGING_*`.
 2. Aplicar o setup único no host (conta `deploy`, linger, Node 24, `.env` e unit);
    para staging, o setup da seção [Staging](#staging-homolog).
-3. Rodar o workflow via `workflow_dispatch` com `target=production` (da `main`),
-   sem `skip_migrations`; para staging, `target=staging` a partir da `homolog`.
-4. Conferir a seção de verificação pós-deploy.
-5. Validar o rollback com um `workflow_dispatch` com `rollback` (depois de um
+3. Fazer o merge na `homolog` para o primeiro deploy automático de staging (ou
+   `workflow_dispatch` com `target=staging` a partir da `homolog`, enquanto o
+   `ci.yml` não estiver lá).
+4. Produção: `workflow_dispatch` com `target=production` a partir da `main`, sem
+   `skip_migrations`.
+5. Conferir a seção de verificação pós-deploy.
+6. Validar o rollback com um `workflow_dispatch` com `rollback` (depois de um
    segundo deploy, para existir `.deploy-previous`).
-6. Só então habilitar o disparo automático (merge do `ci.yml` na `main`).
+7. O staging passa a ser automático quando a `homolog` receber o `ci.yml`;
+   produção continua **somente** manual.
 
 ## Referências
 
