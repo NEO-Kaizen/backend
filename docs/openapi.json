@@ -5356,6 +5356,63 @@
         }
       }
     },
+    "/portal-config/inactivity-threshold": {
+      "patch": {
+        "tags": ["Configuração do portal"],
+        "summary": "Alterar limite de inatividade do dashboard",
+        "description": "Atualiza o limite de inatividade em milissegundos. Exige perfil `Administrador`.",
+        "operationId": "updateDashboardInactivityThreshold",
+        "security": [{ "cookieAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["inactivityThresholdMs"],
+                "properties": {
+                  "inactivityThresholdMs": { "type": "integer", "minimum": 1, "example": 432000000 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Limite de inatividade atualizado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["inactivityThresholdMs"],
+                  "properties": {
+                    "inactivityThresholdMs": { "type": "integer", "example": 432000000 }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil sem acesso (apenas Administrador).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
     "/portal-config/theme": {
       "patch": {
         "tags": ["Configuração do portal"],
@@ -5792,15 +5849,15 @@
             "name": "from",
             "in": "query",
             "required": false,
-            "description": "Data inicial de abertura (`yyyy-mm-dd`).",
-            "schema": { "type": "string", "format": "date" }
+            "schema": { "type": "string", "format": "date" },
+            "description": "Início inclusivo em UTC; não pode estar no futuro."
           },
           {
             "name": "to",
             "in": "query",
             "required": false,
-            "description": "Data final de abertura (`yyyy-mm-dd`), inclusiva.",
-            "schema": { "type": "string", "format": "date" }
+            "schema": { "type": "string", "format": "date" },
+            "description": "Fim inclusivo em UTC."
           },
           {
             "name": "situation",
@@ -5824,7 +5881,6 @@
             "name": "priorityId",
             "in": "query",
             "required": false,
-            "description": "ID da prioridade ou `unassigned`.",
             "schema": {
               "oneOf": [
                 { "type": "integer", "minimum": 1 },
@@ -5836,15 +5892,16 @@
         "responses": {
           "200": {
             "description": "Dados do dashboard.",
-            "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/DashboardResponse" } }
-            }
-          },
-          "400": {
-            "description": "Filtro inválido ou intervalo invertido.",
-            "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
-            }
+            "headers": {
+              "400": {
+                "description": "Filtro inválido, data inicial futura ou intervalo invertido.",
+                "content": {
+                  "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+                }
+              },
+              "Cache-Control": { "schema": { "type": "string", "example": "private, no-store" } }
+            },
+            "content": { "application/json": { "schema": { "type": "object" } } }
           },
           "401": {
             "description": "Sem sessão ou token inválido.",
@@ -5853,7 +5910,7 @@
             }
           },
           "403": {
-            "description": "Sem `reports:read`.",
+            "description": "Perfil sem acesso (apenas Gestor ou Administrador).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
