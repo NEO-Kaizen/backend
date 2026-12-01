@@ -8,6 +8,7 @@ import type { QueueFilterQuery } from "../../shared/types/queue.types.ts";
 import type { RequestPriority } from "../../shared/types/requests.ts";
 import type { StatusTone } from "../../shared/types/systemTheme.ts";
 import * as repository from "./reports.repository.ts";
+import { getDashboardIndicators } from "./dashboardIndicators.service.ts";
 
 const BUSINESS_TIME_ZONE = "America/Sao_Paulo";
 const CSV_HEADERS = [
@@ -43,9 +44,10 @@ const filenameDateFormatter = new Intl.DateTimeFormat("en-CA", {
 });
 
 export async function getDashboard(filters: DashboardQuery): Promise<DashboardResponse> {
-  const [summary, byStatus, byPriority, byCategory, openedOverTime, filterOptions] =
+  const [indicators, summary, byStatus, byPriority, byCategory, openedOverTime, filterOptions] =
     await Promise.all([
-      repository.fetchDashboardSummary(filters),
+      getDashboardIndicators(filters),
+      repository.fetchDashboardSummary(),
       repository.fetchDashboardByStatus(filters),
       repository.fetchDashboardByPriority(filters),
       repository.fetchDashboardByCategory(filters),
@@ -80,9 +82,10 @@ export async function getDashboard(filters: DashboardQuery): Promise<DashboardRe
       total: Number(summary?.total ?? 0),
       open: Number(summary?.open ?? 0),
       closed: Number(summary?.closed ?? 0),
-      overdue: Number(summary?.overdue ?? 0),
+      overdue: null,
       unassigned: Number(summary?.unassigned ?? 0),
     },
+    ...indicators,
     byStatus: byStatus.map((item) => ({
       id: Number(item.id),
       name: item.name,

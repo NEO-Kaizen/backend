@@ -5,7 +5,7 @@ import type { DashboardQuery } from "../DTOs/reports/Dashboard.dto.ts";
 import type { QueueExportRow } from "../DTOs/reports/QueueExport.dto.ts";
 import { applyQueueFilters } from "../queue/queue.filters.ts";
 
-const BUSINESS_TIME_ZONE = "America/Sao_Paulo";
+const BUSINESS_TIME_ZONE = "UTC";
 const OPENED_MONTH_SQL = `DATE_TRUNC(
   'month',
   r.created_at AT TIME ZONE '${BUSINESS_TIME_ZONE}'
@@ -15,7 +15,7 @@ interface DashboardSummaryRow {
   total: number | string;
   open: number | string;
   closed: number | string;
-  overdue: number | string;
+  overdue: null;
   unassigned: number | string;
 }
 
@@ -82,11 +82,7 @@ function applyDashboardFilters(query: Knex.QueryBuilder, filters: DashboardQuery
   } else if (filters.situation === "closed") {
     query.where("s.is_terminal", true);
   } else if (filters.situation === "overdue") {
-    query
-      .where("s.is_terminal", false)
-      .whereRaw(`r.desired_deadline < (CURRENT_TIMESTAMP AT TIME ZONE ?)::date`, [
-        BUSINESS_TIME_ZONE,
-      ]);
+    query.whereRaw("FALSE");
   } else if (filters.situation === "unassigned") {
     query.where("s.is_terminal", false).whereNull("r.professional_id");
   }
@@ -106,22 +102,14 @@ function applyDashboardFilters(query: Knex.QueryBuilder, filters: DashboardQuery
   }
 }
 
-export async function fetchDashboardSummary(
-  filters: DashboardQuery,
-): Promise<DashboardSummaryRow | undefined> {
+export async function fetchDashboardSummary(): Promise<DashboardSummaryRow | undefined> {
   const query = db("requests as r")
     .join("statuses as s", "s.status_id", "r.status_id")
     .select(
       db.raw('COUNT(*)::int AS "total"'),
       db.raw('COUNT(*) FILTER (WHERE NOT s.is_terminal)::int AS "open"'),
       db.raw('COUNT(*) FILTER (WHERE s.is_terminal)::int AS "closed"'),
-      db.raw(
-        `COUNT(*) FILTER (
-          WHERE NOT s.is_terminal
-            AND r.desired_deadline < (CURRENT_TIMESTAMP AT TIME ZONE ?)::date
-        )::int AS "overdue"`,
-        [BUSINESS_TIME_ZONE],
-      ),
+      db.raw("NULL::int AS overdue"),
       db.raw(
         `COUNT(*) FILTER (
           WHERE NOT s.is_terminal AND r.professional_id IS NULL
@@ -130,7 +118,6 @@ export async function fetchDashboardSummary(
     )
     .first<DashboardSummaryRow>();
 
-  applyDashboardFilters(query, filters);
   return query;
 }
 

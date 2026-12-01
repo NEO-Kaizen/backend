@@ -16,8 +16,31 @@ export interface DashboardSummary {
   total: number;
   open: number;
   closed: number;
-  overdue: number;
+  overdue: number | null;
   unassigned: number;
+}
+
+export interface DashboardPeriod {
+  startAt: string;
+  endAt: string;
+  granularity: "day" | "week" | "month";
+}
+
+export interface DashboardSettings {
+  slaAlertWindowMs: number | null;
+  inactivityThresholdMs: number;
+}
+
+export interface DashboardOverview {
+  created: number;
+  completed: number;
+  overdue: number | null;
+}
+
+export interface DashboardServiceTimes {
+  averageHandlingMs: number | null;
+  averageFirstResponseMs: number | null;
+  averageResolutionMs: number | null;
 }
 
 export interface DashboardStatusMetric {
@@ -62,6 +85,11 @@ export interface DashboardResponse {
   };
   filterOptions: DashboardFilterOptions;
   summary: DashboardSummary;
+  period: DashboardPeriod;
+  settings: DashboardSettings;
+  overview: DashboardOverview;
+  sla: null;
+  serviceTimes: DashboardServiceTimes;
   byStatus: DashboardStatusMetric[];
   byPriority: DashboardPriorityMetric[];
   byCategory: DashboardCategoryMetric[];
