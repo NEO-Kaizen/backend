@@ -1,85 +1,90 @@
 # Contrato de API — Dashboard Gerencial
 
-Endpoint somente de leitura para orientar Gestores e Administradores com dados
-agregados das solicitações cadastradas no MAAT.
+`GET /reports/dashboard` evolui o endpoint existente para entregar os
+indicadores de RF03. Não existe visão pública do dashboard: a rota exige sessão
+válida e perfil `Gestor` ou `Administrador`.
 
-## GET /reports/dashboard
+O documento de referência `dashboard-indicators-contract-v2.md` está fora deste
+repositório. O DLR 4.1 não foi encontrado no workspace nem nas referências
+disponíveis do repositório; as regras abaixo seguem o contrato v2 validado pelo
+Produto. A validação do DLR fica pendente da disponibilização do documento.
 
-Exige sessão válida e perfil `Gestor` ou `Administrador`.
+## Filtros e período
 
-### Filtros opcionais
+Os parâmetros existentes continuam: `from`, `to`, `situation`, `statusId`,
+`categoryId` e `priorityId`. Datas são interpretadas em UTC. `from` é
+inclusivo à meia-noite UTC; `to` é inclusivo até o fim do dia UTC. Sem `from`,
+o período começa na solicitação mais antiga. Sem `to`, ou com `to` igual à data
+UTC atual, `endAt` é o instante da consulta. Data inválida, intervalo
+invertido ou `from` no futuro retorna `400`.
 
-- `from`: data inicial de abertura, no formato `AAAA-MM-DD`;
-- `to`: data final de abertura, no formato `AAAA-MM-DD`, inclusiva;
-- `situation`: recorte operacional `open`, `closed`, `overdue` ou `unassigned`;
-- `statusId`: identificador do status;
-- `categoryId`: identificador da categoria;
-- `priorityId`: identificador da prioridade ou `unassigned` para solicitações
-  ainda não priorizadas.
+`summary` ignora todos os filtros e representa a operação no instante da
+consulta. Nos demais blocos, filtros seguem a matriz de
+`dashboard-indicators-contract-v2.md`: categoria e prioridade atuais aplicam
+à visão geral, desempenho e distribuições; situação e status atuais aplicam
+somente à distribuição por prioridade e ao Pareto, sem filtrar a dimensão
+correspondente.
 
-Quando os dois filtros são enviados, `from` não pode ser posterior a `to`.
-As datas são interpretadas no fuso `America/Sao_Paulo`. Sem filtros, o endpoint
-considera todas as solicitações.
+## Resposta
 
-Exemplo:
+A resposta preserva `filters`, `filterOptions`, `summary`, `byStatus`,
+`byPriority`, `byCategory` e `openedOverTime` durante a migração do frontend.
+Os quatro gráficos antigos continuam com seus formatos anteriores.
 
-```http
-GET /reports/dashboard?from=2026-07-01&to=2026-09-30&situation=overdue&categoryId=1&priorityId=4
-```
+Novos campos:
 
-### Definições
+- `period`: `startAt`, `endAt` em ISO 8601 UTC e `granularity` (`day` até 31
+  dias, `week` até 180, senão `month`);
+- `settings`: `slaAlertWindowMs` (sempre `null` enquanto SLA não existir) e
+  `inactivityThresholdMs`;
+- `overview`: `created`, `completed` e `overdue`;
+- `sla`: `null` enquanto o serviço de SLA não estiver disponível;
+- `serviceTimes`: médias corridas em milissegundos para atendimento, primeira
+  resposta/triagem e resolução; sem denominador, o valor é `null`;
+- `operational`: `backlog`, `backlogAtStart`, `resolutionRate`, `unassigned`
+  e `stale`;
+- `strategic`: `inflowVsCompletion`, `statusAtPeriodEnd`, `priorityCreated` e
+  `categoryPareto`.
 
-- `open`: status com `closes_request = false`;
-- `closed`: status com `closes_request = true`;
-- `overdue`: solicitação aberta com `desired_deadline` anterior ao dia atual;
-- `unassigned`: solicitação aberta sem `professional_id`;
-- todos os agregados respeitam a mesma combinação de filtros.
+Cancelamentos usam o status de núcleo `status_id = 17` (`Cancelado`): são
+terminais, mas não são conclusões nem entram nos indicadores de SLA. Enquanto
+não há SLA, `summary.overdue` e `overview.overdue` são `null`; o filtro
+`situation=overdue` não encontra solicitações nos indicadores novos, pois
+nenhuma solicitação possui `dueAt`.
 
-### Resposta 200
+## Configuração de inatividade
 
-Exemplo ilustrativo:
+`system_settings.inactivity_threshold_ms` persiste o limite. O valor inicial é
+432.000.000 ms (5 dias), coerente com o exemplo do contrato v2. Apenas
+`Administrador` pode alterá-lo por `PATCH /portal-config/inactivity-threshold`
+com `{ "inactivityThresholdMs": <inteiro positivo> }`. A alteração é auditada
+como `settings.update`; o limite é retornado em `settings` no dashboard
+gerencial e não é incluído no `GET /portal-config` público.
 
-```json
-{
-  "filters": {
-    "from": "2026-07-01",
-    "to": "2026-09-30",
-    "situation": null,
-    "statusId": null,
-    "categoryId": null,
-    "priorityId": null
-  },
-  "filterOptions": {
-    "statuses": [{ "id": 1, "name": "Solicitação enviada" }],
-    "categories": [{ "id": 1, "name": "Automação" }],
-    "priorities": [{ "id": 1, "label": "Baixa" }]
-  },
-  "summary": {
-    "total": 20,
-    "open": 18,
-    "closed": 2,
-    "overdue": 0,
-    "unassigned": 5
-  },
-  "byStatus": [
-    {
-      "id": 1,
-      "name": "Solicitação enviada",
-      "count": 1,
-      "tone": "info",
-      "closesRequest": false
-    }
-  ],
-  "byPriority": [{ "id": null, "label": "Não priorizada", "count": 14 }],
-  "byCategory": [{ "id": 1, "name": "Automação", "count": 3 }],
-  "openedOverTime": [{ "period": "2026-07", "count": 8 }]
-}
-```
+## Histórico e timestamps
 
-### Erros
+O dashboard reconstrói status em `endAt` e no início do período a partir de
+`audit_history` e usa seus eventos para primeira atribuição, triagem e última
+atualização. Eventos `mapping.*` e `pending_item.*` vinculados à solicitação
+também contam como atualizações. O histórico é confiável a partir da
+instrumentação de auditoria existente; solicitações/eventos anteriores ou
+alterações sem evento não podem ser reconstruídos. Eventos de status guardam
+nomes (não IDs); renomes de status não-core tornam a reconstrução histórica
+ambígua.
 
-| Código | Situação                                    |
-| ------ | ------------------------------------------- |
-| 400    | Filtro inválido ou intervalo invertido      |
-| 401    | Sessão ausente ou inválida                  |
-| 403    | Perfil diferente de Gestor ou Administrador |
+`audit_history.occurred_at` passa a ser `timestamptz`. A migration interpreta
+os valores `timestamp without time zone` existentes como UTC−3 fixo antes da
+conversão. Assim, os leitores de histórico de auditoria, timeline de notas,
+triagem/mapeamento e exportação CSV continuam ordenando o mesmo instante,
+enquanto os ISO strings passam a refletir corretamente UTC.
+
+## Acesso e erros
+
+| Status | Situação |
+| ------ | -------- |
+| 400 | Filtro inválido, data inicial futura ou intervalo invertido |
+| 401 | Sessão ausente ou inválida |
+| 403 | Perfil diferente de Gestor ou Administrador |
+
+Todas as respostas do dashboard são privadas e não armazenáveis (`Cache-Control:
+private, no-store`).

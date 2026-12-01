@@ -11,6 +11,8 @@ listagem paginada de eventos de auditoria e detalhe de um evento
 - Tabela: `audit_history` (migrations `202609100009_create_audit_history.js` e
   `20260923000001_add_audit_history_append_only_guard.js` — append-only via
   triggers + FK `user_id` com `ON DELETE RESTRICT`)
+- `occurred_at` é `timestamptz`; valores legados foram interpretados como
+  UTC−3 fixo durante a migration `20261201000000_audit_history_occurred_at_timestamptz.js`.
 - Erros sempre no envelope: `{ "status": "error", "statusCode": number, "message": string }`
 
 ---
@@ -372,5 +374,10 @@ Cookie: session_id=<jwt>
 - `audit_history` é append-only garantido no banco (triggers rejeitam
   `UPDATE`/`DELETE`/`TRUNCATE`; a coluna `is_immutable` foi removida por ser um
   marcador morto) — este contrato é somente leitura; não há POST/PUT/DELETE.
+- A conversão de `occurred_at` mantém o instante legado (timestamp local
+  UTC−3 → UTC) e não altera a ordenação. Seus consumidores incluem as duas
+  rotas de histórico, a timeline interna da solicitação e exportações que
+  derivam a data de conclusão da auditoria; os ISO strings passam a representar
+  explicitamente o instante UTC correto.
 - Fora de escopo deste contrato (issue futura, se necessário): filtro por
   período/data, busca textual, exportação e paginação por cursor.

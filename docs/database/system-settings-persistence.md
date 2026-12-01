@@ -125,6 +125,7 @@ Possui exatamente uma linha (singleton via `PRIMARY KEY` + `CHECK
 | `favicon_light_url`      | VARCHAR(500)                    | Não         | NULL permitido                             | URL/caminho do favicon (tema claro)                                                 |
 | `favicon_dark_url`       | VARCHAR(500)                    | Não         | NULL permitido                             | URL/caminho do favicon (tema escuro)                                                |
 | `updated_by`             | INTEGER                         | Não         | FK → `users.user_id`, `ON DELETE SET NULL` | Usuário/admin que alterou                                                           |
+| `inactivity_threshold_ms` | BIGINT                         | Sim         | Default `432000000` (5 dias)                | Limite de inatividade para o indicador `operational.stale` do dashboard             |
 | `created_at`             | TIMESTAMPTZ                     | Sim         | DEFAULT `CURRENT_TIMESTAMP`                | Criação do registro                                                                 |
 | `updated_at`             | TIMESTAMPTZ                     | Não         | NULL até a primeira atualização            | Última atualização                                                                  |
 
@@ -297,6 +298,13 @@ singleton para serializar escritas administrativas concorrentes.
 > passa a valer imediatamente para `POST /requests`, `GET /requests` e
 > `GET /requests/:protocol` — sem cache/restart. Comportamento por modo em
 > `docs/solicitations-api-requests-0_4.md` (seção 0).
+
+`inactivity_threshold_ms` inicia em 432.000.000 ms (5 dias), valor ilustrado no
+contrato RF03. Somente `Administrador` pode alterá-lo por
+`PATCH /portal-config/inactivity-threshold`; a escrita atualiza `updated_by` e
+`updated_at` e registra `settings.update` na mesma transação. O valor é
+deliberadamente omitido do `GET /portal-config` público; gestores e
+administradores o leem em `GET /reports/dashboard`.
 
 ### Assets binários (multipart)
 
