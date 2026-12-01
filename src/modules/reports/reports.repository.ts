@@ -84,7 +84,10 @@ function applyDashboardFilters(query: Knex.QueryBuilder, filters: DashboardQuery
   } else if (filters.situation === "overdue") {
     query.whereRaw("FALSE");
   } else if (filters.situation === "unassigned") {
-    query.where("s.is_terminal", false).whereNull("r.professional_id");
+    query
+      .where("s.is_terminal", false)
+      .whereNull("r.professional_id")
+      .whereNull("r.mapping_professional_id");
   }
 
   if (filters.statusId) {
@@ -112,7 +115,9 @@ export async function fetchDashboardSummary(): Promise<DashboardSummaryRow | und
       db.raw("NULL::int AS overdue"),
       db.raw(
         `COUNT(*) FILTER (
-          WHERE NOT s.is_terminal AND r.professional_id IS NULL
+          WHERE NOT s.is_terminal
+            AND r.professional_id IS NULL
+            AND r.mapping_professional_id IS NULL
         )::int AS "unassigned"`,
       ),
     )

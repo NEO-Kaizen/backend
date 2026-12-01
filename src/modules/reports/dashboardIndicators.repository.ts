@@ -12,6 +12,7 @@ export interface DashboardIndicatorRow {
   categoryName: string;
   priorityId: number | string | null;
   priorityLabel: string | null;
+  priorityOrder: number | string | null;
   professionalId: string | null;
   mappingProfessionalId: string | null;
   assignedAtEnd: boolean;
@@ -138,6 +139,7 @@ export async function fetchDashboardIndicatorRows(
         category.name AS "categoryName",
         priority.priority_id AS "priorityId",
         priority.level AS "priorityLabel",
+        priority.min_score AS "priorityOrder",
         r.professional_id AS "professionalId",
         r.mapping_professional_id AS "mappingProfessionalId",
         CASE

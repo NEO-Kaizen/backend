@@ -51,6 +51,29 @@ export interface DashboardOperational {
   stale: number;
 }
 
+export interface DashboardStrategic {
+  inflowVsCompletion: Array<{ period: string; created: number; completed: number }>;
+  statusAtPeriodEnd: Array<{
+    id: number;
+    name: string;
+    tone: StatusTone;
+    closesRequest: boolean;
+    count: number;
+  }>;
+  priorityCreated: Array<{
+    id: number | null;
+    label: RequestPriority | "Não priorizada";
+    count: number;
+  }>;
+  categoryPareto: Array<{
+    id: number;
+    name: string;
+    count: number;
+    share: number;
+    cumulativeShare: number;
+  }>;
+}
+
 export interface DashboardStatusMetric {
   id: number;
   name: string;
@@ -99,6 +122,7 @@ export interface DashboardResponse {
   sla: null;
   serviceTimes: DashboardServiceTimes;
   operational: DashboardOperational;
+  strategic: DashboardStrategic;
   byStatus: DashboardStatusMetric[];
   byPriority: DashboardPriorityMetric[];
   byCategory: DashboardCategoryMetric[];
