@@ -1,6 +1,6 @@
 # CI do backend
 
-Workflow do GitHub Actions para o `NEO-Kaizen/backend` (issue #137). CD não faz parte deste escopo.
+Workflow do GitHub Actions para o `NEO-Kaizen/backend` (issue #137). O CD fica em `deploy.yml` e está documentado em [`cd.md`](./cd.md).
 
 ## O que roda em cada PR
 
@@ -47,7 +47,6 @@ a suíte nunca carrega o `.env` e recusa um banco cujo nome não contenha `test`
 ## O que ainda não existe
 
 - Sem imagem Docker da aplicação e sem build/push: a imagem não faz parte da CI.
-- Sem CD: deploy está fora do escopo desta issue.
 - Sem `npm audit` bloqueante: as 5 vulnerabilidades de produção pré-existentes são tratadas separadamente. O `dependency-review` cobre só o diff do PR e começa como não obrigatório.
 
 ## Reproduzindo localmente
