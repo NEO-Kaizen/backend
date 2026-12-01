@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Argument-parsing tests for deploy.sh. They run with NEO_DEPLOY_DRY_RUN=1, so
 # no systemd unit, database or host state is required. They also cover the
-# workflow invocation shape (`bash -s -- <sha> [--skip-migrations]`).
+# workflow invocation shape (`bash -s -- <sha> [--skip-migrations]`) and the
+# staging unit override.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,6 +16,14 @@ run_dry() {
 
 run_streamed() {
   NEO_DEPLOY_DRY_RUN=1 bash -s -- "$@" <"$DEPLOY_SCRIPT"
+}
+
+run_dry_staging() {
+  UNIT_NAME=neo-backend-staging NEO_DEPLOY_DRY_RUN=1 bash "$DEPLOY_SCRIPT" "$@"
+}
+
+run_streamed_staging() {
+  UNIT_NAME=neo-backend-staging NEO_DEPLOY_DRY_RUN=1 bash -s -- "$@" <"$DEPLOY_SCRIPT"
 }
 
 fail() {
@@ -42,14 +51,21 @@ expect_error() {
   fi
 }
 
-expect_output "action=deploy sha=$SHA migrations=apply" run_dry "$SHA"
-expect_output "action=deploy sha=$SHA migrations=apply" run_dry "$SHA" ""
-expect_output "action=deploy sha=$SHA migrations=skip" run_dry "$SHA" --skip-migrations
-expect_output "action=rollback" run_dry --rollback
-expect_output "action=deploy sha=$SHA migrations=apply" run_streamed "$SHA"
-expect_output "action=deploy sha=$SHA migrations=apply" run_streamed "$SHA" ""
-expect_output "action=deploy sha=$SHA migrations=skip" run_streamed "$SHA" --skip-migrations
-expect_output "action=rollback" run_streamed --rollback
+expect_output "action=deploy sha=$SHA migrations=apply unit=neo-backend" run_dry "$SHA"
+expect_output "action=deploy sha=$SHA migrations=apply unit=neo-backend" run_dry "$SHA" ""
+expect_output "action=deploy sha=$SHA migrations=skip unit=neo-backend" run_dry "$SHA" --skip-migrations
+expect_output "action=rollback unit=neo-backend" run_dry --rollback
+expect_output "action=deploy sha=$SHA migrations=apply unit=neo-backend" run_streamed "$SHA"
+expect_output "action=deploy sha=$SHA migrations=apply unit=neo-backend" run_streamed "$SHA" ""
+expect_output "action=deploy sha=$SHA migrations=skip unit=neo-backend" run_streamed "$SHA" --skip-migrations
+expect_output "action=rollback unit=neo-backend" run_streamed --rollback
+
+# Staging reuses the same script with UNIT_NAME=neo-backend-staging.
+expect_output "action=deploy sha=$SHA migrations=apply unit=neo-backend-staging" run_dry_staging "$SHA"
+expect_output "action=deploy sha=$SHA migrations=skip unit=neo-backend-staging" run_dry_staging "$SHA" --skip-migrations
+expect_output "action=rollback unit=neo-backend-staging" run_dry_staging --rollback
+expect_output "action=deploy sha=$SHA migrations=apply unit=neo-backend-staging" run_streamed_staging "$SHA"
+expect_output "action=rollback unit=neo-backend-staging" run_streamed_staging --rollback
 
 if ! run_dry --help | grep -q '^Usage:'; then
   fail '--help does not print the usage block'

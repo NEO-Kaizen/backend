@@ -18,6 +18,8 @@
 #                      Supabase session mode). Runtime keeps DB_PORT from .env.
 #   DEPLOY_ARTIFACT    path of the uploaded tarball (default:
 #                      /tmp/release-<sha>.tgz)
+#   UNIT_NAME          systemd user unit to restart (default: neo-backend);
+#                      use neo-backend-staging for the staging instance
 #   NEO_DEPLOY_DRY_RUN set to 1 to parse the arguments and exit without touching
 #                      the host (used by deploy.test.sh).
 #
@@ -34,7 +36,7 @@ APP_DIR="${DEPLOY_PATH:-$HOME/NEO/backend}"
 APP_DIR="${APP_DIR%/}"
 APP_PORT="${APP_PORT:-3000}"
 PUBLIC_PATH="${PUBLIC_PATH:-}"
-UNIT_NAME="neo-backend"
+UNIT_NAME="${UNIT_NAME:-neo-backend}"
 SMOKE_ATTEMPTS=30
 SMOKE_INTERVAL=1
 RELEASE_PATHS=(dist node_modules assets package.json package-lock.json knexfile.js migrations)
@@ -76,6 +78,7 @@ Environment:
   PUBLIC_PATH          optional public URL used by the nginx smoke test
   MIGRATION_DB_PORT    migrations port (default: 5432)
   DEPLOY_ARTIFACT      uploaded tarball path (default: /tmp/release-<sha>.tgz)
+  UNIT_NAME            systemd user unit to restart (default: neo-backend)
   NEO_DEPLOY_DRY_RUN   set to 1 to only parse arguments (tests)
 EOF
 }
@@ -374,7 +377,7 @@ main() {
     --rollback)
       [ "$#" -eq 1 ] || die "--rollback does not take extra arguments"
       if [ "${NEO_DEPLOY_DRY_RUN:-0}" = "1" ]; then
-        printf 'action=rollback\n'
+        printf 'action=rollback unit=%s\n' "$UNIT_NAME"
         return 0
       fi
       rollback
@@ -399,7 +402,7 @@ main() {
         migration_mode="skip"
       fi
       if [ "${NEO_DEPLOY_DRY_RUN:-0}" = "1" ]; then
-        printf 'action=deploy sha=%s migrations=%s\n' "$action" "$migration_mode"
+        printf 'action=deploy sha=%s migrations=%s unit=%s\n' "$action" "$migration_mode" "$UNIT_NAME"
         return 0
       fi
       deploy "$action" "$skip_migrations" "${DEPLOY_ARTIFACT:-/tmp/release-$action.tgz}"

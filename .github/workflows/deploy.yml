@@ -4,9 +4,17 @@ on:
   workflow_run:
     workflows: [CI]
     types: [completed]
-    branches: [main]
+    branches: [main, homolog]
   workflow_dispatch:
     inputs:
+      target:
+        description: "Environment to deploy or roll back"
+        required: true
+        default: production
+        type: choice
+        options:
+          - production
+          - staging
       skip_migrations:
         description: "Skip knex migrate:latest"
         required: false
@@ -79,15 +87,65 @@ jobs:
       ${{ github.event_name == 'workflow_dispatch' ||
           (github.event_name == 'workflow_run' &&
            github.event.workflow_run.event == 'push' &&
-           github.event.workflow_run.head_branch == 'main') }}
+           (github.event.workflow_run.head_branch == 'main' ||
+            github.event.workflow_run.head_branch == 'homolog')) }}
     outputs:
       sha: ${{ steps.resolve.outputs.sha }}
-      proceed: ${{ steps.validate.outputs.proceed }}
+      proceed: ${{ steps.validate.outputs.proceed || 'false' }}
+      target: ${{ steps.target.outputs.target }}
+      branch: ${{ steps.target.outputs.branch }}
     steps:
-      - name: Checkout main history
+      - name: Resolve target
+        id: target
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          INPUT_TARGET: ${{ inputs.target }}
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            case "$EVENT_BRANCH" in
+              main)
+                target=production
+                branch=main
+                ;;
+              homolog)
+                target=staging
+                branch=homolog
+                ;;
+              *)
+                echo "::notice::ignoring CI run on branch '$EVENT_BRANCH'"
+                target=invalid
+                branch=main
+                ;;
+            esac
+          else
+            case "$INPUT_TARGET" in
+              production)
+                target=production
+                branch=main
+                ;;
+              staging)
+                target=staging
+                branch=homolog
+                ;;
+              *)
+                echo "::error::unknown target '$INPUT_TARGET'"
+                exit 1
+                ;;
+            esac
+            if [ "$REF" != "refs/heads/$branch" ]; then
+              echo "::error::$target must be dispatched from refs/heads/$branch (got $REF)"
+              exit 1
+            fi
+          fi
+          printf 'target=%s\nbranch=%s\n' "$target" "$branch" >>"$GITHUB_OUTPUT"
+
+      - name: Checkout target branch history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
+          ref: ${{ steps.target.outputs.branch }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -101,7 +159,7 @@ jobs:
             echo "::error::invalid commit sha: $EVENT_SHA"
             exit 1
           fi
-          printf 'sha=%s\n' "$EVENT_SHA" >> "$GITHUB_OUTPUT"
+          printf 'sha=%s\n' "$EVENT_SHA" >>"$GITHUB_OUTPUT"
 
       - name: Validate commit, CI status and ordering
         id: validate
@@ -111,34 +169,41 @@ jobs:
           EVENT_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           TRIGGER_EVENT: ${{ github.event.workflow_run.event }}
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          TARGET: ${{ steps.target.outputs.target }}
+          BRANCH: ${{ steps.target.outputs.branch }}
           ROLLBACK: ${{ inputs.rollback }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          if [ "$TARGET" = "invalid" ]; then
+            echo "::notice::nothing to deploy for this trigger"
+            printf 'proceed=false\n' >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ "$EVENT_NAME" = "workflow_run" ]; then
-            if [ "$TRIGGER_EVENT" != "push" ] || [ "$HEAD_BRANCH" != "main" ]; then
+            if [ "$TRIGGER_EVENT" != "push" ] || [ "$HEAD_BRANCH" != "$BRANCH" ]; then
               echo "::notice::ignoring CI run from event '$TRIGGER_EVENT' on branch '$HEAD_BRANCH'"
-              printf 'proceed=false\n' >> "$GITHUB_OUTPUT"
+              printf 'proceed=false\n' >>"$GITHUB_OUTPUT"
               exit 0
             fi
             if [ "$EVENT_CONCLUSION" != "success" ]; then
               echo "::notice::CI for $SHA concluded '$EVENT_CONCLUSION'; nothing to deploy"
-              printf 'proceed=false\n' >> "$GITHUB_OUTPUT"
+              printf 'proceed=false\n' >>"$GITHUB_OUTPUT"
               exit 0
             fi
           fi
-          if ! git merge-base --is-ancestor "$SHA" origin/main; then
-            echo "::error::$SHA is not an ancestor of origin/main"
+          if ! git merge-base --is-ancestor "$SHA" "origin/$BRANCH"; then
+            echo "::error::$SHA is not an ancestor of origin/$BRANCH"
             exit 1
           fi
           if [ "$ROLLBACK" = "true" ]; then
-            printf 'proceed=true\n' >> "$GITHUB_OUTPUT"
+            printf 'proceed=true\n' >>"$GITHUB_OUTPUT"
             exit 0
           fi
-          main_sha="$(git rev-parse origin/main)"
-          if [ "$SHA" != "$main_sha" ]; then
-            echo "::notice::$SHA is not the tip of main ($main_sha); skipping this deploy"
-            printf 'proceed=false\n' >> "$GITHUB_OUTPUT"
+          tip="$(git rev-parse "origin/$BRANCH")"
+          if [ "$SHA" != "$tip" ]; then
+            echo "::notice::$SHA is not the tip of $BRANCH ($tip); skipping this deploy"
+            printf 'proceed=false\n' >>"$GITHUB_OUTPUT"
             exit 0
           fi
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
@@ -147,7 +212,7 @@ jobs:
                 --repo "$GITHUB_REPOSITORY" \
                 --workflow CI \
                 --event push \
-                --branch main \
+                --branch "$BRANCH" \
                 --status completed \
                 --commit "$SHA" \
                 --limit 20 \
@@ -155,11 +220,11 @@ jobs:
                 --jq 'if any(.[]; .conclusion == "success") then "success" else (map(.conclusion) | join(",")) end'
             )"
             if [ "$conclusion" != "success" ]; then
-              echo "::error::no successful CI push run for $SHA (found: ${conclusion:-none})"
+              echo "::error::no successful CI push run for $SHA on $BRANCH (found: ${conclusion:-none})"
               exit 1
             fi
           fi
-          printf 'proceed=true\n' >> "$GITHUB_OUTPUT"
+          printf 'proceed=true\n' >>"$GITHUB_OUTPUT"
 
   package:
     name: package
@@ -215,14 +280,14 @@ jobs:
           if-no-files-found: error
 
   deploy:
-    name: deploy
+    name: deploy (${{ needs.gate.outputs.target }})
     needs: [gate, package]
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Only the deploy job takes the production lock, so PR verification runs
-    # never queue behind (or cancel) a production deployment.
+    # One lock per target: a staging deploy never queues behind, or cancels, a
+    # production deploy.
     concurrency:
-      group: cd-production
+      group: cd-${{ needs.gate.outputs.target }}
       cancel-in-progress: false
     # Secrets and variables are repository-level: this team has no access to
     # environments, so there is no deployment-branch policy. See docs/cd.md.
@@ -230,19 +295,69 @@ jobs:
       ${{ always() &&
           needs.gate.result == 'success' &&
           needs.gate.outputs.proceed == 'true' &&
+          (needs.gate.outputs.target == 'production' ||
+           needs.gate.outputs.target == 'staging') &&
           (needs.package.result == 'success' || inputs.rollback == true) }}
-    env:
-      DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
-      APP_PORT: ${{ vars.APP_PORT }}
-      PUBLIC_PATH: ${{ vars.PUBLIC_PATH }}
-      MIGRATION_DB_PORT: ${{ vars.MIGRATION_DB_PORT }}
     steps:
+      - name: Resolve target configuration
+        env:
+          TARGET: ${{ needs.gate.outputs.target }}
+          PROD_PATH: ${{ vars.DEPLOY_PATH }}
+          PROD_PORT: ${{ vars.APP_PORT }}
+          PROD_PUBLIC_PATH: ${{ vars.PUBLIC_PATH }}
+          PROD_MIGRATION_PORT: ${{ vars.MIGRATION_DB_PORT }}
+          STAGING_PATH: ${{ vars.STAGING_DEPLOY_PATH }}
+          STAGING_PORT: ${{ vars.STAGING_APP_PORT }}
+          STAGING_PUBLIC_PATH: ${{ vars.STAGING_PUBLIC_PATH }}
+          STAGING_MIGRATION_PORT: ${{ vars.STAGING_MIGRATION_DB_PORT }}
+          BRANCH: ${{ needs.gate.outputs.branch }}
+        run: |
+          set -euo pipefail
+          case "$TARGET" in
+            production)
+              unit=neo-backend
+              path="$PROD_PATH"
+              port="$PROD_PORT"
+              public_path="$PROD_PUBLIC_PATH"
+              migration_port="$PROD_MIGRATION_PORT"
+              ;;
+            staging)
+              unit=neo-backend-staging
+              path="$STAGING_PATH"
+              port="$STAGING_PORT"
+              public_path="$STAGING_PUBLIC_PATH"
+              migration_port="$STAGING_MIGRATION_PORT"
+              ;;
+            *)
+              echo "::error::unknown target '$TARGET'"
+              exit 1
+              ;;
+          esac
+          : "${path:?DEPLOY_PATH/STAGING_DEPLOY_PATH variable is required for $TARGET}"
+          : "${port:?APP_PORT/STAGING_APP_PORT variable is required for $TARGET}"
+          case "$port" in
+            *[!0-9]*)
+              echo "::error::APP_PORT must be numeric (got '$port')"
+              exit 1
+              ;;
+          esac
+          {
+            printf 'TARGET=%s\n' "$TARGET"
+            printf 'UNIT_NAME=%s\n' "$unit"
+            printf 'DEPLOY_PATH=%s\n' "$path"
+            printf 'APP_PORT=%s\n' "$port"
+            printf 'PUBLIC_PATH=%s\n' "$public_path"
+            printf 'MIGRATION_DB_PORT=%s\n' "$migration_port"
+            printf 'DEPLOY_BRANCH=%s\n' "$BRANCH"
+          } >>"$GITHUB_ENV"
+
       - name: Checkout
         # The remote script is streamed from this checkout, so the deploy job
-        # runs the script that belongs to the commit being deployed.
+        # runs the script that belongs to the commit being deployed. Rollbacks
+        # use the target branch so a failed deploy can always be reverted.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.rollback == true && 'main' || needs.gate.outputs.sha }}
+          ref: ${{ inputs.rollback == true && needs.gate.outputs.branch || needs.gate.outputs.sha }}
           persist-credentials: false
 
       - name: Download release artifact
@@ -268,7 +383,7 @@ jobs:
           : "${DEPLOY_HOST:?DEPLOY_HOST variable is required}"
           : "${DEPLOY_PORT:?DEPLOY_PORT variable is required}"
           umask 077
-          printf '%s' "$OVPN_CONFIG" > "$RUNNER_TEMP/client.ovpn"
+          printf '%s' "$OVPN_CONFIG" >"$RUNNER_TEMP/client.ovpn"
           sudo openvpn --config "$RUNNER_TEMP/client.ovpn" \
             --daemon --writepid /tmp/openvpn.pid --log /tmp/openvpn.log
           for attempt in $(seq 1 30); do
@@ -293,8 +408,8 @@ jobs:
           set -euo pipefail
           umask 077
           mkdir -p "$HOME/.ssh"
-          printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/deploy_key"
-          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          printf '%s\n' "$SSH_PRIVATE_KEY" >"$HOME/.ssh/deploy_key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" >"$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/deploy_key" "$HOME/.ssh/known_hosts"
           {
             echo "Host deploy-target"
@@ -309,7 +424,7 @@ jobs:
             echo "  ConnectTimeout 15"
             echo "  ServerAliveInterval 15"
             echo "  ServerAliveCountMax 4"
-          } > "$HOME/.ssh/config"
+          } >"$HOME/.ssh/config"
           chmod 600 "$HOME/.ssh/config"
           ssh deploy-target 'echo ssh-ok'
 
@@ -323,13 +438,14 @@ jobs:
           set -euo pipefail
           : "${DEPLOY_PATH:?DEPLOY_PATH variable is required}"
           : "${APP_PORT:?APP_PORT variable is required}"
-          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
-          if [ -z "$main_sha" ]; then
-            echo "::error::could not resolve the current main commit"
+          : "${UNIT_NAME:?UNIT_NAME is required}"
+          tip_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$DEPLOY_BRANCH" --jq .sha)"
+          if [ -z "$tip_sha" ]; then
+            echo "::error::could not resolve the current $DEPLOY_BRANCH commit"
             exit 1
           fi
-          if [ "$main_sha" != "$SHA" ]; then
-            echo "::notice::main moved to $main_sha; skipping the deploy of $SHA"
+          if [ "$tip_sha" != "$SHA" ]; then
+            echo "::notice::$DEPLOY_BRANCH moved to $tip_sha; skipping the deploy of $SHA"
             exit 0
           fi
           args=("$SHA")
@@ -341,10 +457,10 @@ jobs:
           scp -q release.tgz "deploy-target:$artifact"
           # shellcheck disable=SC2029 # artifact path is built from the validated SHA
           ssh deploy-target chmod 600 "$artifact"
-          remote_env="DEPLOY_PATH=$(printf '%q' "$DEPLOY_PATH") APP_PORT=$(printf '%q' "$APP_PORT") PUBLIC_PATH=$(printf '%q' "$PUBLIC_PATH") MIGRATION_DB_PORT=$(printf '%q' "${MIGRATION_DB_PORT:-}") DEPLOY_ARTIFACT=$(printf '%q' "$artifact")"
+          remote_env="DEPLOY_PATH=$(printf '%q' "$DEPLOY_PATH") APP_PORT=$(printf '%q' "$APP_PORT") PUBLIC_PATH=$(printf '%q' "$PUBLIC_PATH") MIGRATION_DB_PORT=$(printf '%q' "${MIGRATION_DB_PORT:-}") UNIT_NAME=$(printf '%q' "$UNIT_NAME") DEPLOY_ARTIFACT=$(printf '%q' "$artifact")"
           # shellcheck disable=SC2029 # remote_env and args are quoted with printf %q on purpose
           ssh deploy-target "export $remote_env; bash -s -- $(printf '%q ' "${args[@]}")" \
-            < deploy/deploy.sh
+            <deploy/deploy.sh
 
       - name: Roll back
         if: ${{ inputs.rollback == true }}
@@ -352,10 +468,11 @@ jobs:
           set -euo pipefail
           : "${DEPLOY_PATH:?DEPLOY_PATH variable is required}"
           : "${APP_PORT:?APP_PORT variable is required}"
-          remote_env="DEPLOY_PATH=$(printf '%q' "$DEPLOY_PATH") APP_PORT=$(printf '%q' "$APP_PORT") PUBLIC_PATH=$(printf '%q' "$PUBLIC_PATH")"
+          : "${UNIT_NAME:?UNIT_NAME is required}"
+          remote_env="DEPLOY_PATH=$(printf '%q' "$DEPLOY_PATH") APP_PORT=$(printf '%q' "$APP_PORT") PUBLIC_PATH=$(printf '%q' "$PUBLIC_PATH") UNIT_NAME=$(printf '%q' "$UNIT_NAME")"
           # shellcheck disable=SC2029 # remote_env is quoted with printf %q on purpose
           ssh deploy-target "export $remote_env; bash -s -- --rollback" \
-            < deploy/deploy.sh
+            <deploy/deploy.sh
 
       - name: Disconnect VPN and remove credentials
         if: always()
@@ -369,11 +486,13 @@ jobs:
         if: always()
         run: |
           {
-            echo "### CD — backend"
+            echo "### CD — backend (${{ needs.gate.outputs.target || 'n/a' }})"
             echo ""
             echo "| item | value |"
             echo "| --- | --- |"
+            echo "| target | ${{ needs.gate.outputs.target || 'n/a' }} |"
+            echo "| branch | ${{ needs.gate.outputs.branch || 'n/a' }} |"
             echo "| commit | \`${{ needs.gate.outputs.sha || 'n/a' }}\` |"
             echo "| rollback | ${{ inputs.rollback || false }} |"
             echo "| migrations | ${{ (inputs.rollback || inputs.skip_migrations) && 'skipped' || 'applied' }} |"
-          } >> "$GITHUB_STEP_SUMMARY"
+          } >>"$GITHUB_STEP_SUMMARY"
