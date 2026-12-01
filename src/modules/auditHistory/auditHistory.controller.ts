@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { permissionActorFromRequest } from "../../shared/access/requestAccess.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { formatZodIssues } from "../../shared/validation/zodErrors.ts";
 import { auditHistoryQuerySchema, auditProtocolParamsSchema } from "./auditHistory.schema.ts";
@@ -16,7 +17,9 @@ export async function listAuditHistoryController(req: Request, res: Response): P
     throw new AppError(formatZodIssues(parsed.error, "query"), 400);
   }
 
-  return res.status(200).json(await listAuditHistoryLogs(parsed.data));
+  return res
+    .status(200)
+    .json(await listAuditHistoryLogs(parsed.data, permissionActorFromRequest(req)));
 }
 
 export async function getAuditHistoryDetailController(
@@ -29,7 +32,7 @@ export async function getAuditHistoryDetailController(
     throw new AppError("ID inválido", 400);
   }
 
-  const detail = await getAuditHistoryDetail(id);
+  const detail = await getAuditHistoryDetail(id, permissionActorFromRequest(req), req.ip);
   return res.status(200).json(detail);
 }
 
@@ -44,13 +47,13 @@ export async function getAuditLogsByProtocolController(
   const parsedParams = auditProtocolParamsSchema.safeParse(req.params);
   if (!parsedParams.success) {
     throw new AppError(formatZodIssues(parsedParams.error, "params"), 400);
+  const protocol = String(req.params.protocol ?? "").trim();
+  if (protocol === "") {
+    throw new AppError("Protocolo é obrigatório", 400);
   }
   const protocol = parsedParams.data.protocol;
 
-  const logs = await listAuditLogsByProtocol(protocol, {
-    id: Number(req.user.id),
-    role: req.user.role,
-  });
+  const logs = await listAuditLogsByProtocol(protocol, permissionActorFromRequest(req), req.ip);
 
   return res.status(200).json(logs);
 }

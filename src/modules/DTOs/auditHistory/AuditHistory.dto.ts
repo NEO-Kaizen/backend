@@ -1,5 +1,6 @@
 import type { AuditEntityType } from "../../../shared/audit/auditCatalog.ts";
 import type { StatusTimeInterval, StatusTimeByStatus } from "../../auditHistory/statusTime.ts";
+import type { ProfileReference } from "../../../shared/types/profile.ts";
 
 export interface AuditHistoryQuery {
   page?: number;
@@ -11,6 +12,11 @@ export interface AuditActor {
   kind: "system" | "user";
   userId: number | null;
   displayName: string | null;
+  /**
+   * Snapshot do Perfil do ator no momento do evento. `null` em ações de
+   * sistema e em eventos anteriores ao snapshot — nunca inferido do nome.
+   */
+  profile: ProfileReference | null;
 }
 
 export interface AuditHistorySummary {
@@ -36,9 +42,13 @@ export interface AuditHistoryDetail {
   note: string | null;
   /** Snapshot do retorno público da transição (nunca concatenado em `note`). */
   last_technical_message: string | null;
+  /** Reunião legada arquivada na reabertura, quando havia apenas projeção vigente. */
+  previous_meeting?: { scheduledFor: string | null; link: string | null };
   ip_address: string | null;
   /** Valor persistido em `audit_history.change_origin`; histórico pode estar fora de `ChangeOrigin`. */
   change_origin: string | null;
+  /** Chaves exigidas e ausentes nas recusas; vazio nas demais ações. */
+  denied_permission_keys: string[];
   occurred_at: string;
 }
 

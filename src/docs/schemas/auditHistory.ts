@@ -1,12 +1,22 @@
 import { auditActionTypes } from "./audit.ts";
 
+/**
+ * Histórico de auditoria — detalhe administrativo dos mesmos eventos da
+ * timeline. O ator carrega snapshot de Perfil quando o evento o registrou.
+ */
 export const AuditActor = {
   type: "object",
-  required: ["kind", "userId", "displayName"],
+  required: ["kind", "userId", "displayName", "profile"],
   properties: {
-    kind: { type: "string", enum: ["system", "user"] },
-    userId: { type: "integer", nullable: true },
-    displayName: { type: "string", nullable: true },
+    kind: { type: "string", enum: ["system", "user"], example: "user" },
+    userId: { type: "integer", nullable: true, example: 101 },
+    displayName: { type: "string", nullable: true, example: "Maria Silva" },
+    profile: {
+      type: "object",
+      nullable: true,
+      allOf: [{ $ref: "#/components/schemas/ProfileReference" }],
+      description: "Snapshot do Perfil do ator; `null` em ações de sistema e eventos antigos.",
+    },
   },
 };
 
@@ -28,18 +38,7 @@ export const AuditHistorySummary = {
       example: "request.status_change",
     },
     actor: { $ref: "#/components/schemas/AuditActor" },
-    occurred_at: { type: "string", format: "date-time" },
-  },
-};
-
-export const AuditHistoryListResponse = {
-  type: "object",
-  required: ["items", "total", "page", "limit"],
-  properties: {
-    items: { type: "array", items: { $ref: "#/components/schemas/AuditHistorySummary" } },
-    total: { type: "integer", example: 120 },
-    page: { type: "integer", example: 1 },
-    limit: { type: "integer", example: 20 },
+    occurred_at: { type: "string", format: "date-time", example: "2026-11-23T12:00:00.000Z" },
   },
 };
 
@@ -57,6 +56,7 @@ export const AuditHistoryDetail = {
     "last_technical_message",
     "ip_address",
     "change_origin",
+    "denied_permission_keys",
     "occurred_at",
   ],
   properties: {
@@ -71,14 +71,38 @@ export const AuditHistoryDetail = {
     actor: { $ref: "#/components/schemas/AuditActor" },
     previous_value: { type: "string", nullable: true },
     new_value: { type: "string", nullable: true },
-    note: { type: "string", nullable: true, description: "Justificativa interna da transição." },
-    last_technical_message: {
-      type: "string",
-      nullable: true,
-      description: "Snapshot do retorno público da transição.",
+    note: { type: "string", nullable: true, example: "Permissão ausente: request:read" },
+    last_technical_message: { type: "string", nullable: true },
+    ip_address: { type: "string", nullable: true, example: "203.0.113.10" },
+    change_origin: { type: "string", nullable: true, example: "system" },
+    denied_permission_keys: {
+      type: "array",
+      items: { type: "string" },
+      example: ["request:read"],
+      description:
+        "Chaves de Permissão avaliadas na recusa (`*.access_denied`): ausentes no gate ou presentes sem o vínculo suficiente (Custódia ou Posse) na linha. Vazio nas demais ações — a chave que autorizou não é registrada.",
     },
-    ip_address: { type: "string", nullable: true },
-    change_origin: { type: "string", nullable: true },
-    occurred_at: { type: "string", format: "date-time" },
+    previous_meeting: {
+      type: "object",
+      description:
+        "Reunião legada arquivada no evento request.reopen, quando não havia mapeamento correspondente.",
+      required: ["scheduledFor", "link"],
+      properties: {
+        scheduledFor: { type: "string", format: "date-time", nullable: true },
+        link: { type: "string", nullable: true },
+      },
+    },
+    occurred_at: { type: "string", format: "date-time", example: "2026-11-23T12:00:00.000Z" },
+  },
+};
+
+export const AuditHistoryListResponse = {
+  type: "object",
+  required: ["items", "total", "page", "limit"],
+  properties: {
+    items: { type: "array", items: { $ref: "#/components/schemas/AuditHistorySummary" } },
+    total: { type: "integer", example: 120 },
+    page: { type: "integer", example: 1 },
+    limit: { type: "integer", example: 20 },
   },
 };
