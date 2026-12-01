@@ -7,12 +7,65 @@ export default {
         "Retorna dados consolidados para o dashboard gerencial. Não existe visão pública. Exige autenticação e perfil Gestor ou Administrador; a resposta usa Cache-Control: private, no-store.",
       operationId: "getDashboard",
       security: [{ cookieAuth: [] }],
+      parameters: [
+        {
+          name: "from",
+          in: "query",
+          required: false,
+          schema: { type: "string", format: "date" },
+          description: "Início inclusivo em UTC; não pode estar no futuro.",
+        },
+        {
+          name: "to",
+          in: "query",
+          required: false,
+          schema: { type: "string", format: "date" },
+          description: "Fim inclusivo em UTC.",
+        },
+        {
+          name: "situation",
+          in: "query",
+          required: false,
+          schema: { type: "string", enum: ["open", "closed", "overdue", "unassigned"] },
+        },
+        {
+          name: "statusId",
+          in: "query",
+          required: false,
+          schema: { type: "integer", minimum: 1 },
+        },
+        {
+          name: "categoryId",
+          in: "query",
+          required: false,
+          schema: { type: "integer", minimum: 1 },
+        },
+        {
+          name: "priorityId",
+          in: "query",
+          required: false,
+          schema: {
+            oneOf: [
+              { type: "integer", minimum: 1 },
+              { type: "string", enum: ["unassigned"] },
+            ],
+          },
+        },
+      ],
       responses: {
         "200": {
           description: "Dados do dashboard.",
           headers: {
             "Cache-Control": {
               schema: { type: "string", example: "private, no-store" },
+            },
+            "400": {
+              description: "Filtro inválido, data inicial futura ou intervalo invertido.",
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/ErrorResponse" },
+                },
+              },
             },
           },
           content: {
