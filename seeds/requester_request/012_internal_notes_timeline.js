@@ -211,17 +211,6 @@ export async function seed(knex) {
     {
       entity_type: "request",
       entity_id: RICH_PROTOCOL,
-      action_type: "request.status_change",
-      previous_value: "Elegível",
-      new_value: "Aguardando mapeamento",
-      user_id: null,
-      occurred_at: "2026-08-21T10:00:00.000Z",
-      note: "Triagem concluída; encaminhamento para mapeamento.",
-      change_origin: "system",
-    },
-    {
-      entity_type: "request",
-      entity_id: RICH_PROTOCOL,
       action_type: "request.triage",
       previous_value: JSON.stringify({ status: "Em triagem", category: "Automação" }),
       new_value: JSON.stringify({
@@ -242,7 +231,7 @@ export async function seed(knex) {
       new_value: JSON.stringify({
         triageId: TRIAGE_REASSESSMENT.id,
         exitStatus: TRIAGE_REASSESSMENT.exitStatus,
-        status: "Elegível",
+        status: "Mapeamento agendado",
       }),
       user_id: 107,
       ...actorSnapshot(107),

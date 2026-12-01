@@ -122,8 +122,9 @@ describe("integração HTTP de auditoria e transições de Status (Postgres real
     const timesResponse = await fetch(`${baseUrl}/audit-logs/${protocol}/status-times`, {
       headers,
     });
-    assert.equal(timesResponse.status, 200);
-    const result = (await timesResponse.json()) as {
+    const timesBody = await timesResponse.json();
+    assert.equal(timesResponse.status, 200, JSON.stringify(timesBody));
+    const result = timesBody as {
       protocol: string;
       intervals: Array<{ status: string; exitedAt: string | null }>;
       totalActiveMilliseconds: number;
@@ -324,8 +325,9 @@ describe("integração HTTP de auditoria e transições de Status (Postgres real
       },
       body: JSON.stringify({ statuses: statusesWithoutPauseFlag }),
     });
-    assert.equal(updateResponse.status, 200);
-    const updatedConfig = (await updateResponse.json()) as {
+    const updatedBody = await updateResponse.json();
+    assert.equal(updateResponse.status, 200, JSON.stringify(updatedBody));
+    const updatedConfig = updatedBody as {
       statuses: Array<{ id: number; isPaused: boolean }>;
     };
     assert.equal(

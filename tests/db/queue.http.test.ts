@@ -11,6 +11,7 @@ import {
   insertUser,
   resetTestDb,
   testDb,
+  updateRequestStatusForTest,
 } from "../helpers/testDb.ts";
 
 vi.mock("../../src/database/conection.ts", async () => {
@@ -321,15 +322,26 @@ describe("HTTP real — ordenação por domínio", () => {
       ).map((row) => [row.level, row.priority_id]),
     );
 
-    await testDb("requests")
-      .where({ protocol: "TESTE-0001" })
-      .update({ status_id: statusIds["Aguardando triagem"], priority_id: priorityIds["Média"] });
-    await testDb("requests")
-      .where({ protocol: "TESTE-0002" })
-      .update({ status_id: statusIds["Em triagem"], priority_id: priorityIds["Crítica"] });
-    await testDb("requests")
-      .where({ protocol: "TESTE-0003" })
-      .update({ status_id: statusIds["Solicitação enviada"], priority_id: priorityIds["Baixa"] });
+    await testDb.transaction(async (trx) => {
+      await updateRequestStatusForTest("TESTE-0001", statusIds["Aguardando triagem"], {
+        source: trx,
+      });
+      await trx("requests")
+        .where({ protocol: "TESTE-0001" })
+        .update({ priority_id: priorityIds["Média"] });
+
+      await updateRequestStatusForTest("TESTE-0002", statusIds["Em triagem"], { source: trx });
+      await trx("requests")
+        .where({ protocol: "TESTE-0002" })
+        .update({ priority_id: priorityIds["Crítica"] });
+
+      await updateRequestStatusForTest("TESTE-0003", statusIds["Solicitação enviada"], {
+        source: trx,
+      });
+      await trx("requests")
+        .where({ protocol: "TESTE-0003" })
+        .update({ priority_id: priorityIds["Baixa"] });
+    });
 
     const byStatus = await listQueue("sortBy=status&sortOrder=asc");
     expect(queueProtocols(byStatus)).toEqual([

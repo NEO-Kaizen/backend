@@ -7,7 +7,14 @@ import { Readable } from "node:stream";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { STATUS_IDS } from "../../src/shared/types/status.ts";
 import { makeRequestPayload } from "../helpers/factories.ts";
-import { closeTestDb, insertAdmin, insertUser, resetTestDb, testDb } from "../helpers/testDb.ts";
+import {
+  closeTestDb,
+  insertAdmin,
+  insertUser,
+  resetTestDb,
+  testDb,
+  updateRequestStatusForTest,
+} from "../helpers/testDb.ts";
 
 vi.mock("../../src/database/conection.ts", async () => {
   const { testDb } = await import("../helpers/testDb.ts");
@@ -416,9 +423,7 @@ it("P04: resposta aguardando lock relê o encerramento e não grava", async () =
   const writer = await testDb.transaction();
   let outcome: Promise<unknown> | undefined;
   try {
-    await writer("requests")
-      .where({ protocol: f.protocol })
-      .update({ status_id: STATUS_IDS.completed });
+    await updateRequestStatusForTest(f.protocol, STATUS_IDS.completed, { source: writer });
     outcome = respond(f, item.id).catch((error: unknown) => error);
     await waitForRequestLock();
     await writer.commit();
@@ -578,14 +583,24 @@ it.each([false, true])(
 
 it("D01: bloqueia a saída direta e o desvio por terminal configurável, mantendo o fluxo legítimo", async () => {
   const f = await fixture();
-  const terminalId = 90;
-  await testDb("statuses").insert({
-    status_id: terminalId,
-    name: "Terminal de teste",
-    order_number: 90,
-    is_terminal: true,
-    is_public: false,
-  });
+  const terminalId = 18;
+  await testDb("statuses")
+    .insert({
+      status_id: terminalId,
+      name: "Terminal de teste",
+      order_number: 18,
+      is_terminal: true,
+      is_public: false,
+      is_active: true,
+    })
+    .onConflict("status_id")
+    .merge({
+      name: "Terminal de teste",
+      order_number: 18,
+      is_terminal: true,
+      is_public: false,
+      is_active: true,
+    });
   try {
     await changeStatus(f, STATUS_IDS.inTriage);
     await changeStatus(f, STATUS_IDS.completed);
@@ -611,7 +626,7 @@ it("D01: bloqueia a saída direta e o desvio por terminal configurável, mantend
       status: "Solicitação enviada",
     });
   } finally {
-    await testDb("statuses").where({ status_id: terminalId }).del();
+    await testDb("statuses").where({ status_id: terminalId }).update({ is_active: false });
   }
 });
 

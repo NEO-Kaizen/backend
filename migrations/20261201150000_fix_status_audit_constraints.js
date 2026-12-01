@@ -11,13 +11,13 @@ export async function up(knex) {
       DROP CONSTRAINT IF EXISTS audit_history_status_id_foreign;
     ALTER TABLE audit_history
       ADD CONSTRAINT audit_history_status_id_foreign
-      FOREIGN KEY (status_id) REFERENCES statuses(status_id) ON DELETE SET NULL;
+      FOREIGN KEY (status_id) REFERENCES statuses(status_id) ON DELETE RESTRICT;
 
     ALTER TABLE audit_history
       DROP CONSTRAINT IF EXISTS audit_history_previous_status_id_foreign;
     ALTER TABLE audit_history
       ADD CONSTRAINT audit_history_previous_status_id_foreign
-      FOREIGN KEY (previous_status_id) REFERENCES statuses(status_id) ON DELETE SET NULL;
+      FOREIGN KEY (previous_status_id) REFERENCES statuses(status_id) ON DELETE RESTRICT;
 
     CREATE OR REPLACE FUNCTION enforce_request_status_audit()
     RETURNS trigger
