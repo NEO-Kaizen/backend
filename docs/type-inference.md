@@ -7157,7 +7157,7 @@ interface GroupedIssues {
 ### [src/shared/audit/statusTransition.ts](../src/shared/audit/statusTransition.ts)
 
 - L3 — variável: `requestStatusTransitionActions`
-- L9 — variável: `requestStatusTransitionActionSet`
+- L11 — variável: `requestStatusTransitionActionSet`
 
 ### [src/shared/catalog/baseProfiles.ts](../src/shared/catalog/baseProfiles.ts)
 
@@ -7272,9 +7272,9 @@ interface GroupedIssues {
 - L81 — variável: `permissions`
 - L83 — parâmetro: `permission`
 - L83 — retorno da função: `<anônima>()`
-- L95 — retorno da função: `requirePermission()`
-- L103 — retorno da função: `requirePermissionIfSession()`
-- L104 — variável: `gate`
+- L101 — retorno da função: `requirePermission()`
+- L109 — retorno da função: `requirePermissionIfSession()`
+- L110 — variável: `gate`
 
 ### [src/shared/middleware/upload.ts](../src/shared/middleware/upload.ts)
 

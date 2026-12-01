@@ -6400,7 +6400,7 @@
             }
           },
           "403": {
-            "description": "Sem `audit:read`.",
+            "description": "Perfil sem acesso (Administrador ou Gestor).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -6445,7 +6445,7 @@
             }
           },
           "403": {
-            "description": "Sem `audit:read`.",
+            "description": "Perfil sem acesso (Administrador ou Gestor).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

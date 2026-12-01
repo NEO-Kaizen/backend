@@ -3,6 +3,8 @@ import { auditCatalog } from "./auditCatalog.ts";
 const requestStatusTransitionActions = [
   "request.status_change",
   "request.override_status_admin",
+  "request.status_override",
+  "request.reopen",
   "request.triage",
 ] as const satisfies readonly `${"request"}.${(typeof auditCatalog.request.actions)[number]}`[];
 
