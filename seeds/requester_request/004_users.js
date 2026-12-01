@@ -2,10 +2,12 @@ import { hashPassword } from "../../src/shared/utils/passwordHandler.ts";
 
 export async function seed(knex) {
   const profiles = await knex("profiles").select("profile_id", "name");
-  const profileIdByName = new Map(profiles.map((p) => [p.name, p.profile_id]));
+  const profileIdByName = new Map(
+    profiles.map((profile) => [profile.name.toLowerCase(), profile.profile_id]),
+  );
 
   const requireProfile = (name) => {
-    const id = profileIdByName.get(name);
+    const id = profileIdByName.get(name.toLowerCase());
     if (!id) throw new Error(`Perfil '${name}' não encontrado. Rode as migrations primeiro.`);
     return id;
   };
@@ -22,6 +24,7 @@ export async function seed(knex) {
         password_hash: passwordHash,
         profile_id: requireProfile("analista"),
         is_active: true,
+        must_change_password: false,
         created_at: new Date(),
         updated_at: new Date(),
       },
@@ -32,6 +35,7 @@ export async function seed(knex) {
         password_hash: passwordHash,
         profile_id: requireProfile("administrador"),
         is_active: true,
+        must_change_password: false,
         created_at: new Date(),
         updated_at: new Date(),
       },
@@ -42,6 +46,7 @@ export async function seed(knex) {
         password_hash: passwordHash,
         profile_id: requireProfile("gestor"),
         is_active: true,
+        must_change_password: false,
         created_at: new Date(),
         updated_at: new Date(),
       },
@@ -52,6 +57,7 @@ export async function seed(knex) {
         password_hash: passwordHash,
         profile_id: requireProfile("solicitante"),
         is_active: true,
+        must_change_password: false,
         created_at: new Date(),
         updated_at: new Date(),
       },
@@ -62,6 +68,7 @@ export async function seed(knex) {
         password_hash: passwordHash,
         profile_id: requireProfile("solicitante"),
         is_active: false,
+        must_change_password: false,
         created_at: new Date(),
         updated_at: new Date(),
       },
@@ -72,6 +79,7 @@ export async function seed(knex) {
         password_hash: passwordHash,
         profile_id: requireProfile("gestor"),
         is_active: true,
+        must_change_password: false,
         created_at: new Date(),
         updated_at: new Date(),
       },
@@ -82,6 +90,7 @@ export async function seed(knex) {
         password_hash: passwordHash,
         profile_id: requireProfile("analista"),
         is_active: true,
+        must_change_password: false,
         created_at: new Date(),
         updated_at: new Date(),
       },
@@ -92,6 +101,7 @@ export async function seed(knex) {
         password_hash: passwordHash,
         profile_id: requireProfile("analista"),
         is_active: true,
+        must_change_password: false,
         created_at: new Date(),
         updated_at: new Date(),
       },
@@ -113,6 +123,7 @@ export async function seed(knex) {
         password_hash: passwordHash,
         profile_id: requireProfile("analista"),
         is_active: true,
+        must_change_password: false,
         created_at: new Date(),
         updated_at: new Date(),
       },
@@ -134,6 +145,7 @@ export async function seed(knex) {
         password_hash: passwordHash,
         profile_id: requireProfile("solicitante"),
         is_active: true,
+        must_change_password: false,
         created_at: new Date(),
         updated_at: new Date(),
       },
@@ -144,6 +156,7 @@ export async function seed(knex) {
         password_hash: passwordHash,
         profile_id: requireProfile("solicitante"),
         is_active: false,
+        must_change_password: false,
         created_at: new Date(),
         updated_at: new Date(),
       },
@@ -154,6 +167,7 @@ export async function seed(knex) {
         password_hash: passwordHash,
         profile_id: requireProfile("analista"),
         is_active: true,
+        must_change_password: false,
         created_at: new Date(),
         updated_at: new Date(),
       },

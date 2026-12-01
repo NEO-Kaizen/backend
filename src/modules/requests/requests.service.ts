@@ -1,14 +1,26 @@
+import type { Knex } from "knex";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { recordAudit } from "../../shared/audit/auditLogger.ts";
+import {
+  assertAssigneeTargetEligible,
+  assigneeIsRequesterError,
+  assigneeNotAssignableError,
+  CODE_ASSIGNEE_IS_REQUESTER,
+  CODE_ASSIGNEE_NOT_ASSIGNABLE,
+} from "../../shared/access/assignability.ts";
 import db from "../../database/conection.ts";
+import { REQUEST_PRIORITIES } from "../../shared/types/requests.ts";
 import type {
   RequestStatus,
   OperationalImpact,
   RequestPriority,
   RequesterBlock,
   DemandBlock,
+  AssignmentCandidateRow,
   AssignmentContextRow,
+  InternalRequestRow as TrackingRequestRow,
 } from "../../shared/types/requests.ts";
+import { STATUS_IDS } from "../../shared/types/status.ts";
 import type { AuthenticatedUser } from "../../shared/types/user.ts";
 import type {
   Meeting,
@@ -48,19 +60,66 @@ import {
 import { findUserById } from "../auth/auth.repository.ts";
 import * as repository from "./requests.repository.ts";
 import { applyStatusTransition } from "./statusTransition.ts";
+import { isReopenableStatus } from "./requests-reopen.service.ts";
+import { publishCommittedNotifications } from "../../shared/notifications/notificationEmitter.ts";
+import {
+  emitStatusChangedNotification,
+  type StatusTarget,
+} from "../../shared/notifications/statusChangedNotification.ts";
+import { emitResponsibleAssignedNotification } from "../../shared/notifications/responsibleAssignedNotification.ts";
+import type { CommittedNotification } from "../../shared/notifications/emitNotification.ts";
 
 import type {
   AssignAnalystPayload,
   AssignRequestPayload,
+  CancelRequestPayload,
   UpdateRequestPayload,
   UpdateStatusPayload,
 } from "./requests.schema.ts";
-import type { Role } from "../../shared/types/role.ts";
+import {
+  custodyFor,
+  denyRequestAccess,
+  hasAnyResponsibleCustody,
+  hasResponsibleCustody,
+  isRequesterOwner,
+  recordAccessDeniedAttempt,
+  type PermissionActor,
+} from "../../shared/access/requestAccess.ts";
+import { hasAdministrativeAuditOrigin } from "../../shared/access/custody.ts";
 import type { UpdateStatusResponse } from "../DTOs/requests/RequestRequests.dto.ts";
+import type { PermissionKey } from "../../shared/catalog/permissionCatalog.ts";
 
 interface AuthenticatedIdentity {
   fullName: string;
   email: string;
+}
+
+type RequestActor = PermissionActor;
+
+interface RequestMutationAcknowledgement {
+  readonly protocol: string;
+  readonly updated: true;
+}
+
+async function requireRequestCustody<T>(
+  request: T | null | undefined,
+  actor: RequestActor,
+  protocol: string,
+  ipAddress: string | undefined,
+  detail: string,
+  canAccess: (request: T) => boolean,
+  deniedPermissionKeys: readonly PermissionKey[],
+): Promise<T> {
+  if (request === null || request === undefined) {
+    // Recurso inexistente não é recusa de Permissão: nenhuma chave vai para a trilha.
+    return denyRequestAccess(protocol, actor.id, ipAddress, detail);
+  }
+
+  if (!canAccess(request)) {
+    return denyRequestAccess(protocol, actor.id, ipAddress, detail, deniedPermissionKeys);
+  }
+
+  return request;
 }
 
 /**
@@ -91,10 +150,19 @@ export async function findRequest(
   }
 
   // No modo AUTHENTICATED só o dono enxerga a solicitação. Retornamos 404 (e
-  // não 403) para não revelar a existência de um protocolo de terceiros.
+  // não 403) para não revelar a existência de um protocolo de terceiros. A
+  // Posse usa o vínculo `requester_user_id` e, em linhas legadas, o e-mail.
   if (authenticatedUserId !== undefined) {
     const identity = await resolveAuthenticatedIdentity(authenticatedUserId);
-    if (found.requesterEmail.trim().toLowerCase() !== identity.email.trim().toLowerCase()) {
+    const isOwner = isRequesterOwner(
+      { id: authenticatedUserId, email: identity.email },
+      {
+        requesterUserId: found.requesterUserId,
+        requesterEmail: found.requesterEmail,
+      },
+    );
+
+    if (!isOwner) {
       throw new AppError("Protocolo não encontrado", 404);
     }
   }
@@ -193,28 +261,40 @@ function hasComplementaryData(block: ComplementaryBlock): boolean {
 
 export async function findInternalByProtocol(
   protocol: string,
-  actor?: { id: number; role: Role },
+  actor: RequestActor,
+  ipAddress?: string,
 ): Promise<RequestInternalDetailDTO> {
-  const request = (await repository.findInternalRequestByProtocol(protocol)) as unknown as Record<
-    string,
-    unknown
-  > | null;
+  const request = await requireRequestCustody(
+    (await repository.findInternalRequestByProtocol(protocol)) as unknown as Record<
+      string,
+      unknown
+    > | null,
+    actor,
+    protocol,
+    ipAddress,
+    "request:read sem custódia",
+    // A visão interna é legível pelo Responsável da triagem **ou** do
+    // Mapeamento corrente: designar o mapeamento zera `professional_id` por
+    // exclusividade, e o designado não pode perder a leitura da linha.
+    (row) =>
+      hasAnyResponsibleCustody(actor, "request:read", [
+        row["assignee_user_id"],
+        row["mapping_user_id"],
+      ]),
+    ["request:read"],
+  );
 
-  if (!request) {
-    throw new AppError("Solicitação não encontrada", 404);
-  }
-
-  // Visibilidade da consulta interna (escopo #102): Administrador e Gestor
-  // (read-only) veem qualquer solicitação; Analista apenas as atribuídas
-  // (triagem ou mapeamento). Solicitante não chega aqui (router).
-  if (actor?.role === "Analista") {
-    const assigneeUserId = request["assignee_user_id"] as number | null;
-    const mappingUserId = request["mapping_user_id"] as number | null;
-    const isAssignee = assigneeUserId === actor.id || mappingUserId === actor.id;
-    if (!isAssignee) {
-      throw new AppError("Acesso negado a esta solicitação", 403);
-    }
-  }
+  // Blocos sensíveis do DTO seguem as chaves próprias: o designado do
+  // mapeamento lê a solicitação, mas não Observações internas nem Pendências.
+  const canReadInternalNotes = hasAnyResponsibleCustody(actor, "internal_note:read", [
+    request["assignee_user_id"],
+    request["mapping_user_id"],
+  ]);
+  const canReadPendingItems = hasResponsibleCustody(
+    actor,
+    "pending_item:read",
+    request["assignee_user_id"],
+  );
 
   const requestId = request["request_id"] as string;
   const [attachments, schedulePreferences, evaluation] = await Promise.all([
@@ -233,8 +313,18 @@ export async function findInternalByProtocol(
       }
     : null;
 
-  // Pendências (contract-pendencias_03): pendingSummary/unread/correctionAlert derivados sem tabela de leitura.
+  // Pendências (contract-pendencias_03): pendingSummary/unread/correctionAlert
+  // derivados sem tabela de leitura. Sem `pending_item:read` na linha, o bloco
+  // sai vazio em vez de expor a existência de pendências.
   const pendingSummary = await (async () => {
+    if (!canReadPendingItems) {
+      return {
+        summary: { total: 0, requested: 0, responded: 0, validated: 0 },
+        correctionAlert: null,
+        unread: { count: 0, hasUnread: false, lastUnreadAt: null as string | null },
+      };
+    }
+
     try {
       const summary = await pendingItemsRepo.pendingSummaryByRequestId(requestId);
       const correctionAlert = await pendingItemsRepo.findCorrectionAlert(requestId);
@@ -304,7 +394,7 @@ export async function findInternalByProtocol(
   return {
     protocol: request["protocol"] as string,
     status: request["status"] as string,
-    priority: (request["priority"] as string | null) ?? null,
+    priority: parseRequestPriority((request["priority"] as string | null) ?? null),
     prioritization: {
       score: evaluation ? evaluation.score : null,
       maxScore: 50,
@@ -369,7 +459,9 @@ export async function findInternalByProtocol(
     })),
     openedAt,
     lastUpdate,
-    internalObservations: extractInternalObservations(request["internal_notes"] as string | null),
+    internalObservations: canReadInternalNotes
+      ? extractInternalObservations(request["internal_notes"] as string | null)
+      : null,
   };
 }
 
@@ -383,6 +475,17 @@ export async function findInternalByProtocol(
  * ou qualquer outra chave customizada — continua sendo o `internalObservations`
  * do contrato.
  */
+/**
+ * A coluna `priority` é texto livre no banco; só os valores do vocabulário
+ * conhecido viram `RequestPriority` na resposta (histórico pode estar fora).
+ */
+function parseRequestPriority(value: string | null): RequestPriority | null {
+  if (value === null) return null;
+  return (REQUEST_PRIORITIES as readonly string[]).includes(value)
+    ? (value as RequestPriority)
+    : null;
+}
+
 function extractInternalObservations(raw: string | null | undefined): string | null {
   if (!raw) return null;
 
@@ -424,7 +527,7 @@ export interface TrackingCaller {
 
 const TRACKING_INVALID_IDENTITY = "Valide seus dados para acompanhar esta solicitação.";
 
-function mapTrackingMeeting(row: Record<string, unknown>): Meeting | null {
+function mapTrackingMeeting(row: TrackingRequestRow): Meeting | null {
   const scheduledFor = row["meeting_scheduled_for"]
     ? new Date(row["meeting_scheduled_for"] as string).toISOString()
     : null;
@@ -434,7 +537,7 @@ function mapTrackingMeeting(row: Record<string, unknown>): Meeting | null {
   return { scheduledFor, link: (row["meeting_link"] as string | null) ?? null };
 }
 
-function mapTrackingRequester(row: Record<string, unknown>): RequesterBlock {
+function mapTrackingRequester(row: TrackingRequestRow): RequesterBlock {
   return {
     fullName: (row["requester_name"] as string) ?? "",
     corporateEmail: (row["requester_email"] as string) ?? "",
@@ -445,7 +548,7 @@ function mapTrackingRequester(row: Record<string, unknown>): RequesterBlock {
   };
 }
 
-function mapTrackingDemand(row: Record<string, unknown>): DemandBlock {
+function mapTrackingDemand(row: TrackingRequestRow): DemandBlock {
   return {
     title: row["title"] as string,
     requestType: row["request_type"] as string,
@@ -458,7 +561,7 @@ function mapTrackingDemand(row: Record<string, unknown>): DemandBlock {
   };
 }
 
-function mapTrackingImpacts(row: Record<string, unknown>): PublicOperationalImpacts {
+function mapTrackingImpacts(row: TrackingRequestRow): PublicOperationalImpacts {
   return {
     mainRisks: row["main_risks"] as string,
     clientImpact: row["client_impact"] as string,
@@ -468,7 +571,7 @@ function mapTrackingImpacts(row: Record<string, unknown>): PublicOperationalImpa
   };
 }
 
-function mapTrackingComplementary(row: Record<string, unknown>): ComplementaryBlock {
+function mapTrackingComplementary(row: TrackingRequestRow): ComplementaryBlock {
   return {
     hasProcessDocumentation: toYesNoDetail(
       row["has_process_documentation"] as boolean | null,
@@ -490,7 +593,7 @@ function mapTrackingComplementary(row: Record<string, unknown>): ComplementaryBl
   };
 }
 
-function buildPublicDetails(row: Record<string, unknown>): PublicRequestDetails {
+function buildPublicDetails(row: TrackingRequestRow): PublicRequestDetails {
   const openedAt = normalizeIsoDate(row["created_at"]) ?? new Date().toISOString();
 
   return {
@@ -509,10 +612,70 @@ function buildPublicDetails(row: Record<string, unknown>): PublicRequestDetails 
   };
 }
 
+const INITIAL_CANCEL_CYCLE = "initial";
+
+function isCancellationEligible(request: { status_id: number; has_triage: boolean }): boolean {
+  return request.status_id === STATUS_IDS.requestSent && !request.has_triage;
+}
+
+export async function cancelRequest(
+  protocol: string,
+  payload: CancelRequestPayload,
+  actor: { id: number; email: string },
+  ipAddress: string | undefined,
+): Promise<{ status: "Cancelado" }> {
+  return db.transaction(async (trx) => {
+    const locked = await repository.lockRequestForCancellation(trx, protocol, actor.id);
+    // Consulte triages em um novo comando após qualquer espera pelo bloqueio.
+    const request = locked && (await repository.findCancellationContext(locked.request_id, trx));
+    if (!request || request.requester_user_id !== actor.id) {
+      throw new AppError("Protocolo não encontrado", 404);
+    }
+    if (!isCancellationEligible(request)) {
+      throw new AppError("Esta solicitação não pode mais ser cancelada.", 422, "rf07_not_eligible");
+    }
+
+    if (
+      (payload.cancelCycleRef ?? INITIAL_CANCEL_CYCLE) !==
+      (request.reopen_ref ?? INITIAL_CANCEL_CYCLE)
+    ) {
+      throw new AppError(
+        "O ciclo da solicitação mudou. Atualize o acompanhamento.",
+        409,
+        "rf07_cycle_conflict",
+      );
+    }
+
+    const lastTechnicalMessage = "Solicitação cancelada pelo titular.";
+    await applyStatusTransition(trx, {
+      requestId: request.request_id,
+      target: { status_id: STATUS_IDS.canceled, name: "Cancelado", isPublic: true },
+      updatedBy: actor.email,
+      lastTechnicalMessage,
+      expectedStatusId: STATUS_IDS.requestSent,
+    });
+    await recordAudit(trx, {
+      entityType: "request",
+      entityId: request.protocol,
+      actionType: "request.status_change",
+      userId: actor.id,
+      previousValue: "Solicitação enviada",
+      newValue: "Cancelado",
+      note: payload.justification,
+      lastTechnicalMessage,
+      ipAddress,
+      changeOrigin: "requester",
+    });
+
+    return { status: "Cancelado" };
+  });
+}
+
 async function buildAuthenticatedDetails(
-  row: Record<string, unknown>,
+  row: TrackingRequestRow,
+  requesterUserId: number,
 ): Promise<RequesterRequestDetails> {
-  const requestId = row["request_id"] as string;
+  const requestId = row.request_id;
   const [attachments, schedulePreferences] = await Promise.all([
     repository.findAttachmentsByRequestId(requestId),
     repository.findSchedulePreferencesByRequestId(requestId),
@@ -523,9 +686,18 @@ async function buildAuthenticatedDetails(
   // O modo autenticado não tem `impacts`: os mesmos campos vivem dentro de
   // `operational` (`RequesterOperational extends PublicOperationalImpacts`).
   const { impacts, ...base } = buildPublicDetails(row);
+  const closureRef =
+    row.requester_user_id === requesterUserId && isReopenableStatus(row.status_id)
+      ? row.closure_ref
+      : null;
 
+  const canCancel = row.requester_user_id === requesterUserId && isCancellationEligible(row);
   return {
     ...base,
+    canCancel,
+    ...(canCancel ? { cancelCycleRef: row.reopen_ref ?? INITIAL_CANCEL_CYCLE } : {}),
+    canReopen: Boolean(closureRef),
+    ...(closureRef ? { closureRef } : {}),
     operational: {
       ...impacts,
       processDescription: row["process_description"] as string,
@@ -567,43 +739,31 @@ async function buildAuthenticatedDetails(
  * `POST /requests` em modo AUTHENTICATED), imune a uma troca posterior de
  * e-mail/nome no cadastro.
  */
-function isTrackingOwner(row: Record<string, unknown>, user: AuthenticatedUser): boolean {
-  const requesterUserId = row["requester_user_id"] as number | null;
-
-  if (requesterUserId !== null && requesterUserId !== undefined) {
-    return requesterUserId === Number(user.id);
-  }
-
-  // Fallback: solicitações sem vínculo (`requester_user_id` NULL) — criadas em
-  // modo PUBLIC/anônimo antes da curadoria do 1:1. Compara o e-mail
-  // normalizado do snapshot `requesters`; o vínculo é curado progressivamente
-  // por `resolveRequesterId` a cada nova solicitação autenticada.
-  return normalizeEmail((row["requester_email"] as string) ?? "") === normalizeEmail(user.email);
+function isTrackingOwner(row: TrackingRequestRow, user: AuthenticatedUser): boolean {
+  return isRequesterOwner(
+    { id: Number(user.id), email: user.email },
+    {
+      requesterUserId: row["requester_user_id"] as number | null | undefined,
+      requesterEmail: row["requester_email"] as string | null | undefined,
+    },
+  );
 }
 
 async function getAuthenticatedTracking(
   protocol: string,
   user: AuthenticatedUser,
 ): Promise<TrackingDetailsResponse> {
-  // Perfis internos têm a consulta administrativa própria (`/internal`); o
-  // acompanhamento é exclusivo do solicitante. 403 uniforme (independe do
-  // protocolo) — não revela existência.
-  if (user.role !== "Solicitante") {
-    throw new AppError("Perfis internos devem acompanhar pela consulta interna.", 403);
-  }
-
-  const row = (await repository.findInternalRequestByProtocol(protocol)) as unknown as Record<
-    string,
-    unknown
-  > | null;
+  const row = await repository.findInternalRequestByProtocol(protocol);
 
   // Protocolo inexistente ou de terceiro: mesma resposta (404), para não
-  // revelar a existência de solicitações alheias (anti-enumeração).
+  // revelar a existência de solicitações alheias (anti-enumeração). A chave
+  // `request:track` é o gate da rota; a linha é resolvida pela Posse — qualquer
+  // Perfil que abriu a solicitação recebe a projeção do Solicitante.
   if (!row || !isTrackingOwner(row, user)) {
     throw new AppError("Protocolo não encontrado", 404);
   }
 
-  return { mode: "authenticated", details: await buildAuthenticatedDetails(row) };
+  return { mode: "authenticated", details: await buildAuthenticatedDetails(row, Number(user.id)) };
 }
 
 async function getPublicTracking(
@@ -621,10 +781,7 @@ async function getPublicTracking(
     throw new AppError(TRACKING_INVALID_IDENTITY, 401);
   }
 
-  const row = (await repository.findInternalRequestByProtocol(protocol)) as unknown as Record<
-    string,
-    unknown
-  > | null;
+  const row = await repository.findInternalRequestByProtocol(protocol);
 
   const nameOk =
     row !== null &&
@@ -775,27 +932,19 @@ function editableBlocksFromRow(request: InternalRequestRow): UpdateInternalReque
 export async function updateInternalRequest(
   protocol: string,
   payload: UpdateRequestPayload,
-  actor: { id: number; email: string; role: Role },
+  actor: RequestActor,
   ipAddress: string | undefined,
-): Promise<RequestInternalDetailDTO> {
-  const request = await repository.findInternalRequestByProtocol(protocol.trim());
-
-  if (!request) {
-    throw new AppError("Solicitação não encontrada", 404);
-  }
-
-  // Autorização por perfil (issue #121): Administrador e Gestor editam qualquer
-  // solicitação; Analista apenas as atribuídas a ele (requests.professional_id
-  // = seu details_professional.professional_id). Solicitação sem responsável
-  // não é de nenhum analista.
-  if (actor.role === "Analista") {
-    const professional = await repository.findProfessionalByUserId(actor.id);
-    const canEdit =
-      professional !== undefined && request.professional_id === professional.professional_id;
-    if (!canEdit) {
-      throw new AppError("Acesso restrito às solicitações atribuídas a você", 403);
-    }
-  }
+): Promise<RequestInternalDetailDTO | RequestMutationAcknowledgement> {
+  const request = await requireRequestCustody(
+    await repository.findInternalRequestByProtocol(protocol.trim()),
+    actor,
+    protocol.trim(),
+    ipAddress,
+    "request:write sem custódia",
+    (row) =>
+      hasAnyResponsibleCustody(actor, "request:write", [row.assignee_user_id, row.mapping_user_id]),
+    ["request:write"],
+  );
 
   await db.transaction(async (trx) => {
     await repository.updateRequestBlocks(trx, request.request_id, payload, actor.email);
@@ -813,9 +962,21 @@ export async function updateInternalRequest(
     });
   });
 
-  // A resposta reutiliza o mapeador do GET interno — formato idêntico ao
-  // contrato `RequestInternalDetailDTO`.
-  return findInternalByProtocol(protocol.trim());
+  // Quando o ator também tem request:read com custódia sobre a linha, devolve
+  // o DTO completo. Caso contrário (ex.: request:write sem request:read), cumpre
+  // o contrato com 200 { protocol, updated: true } sem exigir leitura da linha.
+  const updatedRequest = await repository.findAssignmentContextByProtocol(protocol.trim());
+  if (
+    updatedRequest &&
+    hasAnyResponsibleCustody(actor, "request:read", [
+      updatedRequest.assignee_user_id,
+      updatedRequest.mapping_assignee_user_id,
+    ])
+  ) {
+    return findInternalByProtocol(protocol.trim(), actor, ipAddress);
+  }
+
+  return { protocol: protocol.trim(), updated: true };
 }
 
 export async function listAssignees(): Promise<AssigneeSummary[]> {
@@ -828,81 +989,123 @@ const RN010_FROM_STATUS: RequestStatus = "Em triagem";
 const RN010_TO_STATUS: RequestStatus = "Aguardando mapeamento";
 const RN010_ELIGIBLE_SCREENING = "elegivel";
 
-async function resolveAnalystByUserId(
+async function validateAssigneeCandidate(
+  candidate: AssignmentCandidateRow | undefined,
+  stage: "triage" | "mapping",
+  requesterUserId: number | null,
+): Promise<AssignmentCandidateRow> {
+  assertAssigneeTargetEligible(candidate);
+
+  // Flag e predicado são revalidados no banco: a flag da linha do candidato é a
+  // mesma coluna do Perfil, então checá-la aqui de novo seria redundante.
+  if (
+    !(await repository.profileHasAssignablePermissions(candidate.profile_id, stage, {
+      requireFlag: true,
+      requireActive: true,
+    }))
+  ) {
+    throw assigneeNotAssignableError();
+  }
+
+  // Solicitante e Responsável são papéis distintos: o criador nunca assume a
+  // própria solicitação. O diretório já o omite quando recebe `?protocol=`; a
+  // recusa aqui cobre chamadas diretas ao PATCH. A checagem vem depois da
+  // elegibilidade para que um alvo que não pode ser escolhido receba a recusa
+  // padrão de alvo inválido (`assignee_not_assignable`).
+  if (requesterUserId !== null && candidate.user_id === requesterUserId) {
+    throw assigneeIsRequesterError();
+  }
+
+  return candidate;
+}
+
+async function resolveAssigneeByUserId(
   userId: string,
+  stage: "triage" | "mapping",
+  requesterUserId: number | null,
 ): Promise<{ professionalId: string; id: string; name: string; email: string }> {
-  if (userId.trim() === "") {
-    throw new AppError("analystId vazio", 400);
-  }
   const candidate = await repository.findAssignmentCandidateByUserId(userId);
-  if (!candidate) {
-    throw new AppError("Analista não encontrado", 404);
-  }
-  if (candidate.professional_status !== "active" || !candidate.user_is_active) {
-    throw new AppError("Responsável inativo.", 400);
-  }
-  if (!(repository.ASSIGNABLE_PROFILES as readonly string[]).includes(candidate.profile_name)) {
-    throw new AppError("Perfil do responsável não permite atribuição.", 400);
-  }
+  const assignable = await validateAssigneeCandidate(candidate, stage, requesterUserId);
   return {
-    professionalId: candidate.professional_id,
-    id: String(candidate.user_id),
-    name: candidate.name,
-    email: candidate.email,
+    professionalId: assignable.professional_id,
+    id: String(assignable.user_id),
+    name: assignable.name,
+    email: assignable.email,
   };
 }
 
-// Legado: resolve por professionalId (mantido p/ rota antiga até remoção total)
 async function resolveAssignee(
   professionalId: string,
-): Promise<{ id: string; name: string; email: string }> {
+  stage: "triage" | "mapping",
+  requesterUserId: number | null,
+): Promise<{ professionalId: string; id: string; name: string; email: string }> {
   const candidate = await repository.findAssignmentCandidateById(professionalId);
+  const assignable = await validateAssigneeCandidate(candidate, stage, requesterUserId);
+  return {
+    professionalId: assignable.professional_id,
+    id: String(assignable.user_id),
+    name: assignable.name,
+    email: assignable.email,
+  };
+}
 
-  if (!candidate) {
-    throw new AppError("Responsável não encontrado.", 400);
-  }
-  if (candidate.professional_status !== "active" || !candidate.user_is_active) {
-    throw new AppError("Responsável inativo.", 400);
-  }
-  if (!(repository.ASSIGNABLE_PROFILES as readonly string[]).includes(candidate.profile_name)) {
-    throw new AppError("Perfil do responsável não permite atribuição.", 400);
-  }
+async function validateAssignmentTarget<T>(
+  protocol: string,
+  actor: RequestActor,
+  ipAddress: string | undefined,
+  resolve: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await resolve();
+  } catch (error) {
+    if (error instanceof AppError && error.code === CODE_ASSIGNEE_NOT_ASSIGNABLE) {
+      await recordAccessDeniedAttempt(protocol, actor.id, ipAddress, "alvo de atribuição inválido");
+    }
 
-  return { id: String(candidate.user_id), name: candidate.name, email: candidate.email };
+    if (error instanceof AppError && error.code === CODE_ASSIGNEE_IS_REQUESTER) {
+      await recordAccessDeniedAttempt(
+        protocol,
+        actor.id,
+        ipAddress,
+        "criador da solicitação como responsável",
+      );
+    }
+
+    throw error;
+  }
 }
 
 export async function assignResponsible(
   protocol: string,
   payload: AssignRequestPayload,
-  actor: { id: number; email: string; role: Role },
+  actor: RequestActor,
   ipAddress: string | undefined,
 ): Promise<AssignRequestResponse> {
-  const request = await repository.findAssignmentContextByProtocol(protocol.trim());
-  if (!request) {
-    throw new AppError("Solicitação não encontrada", 404);
-  }
+  const request = await requireRequestCustody(
+    await repository.findAssignmentContextByProtocol(protocol.trim()),
+    actor,
+    protocol.trim(),
+    ipAddress,
+    "request:assign sem custódia",
+    (row) =>
+      hasAnyResponsibleCustody(actor, "request:assign", [
+        row.assignee_user_id,
+        row.mapping_assignee_user_id,
+      ]),
+    ["request:assign"],
+  );
 
-  // issue #124: atribuição liberada a ANALYST_ASSIGNEE (triagem OU mapeamento)
-  // ou Administrador — sem justificativa (não é troca de status).
-  if (!canAssignRequest(actor, request)) {
-    throw new AppError(
-      "Ação restrita ao Administrador ou ao Analista responsável pela demanda.",
-      403,
-      "INSUFFICIENT_ROLE_PERMISSIONS",
-    );
-  }
-
+  // A atribuição é autorizada por request:assign e Custódia, sem decisão por
+  // Perfil. A validação do alvo ocorre no service para definir ou reatribuir.
   const assignee =
     payload.professionalId === null || payload.professionalId === undefined
       ? null
-      : await resolveAssignee(payload.professionalId);
+      : await validateAssignmentTarget(protocol.trim(), actor, ipAddress, () =>
+          resolveAssignee(payload.professionalId as string, "triage", request.requester_user_id),
+        );
 
   const previousId = request.professional_id;
-  const nextId = assignee
-    ? await repository
-        .findAssignmentCandidateByUserId(assignee.id)
-        .then((c) => c?.professional_id ?? null)
-    : null;
+  const nextId = assignee?.professionalId ?? null;
   // Para legado mantemos professional_id como valor de auditoria
   const auditNext = assignee?.id ?? null;
   const auditPrev = previousId
@@ -915,10 +1118,21 @@ export async function assignResponsible(
     request.status === RN010_FROM_STATUS &&
     request.screening_result === RN010_ELIGIBLE_SCREENING;
 
+  // Exclusividade triagem/mapeamento (issue #161): designar Responsável na
+  // triagem desatribui o designado do mapeamento — mesmo contrato da rota
+  // interna. Sem isso a rota legada deixaria os dois lados preenchidos.
+  const previousMapping = request.mapping_professional_id;
+  const auditPrevMapping = previousMapping
+    ? ((await repository.findAssignmentCandidateById(previousMapping))?.user_id ?? null)
+    : null;
+
+  let committedNotifications: CommittedNotification[] = [];
+
   await db.transaction(async (trx) => {
+    await assertAssignmentIsCurrent(trx, request, actor);
     await repository.updateAssignee(trx, request.request_id, nextId, actor.email);
 
-    await recordAudit(trx, {
+    const auditId = await recordAudit(trx, {
       entityType: "request",
       entityId: request.protocol,
       actionType: `request.${action}`,
@@ -929,8 +1143,30 @@ export async function assignResponsible(
       changeOrigin: "admin",
     });
 
+    // Exclusividade: atribuir triagem desatribui mapeamento (apenas na
+    // designação).
+    if (auditNext !== null && previousMapping) {
+      await repository.updateMappingAssignee(trx, request.request_id, null, actor.email);
+      await recordAudit(trx, {
+        entityType: "request",
+        entityId: request.protocol,
+        actionType: "request.unassign",
+        userId: actor.id,
+        previousValue: auditPrevMapping ? String(auditPrevMapping) : null,
+        newValue: null,
+        ipAddress,
+        changeOrigin: "admin",
+      });
+    }
+
     if (shouldAdvanceStatus) {
-      await repository.updateStatus(trx, request.request_id, RN010_TO_STATUS, actor.email);
+      await repository.updateStatus(
+        trx,
+        request.request_id,
+        RN010_TO_STATUS,
+        RN010_FROM_STATUS,
+        actor.email,
+      );
 
       await recordAudit(trx, {
         entityType: "request",
@@ -943,7 +1179,29 @@ export async function assignResponsible(
         changeOrigin: "system",
       });
     }
+
+    // Designação de Responsável (issue #161): notifica o analista designado —
+    // o ator que designou não recebe. Sem troca de designado, não há
+    // Notificação duplicada.
+    if (assignee !== null) {
+      committedNotifications = await notifyResponsibleAssignedIfNeeded(trx, {
+        auditId,
+        requestId: request.request_id,
+        actorUserId: actor.id,
+        recipientUserId: Number(assignee.id),
+        previousUserId: auditPrev,
+        otherRoleUserId: auditPrevMapping,
+        protocol: request.protocol,
+        title: request.title,
+        category: request.category,
+        status: shouldAdvanceStatus ? RN010_TO_STATUS : request.status,
+      });
+    }
   });
+
+  // Aviso pós-commit: se a transação falhar, nada é publicado; o banco é a
+  // fonte de verdade para quem reconectar via `Last-Event-ID`.
+  publishCommittedNotifications(committedNotifications);
 
   return {
     protocol: request.protocol,
@@ -955,26 +1213,29 @@ export async function assignResponsible(
 export async function assignAnalyst(
   protocol: string,
   payload: AssignAnalystPayload,
-  actor: { id: number; email: string; role: Role },
+  actor: RequestActor,
   ipAddress: string | undefined,
-): Promise<RequestInternalDetailDTO> {
-  const request = await repository.findAssignmentContextByProtocol(protocol.trim());
-  if (!request) {
-    throw new AppError("Solicitação não encontrada", 404);
-  }
+): Promise<RequestInternalDetailDTO | RequestMutationAcknowledgement> {
+  const request = await requireRequestCustody(
+    await repository.findAssignmentContextByProtocol(protocol.trim()),
+    actor,
+    protocol.trim(),
+    ipAddress,
+    "request:assign sem custódia",
+    (row) =>
+      hasAnyResponsibleCustody(actor, "request:assign", [
+        row.assignee_user_id,
+        row.mapping_assignee_user_id,
+      ]),
+    ["request:assign"],
+  );
 
-  // issue #124: atribuição liberada a ANALYST_ASSIGNEE (triagem OU mapeamento)
-  // ou Administrador — sem justificativa (não é troca de status).
-  if (!canAssignRequest(actor, request)) {
-    throw new AppError(
-      "Ação restrita ao Administrador ou ao Analista responsável pela demanda.",
-      403,
-      "INSUFFICIENT_ROLE_PERMISSIONS",
-    );
-  }
-
+  // A atribuição é autorizada por request:assign e Custódia, sem decisão por
+  // Perfil. A validação do alvo ocorre no service para definir ou reatribuir.
   const hasAssignee = Object.prototype.hasOwnProperty.call(payload, "assigneeId");
   const hasMapping = Object.prototype.hasOwnProperty.call(payload, "mappingAssigneeId");
+
+  let committedNotifications: CommittedNotification[] = [];
 
   if (hasAssignee) {
     const raw = payload.assigneeId as string | null | undefined;
@@ -984,6 +1245,7 @@ export async function assignAnalyst(
         ? ((await repository.findAssignmentCandidateById(previous))?.user_id ?? null)
         : null;
       await db.transaction(async (trx) => {
+        await assertAssignmentIsCurrent(trx, request, actor);
         await repository.updateAssignee(trx, request.request_id, null, actor.email);
         await recordAudit(trx, {
           entityType: "request",
@@ -1000,7 +1262,9 @@ export async function assignAnalyst(
       if (raw === undefined || raw === null || String(raw).trim() === "") {
         throw new AppError("analystId vazio", 400);
       }
-      const resolved = await resolveAnalystByUserId(String(raw));
+      const resolved = await validateAssignmentTarget(protocol.trim(), actor, ipAddress, () =>
+        resolveAssigneeByUserId(String(raw), "triage", request.requester_user_id),
+      );
       const previous = request.professional_id;
       const auditPrev = previous
         ? ((await repository.findAssignmentCandidateById(previous))?.user_id ?? null)
@@ -1014,13 +1278,14 @@ export async function assignAnalyst(
         request.status === RN010_FROM_STATUS &&
         request.screening_result === RN010_ELIGIBLE_SCREENING;
       await db.transaction(async (trx) => {
+        await assertAssignmentIsCurrent(trx, request, actor);
         await repository.updateAssignee(
           trx,
           request.request_id,
           resolved.professionalId,
           actor.email,
         );
-        await recordAudit(trx, {
+        const auditId = await recordAudit(trx, {
           entityType: "request",
           entityId: request.protocol,
           actionType: `request.${action}`,
@@ -1047,7 +1312,13 @@ export async function assignAnalyst(
           await repository.updateMappingAssignee(trx, request.request_id, null, actor.email);
         }
         if (shouldAdvance) {
-          await repository.updateStatus(trx, request.request_id, RN010_TO_STATUS, actor.email);
+          await repository.updateStatus(
+            trx,
+            request.request_id,
+            RN010_TO_STATUS,
+            RN010_FROM_STATUS,
+            actor.email,
+          );
           await recordAudit(trx, {
             entityType: "request",
             entityId: request.protocol,
@@ -1059,6 +1330,21 @@ export async function assignAnalyst(
             changeOrigin: "system",
           });
         }
+
+        // Designação de Responsável (issue #161): notifica o analista
+        // designado — o ator que designou não recebe.
+        committedNotifications = await notifyResponsibleAssignedIfNeeded(trx, {
+          auditId,
+          requestId: request.request_id,
+          actorUserId: actor.id,
+          recipientUserId: Number(resolved.id),
+          previousUserId: auditPrev,
+          otherRoleUserId: auditPrevMapping,
+          protocol: request.protocol,
+          title: request.title,
+          category: request.category,
+          status: shouldAdvance ? RN010_TO_STATUS : request.status,
+        });
       });
     }
   } else if (hasMapping) {
@@ -1069,6 +1355,7 @@ export async function assignAnalyst(
         ? ((await repository.findAssignmentCandidateById(previous))?.user_id ?? null)
         : null;
       await db.transaction(async (trx) => {
+        await assertAssignmentIsCurrent(trx, request, actor);
         await repository.updateMappingAssignee(trx, request.request_id, null, actor.email);
         await recordAudit(trx, {
           entityType: "request",
@@ -1085,7 +1372,9 @@ export async function assignAnalyst(
       if (raw === undefined || raw === null || String(raw).trim() === "") {
         throw new AppError("analystId vazio", 400);
       }
-      const resolved = await resolveAnalystByUserId(String(raw));
+      const resolved = await validateAssignmentTarget(protocol.trim(), actor, ipAddress, () =>
+        resolveAssigneeByUserId(String(raw), "mapping", request.requester_user_id),
+      );
       const previous = request.mapping_professional_id;
       const auditPrev = previous
         ? ((await repository.findAssignmentCandidateById(previous))?.user_id ?? null)
@@ -1096,13 +1385,14 @@ export async function assignAnalyst(
         : null;
       const action = auditPrev === null ? "assign" : "reassign";
       await db.transaction(async (trx) => {
+        await assertAssignmentIsCurrent(trx, request, actor);
         await repository.updateMappingAssignee(
           trx,
           request.request_id,
           resolved.professionalId,
           actor.email,
         );
-        await recordAudit(trx, {
+        const auditId = await recordAudit(trx, {
           entityType: "request",
           entityId: request.protocol,
           actionType: `request.${action}`,
@@ -1128,113 +1418,158 @@ export async function assignAnalyst(
         } else {
           await repository.updateAssignee(trx, request.request_id, null, actor.email);
         }
+
+        // Designação de Responsável (issue #161): notifica o analista
+        // designado do mapeamento — o ator que designou não recebe.
+        committedNotifications = await notifyResponsibleAssignedIfNeeded(trx, {
+          auditId,
+          requestId: request.request_id,
+          actorUserId: actor.id,
+          recipientUserId: Number(resolved.id),
+          previousUserId: auditPrev,
+          otherRoleUserId: auditPrevAssignee,
+          protocol: request.protocol,
+          title: request.title,
+          category: request.category,
+          status: request.status,
+        });
       });
     }
   }
 
-  return findInternalByProtocol(protocol.trim());
+  // Aviso pós-commit: se a transação falhar, nada é publicado.
+  publishCommittedNotifications(committedNotifications);
+
+  const updatedRequest = await repository.findAssignmentContextByProtocol(protocol.trim());
+  if (
+    updatedRequest &&
+    hasAnyResponsibleCustody(actor, "request:read", [
+      updatedRequest.assignee_user_id,
+      updatedRequest.mapping_assignee_user_id,
+    ])
+  ) {
+    return findInternalByProtocol(protocol.trim(), actor, ipAddress);
+  }
+
+  return { protocol: protocol.trim(), updated: true };
 }
 
-// issue #124 — atribuição (internal/assignee + legado /assignee):
-// ANALYST_ASSIGNEE (responsável da triagem OU designado do mapeamento) ou
-// Administrador. Gestor continua sem atribuir (Q3/RN).
-function canAssignRequest(
-  actor: { id: number; role: Role },
-  request: AssignmentContextRow,
-): boolean {
-  if (actor.role === "Administrador") return true;
+/**
+ * Designação real (primeira designação ou troca de designado) — a única
+ * condição em que a emissão de "Designação de Responsável" (issue #161) acontece.
+ */
+async function notifyResponsibleAssignedIfNeeded(
+  trx: Knex.Transaction,
+  input: {
+    auditId: string;
+    requestId: string;
+    actorUserId: number;
+    recipientUserId: number;
+    previousUserId: number | null;
+    /** Usuário do papel oposto (triagem ↔ mapeamento) antes da exclusividade. */
+    otherRoleUserId: number | null;
+    protocol: string;
+    title: string;
+    category: string;
+    status: string;
+  },
+): Promise<CommittedNotification[]> {
+  if (!hasDesignationChanged(input.previousUserId, input.recipientUserId, input.otherRoleUserId)) {
+    return [];
+  }
 
-  const isTriageAssignee =
-    request.assignee_user_id !== null && Number(request.assignee_user_id) === actor.id;
-  const isMappingAssignee =
-    request.mapping_assignee_user_id !== null &&
-    Number(request.mapping_assignee_user_id) === actor.id;
-
-  return isTriageAssignee || isMappingAssignee;
-}
-
-// --- PATCH /requests/:protocol/status (issue #124 — Motor de Status v4) -----
-// Rota única de troca de status (delta `portal-config-statuses-amend.md` §3.3):
-// - `Administrador`: bypass de triageMode/mappingMode/isRestricted — pode ir a
-//   qualquer status `isActive` (inativo → 409);
-// - `ANALYST_ASSIGNEE` (responsável pela triagem ou designado do mapeamento,
-//   qualquer perfil interno com custódia — inclusive Gestor): só status ativo,
-//   `isRestricted=false` e com `triageMode` OU `mappingMode` `free`;
-// - status terminais (`isTerminal`) nunca são saída — fluxo encerrado não
-//   reabre por este endpoint (→ 422).
-// Auditoria: bypass → `request.override_status_admin`; normal →
-// `request.status_change`; negado → `request.access_denied`.
-
-async function recordStatusAccessDeniedAudit(
-  protocol: string,
-  actorId: number,
-  ipAddress: string | undefined,
-  detail: string,
-): Promise<void> {
-  await db.transaction(async (trx) => {
-    await recordAudit(trx, {
-      entityType: "request",
-      entityId: protocol,
-      actionType: "request.access_denied",
-      userId: actorId,
-      previousValue: null,
-      newValue: null,
-      note: `Access denied: ${detail}`,
-      ipAddress,
-      changeOrigin: "system",
-    });
+  return emitResponsibleAssignedNotification(trx, {
+    auditId: input.auditId,
+    requestId: input.requestId,
+    actorUserId: input.actorUserId,
+    recipientUserId: input.recipientUserId,
+    protocol: input.protocol,
+    title: input.title,
+    category: input.category,
+    status: input.status,
   });
 }
+
+/**
+ * Designação real: primeira atribuição ou troca de analista. Na troca de papel
+ * (triagem ↔ mapeamento) o mesmo analista já era o designado do outro lado —
+ * a exclusividade apenas move o vínculo, sem gerar nova Notificação (#161).
+ */
+function hasDesignationChanged(
+  previousUserId: number | null,
+  nextUserId: number,
+  otherRoleUserId: number | null,
+): boolean {
+  if (otherRoleUserId === nextUserId) return false;
+  return previousUserId === null || previousUserId !== nextUserId;
+}
+
+async function assertAssignmentIsCurrent(
+  trx: Knex.Transaction,
+  observed: AssignmentContextRow,
+  actor: RequestActor,
+): Promise<void> {
+  await repository.lockRequestForWrite(trx, observed.request_id);
+  const current = await repository.findAssignmentContextByProtocol(observed.protocol, trx);
+  if (
+    !current ||
+    current.request_id !== observed.request_id ||
+    !hasAnyResponsibleCustody(actor, "request:assign", [
+      current.assignee_user_id,
+      current.mapping_assignee_user_id,
+    ]) ||
+    current.status_id !== observed.status_id ||
+    current.closure_ref !== observed.closure_ref ||
+    current.reopen_ref !== observed.reopen_ref ||
+    current.professional_id !== observed.professional_id ||
+    current.mapping_professional_id !== observed.mapping_professional_id ||
+    current.screening_result !== observed.screening_result
+  ) {
+    throw new AppError(
+      "Estado ou custódia da solicitação mudou.",
+      409,
+      "request_assignment_conflict",
+    );
+  }
+}
+
+// --- PATCH /requests/:protocol/status (Motor de Status v4) -------------------
+// request:status_change + Custódia libera alvos ativos não restritos no modo
+// free. Alvos restritos ou fora desse modo exigem request:status_override
+// global. As recusas são auditadas sem revelar solicitações fora da Custódia.
 
 export async function updateRequestStatus(
   protocol: string,
   payload: UpdateStatusPayload,
-  actor: { id: number; email: string; role: Role },
+  actor: RequestActor,
   ipAddress: string | undefined,
 ): Promise<UpdateStatusResponse> {
-  const request = await repository.findRequestStatusContext(protocol.trim());
-  if (!request) {
-    throw new AppError("Protocolo não encontrado", 404);
-  }
+  const request = await requireRequestCustody(
+    await repository.findRequestStatusContext(protocol.trim()),
+    actor,
+    protocol.trim(),
+    ipAddress,
+    "request:status_change sem custódia",
+    (row) =>
+      hasAnyResponsibleCustody(actor, "request:status_change", [
+        row.assignee_user_id,
+        row.mapping_assignee_user_id,
+      ]),
+    ["request:status_change"],
+  );
 
   const target = await repository.findRequestStatusTarget(payload.targetStatus);
   if (!target) {
     throw new AppError("Status de destino não encontrado", 404);
   }
 
-  const isAdmin = actor.role === "Administrador";
-  if (actor.role === "Gestor") {
-    await recordStatusAccessDeniedAudit(
-      request.protocol,
-      actor.id,
-      ipAddress,
-      "perfil Gestor é somente leitura",
-    );
-    throw new AppError(
-      "Ação restrita ao Administrador ou ao Analista responsável pela demanda.",
-      403,
-      "INSUFFICIENT_ROLE_PERMISSIONS",
-    );
-  }
-  const isAssignee =
-    request.assignee_user_id !== null && Number(request.assignee_user_id) === actor.id;
-  const isMappingAssignee =
-    request.mapping_assignee_user_id !== null &&
-    Number(request.mapping_assignee_user_id) === actor.id;
-  const isAnalystAssignee = isAssignee || isMappingAssignee;
-
-  if (!isAdmin && !isAnalystAssignee) {
-    await recordStatusAccessDeniedAudit(
-      request.protocol,
-      actor.id,
-      ipAddress,
-      "sem custódia da solicitação",
-    );
-    throw new AppError(
-      "Ação restrita ao Administrador ou ao Analista responsável pela demanda.",
-      403,
-      "INSUFFICIENT_ROLE_PERMISSIONS",
-    );
+  if (
+    (request.current_status_id === STATUS_IDS.completed ||
+      request.current_status_id === STATUS_IDS.canceled) &&
+    target.status_id !== STATUS_IDS.completed &&
+    target.status_id !== STATUS_IDS.canceled
+  ) {
+    throw new AppError("Use a operação específica de reabertura.", 409, "rf02_use_reopen");
   }
 
   if (request.current_status_id !== null && request.current_status_id === target.status_id) {
@@ -1242,7 +1577,7 @@ export async function updateRequestStatus(
   }
 
   if (!target.is_active) {
-    await recordStatusAccessDeniedAudit(
+    await recordAccessDeniedAttempt(
       request.protocol,
       actor.id,
       ipAddress,
@@ -1251,45 +1586,61 @@ export async function updateRequestStatus(
     throw new AppError("Status inativo não pode ser alvo.", 409);
   }
 
-  if (!isAdmin) {
-    if (target.is_restricted) {
-      await recordStatusAccessDeniedAudit(
-        request.protocol,
-        actor.id,
-        ipAddress,
-        "tentativa de definir status restrito (Priorizado) por não-administrador",
-      );
-      throw new AppError(
-        "Status Priorizado só pode ser definido por Administrador.",
-        403,
-        "INSUFFICIENT_ROLE_PERMISSIONS",
-      );
-    }
-    if (target.triage_mode !== "free" && target.mapping_mode !== "free") {
-      await recordStatusAccessDeniedAudit(
-        request.protocol,
-        actor.id,
-        ipAddress,
-        `tentativa de definir status não-free (id ${target.status_id})`,
-      );
-      throw new AppError(
-        "Só é possível definir status ativo com triageMode ou mappingMode free.",
-        403,
-        "INSUFFICIENT_ROLE_PERMISSIONS",
-      );
-    }
+  const requiresOverride =
+    target.is_restricted || (target.triage_mode !== "free" && target.mapping_mode !== "free");
+  const hasStatusOverride = custodyFor(actor, "request:status_override") === "global";
+  if (requiresOverride && !hasStatusOverride) {
+    await recordAccessDeniedAttempt(
+      request.protocol,
+      actor.id,
+      ipAddress,
+      "alvo de status exige request:status_override",
+      ["request:status_override"],
+    );
+    throw new AppError(
+      "O status de destino exige permissão de override.",
+      403,
+      "request_status_override_required",
+    );
   }
 
   if (target.isPublic && payload.lastTechnicalMessage == null) {
     throw new AppError("Retorno ao solicitante obrigatório para status público.", 400);
   }
 
-  const actionType: "request.status_change" | "request.override_status_admin" = isAdmin
-    ? "request.override_status_admin"
+  const actionType: "request.status_change" | "request.status_override" = requiresOverride
+    ? "request.status_override"
     : "request.status_change";
-  const changeOrigin = isAdmin ? "admin" : "internal";
+  const changeOrigin = hasAdministrativeAuditOrigin(actor.permissions) ? "admin" : "internal";
 
-  const lastUpdate = await db.transaction(async (trx) => {
+  const { lastUpdate, committed } = await db.transaction(async (trx) => {
+    const locked = await repository.lockRequestForWrite(trx, request.request_id);
+    if (
+      !locked ||
+      locked.status_id !== request.current_status_id ||
+      locked.closure_ref !== request.closure_ref ||
+      locked.reopen_ref !== request.reopen_ref
+    ) {
+      throw new AppError(
+        "A solicitação foi atualizada por outra operação.",
+        409,
+        "rf02_closure_conflict",
+      );
+    }
+    if (custodyFor(actor, "request:status_change") !== "all") {
+      const current = await repository.findRequestStatusContext(protocol.trim(), trx);
+      if (
+        !current ||
+        current.request_id !== request.request_id ||
+        !hasAnyResponsibleCustody(actor, "request:status_change", [
+          current.assignee_user_id,
+          current.mapping_assignee_user_id,
+        ])
+      ) {
+        throw new AppError("A custódia da solicitação mudou.", 409, "request_assignment_conflict");
+      }
+    }
+
     const persistedAt = await applyStatusTransition(trx, {
       requestId: request.request_id,
       target: {
@@ -1302,7 +1653,7 @@ export async function updateRequestStatus(
       expectedStatusId: request.current_status_id,
     });
 
-    await recordAudit(trx, {
+    const auditId = await recordAudit(trx, {
       entityType: "request",
       entityId: request.protocol,
       actionType,
@@ -1317,8 +1668,35 @@ export async function updateRequestStatus(
       changeOrigin,
     });
 
-    return persistedAt;
+    const statusTarget: StatusTarget = {
+      statusId: target.status_id,
+      isPublic: target.isPublic,
+      isRestricted: target.is_restricted,
+    };
+
+    // A mudança efetiva e a elegibilidade (Status público e não restrito,
+    // solicitante autenticado) são decididas por
+    // `emitStatusChangedNotification`; transições internas ou restritas
+    // continuam sem Notificação.
+    const committedNotifications = await emitStatusChangedNotification(trx, {
+      source: "status_patch",
+      auditId,
+      requestId: request.request_id,
+      protocol: request.protocol,
+      title: request.title,
+      newStatus: target.name,
+      actorUserId: actor.id,
+      requesterUserId: request.requester_user_id,
+      previousStatusId: request.current_status_id,
+      targetStatus: statusTarget,
+    });
+
+    return { lastUpdate: persistedAt, committed: committedNotifications };
   });
+
+  // Aviso pós-commit: se a transação falhar, nada é publicado; o banco é a
+  // fonte de verdade para quem reconectar via `Last-Event-ID`.
+  publishCommittedNotifications(committed);
 
   return {
     protocol: request.protocol,

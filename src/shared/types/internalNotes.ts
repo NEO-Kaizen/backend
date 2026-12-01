@@ -1,12 +1,11 @@
-import type { Role } from "./role.ts";
-
-export type InternalRole = Exclude<Role, "Solicitante">;
-
 export interface InternalNoteRow {
   internal_note_id: string;
   request_id: string;
   author_user_id: number;
-  author_role_at_creation: InternalRole;
+  /** Snapshot da identidade do Perfil na criação; `null` em notas antigas. */
+  author_profile_id_at_creation: number | null;
+  /** Snapshot do nome do Perfil na criação; não participa da autorização. */
+  author_profile_name_at_creation: string;
   content: string;
   created_at: Date;
   author_name: string;
@@ -24,18 +23,20 @@ export type TimelineEventAction =
   | "request.reassign"
   | "request.unassign"
   | "request.status_change"
+  | "request.reopen"
   | "mapping.assign";
 
 /**
  * Ações persistidas em `audit_history` que alimentam a timeline. Diferente da
- * lista fechada exposta na API (`TimelineEventAction`, 5 ações), inclui
+ * lista fechada exposta na API (`TimelineEventAction`), inclui
  * `request.override_status_admin` — gravada pelo bypass de Administrador no
  * `PATCH /requests/:protocol/status` e **normalizada na leitura** para
  * `request.status_change` (issue #124). A gravação permanece intocada.
  */
-export type AuditTimelineAction = TimelineEventAction | "request.override_status_admin";
+export type AuditTimelineAction =
+  TimelineEventAction | "request.override_status_admin" | "request.status_override";
 
-export type TimelineChangeOrigin = "admin" | "system" | "internal" | null;
+export type TimelineChangeOrigin = "admin" | "system" | "internal" | "requester" | null;
 
 export interface TimelineCursor {
   t: Date;
@@ -56,6 +57,9 @@ export interface TimelineEventRow {
   occurred_at: Date;
   actor_user_id: number | null;
   actor_name: string | null;
+  /** Snapshot da identidade do Perfil do ator; `null` em eventos antigos. */
+  actor_profile_id: number | null;
+  /** Snapshot do nome do Perfil do ator; `null` em eventos antigos. */
   actor_profile_name: string | null;
 }
 

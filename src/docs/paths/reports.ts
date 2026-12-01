@@ -1,10 +1,21 @@
+import {
+  createdFromParam,
+  createdToParam,
+  departmentParam,
+  searchParam,
+  sortByParam,
+  sortOrderParam,
+} from "../components/parameters.ts";
+import { error, json } from "../components/responses.ts";
+
 export default {
   "/reports/dashboard": {
     get: {
       tags: ["Relatórios"],
       summary: "Relatório do dashboard",
       description:
-        "Retorna dados consolidados para o dashboard gerencial. Não existe visão pública. Exige autenticação e perfil Gestor ou Administrador; a resposta usa Cache-Control: private, no-store.",
+        "Agregados das solicitações para o dashboard gerencial. Exige `reports:read`. " +
+        "`open` = status não terminal; `closed` = terminal; `overdue` = aberta com prazo desejado vencido; `unassigned` = aberta sem responsável de triagem.",
       operationId: "getDashboard",
       security: [{ cookieAuth: [] }],
       parameters: [
@@ -26,7 +37,7 @@ export default {
           name: "situation",
           in: "query",
           required: false,
-          schema: { type: "string", enum: ["open", "closed", "overdue", "unassigned"] },
+          schema: { $ref: "#/components/schemas/DashboardSituation" },
         },
         {
           name: "statusId",
@@ -93,39 +104,81 @@ export default {
       },
     },
   },
+
   "/reports/requests.csv": {
     get: {
       tags: ["Relatórios"],
       summary: "Exportar solicitações em CSV",
       description:
-        "Exporta as solicitações da fila em formato CSV. Exige autenticação e perfil Gestor ou Administrador.",
+        "Exporta todas as solicitações correspondentes aos filtros (sem paginação). Exige `queue:export` + Custódia.\n\n" +
+        "**Formato:** `text/csv; charset=utf-8`, UTF-8 com BOM, separador `;`, CRLF, campos entre aspas quando necessário. " +
+        "Valores iniciados por `=`, `+`, `-` ou `@` são prefixados com `'` para neutralizar fórmulas de planilha. " +
+        "Arquivo `solicitacoes-AAAA-MM-DD.csv` com `Content-Disposition: attachment`, `Cache-Control: no-store` e `X-Content-Type-Options: nosniff`.\n\n" +
+        "**Colunas:** Protocolo; Data de Abertura; Área; Processo; Categoria; Status; Prioridade; Responsável; " +
+        "Data de Mapeamento; Data da Última Atualização; Resultado da Triagem; Data de Conclusão. " +
+        "Datas nas colunas do CSV no fuso `America/Sao_Paulo`; os filtros `createdFrom`/`createdTo` usam UTC.\n\n" +
+        "`status` é o nome exato do Status; `priority=nenhum` filtra prioridade nula; `assigneeId` aceita UUID, `user_id` numérico ou `unassigned`; " +
+        "`unassigned=true` não pode ser combinado com `assigneeId` diferente de `unassigned`. " +
+        "`createdFrom`/`createdTo` filtram a abertura em UTC (inclusivo nas duas pontas) e `department` filtra o departamento do solicitante; " +
+        "todos são combináveis com `search`. A ordenação é aplicada após os filtros, com o mesmo `sortBy`/`sortOrder` da fila.",
       operationId: "exportRequestsCsv",
       security: [{ cookieAuth: [] }],
+      parameters: [
+        searchParam,
+        {
+          name: "status",
+          in: "query",
+          required: false,
+          schema: { type: "string", maxLength: 100 },
+        },
+        {
+          name: "priority",
+          in: "query",
+          required: false,
+          schema: { type: "string", enum: ["Baixa", "Média", "Alta", "Crítica", "nenhum"] },
+        },
+        {
+          name: "assigneeId",
+          in: "query",
+          required: false,
+          schema: { type: "string" },
+        },
+        {
+          name: "unassigned",
+          in: "query",
+          required: false,
+          schema: { type: "string", enum: ["true", "1", "false", "0"] },
+        },
+        createdFromParam,
+        createdToParam,
+        departmentParam,
+        sortByParam,
+        sortOrderParam,
+      ],
       responses: {
         "200": {
-          description: "Arquivo CSV com os dados das solicitações.",
+          description: "Arquivo CSV.",
+          headers: {
+            "Content-Disposition": {
+              schema: { type: "string" },
+              description: '`attachment; filename="solicitacoes-AAAA-MM-DD.csv"`.',
+            },
+            "Cache-Control": {
+              schema: { type: "string", enum: ["no-store"] },
+            },
+            "X-Content-Type-Options": {
+              schema: { type: "string", enum: ["nosniff"] },
+            },
+          },
           content: {
             "text/csv": {
               schema: { type: "string", format: "binary" },
             },
           },
         },
-        "401": {
-          description: "Sem sessão ou token inválido.",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
-        "403": {
-          description: "Perfil sem acesso (apenas Gestor ou Administrador).",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
+        "400": error("Filtros inválidos."),
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Sem `queue:export` ou Custódia da linha."),
       },
     },
   },

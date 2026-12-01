@@ -9,6 +9,8 @@
 // cadastro e persiste os valores canônicos (divergência do payload ignorada).
 import type { Knex } from "knex";
 import db from "../../database/conection.ts";
+import { profileHasAssignablePermissions } from "../../shared/access/assignability.ts";
+import { CURRENT_MAPPING_ASSIGNEE_JOIN } from "../../shared/access/currentMapping.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import type { RequestStatus } from "../../shared/types/requests.ts";
 import type { MappingValues, ResolvedParticipant } from "../DTOs/queue/mapping.dto.ts";
@@ -54,10 +56,14 @@ export interface MappingRequestContext {
   /** `details_professional.user_id` do responsável (id de `users`, não UUID). */
   assignee_user_id: number | null;
   mapping_assignee_user_id: number | null;
+  /** Conta que criou a solicitação; `null` nas linhas anônimas e legadas. */
+  requester_user_id: number | null;
   /** Motor de Status v4 (issue #124): flags do status vigente. */
   status_id: number | null;
   is_terminal: boolean;
   is_restricted: boolean;
+  /** Título da solicitação — compõe a Allowlist do Evento de Agendamento. */
+  title: string;
 }
 
 /** Candidato a designado do mapeamento (mínimo para elegibilidade + resposta). */
@@ -69,7 +75,12 @@ export interface MappingAssigneeCandidate {
   jobTitle: string | null;
   professional_status: "active" | "inactive";
   user_is_active: boolean;
-  profile_name: string;
+  profile_id: number;
+  profile_is_active: boolean;
+}
+
+export async function lockMappingRequest(trx: Knex.Transaction, protocol: string): Promise<void> {
+  await trx("requests").where({ protocol }).forNoKeyUpdate().first("request_id");
 }
 
 /**
@@ -86,12 +97,10 @@ export const findMappingRequestContext = async (
   const row = await queryable("requests")
     .join("statuses as s", "s.status_id", "requests.status_id")
     .leftJoin("details_professional as dp", "dp.professional_id", "requests.professional_id")
-    .leftJoin(
-      "details_professional as mapping_dp",
-      "mapping_dp.professional_id",
-      "requests.mapping_professional_id",
-    )
-    .leftJoin("users as mapping_user", "mapping_user.user_id", "mapping_dp.user_id")
+    // A atribuição do Mapeamento vigente vem da linha aberta mais recente.
+    // Antes de existir qualquer linha de Mapeamento, vale a designação inicial
+    // de requests.mapping_professional_id; depois de concluído, o snapshot não autoriza.
+    .joinRaw(CURRENT_MAPPING_ASSIGNEE_JOIN)
     .where("requests.protocol", protocol)
     .forUpdate("requests")
     .first({
@@ -102,16 +111,19 @@ export const findMappingRequestContext = async (
       status: "s.name",
       assignee_user_id: "dp.user_id",
       mapping_assignee_user_id: "mapping_user.user_id",
+      requester_user_id: "requests.requester_user_id",
       status_id: "requests.status_id",
       is_terminal: "s.is_terminal",
       is_restricted: "s.is_restricted",
+      title: "requests.title",
     });
 
   return row ?? null;
 };
 
 /**
- * Status de destino da conclusão do mapeamento (delta v4 §3.2): projeção com
+ * Status de destino da conclusão do mapeamento (ver
+ * `docs/rules/requests-lifecycle.md`, seção Mapeamento): projeção com
  * eligible check `isActive && isRestricted===false && mappingMode` em
  * `conclusion_only`/`free`. `undefined` = inativo/restrito/modo inadequado.
  */
@@ -163,19 +175,45 @@ export const findMappingAssigneeCandidate = async (
       jobTitle: "dp.job_title",
       professional_status: "dp.status",
       user_is_active: "u.is_active",
-      profile_name: "p.name",
+      profile_id: "p.profile_id",
+      profile_is_active: "p.is_active",
     });
 
   return row ?? null;
 };
+
+function currentMappingRows(queryable: Knex, requestId: string) {
+  return queryable("mappings")
+    .where("mappings.request_id", requestId)
+    .whereExists(
+      queryable("requests")
+        .select(queryable.raw("1"))
+        .where("requests.request_id", requestId)
+        .andWhere((query) => {
+          query
+            .whereNull("requests.last_reopened_at")
+            .orWhereRaw("?? >= ??", ["mappings.created_at", "requests.last_reopened_at"]);
+        }),
+    );
+}
+
+export async function isMappingAssigneeProfileAssignable(
+  queryable: Knex,
+  profileId: number,
+): Promise<boolean> {
+  return profileHasAssignablePermissions(profileId, "mapping", {
+    queryable,
+    requireFlag: true,
+    requireActive: true,
+  });
+}
 
 /** Mapeamento mais recente da solicitação (inclusive concluído) — resposta do GET. */
 export const findCurrentMapping = async (
   queryable: Knex,
   requestId: string,
 ): Promise<MappingRow | null> => {
-  const row = await queryable("mappings")
-    .where({ request_id: requestId })
+  const row = await currentMappingRows(queryable, requestId)
     .orderBy("created_at", "desc")
     .orderBy("updated_at", "desc")
     .first();
@@ -188,8 +226,8 @@ export const findLatestOpenMapping = async (
   queryable: Knex,
   requestId: string,
 ): Promise<MappingRow | null> => {
-  const row = await queryable("mappings")
-    .where({ request_id: requestId, is_concluded: false })
+  const row = await currentMappingRows(queryable, requestId)
+    .where({ is_concluded: false })
     .orderBy("created_at", "desc")
     .orderBy("updated_at", "desc")
     .first();
@@ -203,8 +241,8 @@ export const findMappingById = async (
   requestId: string,
   mappingId: string,
 ): Promise<MappingRow | null> => {
-  const row = await queryable("mappings")
-    .where({ request_id: requestId, mapping_id: mappingId })
+  const row = await currentMappingRows(queryable, requestId)
+    .where({ mapping_id: mappingId })
     .first();
 
   return row ?? null;
@@ -301,7 +339,7 @@ export const insertMapping = async (
       location: args.values.location,
       notes: args.values.notes,
       created_by: args.createdBy,
-      created_at: trx.fn.now(),
+      created_at: trx.raw("clock_timestamp()"),
     })
     .returning("mapping_id");
 

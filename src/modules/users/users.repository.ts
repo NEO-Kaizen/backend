@@ -3,30 +3,72 @@ import type { Knex } from "knex";
 import db from "../../database/conection.ts";
 import type { PaginatedResponse } from "../../shared/types/pagination.ts";
 import type { AuthUserRow, UserMetricsResponse, UserRow } from "../../shared/types/user.ts";
-import { resolveRole } from "../../shared/utils/roleUtils.ts";
+import {
+  findAssignableProfileIds,
+  type AssignabilityStage,
+} from "../../shared/access/assignability.ts";
 import type {
   CreateProfessionalInput,
   CreateUserRequest,
   ListUsersQuery,
 } from "../DTOs/users/UserRequests.dto.ts";
-import type { AssignAnalyst, UserSummary } from "../DTOs/users/UserResponse.dto.ts";
-import type { RequestCategory } from "../../shared/types/requests.ts";
+import type { AssignableProfessional, UserSummary } from "../DTOs/users/UserResponse.dto.ts";
+import { toProfileReference } from "../../shared/types/profile.ts";
+import { normalizeEmail } from "../../shared/utils/normalizeIdentity.ts";
 
 interface UserSummaryRow {
   user_id: number;
   full_name: string;
   email: string;
   avatar_url: string | null;
+  profile_id: number;
   profile_name: string;
   is_active: boolean;
   must_change_password: boolean;
   created_at: Date;
 }
 
-export async function findProfileIdByName(name: string): Promise<number | null> {
-  const row = await db("profiles").where({ name }).first("profile_id");
+export interface ProfileLookupRow {
+  profile_id: number;
+  name: string;
+  is_root: boolean;
+  is_active: boolean;
+  is_assignable_triage: boolean;
+  is_assignable_mapping: boolean;
+}
 
-  return row?.profile_id ?? null;
+const PROFILE_LOOKUP_COLUMNS = [
+  "profile_id",
+  "name",
+  "is_root",
+  "is_active",
+  "is_assignable_triage",
+  "is_assignable_mapping",
+] as const;
+
+/** Perfil por nome — usado para validar a designação de conta e a marca de Root. */
+export async function findProfileByName(name: string): Promise<ProfileLookupRow | undefined> {
+  return db("profiles")
+    .whereRaw("lower(name) = lower(?)", [name])
+    .first(...PROFILE_LOOKUP_COLUMNS);
+}
+
+export interface FindProfileByIdOptions {
+  readonly queryable?: Knex;
+  readonly shouldLockForShare?: boolean;
+}
+
+/** Perfil atual por ID; o lock compartilhado impede mudança concorrente das flags. */
+export async function findProfileById(
+  id: number,
+  options: FindProfileByIdOptions = {},
+): Promise<ProfileLookupRow | undefined> {
+  const { queryable = db, shouldLockForShare = false } = options;
+  const query = queryable("profiles").where({ profile_id: id }).select(PROFILE_LOOKUP_COLUMNS);
+
+  if (shouldLockForShare) query.forShare();
+
+  return query.first();
 }
 
 export async function findUserById(id: number): Promise<AuthUserRow | undefined> {
@@ -47,39 +89,85 @@ export async function findUserById(id: number): Promise<AuthUserRow | undefined>
       "u.updated_at",
       "p.name as profile_name",
       "p.is_active as profile_is_active",
+      "p.is_root as profile_is_root",
     );
 }
 
-/** Perfis que ganham a extensão de profissional (1:1 user → details_professional)
- *  na criação de conta. Apenas `analista`: a extensão é o card do analista e a
- *  elegibilidade de atribuição também é restrita a `analista`
- *  (ASSIGNABLE_PROFILES em requests.repository). */
-export const PROFESSIONAL_PROFILES = ["analista"] as const;
+/**
+ * Usuários ativos que administram contas (`user:manage` global) — destinatários
+ * do Evento de Pendência respondida sem Responsável designado (RF20 — #159).
+ *
+ * A audiência é resolvida pela chave, nunca pelo nome do Perfil: cobre o
+ * Administrador, o Admin Root e qualquer Perfil customizado que gerencie contas.
+ */
+export async function findActiveAdminUserIds(trx?: Knex.Transaction): Promise<number[]> {
+  const conn = trx ?? db;
+  const rows = (await conn("users as u")
+    .join("profiles as p", "p.profile_id", "u.profile_id")
+    .join("profile_permissions as pp", "pp.profile_id", "p.profile_id")
+    .where("pp.permission_key", "user:manage")
+    .andWhere("pp.custody", "global")
+    .andWhere("p.is_active", true)
+    .andWhere("u.is_active", true)
+    .distinct("u.user_id")
+    .orderBy("u.user_id", "asc")) as Array<{ user_id: number }>;
 
-/** True quando o perfil informado deve nascer com a extensão details_professional. */
-export function isProfessionalProfile(profileName: string): boolean {
-  return (PROFESSIONAL_PROFILES as readonly string[]).includes(profileName.trim().toLowerCase());
+  return rows.map((row) => Number(row.user_id));
 }
 
 /**
- * Cria a extensão de profissional dentro da transação fornecida (atômica com a
- * criação do usuário). `professional_id` nasce do default da coluna
- * (gen_random_uuid()); `capacity` e `status` dos defaults do schema (5/"active").
- * `specialties` e `attended_category_ids` são textos separados por vírgula —
- * mesmo formato lido pelo card (split em `listAnalysts`).
+ * Conta dona do e-mail informado — usada para excluir o ator de uma resposta
+ * pública sem `requester_user_id` (a identidade foi verificada pelo e-mail).
+ */
+export async function findUserIdByEmail(
+  trx: Knex.Transaction,
+  email: string,
+): Promise<number | null> {
+  // `users.email` é normalizado na aplicação, mas dados legados podem ter
+  // caixa mista; a comparação case-insensitive garante a autoexclusão do ator
+  // em respostas públicas sem `requester_user_id`.
+  const row = (await trx("users")
+    .whereRaw("lower(email) = ?", [normalizeEmail(email)])
+    .first("user_id")) as { user_id: number } | undefined;
+
+  return row ? Number(row.user_id) : null;
+}
+
+/** Concessões do Perfil (chave + vínculo), insumo da matriz de contas (§ 4.2). */
+export async function listProfilePermissions(
+  profileId: number,
+): Promise<Array<{ permission_key: string; custody: string }>> {
+  return db("profile_permissions")
+    .where({ profile_id: profileId })
+    .select("permission_key", "custody");
+}
+
+/**
+ * Garante a Extensão de profissional dentro da transação. Se ausente, cria a
+ * linha com o conteúdo opcional; se já existe, mantém o registro sem sobrescrever.
+ * `professional_id`, `capacity` e `status` usam os defaults do schema.
+ * `specialties` e `attended_category_ids` são serializados como texto separado
+ * por vírgulas, no formato lido pelo diretório de profissionais atribuíveis.
  */
 export async function createProfessionalData(
   trx: Knex.Transaction,
   userId: number,
-  professional: CreateProfessionalInput,
+  professional?: CreateProfessionalInput,
 ): Promise<void> {
-  await trx("details_professional").insert({
-    user_id: userId,
-    job_title: professional.jobTitle,
-    specialties: professional.specialties.join(", "),
-    attended_category_ids: professional.attendedCategoryIds.join(","),
-    notes: professional.notes ?? null,
-  });
+  await trx("details_professional")
+    .insert(
+      professional
+        ? {
+            user_id: userId,
+            job_title: professional.jobTitle,
+            specialties: professional.specialties.join(", "),
+            attended_category_ids: professional.attendedCategoryIds.join(","),
+            notes: professional.notes ?? null,
+          }
+        : { user_id: userId },
+    )
+    .onConflict("user_id")
+    .ignore();
 }
 
 /** Insere o usuário dentro da transação fornecida (atômico com a auditoria). */
@@ -175,14 +263,18 @@ export async function createRequesterData(
  *
  * `specialties`/`attended_category_ids` são desencontradas do texto
  * separado por vírgula (formato do seed/createProfessionalData) para
- * array — mesmo parsing do card (`listAnalysts`).
+ * array — mesmo parsing do diretório de profissionais atribuíveis.
  */
 export interface UserProfileRow {
   user_id: number;
+  profile_id: number;
   full_name: string;
   email: string;
   avatar_url: string | null;
   profile_name: string;
+  is_active: boolean;
+  is_assignable_triage: boolean;
+  is_assignable_mapping: boolean;
   requester: {
     area: string | null;
     department: string | null;
@@ -201,7 +293,17 @@ export async function findUserProfile(userId: number): Promise<UserProfileRow | 
   const user = await db("users as u")
     .join("profiles as p", "p.profile_id", "u.profile_id")
     .where("u.user_id", userId)
-    .first("u.user_id", "u.full_name", "u.email", "u.avatar_url", "p.name as profile_name");
+    .first(
+      "u.user_id",
+      "u.profile_id",
+      "u.full_name",
+      "u.email",
+      "u.avatar_url",
+      "p.name as profile_name",
+      "p.is_active",
+      "p.is_assignable_triage",
+      "p.is_assignable_mapping",
+    );
 
   if (!user) return undefined;
 
@@ -216,10 +318,14 @@ export async function findUserProfile(userId: number): Promise<UserProfileRow | 
 
   return {
     user_id: user.user_id,
+    profile_id: user.profile_id,
     full_name: user.full_name,
     email: user.email,
     avatar_url: user.avatar_url ?? null,
     profile_name: user.profile_name,
+    is_active: user.is_active,
+    is_assignable_triage: user.is_assignable_triage,
+    is_assignable_mapping: user.is_assignable_mapping,
     requester: requester
       ? {
           area: requester.area ?? null,
@@ -304,7 +410,7 @@ export async function upsertRequesterData(
 
 /**
  * Upsert da extensão profissional por `user_id` (1:1).
- * Garante presença no "Meus dados" para analistas legados.
+ * Garante presença no "Meus dados" para usuários atribuíveis legados.
  * `status`/`capacity` NÃO são alterados (defaults do schema).
  * `specialties`/`attended_category_ids` são serializados como texto
  * separado por vírgula (mesmo formato do seed/`createProfessionalData`).
@@ -360,8 +466,8 @@ function baseQuery(query: ListUsersQuery) {
   return db("users as u")
     .join("profiles as p", "p.profile_id", "u.profile_id")
     .where((builder) => {
-      if (query.profile) {
-        builder.where("p.name", query.profile);
+      if (query.profileId) {
+        builder.where("p.profile_id", Number(query.profileId));
       }
       if (query.search) {
         const escapedSearch = query.search.replace(/[\\%_]/g, "\\$&");
@@ -386,6 +492,7 @@ export async function listUsers(query: ListUsersQuery): Promise<PaginatedRespons
       full_name: "u.full_name",
       email: "u.email",
       avatar_url: "u.avatar_url",
+      profile_id: "p.profile_id",
       profile_name: "p.name",
       is_active: "u.is_active",
       must_change_password: "u.must_change_password",
@@ -402,7 +509,7 @@ export async function listUsers(query: ListUsersQuery): Promise<PaginatedRespons
       fullName: row.full_name,
       email: row.email,
       avatarUrl: row.avatar_url,
-      profile: resolveRole(row.profile_name),
+      profile: toProfileReference(row.profile_id, row.profile_name),
       isActive: row.is_active,
       mustChangePassword: row.must_change_password,
       createdAt: row.created_at.toISOString(),
@@ -447,9 +554,31 @@ export async function updateUserFields(
   }
 }
 
-/** Remove extensão profissional (quando role deixa de ser analista). */
+/** Remove a extensão profissional quando o Perfil deixa de ser atribuível. */
 export async function deleteProfessionalData(trx: Knex.Transaction, userId: number): Promise<void> {
   await trx("details_professional").where({ user_id: userId }).del();
+}
+
+/** Solicitações abertas em que a conta ainda é Responsável de triagem ou mapeamento. */
+export async function listOpenAssignedProtocolsForUser(
+  queryable: Knex,
+  userId: number,
+): Promise<string[]> {
+  const rows = (await queryable("requests as r")
+    .join("statuses as s", "s.status_id", "r.status_id")
+    .join("details_professional as dp", function () {
+      this.on("dp.professional_id", "=", "r.professional_id").orOn(
+        "dp.professional_id",
+        "=",
+        "r.mapping_professional_id",
+      );
+    })
+    .where("dp.user_id", userId)
+    .where("s.is_terminal", false)
+    .distinct("r.protocol")
+    .orderBy("r.protocol", "asc")) as Array<{ protocol: string }>;
+
+  return rows.map((row) => row.protocol);
 }
 
 /** Sincroniza `requesters.full_name/corporate_email` após troca de nome/e-mail do usuário. */
@@ -482,30 +611,49 @@ export async function setTemporaryPassword(
   }
 }
 
-interface AnalystRow {
+interface AssignableProfessionalRow {
   user_id: number;
   full_name: string;
   email: string;
   job_title: string | null;
   attended_category_ids: string | null;
   notes: string | null;
-  professional_id: string | null;
+  professional_id: string;
 }
 
-export async function listAnalysts(): Promise<AssignAnalyst[]> {
-  const rows = (await db("users as u")
+/**
+ * Conta que criou a solicitação — `undefined` quando o protocolo não existe e
+ * `null` quando a linha é anônima ou legada sem vínculo.
+ */
+export async function findRequesterUserIdByProtocol(
+  protocol: string,
+): Promise<number | null | undefined> {
+  const row = (await db("requests").where({ protocol }).first("requester_user_id")) as
+    { requester_user_id: number | null } | undefined;
+
+  return row ? row.requester_user_id : undefined;
+}
+
+export async function listAssignableProfessionals(
+  stage: AssignabilityStage,
+  requesterUserId?: number | null,
+): Promise<AssignableProfessional[]> {
+  const assignableProfileIds = await findAssignableProfileIds({ stage });
+  if (assignableProfileIds.length === 0) return [];
+
+  const query = db("users as u")
     .join("profiles as p", "p.profile_id", "u.profile_id")
-    // LEFT JOIN defensivo: usuário sem extensão (recém-criado ou dados antigos)
-    // ainda aparece no card com campos vazios — formato já previsto no contrato.
-    // A regra de licença (extensão com status 'inactive') permanece filtrando:
-    // o WHERE compensa o LEFT JOIN para excluir apenas extensões inativas.
-    .leftJoin("details_professional as dp", "dp.user_id", "u.user_id")
-    .where("p.name", "analista")
+    .join("details_professional as dp", "dp.user_id", "u.user_id")
+    .whereIn("p.profile_id", assignableProfileIds)
     .andWhere("p.is_active", true)
     .andWhere("u.is_active", true)
-    .andWhere((builder) => {
-      builder.where("dp.status", "active").orWhereNull("dp.user_id");
-    })
+    .andWhere("dp.status", "active");
+
+  if (requesterUserId !== undefined && requesterUserId !== null) {
+    query.andWhereNot("u.user_id", requesterUserId);
+  }
+
+  const rows = (await query
     .select({
       user_id: "u.user_id",
       full_name: "u.full_name",
@@ -515,7 +663,7 @@ export async function listAnalysts(): Promise<AssignAnalyst[]> {
       notes: "dp.notes",
       professional_id: "dp.professional_id",
     })
-    .orderBy("u.full_name", "asc")) as AnalystRow[];
+    .orderBy("u.full_name", "asc")) as AssignableProfessionalRow[];
 
   if (rows.length === 0) return [];
 
@@ -530,10 +678,8 @@ export async function listAnalysts(): Promise<AssignAnalyst[]> {
   // > pendencia: requestLoad hoje é COUNT(*) ao vivo (requests.professional_id).
   // Deve virar coluna materializada (users.request_load ou details_professional.request_load)
   // mantida por trigger soma/subtrai em INSERT/UPDATE/DELETE de requests.
-  // Analista SEM extensão não entra no COUNT (sem professional_id válido).
-  const professionalIds = rows
-    .map((r) => r.professional_id)
-    .filter((id): id is string => id !== null);
+  // O INNER JOIN garante um professional_id válido para cada resultado.
+  const professionalIds = rows.map((row) => row.professional_id);
   const counts = (await db("requests")
     .whereIn("professional_id", professionalIds)
     .select("professional_id")
@@ -545,13 +691,13 @@ export async function listAnalysts(): Promise<AssignAnalyst[]> {
   }
 
   return rows.map((row) => {
-    const categoriesForAnalyst: RequestCategory[] = [];
+    const categoriesForProfessional: string[] = [];
     if (row.attended_category_ids) {
       for (const part of row.attended_category_ids.split(",")) {
         const id = Number(part.trim());
         if (!Number.isNaN(id)) {
           const name = categoryMap.get(id);
-          if (name) categoriesForAnalyst.push(name as RequestCategory);
+          if (name) categoriesForProfessional.push(name);
         }
       }
     }
@@ -561,12 +707,10 @@ export async function listAnalysts(): Promise<AssignAnalyst[]> {
       fullName: row.full_name,
       email: row.email,
       specialty: row.job_title ?? "",
-      categories: categoriesForAnalyst,
+      categories: categoriesForProfessional,
       notes: row.notes ?? null,
-      // Sem extensão não há carga para contar; contrato permite null.
-      requestLoad:
-        row.professional_id === null ? null : (countByProfessional.get(row.professional_id) ?? 0),
-    } satisfies AssignAnalyst;
+      requestLoad: countByProfessional.get(row.professional_id) ?? 0,
+    } satisfies AssignableProfessional;
   });
 }
 
@@ -578,7 +722,7 @@ export const fetchUserMetrics = async (): Promise<UserMetricsResponse> => {
       db.raw('COUNT(u.*)::int as "total"'),
       db.raw('COUNT(CASE WHEN u.is_active THEN 1 END)::int as "active"'),
       db.raw('COUNT(CASE WHEN u.must_change_password THEN 1 END)::int as "pending"'),
-      db.raw("COUNT(CASE WHEN p.name = 'administrador' THEN 1 END)::int as \"admins\""),
+      db.raw("COUNT(CASE WHEN lower(p.name) = 'administrador' THEN 1 END)::int as \"admins\""),
     )
     .first();
 

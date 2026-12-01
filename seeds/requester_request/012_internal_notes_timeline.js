@@ -2,6 +2,8 @@ const RICH_REQUEST_ID = 1;
 const RICH_PROTOCOL = "MAAT-8K3P-9X2M";
 const RICH_MAPPING_ID = "aaaaaaaa-aaaa-4000-8000-000000000021";
 const OLDER_MAPPING_ID = "aaaaaaaa-aaaa-4000-8000-000000000020";
+const RESCHEDULED_MAPPING_ID = "aaaaaaaa-aaaa-4000-8000-000000000022";
+const MAPPING_SCHEDULED_STATUS_ID = 6; // "Mapeamento agendado" — conclusão do mapeamento
 
 const TRIAGE_ASSESSMENT = {
   id: "6f1c2a8e-3d4b-4c5a-9e7f-1a2b3c4d5e6f",
@@ -48,6 +50,12 @@ const TRIAGE_REASSESSMENT = {
  *   em audit (proveniência: occurredAt/actor/changeOrigin via join);
  * - 2 esforços de mapeamento em `mappings` (anterior concluído + atual concluído)
  *   + participantes + `mapping.save|complete|assign` em audit;
+ * - 3 conclusões para `Mapeamento agendado` (`target_status_id` 6): a anterior,
+ *   o esforço atual e o Reagendamento — cobrindo agendamento + reagendamento
+ *   (Evento `mapping_scheduled` no seed 013);
+ * - 3 `mappings` com `scheduled_for` coerente com `concluded_at` (a anterior
+ *   agenda 07-29 / conclui 08-01; o atual agenda 08-15 / conclui 08-12; o
+ *   reagendamento agenda 09-15 / conclui 09-10);
  * - checkpoint de leitura (`request_internal_note_read_states`) para `unseenCount > 0`.
  *
  * Idempotente: apaga apenas os registros que cria (por `request_id`/`protocol`/uuid fixo)
@@ -63,7 +71,7 @@ export async function seed(knex) {
   // de cada seed:run, apagando `mappings` antes deste ponto — mas
   // `audit_history` não tem FK, então os audits viram órfãos e só podem ser
   // limpos pelos ids constantes deste seed.
-  const seedMappingIds = [RICH_MAPPING_ID, OLDER_MAPPING_ID];
+  const seedMappingIds = [RICH_MAPPING_ID, OLDER_MAPPING_ID, RESCHEDULED_MAPPING_ID];
 
   await knex.raw(
     "ALTER TABLE audit_history DISABLE TRIGGER trg_audit_history_prevent_update_delete;",
@@ -87,40 +95,70 @@ export async function seed(knex) {
   await knex("mappings").where({ request_id: RICH_REQUEST_ID }).del();
   await knex("triages").where({ request_id: RICH_REQUEST_ID }).del();
 
+  // Snapshot de Perfil dos autores: a nota guarda identidade estável + nome
+  // congelado. A busca evita ids de Perfil fixos no seed (dependem da inserção).
+  const authorProfiles = await knex("users as u")
+    .join("profiles as p", "p.profile_id", "u.profile_id")
+    .whereIn("u.user_id", [101, 102, 103, 107])
+    .select("u.user_id", "p.profile_id", "p.name");
+  const profileByUserId = new Map(authorProfiles.map((row) => [row.user_id, row]));
+
+  function profileSnapshot(userId) {
+    const profile = profileByUserId.get(userId);
+    if (!profile) {
+      throw new Error(`Seed de notas internas: usuário ${userId} sem Perfil.`);
+    }
+    return {
+      author_profile_id_at_creation: profile.profile_id,
+      author_profile_name_at_creation: profile.name,
+    };
+  }
+
+  function actorSnapshot(userId) {
+    const profile = profileByUserId.get(userId);
+    if (!profile) {
+      throw new Error(`Seed de timeline: usuário ${userId} sem Perfil.`);
+    }
+    return {
+      actor_profile_id: profile.profile_id,
+      actor_profile_name: profile.name,
+    };
+  }
+
   const insertedNotes = await knex("request_internal_notes")
     .insert([
       {
         request_id: RICH_REQUEST_ID,
         author_user_id: 101,
-        author_role_at_creation: "Analista",
+        ...profileSnapshot(101),
         content: "Recebemos a solicitação e vamos iniciar a análise preliminar.",
         created_at: "2026-07-02T09:15:00.000Z",
       },
       {
         request_id: RICH_REQUEST_ID,
         author_user_id: 102,
-        author_role_at_creation: "Administrador",
+        ...profileSnapshot(102),
         content: "Confirmar alçada de aprovação com o financeiro antes do mapeamento.",
         created_at: "2026-07-03T11:40:00.000Z",
       },
       {
         request_id: RICH_REQUEST_ID,
         author_user_id: 101,
-        author_role_at_creation: "Analista",
+        ...profileSnapshot(101),
         content: "Reunião de kickoff realizada; área disponível na próxima semana.",
         created_at: "2026-07-05T16:05:00.000Z",
       },
       {
         request_id: RICH_REQUEST_ID,
         author_user_id: 107,
-        author_role_at_creation: "Analista",
+        ...profileSnapshot(107),
         content: "Mapeamento concluído; encaminhando para priorização.",
         created_at: "2026-08-12T10:20:00.000Z",
       },
       {
         request_id: RICH_REQUEST_ID,
         author_user_id: 102,
-        author_role_at_creation: "Administrador",
+        ...profileSnapshot(102),
         content: "Priorizado para o ciclo de outubro.",
         created_at: "2026-09-02T14:00:00.000Z",
       },
@@ -143,6 +181,7 @@ export async function seed(knex) {
       previous_value: null,
       new_value: "101",
       user_id: 102,
+      ...actorSnapshot(102),
       occurred_at: "2026-07-02T09:05:00.000Z",
       note: "seed timeline",
       change_origin: "admin",
@@ -154,6 +193,7 @@ export async function seed(knex) {
       previous_value: "Aguardando triagem",
       new_value: "Em triagem",
       user_id: 101,
+      ...actorSnapshot(101),
       occurred_at: "2026-07-02T09:06:00.000Z",
       change_origin: "admin",
     },
@@ -164,6 +204,7 @@ export async function seed(knex) {
       previous_value: "101",
       new_value: "107",
       user_id: 102,
+      ...actorSnapshot(102),
       occurred_at: "2026-07-04T09:00:00.000Z",
       change_origin: "admin",
     },
@@ -189,6 +230,7 @@ export async function seed(knex) {
         status: "Elegível",
       }),
       user_id: 101,
+      ...actorSnapshot(101),
       occurred_at: "2026-07-18T14:30:00.000Z",
       change_origin: "admin",
     },
@@ -203,6 +245,7 @@ export async function seed(knex) {
         status: "Elegível para avaliação",
       }),
       user_id: 107,
+      ...actorSnapshot(107),
       occurred_at: "2026-08-20T09:00:00.000Z",
       change_origin: "admin",
     },
@@ -213,6 +256,7 @@ export async function seed(knex) {
       previous_value: "107",
       new_value: null,
       user_id: 102,
+      ...actorSnapshot(102),
       occurred_at: "2026-09-01T09:00:00.000Z",
       change_origin: "admin",
     },
@@ -260,6 +304,7 @@ export async function seed(knex) {
     request_id: RICH_REQUEST_ID,
     professional_id: "650e8400-e29b-41d4-a716-446655440001",
     scheduled_for: "2026-07-29T14:00:00.000Z",
+    target_status_id: MAPPING_SCHEDULED_STATUS_ID,
     duration_minutes: 45,
     modality: "IN_PERSON",
     meeting_link: null,
@@ -278,6 +323,7 @@ export async function seed(knex) {
     request_id: RICH_REQUEST_ID,
     professional_id: "650e8400-e29b-41d4-a716-446655440003",
     scheduled_for: "2026-08-15T14:00:00.000Z",
+    target_status_id: MAPPING_SCHEDULED_STATUS_ID,
     duration_minutes: 60,
     modality: "REMOTE",
     meeting_link: "https://meet.empresa.com/maat-8k3p",
@@ -289,6 +335,27 @@ export async function seed(knex) {
     created_at: "2026-08-05T09:00:00.000Z",
     updated_by: "analista_teste@email.com",
     updated_at: "2026-08-12T10:20:00.000Z",
+  });
+
+  // Reagendamento — novo esforço de Mapeamento concluído para a Status 6
+  // (`mapping_scheduled`); gera Nova notificação com nova data/hora.
+  await knex("mappings").insert({
+    mapping_id: RESCHEDULED_MAPPING_ID,
+    request_id: RICH_REQUEST_ID,
+    professional_id: "650e8400-e29b-41d4-a716-446655440003",
+    scheduled_for: "2026-09-15T14:00:00.000Z",
+    target_status_id: MAPPING_SCHEDULED_STATUS_ID,
+    duration_minutes: 60,
+    modality: "REMOTE",
+    meeting_link: "https://meet.empresa.com/maat-8k3p-r2",
+    location: null,
+    notes: "Reunião de levantamento repousada e expandida.",
+    is_concluded: true,
+    concluded_at: "2026-09-10T11:00:00.000Z",
+    created_by: "analista_teste@email.com",
+    created_at: "2026-09-05T09:00:00.000Z",
+    updated_by: "analista_teste@email.com",
+    updated_at: "2026-09-10T11:00:00.000Z",
   });
 
   await knex("mapping_participants").insert([
@@ -320,6 +387,7 @@ export async function seed(knex) {
       previous_value: null,
       new_value: "650e8400-e29b-41d4-a716-446655440003",
       user_id: 102,
+      ...actorSnapshot(102),
       occurred_at: "2026-08-05T09:00:00.000Z",
       change_origin: "admin",
     },
@@ -333,6 +401,7 @@ export async function seed(knex) {
         mappingAssigneeId: "650e8400-e29b-41d4-a716-446655440003",
       }),
       user_id: 101,
+      ...actorSnapshot(101),
       occurred_at: "2026-08-10T10:00:00.000Z",
       change_origin: "internal",
     },
@@ -343,6 +412,7 @@ export async function seed(knex) {
       previous_value: "650e8400-e29b-41d4-a716-446655440003",
       new_value: "650e8400-e29b-41d4-a716-446655440004",
       user_id: 103,
+      ...actorSnapshot(103),
       occurred_at: "2026-08-11T15:00:00.000Z",
       change_origin: "admin",
     },
@@ -360,7 +430,43 @@ export async function seed(knex) {
         is_concluded: true,
       }),
       user_id: 101,
+      ...actorSnapshot(101),
       occurred_at: "2026-08-12T10:20:00.000Z",
+      change_origin: "internal",
+    },
+    {
+      entity_type: "request",
+      entity_id: RICH_PROTOCOL,
+      action_type: "request.status_change",
+      previous_value: "Aguardando mapeamento",
+      new_value: "Mapeamento agendado",
+      user_id: 102,
+      occurred_at: "2026-08-01T11:00:00.000Z",
+      change_origin: "admin",
+    },
+    {
+      entity_type: "mapping",
+      entity_id: RESCHEDULED_MAPPING_ID,
+      action_type: "mapping.assign",
+      previous_value: null,
+      new_value: "650e8400-e29b-41d4-a716-446655440003",
+      user_id: 102,
+      occurred_at: "2026-09-05T09:00:00.000Z",
+      change_origin: "admin",
+    },
+    {
+      entity_type: "mapping",
+      entity_id: RESCHEDULED_MAPPING_ID,
+      action_type: "mapping.complete",
+      previous_value: null,
+      new_value: JSON.stringify({
+        scheduledFor: "2026-09-15T14:00:00.000Z",
+        mappingAssigneeId: "650e8400-e29b-41d4-a716-446655440003",
+        targetStatusId: MAPPING_SCHEDULED_STATUS_ID,
+        is_concluded: true,
+      }),
+      user_id: 101,
+      occurred_at: "2026-09-10T11:00:00.000Z",
       change_origin: "internal",
     },
     {
@@ -370,6 +476,7 @@ export async function seed(knex) {
       previous_value: null,
       new_value: "650e8400-e29b-41d4-a716-446655440001",
       user_id: 102,
+      ...actorSnapshot(102),
       occurred_at: "2026-07-25T09:00:00.000Z",
       change_origin: "admin",
     },
@@ -383,6 +490,7 @@ export async function seed(knex) {
         mappingAssigneeId: "650e8400-e29b-41d4-a716-446655440001",
       }),
       user_id: 101,
+      ...actorSnapshot(101),
       occurred_at: "2026-07-26T10:00:00.000Z",
       change_origin: "internal",
     },
@@ -400,6 +508,7 @@ export async function seed(knex) {
         is_concluded: true,
       }),
       user_id: 101,
+      ...actorSnapshot(101),
       occurred_at: "2026-08-01T11:00:00.000Z",
       change_origin: "internal",
     },

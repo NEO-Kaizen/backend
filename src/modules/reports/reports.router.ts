@@ -1,6 +1,6 @@
 import express, { type RequestHandler } from "express";
 import { authMiddleware } from "../../shared/middleware/auth.ts";
-import { requireRole } from "../../shared/middleware/requireRole.ts";
+import { requirePermission } from "../../shared/middleware/requirePermission.ts";
 import { exportQueueCsvController, getDashboardController } from "./reports.controller.ts";
 
 const reportsRoutes = express.Router();
@@ -9,18 +9,21 @@ const preventDashboardCaching: RequestHandler = (_req, res, next) => {
   next();
 };
 
+// Dashboard consolidado: chave global `reports:read`.
 reportsRoutes.get(
   "/dashboard",
   preventDashboardCaching,
   authMiddleware,
-  requireRole("Gestor", "Administrador"),
+  requirePermission("reports:read"),
   getDashboardController,
 );
 
+// Exportação da Fila: `queue:export` com a Custódia da Fila (Responsável da
+// solicitação); a chave é negada ao Analista pela matriz base.
 reportsRoutes.get(
   "/requests.csv",
   authMiddleware,
-  requireRole("Gestor", "Administrador"),
+  requirePermission("queue:export"),
   exportQueueCsvController,
 );
 

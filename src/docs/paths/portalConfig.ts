@@ -1,3 +1,5 @@
+import { error } from "../components/responses.ts";
+
 export default {
   "/portal-config": {
     get: {
@@ -16,14 +18,32 @@ export default {
             },
           },
         },
-        "401": {
-          description: "Não autenticado.",
+      },
+    },
+  },
+  "/portal-config/sections": {
+    get: {
+      tags: ["Configuração do portal"],
+      summary: "Consultar seções legíveis da configuração do portal",
+      description:
+        "Configuração do portal recortada pelas seções legíveis ao ator. Exige ao menos uma chave de leitura de seção — `theme:read`, `category:read`, `status:read`, " +
+        "`portal_setting:read` ou `prioritization_config:read` — e devolve apenas as seções que o ator pode ler: " +
+        "`portal_setting:read` → platformName, solicitationMode, protocolMask; `theme:read` → theme, assets; " +
+        "`category:read` → categories; `status:read` → statuses; `prioritization_config:read` → prioritizationWeights. " +
+        "A projeção pública de `GET /portal-config` permanece sem chave.",
+      operationId: "getReadableSections",
+      security: [{ cookieAuth: [] }],
+      responses: {
+        "200": {
+          description: "Configuração recortada pelas seções legíveis ao ator.",
           content: {
             "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
+              schema: { $ref: "#/components/schemas/PortalSections" },
             },
           },
         },
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Sem nenhuma chave de leitura do portal."),
       },
     },
   },
@@ -62,30 +82,9 @@ export default {
             },
           },
         },
-        "400": {
-          description: "Body inválido.",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
-        "401": {
-          description: "Sem sessão ou token inválido.",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
-        "403": {
-          description: "Perfil sem acesso (apenas Administrador).",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
+        "400": error("Body inválido."),
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Perfil sem acesso (apenas Administrador)."),
       },
     },
   },
@@ -112,6 +111,7 @@ export default {
             "application/json": {
               schema: {
                 type: "object",
+                required: ["platformName", "protocolMask"],
                 properties: {
                   platformName: { type: "string", example: "MAAT" },
                   protocolMask: { type: "string", example: "MAAT" },
@@ -120,30 +120,9 @@ export default {
             },
           },
         },
-        "400": {
-          description: "Body inválido (informe ao menos um campo).",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
-        "401": {
-          description: "Sem sessão ou token inválido.",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
-        "403": {
-          description: "Perfil sem acesso (apenas Administrador).",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
+        "400": error("Body inválido (informe ao menos um campo)."),
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Perfil sem acesso (apenas Administrador)."),
       },
     },
   },
@@ -218,9 +197,9 @@ export default {
   "/portal-config/theme": {
     patch: {
       tags: ["Configuração do portal"],
-      summary: "Alterar tema do portal",
+      summary: "Alterar Aparência do portal",
       description:
-        "Altera o tema completo (light/dark) de forma atômica. Exige perfil `Administrador`.",
+        "Altera a Aparência completa (light/dark) de forma atômica. Exige perfil `Administrador`.",
       operationId: "updatePortalTheme",
       security: [{ cookieAuth: [] }],
       requestBody: {
@@ -233,37 +212,20 @@ export default {
       },
       responses: {
         "200": {
-          description: "Tema alterado com sucesso.",
+          description: "Aparência alterada com sucesso.",
           content: {
             "application/json": {
-              schema: { $ref: "#/components/schemas/PortalTheme" },
+              schema: {
+                type: "object",
+                required: ["theme"],
+                properties: { theme: { $ref: "#/components/schemas/PortalTheme" } },
+              },
             },
           },
         },
-        "400": {
-          description: "Body inválido.",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
-        "401": {
-          description: "Sem sessão ou token inválido.",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
-        "403": {
-          description: "Perfil sem acesso (apenas Administrador).",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
+        "400": error("Body inválido."),
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Perfil sem acesso (apenas Administrador)."),
       },
     },
   },
@@ -344,34 +306,19 @@ export default {
           description: "Assets alterados com sucesso.",
           content: {
             "application/json": {
-              schema: { $ref: "#/components/schemas/PortalAssets" },
+              schema: {
+                type: "object",
+                required: ["assets"],
+                properties: { assets: { $ref: "#/components/schemas/PortalAssets" } },
+              },
             },
           },
         },
-        "400": {
-          description: "Body inválido, JSON malformado ou nenhum asset informado.",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
-        "401": {
-          description: "Sem sessão ou token inválido.",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
-        "403": {
-          description: "Perfil sem acesso (apenas Administrador).",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
+        "400": error("Body inválido, JSON malformado ou nenhum asset informado."),
+        "413": error("Arquivo excede o limite de tamanho da chave."),
+        "415": error("MIME/extensão não permitido para a chave."),
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Perfil sem acesso (apenas Administrador)."),
       },
     },
   },
@@ -409,38 +356,9 @@ export default {
             },
           },
         },
-        "400": {
-          description: "Body inválido.",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
-        "401": {
-          description: "Sem sessão ou token inválido.",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
-        "403": {
-          description: "Perfil sem acesso (apenas Administrador).",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
-        "409": {
-          description: "Conflito (categoria núcleo ausente, nome duplicado, etc.).",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
+        "400": error("Body inválido."),
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Perfil sem acesso (apenas Administrador)."),
       },
     },
   },
@@ -478,38 +396,12 @@ export default {
             },
           },
         },
-        "400": {
-          description: "Body inválido.",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
-        "401": {
-          description: "Sem sessão ou token inválido.",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
-        "403": {
-          description: "Perfil sem acesso (apenas Administrador).",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
-        "409": {
-          description: "Conflito (status núcleo faltando, renomeado, desativado, etc.).",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
+        "400": error("Body inválido."),
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Perfil sem acesso (apenas Administrador)."),
+        "409": error(
+          "Violação de Status core. Códigos estáveis: `core_status_missing`, `core_status_removed`, `core_status_renamed`, `core_status_forced`, `core_status_forced_inactive`, `core_status_locked`.",
+        ),
       },
     },
   },
@@ -546,30 +438,9 @@ export default {
             },
           },
         },
-        "400": {
-          description: "Body inválido.",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
-        "401": {
-          description: "Sem sessão ou token inválido.",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
-        "403": {
-          description: "Perfil sem acesso (apenas Administrador).",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
+        "400": error("Body inválido."),
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Perfil sem acesso (apenas Administrador)."),
       },
     },
   },

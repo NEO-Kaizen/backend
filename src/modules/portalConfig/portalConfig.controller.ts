@@ -32,6 +32,20 @@ function actorUserId(req: Request): number {
   return id;
 }
 
+// ---------------------------------------------------------------------------
+// R0 — GET /portal-config/sections (seções legíveis, por chave)
+// ---------------------------------------------------------------------------
+
+export const getSections = async (req: Request, res: Response): Promise<Response> => {
+  if (!req.permissions) {
+    throw new AppError("Permissões não carregadas para esta operação", 403);
+  }
+
+  const response = await service.getReadableSections(req.permissions);
+
+  return res.status(200).json(response);
+};
+
 // Chaves de asset com prefixo de URL do binário salvo (storage: `{key}-{uuid}`).
 const ASSET_KEY_TO_URL_PATH: Record<AssetKey, string> = {
   logoLightUrl: "logo-light",
@@ -118,8 +132,8 @@ export const updateTheme = async (req: Request, res: Response): Promise<Response
 export const updateAssets = async (req: Request, res: Response): Promise<Response> => {
   // Parse JSON part `assets` do multipart. Multer `.fields()` sempre define
   // `req.files` (OBJECT vazio quando não há arquivo) — checar chaves, não
-  // truthiness, senão um multipart sem nenhuma parte cai em 200 (contrato §5
-  // exige 400).
+  // truthiness, senão um multipart sem nenhuma parte cai em 200 (as regras em
+  // `docs/rules/portal-config.md` exigem 400).
   const rawAssets = req.body?.assets;
   const filesMap = (req.files as Record<string, Express.Multer.File[]> | undefined) ?? {};
   const hasBinary = Object.values(filesMap).some((list) => Array.isArray(list) && list.length > 0);
