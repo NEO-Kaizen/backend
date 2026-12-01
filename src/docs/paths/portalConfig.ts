@@ -147,6 +147,74 @@ export default {
       },
     },
   },
+  "/portal-config/inactivity-threshold": {
+    patch: {
+      tags: ["Configuração do portal"],
+      summary: "Alterar limite de inatividade do dashboard",
+      description:
+        "Atualiza o limite de inatividade em milissegundos. Exige perfil `Administrador`.",
+      operationId: "updateDashboardInactivityThreshold",
+      security: [{ cookieAuth: [] }],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: {
+              type: "object",
+              required: ["inactivityThresholdMs"],
+              properties: {
+                inactivityThresholdMs: {
+                  type: "integer",
+                  minimum: 1,
+                  example: 432000000,
+                },
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Limite de inatividade atualizado.",
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["inactivityThresholdMs"],
+                properties: {
+                  inactivityThresholdMs: { type: "integer", example: 432000000 },
+                },
+              },
+            },
+          },
+        },
+        "400": {
+          description: "Body inválido.",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ErrorResponse" },
+            },
+          },
+        },
+        "401": {
+          description: "Sem sessão ou token inválido.",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ErrorResponse" },
+            },
+          },
+        },
+        "403": {
+          description: "Perfil sem acesso (apenas Administrador).",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ErrorResponse" },
+            },
+          },
+        },
+      },
+    },
+  },
   "/portal-config/theme": {
     patch: {
       tags: ["Configuração do portal"],

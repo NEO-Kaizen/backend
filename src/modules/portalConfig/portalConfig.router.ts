@@ -7,6 +7,7 @@ import {
   updateAccess,
   updateAssets,
   updateCategories,
+  updateDashboardInactivityThreshold,
   updateIdentity,
   updatePrioritizationWeights,
   updateStatuses,
@@ -23,6 +24,7 @@ portalConfigRoutes.use(authMiddleware);
 portalConfigRoutes.use(requireRole("Administrador"));
 
 portalConfigRoutes.patch("/access", updateAccess);
+portalConfigRoutes.patch("/inactivity-threshold", updateDashboardInactivityThreshold);
 portalConfigRoutes.patch("/identity", updateIdentity);
 portalConfigRoutes.patch("/theme", updateTheme);
 portalConfigRoutes.patch("/assets", uploadAssetFields, validateAssetSizes, updateAssets);
