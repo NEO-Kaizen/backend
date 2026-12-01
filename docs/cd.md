@@ -3,11 +3,12 @@
 Workflow de entrega contínua do `NEO-Kaizen/backend` (issue #137). O CI que o
 dispara está no `ci.yml` e foi entregue pela issue #143.
 
-O CD publica o backend na VM de produção sem Docker e sem build na VM: o runner do
-GitHub monta o artefato, conecta na VPN, envia o pacote por SSH e o `deploy.sh` o
-aplica no diretório da aplicação. O processo roda como serviço de usuário
-(`systemd --user`), sem `sudo` **na VM**. O runner usa `sudo` para instalar o
-OpenVPN, abrir o túnel e encerrá-lo.
+O CD publica o backend na mesma VM em dois ambientes: **produção** (`main`) e
+**staging** (`homolog`). Sem Docker e sem build na VM: o runner do GitHub monta o
+artefato, conecta na VPN, envia o pacote por SSH e o `deploy.sh` o aplica no
+diretório do ambiente. O processo roda como serviço de usuário (`systemd --user`),
+sem `sudo` **na VM**. O runner usa `sudo` para instalar o OpenVPN, abrir o túnel e
+encerrá-lo.
 
 Este documento é público: use placeholders para hosts, IPs e portas internas. Os
 valores reais ficam nas variables/secrets do repositório e em um runbook privado.
@@ -48,7 +49,9 @@ navegador ── HTTPS ──► proxy externo ──► Nginx <deploy-host>:<ng
 ```
 
 O vhost `default_server` na porta 80 encaminha para outros backends e não
-pertence a este projeto. O CD não altera configuração de Nginx.
+pertence a este projeto. O CD não altera configuração de Nginx. Cada ambiente tem
+seu próprio vhost/porta e seu próprio banco; os valores de staging estão na seção
+[Staging](#staging-homolog).
 
 ## Estrutura no host
 
@@ -92,19 +95,22 @@ primeira publicação.
 
 ## Fluxo
 
-| Job       | O que faz                                                                                                                                                        |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `verify`  | só em PR que mexe em `deploy/**` ou nos workflows: `actionlint`, `shellcheck` e os testes de argumentos do `deploy.sh`. Não recebe segredos.                     |
-| `gate`    | resolve o SHA, exige que ele seja ancestral do topo da `main`, que a CI de `push` tenha passado e que ele ainda seja o topo; para `rollback`, só valida o ref.   |
-| `package` | checkout do SHA, `npm ci`, `npm run check`, `npm run build`, `npm prune --omit=dev`, `tar` do artefato e upload como artifact. Não recebe segredos.              |
-| `deploy`  | baixa o artifact, instala e conecta o OpenVPN, configura SSH, envia `release.tgz`, executa `deploy.sh` na VM e publica o resumo. Usa os segredos do repositório. |
+| Job       | O que faz                                                                                                                                                                                 |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `verify`  | só em PR que mexe em `deploy/**` ou nos workflows: `actionlint`, `shellcheck` e os testes de argumentos do `deploy.sh`. Não recebe segredos.                                              |
+| `gate`    | resolve o SHA, exige que ele seja ancestral do topo da branch do alvo (`main`/`homolog`), que a CI de `push` tenha passado e que ele ainda seja o topo; para `rollback`, só valida o ref. |
+| `package` | checkout do SHA, `npm ci`, `npm run check`, `npm run build`, `npm prune --omit=dev`, `tar` do artefato e upload como artifact. Não recebe segredos.                                       |
+| `deploy`  | baixa o artifact, instala e conecta o OpenVPN, configura SSH, envia `release.tgz`, executa `deploy.sh` na VM e publica o resumo. Usa os segredos do repositório.                          |
 
 O job `deploy` só roda se o `gate` e o `package` passaram, ou em rollback manual.
-O `gate` também impede deploys fora de ordem: quando um `workflow_run` antigo
-termina depois de um commit mais novo na `main`, o SHA não é mais o topo e o
-deploy é pulado. O `deploy` repete essa checagem com a API do GitHub
-imediatamente antes de publicar. O `concurrency` fica só no job `deploy`, então
-os PRs que rodam o `verify` não entram na fila de produção.
+Em um `workflow_run`, `main` vira o alvo produção e `homolog` vira o alvo staging;
+no disparo manual o alvo vem do input `target`. O `gate` também impede deploys
+fora de ordem: quando um `workflow_run` antigo termina depois de um commit mais
+novo na branch, o SHA não é mais o topo e o deploy é pulado. O `deploy` repete
+essa checagem com a API do GitHub imediatamente antes de publicar. O `concurrency`
+fica só no job `deploy`, com um grupo por alvo (`cd-production`/`cd-staging`),
+então os PRs que rodam o `verify` não entram na fila e um deploy de staging não
+bloqueia produção.
 
 ## Pré-requisitos (uma única vez, no host)
 
@@ -184,18 +190,22 @@ Secrets e variables **do repositório** (Settings → Secrets and variables → 
 O time não tem acesso a Environments: o job não declara `environment:` e os
 segredos não têm escopo por branch.
 
-| Tipo   | Nome                | Conteúdo                                                                  |
-| ------ | ------------------- | ------------------------------------------------------------------------- |
-| secret | `OVPN_CONFIG`       | perfil de cliente OpenVPN do CI, com `route-nopull` e rota fixa para a VM |
-| secret | `SSH_PRIVATE_KEY`   | chave dedicada do deploy                                                  |
-| secret | `SSH_KNOWN_HOSTS`   | saída de `ssh-keyscan <deploy-host>`, conferida manualmente               |
-| var    | `DEPLOY_HOST`       | IP ou nome da VM na VPN                                                   |
-| var    | `DEPLOY_PORT`       | `22`                                                                      |
-| var    | `DEPLOY_USER`       | `deploy`                                                                  |
-| var    | `DEPLOY_PATH`       | `/home/deploy/NEO/backend`                                                |
-| var    | `APP_PORT`          | porta do backend (igual a `PORT` no `.env`)                               |
-| var    | `PUBLIC_PATH`       | URL de smoke pelo Nginx, no endereço em que o Nginx escuta (opcional)     |
-| var    | `MIGRATION_DB_PORT` | porta usada só pelas migrations (opcional; default `5432`)                |
+| Tipo   | Nome                        | Conteúdo                                                                  |
+| ------ | --------------------------- | ------------------------------------------------------------------------- |
+| secret | `OVPN_CONFIG`               | perfil de cliente OpenVPN do CI, com `route-nopull` e rota fixa para a VM |
+| secret | `SSH_PRIVATE_KEY`           | chave dedicada do deploy                                                  |
+| secret | `SSH_KNOWN_HOSTS`           | saída de `ssh-keyscan <deploy-host>`, conferida manualmente               |
+| var    | `DEPLOY_HOST`               | IP ou nome da VM na VPN                                                   |
+| var    | `DEPLOY_PORT`               | `22`                                                                      |
+| var    | `DEPLOY_USER`               | `deploy`                                                                  |
+| var    | `DEPLOY_PATH`               | `/home/deploy/NEO/backend`                                                |
+| var    | `APP_PORT`                  | porta do backend (igual a `PORT` no `.env`)                               |
+| var    | `PUBLIC_PATH`               | URL de smoke pelo Nginx, no endereço em que o Nginx escuta (opcional)     |
+| var    | `MIGRATION_DB_PORT`         | porta usada só pelas migrations (opcional; default `5432`)                |
+| var    | `STAGING_DEPLOY_PATH`       | diretório do staging (ex.: `/home/deploy/NEO/backend-staging`)            |
+| var    | `STAGING_APP_PORT`          | porta do staging (ex.: `3001`, igual ao `PORT` do `.env` de staging)      |
+| var    | `STAGING_PUBLIC_PATH`       | smoke pelo Nginx do staging (opcional)                                    |
+| var    | `STAGING_MIGRATION_DB_PORT` | porta de migration do staging (opcional; default `5432`)                  |
 
 `PUBLIC_PATH` deve usar o endereço real do Nginx (por exemplo
 `http://<deploy-host>:<nginx-port>/api/portal-config`), não `127.0.0.1`, a menos
@@ -219,6 +229,55 @@ ao GitHub durante o job.
 
 Credenciais do banco nunca entram no GitHub: as migrations leem o `.env` da VM.
 
+## Staging (homolog)
+
+O staging roda na **mesma VM**, como uma segunda instância, e é disparado por
+`push` na branch `homolog` (fluxo `feat → homolog → main`). Ele nunca compartilha
+banco com produção.
+
+| Item                     | Produção                   | Staging                            |
+| ------------------------ | -------------------------- | ---------------------------------- |
+| Branch                   | `main`                     | `homolog`                          |
+| Diretório                | `/home/deploy/NEO/backend` | `/home/deploy/NEO/backend-staging` |
+| Unit                     | `neo-backend`              | `neo-backend-staging`              |
+| Porta da aplicação       | `3000`                     | `3001`                             |
+| Nginx                    | `<deploy-host>:4189`       | `<deploy-host>:4193`               |
+| Banco                    | Supabase de produção       | **projeto Supabase separado**      |
+| Caminho (variable)       | `DEPLOY_PATH`              | `STAGING_DEPLOY_PATH`              |
+| Porta (variable)         | `APP_PORT`                 | `STAGING_APP_PORT`                 |
+| Smoke público (variable) | `PUBLIC_PATH`              | `STAGING_PUBLIC_PATH`              |
+| Migration (variable)     | `MIGRATION_DB_PORT`        | `STAGING_MIGRATION_DB_PORT`        |
+
+O `deploy.sh` é o mesmo nos dois ambientes: quando o alvo é staging, o job de
+deploy define `UNIT_NAME=neo-backend-staging` e lê as variables `STAGING_*`.
+
+### Setup único do staging
+
+```bash
+# como deploy
+mkdir -p ~/NEO/backend-staging/uploads
+
+# ~/NEO/backend-staging/.env (modo 600), com:
+#   NODE_ENV=production
+#   PORT=3001
+#   DB_* do projeto Supabase de staging
+#   JWT_SECRET, PROTOCOL_FPE_KEY e CORS_ORIGINS próprios
+#   MIGRATION_DB_PORT se o projeto de staging exigir (default 5432)
+
+# instala e habilita o unit (a partir do repositório local)
+ssh deploy@<deploy-host> 'mkdir -p ~/.config/systemd/user'
+scp deploy/neo-backend-staging.service deploy@<deploy-host>:.config/systemd/user/neo-backend-staging.service
+ssh deploy@<deploy-host> 'systemctl --user daemon-reload && systemctl --user enable neo-backend-staging'
+```
+
+No Nginx (uma vez, com sudo), um server block em `<deploy-host>:4193` com
+`location /api/ { proxy_pass http://127.0.0.1:3001/; }`, no mesmo formato do vhost
+de produção. O proxy externo precisa encaminhar o prefixo de staging para essa
+porta, do mesmo jeito que faz com produção.
+
+A primeira publicação é um `workflow_dispatch` com `target=staging`, disparado a
+partir da `homolog`; as migrations rodam no banco de staging.
+
 ## Restrições de segurança
 
 `OVPN_CONFIG` é um perfil **pessoal** de VPN: quem o obtém ganha a identidade de
@@ -227,14 +286,15 @@ rede da pessoa, não apenas acesso a esta VM. As proteções abaixo assumem isso
 ### No workflow
 
 - o job `package` e o `verify` não recebem segredos;
-- o `deploy` só roda para `push` na `main` (`workflow_run.event == 'push'`) ou
-  `workflow_dispatch`;
-- no disparo manual, o `gate` sempre avalia o topo da `main`: o ref escolhido na
-  UI/API é aceito apenas se o SHA for ancestral e igual ao topo;
-- o `gate` exige que o SHA seja ancestral do topo da `main`, que seja o próprio
-  topo e que exista uma execução verde da CI de `push` para ele;
-- não existe input de `sha`: o deploy manual publica o topo da `main`, então não
-  há como executar código de branch não mergeada na VM;
+- o `deploy` só roda para `push` na `main` (produção) ou na `homolog` (staging)
+  (`workflow_run.event == 'push'`) ou `workflow_dispatch`;
+- no disparo manual, o `gate` avalia o topo da branch do alvo (`main`/`homolog`):
+  o ref escolhido na UI/API é aceito apenas se o SHA for ancestral e igual ao topo
+  daquela branch;
+- o `gate` exige que o SHA seja ancestral do topo da branch do alvo, que seja o
+  próprio topo e que exista uma execução verde da CI de `push` para ele;
+- não existe input de `sha`: o deploy manual publica o topo da branch do alvo
+  (`main` ou `homolog`), então não há como executar código de outra branch na VM;
 - o perfil da VPN e a chave SSH são apagados do runner no passo final
   (`if: always()`);
 - actions fixadas por SHA de commit.
@@ -270,13 +330,15 @@ arquivo.
 
 ## Operação
 
-- **Automático:** merge na `main` → CI verde → CD. O `workflow_run` só existe
-  depois que o `ci.yml` estiver na `main`; até lá, use o disparo manual.
-- **Manual:** `workflow_dispatch` a partir da `main`, sem input de SHA. O `gate`
-  aceita apenas o topo da `main` e exige CI de `push` verde.
+- **Automático:** merge na `main` → CI verde → CD de produção; merge na `homolog`
+  → CI verde → CD de staging. O `workflow_run` só existe depois que o `ci.yml`
+  estiver na `main`; até lá, use o disparo manual.
+- **Manual:** `workflow_dispatch` com `target` (`production`/`staging`), disparado
+  da branch correspondente (`main`/`homolog`), sem input de SHA. O `gate` aceita
+  apenas o topo da branch do alvo e exige CI de `push` verde.
 - **Sem migrations:** `workflow_dispatch` com `skip_migrations`.
-- **Rollback:** `workflow_dispatch` com `rollback` (não faz build; restaura
-  `.deploy-previous` inteiro).
+- **Rollback:** `workflow_dispatch` com `rollback` e o `target` do ambiente (não
+  faz build; restaura `.deploy-previous` inteiro daquele ambiente).
 
 ## O que o `deploy.sh` verifica e faz
 
@@ -361,7 +423,8 @@ curl -fsS "http://<deploy-host>:<nginx-port>/api/portal-config" > /dev/null && e
 ```
 
 O smoke test cobre a conexão com o banco, porque `GET /portal-config` lê do
-PostgreSQL.
+PostgreSQL. Para staging, troque o unit, o diretório e a porta:
+`neo-backend-staging`, `~/NEO/backend-staging` e `<app-port>` `3001`.
 
 ## Testes do deploy
 
@@ -391,13 +454,19 @@ shellcheck deploy/deploy.sh deploy/deploy.test.sh
   laboratório, embora o Nginx só use `127.0.0.1`;
 - sem backup no pipeline: responsabilidade do Supabase;
 - o rollback não reverte migrations;
-- o disparo automático depende do `ci.yml` na `main`.
+- produção e staging compartilham a VM, a conta `deploy` e a chave do CI; o
+  isolamento é por diretório, unit, porta e banco, não por host;
+- o disparo automático depende do `ci.yml` na `main` e do branch do alvo receber
+  esse `ci.yml`.
 
 ## Primeira execução
 
-1. Cadastrar os secrets e variables do repositório (veja "Segredos e variáveis").
-2. Aplicar o setup único no host (conta `deploy`, linger, Node 24, `.env` e unit).
-3. Rodar o workflow via `workflow_dispatch`, sem `skip_migrations`.
+1. Cadastrar os secrets e variables do repositório (veja "Segredos e variáveis"),
+   incluindo as `STAGING_*`.
+2. Aplicar o setup único no host (conta `deploy`, linger, Node 24, `.env` e unit);
+   para staging, o setup da seção [Staging](#staging-homolog).
+3. Rodar o workflow via `workflow_dispatch` com `target=production` (da `main`),
+   sem `skip_migrations`; para staging, `target=staging` a partir da `homolog`.
 4. Conferir a seção de verificação pós-deploy.
 5. Validar o rollback com um `workflow_dispatch` com `rollback` (depois de um
    segundo deploy, para existir `.deploy-previous`).
