@@ -4,12 +4,17 @@ export default {
       tags: ["Relatórios"],
       summary: "Relatório do dashboard",
       description:
-        "Retorna dados consolidados para o dashboard. Exige autenticação e perfil Gestor ou Administrador.",
+        "Retorna dados consolidados para o dashboard gerencial. Não existe visão pública. Exige autenticação e perfil Gestor ou Administrador; a resposta usa Cache-Control: private, no-store.",
       operationId: "getDashboard",
       security: [{ cookieAuth: [] }],
       responses: {
         "200": {
           description: "Dados do dashboard.",
+          headers: {
+            "Cache-Control": {
+              schema: { type: "string", example: "private, no-store" },
+            },
+          },
           content: {
             "application/json": {
               schema: { type: "object" },
