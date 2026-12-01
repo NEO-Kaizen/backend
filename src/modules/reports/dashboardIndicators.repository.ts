@@ -13,6 +13,8 @@ export interface DashboardIndicatorRow {
   priorityId: number | string | null;
   priorityLabel: string | null;
   professionalId: string | null;
+  mappingProfessionalId: string | null;
+  assignedAtEnd: boolean;
   statusAtStartId: number | string | null;
   statusAtStartName: string | null;
   statusAtStartTone: string | null;
@@ -88,6 +90,41 @@ export async function fetchDashboardIndicatorRows(
             'request.override_status_admin',
             'request.triage'
           )
+      ),
+      assignment_events AS (
+        SELECT
+          a.entity_id AS protocol,
+          a.audit_id,
+          a.occurred_at,
+          a.action_type,
+          a.previous_value,
+          a.new_value
+        FROM audit_history AS a
+        WHERE a.entity_type = 'request'
+          AND a.action_type IN ('request.assign', 'request.reassign', 'request.unassign')
+        UNION ALL
+        SELECT
+          r.protocol,
+          a.audit_id,
+          a.occurred_at,
+          a.action_type,
+          a.previous_value,
+          a.new_value
+        FROM audit_history AS a
+        JOIN mappings AS m ON a.entity_id = m.mapping_id::text
+        JOIN requests AS r ON r.request_id = m.request_id
+        WHERE a.entity_type = 'mapping'
+          AND a.action_type = 'mapping.assign'
+      ),
+      assignment_groups AS (
+        SELECT
+          protocol,
+          occurred_at,
+          MAX(audit_id) AS audit_id,
+          BOOL_OR(action_type <> 'request.unassign') AS assigned_after,
+          BOOL_OR(previous_value IS NOT NULL) AS assigned_before
+        FROM assignment_events
+        GROUP BY protocol, occurred_at
       )
       SELECT
         r.request_id AS "requestId",
@@ -102,6 +139,7 @@ export async function fetchDashboardIndicatorRows(
         priority.priority_id AS "priorityId",
         priority.level AS "priorityLabel",
         r.professional_id AS "professionalId",
+        r.mapping_professional_id AS "mappingProfessionalId",
         CASE
           WHEN r.created_at < parameters.start_at
           THEN COALESCE(start_status.status_id, current_status.status_id)
@@ -138,6 +176,11 @@ export async function fetchDashboardIndicatorRows(
           THEN end_event.occurred_at
           ELSE NULL
         END AS "statusAtEndEventAt",
+        COALESCE(
+          assignment_before.assigned_after,
+          assignment_after.assigned_before,
+          (r.professional_id IS NOT NULL OR r.mapping_professional_id IS NOT NULL)
+        ) AS "assignedAtEnd",
         first_assignment.occurred_at AS "firstAssignedAt",
         first_triage.occurred_at AS "firstResponseAt",
         GREATEST(
@@ -188,6 +231,22 @@ export async function fetchDashboardIndicatorRows(
       ) AS end_after ON TRUE
       LEFT JOIN statuses AS end_status
         ON end_status.name = COALESCE(end_event.new_status, end_after.previous_status)
+      LEFT JOIN LATERAL (
+        SELECT e.assigned_after
+        FROM assignment_groups AS e
+        WHERE e.protocol = r.protocol
+          AND e.occurred_at <= parameters.end_at
+        ORDER BY e.occurred_at DESC, e.audit_id DESC
+        LIMIT 1
+      ) AS assignment_before ON TRUE
+      LEFT JOIN LATERAL (
+        SELECT e.assigned_before
+        FROM assignment_groups AS e
+        WHERE e.protocol = r.protocol
+          AND e.occurred_at > parameters.end_at
+        ORDER BY e.occurred_at ASC, e.audit_id ASC
+        LIMIT 1
+      ) AS assignment_after ON TRUE
       LEFT JOIN LATERAL (
         SELECT MIN(a.occurred_at) AS occurred_at
         FROM audit_history AS a

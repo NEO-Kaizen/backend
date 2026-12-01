@@ -1,5 +1,6 @@
 import type {
   DashboardOverview,
+  DashboardOperational,
   DashboardPeriod,
   DashboardQuery,
   DashboardServiceTimes,
@@ -16,6 +17,7 @@ export interface DashboardIndicators {
   overview: DashboardOverview;
   sla: null;
   serviceTimes: DashboardServiceTimes;
+  operational: DashboardOperational;
 }
 
 function toDate(value: Date | string): Date {
@@ -72,6 +74,11 @@ function average(values: number[]): number | null {
   return Math.round(values.reduce((total, value) => total + value, 0) / values.length);
 }
 
+function roundedRate(numerator: number, denominator: number): number | null {
+  if (denominator === 0) return null;
+  return Math.round((numerator / denominator) * 10_000) / 10_000;
+}
+
 export async function getDashboardIndicators(
   filters: DashboardQuery,
 ): Promise<DashboardIndicators> {
@@ -108,6 +115,13 @@ export async function getDashboardIndicators(
       endAt,
     ),
   );
+  const openAtEndRows = matchingRows.filter((row) => !row.statusAtEndClosesRequest);
+  const backlogAtStartRows = matchingRows.filter(
+    (row) =>
+      toDate(row.createdAt).getTime() < startAt.getTime() &&
+      row.statusAtStartClosesRequest === false,
+  );
+  const inactivityCutoff = endAt.getTime() - inactivityThresholdMs;
 
   const firstResponseDurations = matchingRows.flatMap((row) => {
     if (!isWithinPeriod(row.firstResponseAt, startAt, endAt) || row.firstResponseAt === null) {
@@ -147,6 +161,18 @@ export async function getDashboardIndicators(
       averageHandlingMs: average(handlingDurations),
       averageFirstResponseMs: average(firstResponseDurations),
       averageResolutionMs: average(completedDurations),
+    },
+    operational: {
+      backlog: openAtEndRows.length,
+      backlogAtStart: backlogAtStartRows.length,
+      resolutionRate: roundedRate(
+        completedRows.length,
+        backlogAtStartRows.length + createdRows.length,
+      ),
+      unassigned: openAtEndRows.filter((row) => !row.assignedAtEnd).length,
+      stale: openAtEndRows.filter(
+        (row) => toDate(row.lastActivityAt).getTime() < inactivityCutoff,
+      ).length,
     },
   };
 }

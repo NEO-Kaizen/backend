@@ -43,6 +43,14 @@ export interface DashboardServiceTimes {
   averageResolutionMs: number | null;
 }
 
+export interface DashboardOperational {
+  backlog: number;
+  backlogAtStart: number;
+  resolutionRate: number | null;
+  unassigned: number;
+  stale: number;
+}
+
 export interface DashboardStatusMetric {
   id: number;
   name: string;
@@ -90,6 +98,7 @@ export interface DashboardResponse {
   overview: DashboardOverview;
   sla: null;
   serviceTimes: DashboardServiceTimes;
+  operational: DashboardOperational;
   byStatus: DashboardStatusMetric[];
   byPriority: DashboardPriorityMetric[];
   byCategory: DashboardCategoryMetric[];
