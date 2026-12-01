@@ -479,22 +479,6 @@ export async function respondPendingItem(
     patch = { response_text: response.trim() };
   }
 
-  const updated = await repo.respondPendingItemTx({
-    requestId: request.request_id,
-    protocol,
-    pendingItemId,
-    batchId: row["batch_id"] as string,
-    patch,
-    actorId: caller.user?.id !== undefined ? Number(caller.user.id) : null,
-    actorEmail,
-    isInternal,
-    ip,
-    decideStatus: (facts) =>
-      facts.requestedRemaining === 0 &&
-      facts.attachmentSatisfied &&
-      facts.currentStatusName !== IN_TRIAGE_STATUS
-        ? IN_TRIAGE_STATUS
-        : null,
   const updated = await commitPendingItemAction(async (trx) => {
     const result = await repo.applyPendingItemResponse(trx, {
       requestId: request.request_id,
@@ -502,6 +486,7 @@ export async function respondPendingItem(
       pendingItemId,
       batchId: row["batch_id"] as string,
       patch: patch as repo.PendingItemResponsePatch,
+      actorId: caller.user?.id !== undefined ? Number(caller.user.id) : null,
       actorEmail,
       changeOrigin: responseChangeOrigin(caller),
       ip,

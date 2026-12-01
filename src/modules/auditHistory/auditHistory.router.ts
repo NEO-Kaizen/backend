@@ -53,7 +53,7 @@ auditLogsRouter.use(noStore);
 auditLogsRouter.get(
   "/:protocol/status-times",
   authMiddleware,
-  requireRole("Analista", "Gestor", "Administrador"),
+  requirePermission("request:read"),
   getStatusTimesByProtocolController,
 );
 

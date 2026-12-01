@@ -33,7 +33,6 @@ import {
   type StatusTimeTransition,
 } from "./statusTime.ts";
 import { toActorProfileSnapshot } from "../../shared/types/profile.ts";
-import { findRequestStatusContext } from "../requests/requests.repository.ts";
 
 /** Rótulo do catálogo; valores históricos fora dele caem no próprio nome persistido. */
 function entityTypeLabel(entityType: string): string {
@@ -300,73 +299,59 @@ async function calculateStatusTimeForRequest(
   }
 }
 
-function assertRequestCustody(
-  request: RequestStatusContext | undefined,
-  actor: { id: number; role: Role },
-): RequestStatusContext {
-  const isManagerLike = actor.role === "Administrador" || actor.role === "Gestor";
-  if (!request) {
-    if (!isManagerLike) {
-      throw new AppError(
-        "Ação restrita ao Administrador ou ao Analista responsável pela demanda.",
-        403,
-        "INSUFFICIENT_ROLE_PERMISSIONS",
-      );
-    }
-    throw new AppError("Protocolo não encontrado", 404);
-  }
-
-  const isAssignee =
-    request.assignee_user_id !== null && Number(request.assignee_user_id) === actor.id;
-  const isMappingAssignee =
-    request.mapping_assignee_user_id !== null &&
-    Number(request.mapping_assignee_user_id) === actor.id;
-
-  if (!isManagerLike && !isAssignee && !isMappingAssignee) {
-    throw new AppError(
-      "Ação restrita ao Administrador ou ao Analista responsável pela demanda.",
-      403,
-      "INSUFFICIENT_ROLE_PERMISSIONS",
-    );
-/**
- * Timeline de auditoria por protocolo (`GET /audit-logs/:protocol`, issue
- * #124). A chave `request:read` é o gate da rota; a linha é resolvida pela
- * Custódia do Responsável corrente, sem revelar existência fora dela.
- */
-export async function listAuditLogsByProtocol(
+async function assertRequestCustody(
   protocol: string,
+  request: RequestStatusContext | undefined,
   actor: PermissionActor,
   ipAddress: string | undefined,
-): Promise<AuditHistoryDetail[]> {
-  const normalized = protocol.trim();
+): Promise<RequestStatusContext> {
+  if (!request) {
+    await denyRequestAccess(
+      protocol.trim(),
+      actor.id,
+      ipAddress,
+      "request:read sem custódia",
+      ["request:read"],
+    );
+    throw new AppError("Solicitação não encontrada", 404);
+  }
 
-  const request = await findRequestStatusContext(normalized);
   if (
-    !request ||
     !hasAnyResponsibleCustody(actor, "request:read", [
       request.assignee_user_id,
       request.mapping_assignee_user_id,
     ])
   ) {
-    return denyRequestAccess(normalized, actor.id, ipAddress, "request:read sem custódia", [
-      "request:read",
-    ]);
+    await denyRequestAccess(
+      protocol.trim(),
+      actor.id,
+      ipAddress,
+      "request:read sem custódia",
+      ["request:read"],
+    );
   }
   return request;
 }
 
 async function findCustodiedRequest(
   protocol: string,
-  actor: { id: number; role: Role },
+  actor: PermissionActor,
+  ipAddress: string | undefined,
 ): Promise<RequestStatusContext> {
-  return assertRequestCustody(await findRequestStatusContext(protocol.trim()), actor);
+  return assertRequestCustody(
+    protocol,
+    await findRequestStatusContext(protocol.trim()),
+    actor,
+    ipAddress,
+  );
 }
 
 export async function getStatusTimesByProtocol(
   protocol: string,
-  actor: { id: number; role: Role },
+  actor: PermissionActor,
+  ipAddress: string | undefined,
 ): Promise<StatusTimeResponse> {
-  const request = await findCustodiedRequest(protocol, actor);
+  const request = await findCustodiedRequest(protocol, actor, ipAddress);
 
   const calculatedAt = new Date();
   const summary = await calculateStatusTimeForRequest(request, calculatedAt);
@@ -388,9 +373,10 @@ export async function getStatusTimesByProtocol(
  */
 export async function listAuditLogsByProtocol(
   protocol: string,
-  actor: { id: number; role: Role },
+  actor: PermissionActor,
+  ipAddress: string | undefined,
 ): Promise<AuditHistoryDetail[]> {
-  const request = await findCustodiedRequest(protocol, actor);
+  const request = await findCustodiedRequest(protocol, actor, ipAddress);
 
   const rows = await repository.listAuditHistoryByProtocol(request.protocol);
   return rows.map((row) => toDetail(row));

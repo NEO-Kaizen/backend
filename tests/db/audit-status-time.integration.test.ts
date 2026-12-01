@@ -27,7 +27,7 @@ interface TestContext {
   cookieName: string;
   admin: TestAccount;
   adminToken: string;
-  createToken: (account: TestAccount, role: "Administrador" | "Analista" | "Gestor") => string;
+  createToken: (account: TestAccount) => string;
 }
 
 let context: TestContext | undefined;
@@ -54,12 +54,11 @@ describe("integração HTTP de auditoria e transições de Status (Postgres real
     assert.ok(admin, "o seed deve disponibilizar um usuário Administrador");
     assert.ok(server, "o servidor de teste deve estar iniciado");
 
-    const createToken: TestContext["createToken"] = (account, role) =>
+    const createToken: TestContext["createToken"] = (account) =>
       generateToken({
         id: String(account.user_id),
         name: account.full_name,
         email: account.email,
-        role,
         password_changed_at: new Date(account.password_changed_at).getTime(),
       });
 
@@ -67,7 +66,7 @@ describe("integração HTTP de auditoria e transições de Status (Postgres real
       baseUrl: server.baseUrl,
       cookieName: Config.COOKIE_NAME,
       admin,
-      adminToken: createToken(admin, "Administrador"),
+      adminToken: createToken(admin),
       createToken,
     };
   });
@@ -271,7 +270,7 @@ describe("integração HTTP de auditoria e transições de Status (Postgres real
     assert.ok(analyst, "o seed deve disponibilizar um usuário Analista");
 
     const response = await fetch(`${baseUrl}/audit-history`, {
-      headers: { Cookie: `${cookieName}=${createToken(analyst, "Analista")}` },
+      headers: { Cookie: `${cookieName}=${createToken(analyst)}` },
     });
     assert.equal(response.status, 403);
     const body = (await response.json()) as { message: string };
@@ -376,7 +375,7 @@ describe("integração HTTP de auditoria e transições de Status (Postgres real
       const response = await fetch(`${baseUrl}/requests/${protocol}/status`, {
         method: "PATCH",
         headers: {
-          Cookie: `${cookieName}=${createToken(analyst, "Analista")}`,
+          Cookie: `${cookieName}=${createToken(analyst)}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -447,7 +446,7 @@ describe("integração HTTP de auditoria e transições de Status (Postgres real
     const response = await fetch(`${baseUrl}/requests/${protocol}/status`, {
       method: "PATCH",
       headers: {
-        Cookie: `${cookieName}=${createToken(manager, "Gestor")}`,
+        Cookie: `${cookieName}=${createToken(manager)}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({

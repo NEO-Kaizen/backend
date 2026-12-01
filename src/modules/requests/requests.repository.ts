@@ -42,8 +42,6 @@ import type { PaginatedResponse } from "../../shared/types/pagination.ts";
 export const INITIAL_REQUEST_STATUS = "Solicitação enviada";
 import { applyStatusTransition } from "./statusTransition.ts";
 
-const INITIAL_STATUS = "Solicitação enviada";
-
 interface LockedRequestClosure {
   request_id: string;
   status_id: number;

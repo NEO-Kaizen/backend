@@ -47,9 +47,6 @@ export async function getAuditLogsByProtocolController(
   const parsedParams = auditProtocolParamsSchema.safeParse(req.params);
   if (!parsedParams.success) {
     throw new AppError(formatZodIssues(parsedParams.error, "params"), 400);
-  const protocol = String(req.params.protocol ?? "").trim();
-  if (protocol === "") {
-    throw new AppError("Protocolo é obrigatório", 400);
   }
   const protocol = parsedParams.data.protocol;
 
@@ -72,10 +69,11 @@ export async function getStatusTimesByProtocolController(
   }
   const protocol = parsedParams.data.protocol;
 
-  const result = await getStatusTimesByProtocol(protocol, {
-    id: Number(req.user.id),
-    role: req.user.role,
-  });
+  const result = await getStatusTimesByProtocol(
+    protocol,
+    permissionActorFromRequest(req),
+    req.ip,
+  );
 
   return res.status(200).json(result);
 }

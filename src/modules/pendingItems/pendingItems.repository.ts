@@ -609,16 +609,6 @@ export interface PendingItemResponseResult {
   auditId: string;
 }
 
-    await recordAudit(trx, {
-      entityType: "pending_item",
-      actionType: "pending_item.respond",
-      entityId: input.pendingItemId,
-      userId: input.actorId,
-      previousValue: "requested",
-      newValue: "responded",
-      ipAddress: input.ip ?? null,
-      changeOrigin: input.isInternal ? "admin" : "requester",
-    });
 /**
  * Aplica a resposta do item dentro da transação aberta pelo service, que
  * também emite a Notificação do Evento antes do commit.
