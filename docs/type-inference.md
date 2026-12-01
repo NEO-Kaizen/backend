@@ -7272,9 +7272,9 @@ interface GroupedIssues {
 - L81 — variável: `permissions`
 - L83 — parâmetro: `permission`
 - L83 — retorno da função: `<anônima>()`
-- L101 — retorno da função: `requirePermission()`
-- L109 — retorno da função: `requirePermissionIfSession()`
-- L110 — variável: `gate`
+- L97 — retorno da função: `requirePermission()`
+- L105 — retorno da função: `requirePermissionIfSession()`
+- L106 — variável: `gate`
 
 ### [src/shared/middleware/upload.ts](../src/shared/middleware/upload.ts)
 
