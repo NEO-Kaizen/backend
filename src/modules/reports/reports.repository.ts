@@ -1,6 +1,6 @@
 import type { Knex } from "knex";
 import db from "../../database/conection.ts";
-import { BUSINESS_TIME_ZONE, whereBusinessDayRange } from "../../shared/datetime/businessDay.ts";
+import { whereBusinessDayRange } from "../../shared/datetime/businessDay.ts";
 import type { QueueExportQuery } from "../../shared/types/queue.types.ts";
 import type { DashboardQuery } from "../DTOs/reports/Dashboard.dto.ts";
 import type { QueueExportRow } from "../DTOs/reports/QueueExport.dto.ts";

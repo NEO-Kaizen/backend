@@ -6,7 +6,7 @@ import {
   sortByParam,
   sortOrderParam,
 } from "../components/parameters.ts";
-import { error, json } from "../components/responses.ts";
+import { error } from "../components/responses.ts";
 
 export default {
   "/reports/dashboard": {
