@@ -130,7 +130,7 @@ describe("integração HTTP de auditoria e transições de Status (Postgres real
     };
     assert.equal(result.protocol, protocol);
     assert.ok(result.totalActiveMilliseconds > 0);
-    assert.equal(result.intervals.at(-1)?.status, "Aguardando mapeamento");
+    assert.equal(result.intervals.at(-1)?.status, "Mapeamento agendado");
     assert.equal(result.intervals.at(-1)?.exitedAt, null);
   });
 
@@ -393,7 +393,7 @@ describe("integração HTTP de auditoria e transições de Status (Postgres real
         lastUpdate: string;
       };
       assert.equal(body.protocol, protocol);
-      assert.equal(body.previous, "Aguardando mapeamento");
+      assert.equal(body.previous, "Mapeamento agendado");
       assert.equal(body.next, target.name);
       assert.ok(Number.isFinite(Date.parse(body.lastUpdate)));
       const auditEvent = await testDb("audit_history")

@@ -51,6 +51,8 @@ export async function up(knex) {
             AND audit.action_type IN (
               'request.status_change',
               'request.override_status_admin',
+              'request.status_override',
+              'request.reopen',
               'request.triage'
             )
             AND audit.status_id = NEW.status_id
@@ -106,6 +108,8 @@ export async function down(knex) {
             AND audit.action_type IN (
               'request.status_change',
               'request.override_status_admin',
+              'request.status_override',
+              'request.reopen',
               'request.triage'
             )
             AND audit.xmin = txid_current()::xid
