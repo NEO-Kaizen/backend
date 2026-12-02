@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildEffectivePermissions } from "../../src/shared/catalog/permissionCatalog.ts";
-import { makeAuthUser } from "../helpers/factories.ts";
+import { makeAuthState } from "../helpers/factories.ts";
 import { resetFakeDb } from "../helpers/fakeDb.ts";
 import type { InternalRequestRow } from "../../src/shared/types/requests.ts";
 import type { RequestDetail } from "../../src/modules/DTOs/requests/RequestResponse.dto.ts";
@@ -11,7 +11,8 @@ vi.mock("../../src/database/conection.ts", async () => {
 });
 
 vi.mock("../../src/modules/auth/auth.repository.ts", () => ({
-  findUserById: vi.fn(),
+  getAuthState: vi.fn(),
+  listProfilePermissions: vi.fn(),
 }));
 
 vi.mock("../../src/modules/portalConfig/portalConfig.repository.ts", () => ({
@@ -45,8 +46,8 @@ afterEach(() => {
 
 describe("requests.service.findRequest — ownership", () => {
   it("retorna 404 (anti-enumeração) quando a solicitação é de outro e-mail", async () => {
-    vi.mocked(authRepository.findUserById).mockResolvedValue(
-      makeAuthUser({ user_id: 1, email: "maria@neo.com" }),
+    vi.mocked(authRepository.getAuthState).mockResolvedValue(
+      makeAuthState({ email: "maria@neo.com" }),
     );
     vi.mocked(repository.findRequestByProtocolWithOwner).mockResolvedValue({
       requesterEmail: "outra@neo.com",
@@ -60,8 +61,8 @@ describe("requests.service.findRequest — ownership", () => {
   });
 
   it("devolve a solicitação quando o e-mail do cadastro é o dono", async () => {
-    vi.mocked(authRepository.findUserById).mockResolvedValue(
-      makeAuthUser({ user_id: 1, email: "maria@neo.com" }),
+    vi.mocked(authRepository.getAuthState).mockResolvedValue(
+      makeAuthState({ email: "maria@neo.com" }),
     );
     vi.mocked(repository.findRequestByProtocolWithOwner).mockResolvedValue({
       requesterEmail: "  MARIA@neo.com ",
@@ -73,8 +74,8 @@ describe("requests.service.findRequest — ownership", () => {
   });
 
   it("usa o vínculo requester_user_id como fonte primária da Posse", async () => {
-    vi.mocked(authRepository.findUserById).mockResolvedValue(
-      makeAuthUser({ user_id: 1, email: "novo-email@neo.com" }),
+    vi.mocked(authRepository.getAuthState).mockResolvedValue(
+      makeAuthState({ email: "novo-email@neo.com" }),
     );
     vi.mocked(repository.findRequestByProtocolWithOwner).mockResolvedValue({
       requesterEmail: "email-antigo@neo.com",
@@ -85,6 +86,22 @@ describe("requests.service.findRequest — ownership", () => {
     await expect(requestsService.findRequest(PROTOCOL, 1)).resolves.toEqual(detail);
   });
 
+  it("reaproveita a identidade autenticada do cache entre chamadas", async () => {
+    vi.mocked(authRepository.getAuthState).mockResolvedValue(
+      makeAuthState({ email: "maria@neo.com" }),
+    );
+    vi.mocked(repository.findRequestByProtocolWithOwner).mockResolvedValue({
+      requesterEmail: "maria@neo.com",
+      requesterUserId: null,
+      detail,
+    });
+
+    await requestsService.findRequest(PROTOCOL, 1);
+    await requestsService.findRequest(PROTOCOL, 1);
+
+    expect(authRepository.getAuthState).toHaveBeenCalledTimes(1);
+  });
+
   it("não aplica ownership no modo público (sem usuário)", async () => {
     vi.mocked(repository.findRequestByProtocolWithOwner).mockResolvedValue({
       requesterEmail: "outra@neo.com",
@@ -93,7 +110,7 @@ describe("requests.service.findRequest — ownership", () => {
     });
 
     await expect(requestsService.findRequest(PROTOCOL)).resolves.toEqual(detail);
-    expect(authRepository.findUserById).not.toHaveBeenCalled();
+    expect(authRepository.getAuthState).not.toHaveBeenCalled();
   });
 });
 

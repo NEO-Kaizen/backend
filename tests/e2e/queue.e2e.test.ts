@@ -20,7 +20,7 @@ vi.mock("../../src/database/conection.ts", async () => {
 
 vi.mock("../../src/modules/auth/auth.repository.ts", () => ({
   getAuthState: vi.fn(),
-  listUserPermissions: vi.fn(),
+  listProfilePermissions: vi.fn(),
 }));
 
 vi.mock("../../src/modules/queue/queue.service.ts", () => ({
@@ -70,7 +70,9 @@ function sessionFor(profileName: "visualizador" | "solicitante") {
       profile_id: PROFILE_IDS[profileLabel] as number,
     }),
   );
-  vi.mocked(authRepository.listUserPermissions).mockResolvedValue(permissionRowsFor(profileLabel));
+  vi.mocked(authRepository.listProfilePermissions).mockResolvedValue(
+    permissionRowsFor(profileLabel),
+  );
 
   return { cookie: `session_id=${makeToken()}` };
 }

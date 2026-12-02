@@ -6,7 +6,8 @@ cada seção é salva ou descartada por inteiro.
 ## Acesso
 
 O modo `PUBLIC`/`AUTHENTICATED` vale imediatamente para as rotas do fluxo do
-solicitante, sem cache ou restart.
+solicitante: a escrita invalida as chaves de cache do modo e da projeção
+pública, sem restart. O TTL de 5min é apenas a rede de segurança.
 
 ## Aparência e identidade
 

@@ -30,7 +30,7 @@ vi.mock("../../src/database/conection.ts", async () => {
 
 vi.mock("../../src/modules/auth/auth.repository.ts", () => ({
   getAuthState: vi.fn(),
-  listUserPermissions: vi.fn(),
+  listProfilePermissions: vi.fn(),
 }));
 
 // O fakeDb cobre apenas a escrita da auditoria; o snapshot do Perfil do ator
@@ -41,7 +41,6 @@ vi.mock("../../src/shared/audit/auditLogger.ts", () => ({
 
 vi.mock("../../src/modules/users/users.repository.ts", () => ({
   findProfileById: vi.fn(),
-  listProfilePermissions: vi.fn(),
   createUser: vi.fn(),
   createProfessionalData: vi.fn(),
   createRequesterData: vi.fn(),
@@ -116,8 +115,9 @@ beforeEach(() => {
 
   // Defaults realistas: o Administrador (id 1) é o ator; as linhas de conta
   // apontam para o Perfil Solicitante, salvo quando o teste define outro alvo.
-  vi.mocked(authRepository.listUserPermissions).mockResolvedValue(
-    permissionRowsFor("Administrador"),
+  // As Permissões são resolvidas por `profile_id`, como no cache real.
+  vi.mocked(authRepository.listProfilePermissions).mockImplementation(async (profileId) =>
+    permissionRowsFor(PROFILE_LABEL_BY_ID[profileId] ?? "Solicitante"),
   );
   vi.mocked(repository.findUserById).mockImplementation(async (id) =>
     id === 1
@@ -133,9 +133,6 @@ beforeEach(() => {
         }),
   );
   vi.mocked(repository.findProfileById).mockImplementation(async (id) => profileRow(id));
-  vi.mocked(repository.listProfilePermissions).mockImplementation(async (id) =>
-    permissionRowsFor(PROFILE_LABEL_BY_ID[id] ?? "Solicitante"),
-  );
   vi.mocked(repository.listOpenAssignedProtocolsForUser).mockResolvedValue([]);
 });
 
@@ -154,7 +151,6 @@ async function session(
       profile_id: PROFILE_IDS[profileLabel] as number,
     }),
   );
-  vi.mocked(authRepository.listUserPermissions).mockResolvedValue(permissionRowsFor(profileLabel));
 
   return { cookie: `session_id=${makeToken()}` };
 }

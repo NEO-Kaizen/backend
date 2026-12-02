@@ -29,7 +29,7 @@ import type {
   RequesterRequestDetails,
   TrackingDetailsResponse,
 } from "../DTOs/requests/RequestTracking.dto.ts";
-import { getSolicitationMode } from "../portalConfig/portalConfig.repository.ts";
+import { getCachedSolicitationMode } from "../portalConfig/portalConfig.cache.ts";
 import { normalizeEmail, normalizeName } from "../../shared/utils/normalizeIdentity.ts";
 import type { SavedAttachment } from "../../shared/storage/fileStorage.ts";
 import { removeFiles } from "../../shared/storage/fileStorage.ts";
@@ -57,7 +57,7 @@ import {
   toDateTimeMinutes,
   toSaoPauloDateOnly,
 } from "../../shared/utils/date.ts";
-import { findUserById } from "../auth/auth.repository.ts";
+import { getCachedAuthState } from "../auth/auth.cache.ts";
 import * as repository from "./requests.repository.ts";
 import { applyStatusTransition } from "./statusTransition.ts";
 import { isReopenableStatus } from "./requests-reopen.service.ts";
@@ -123,12 +123,13 @@ async function requireRequestCustody<T>(
 }
 
 /**
- * Resolve a identidade do usuário autenticado direto do banco (fonte fresca):
- * `name`/`email` do payload do JWT podem estar obsoletos após uma edição de
- * perfil, então a lista/consulta e a criação usam o cadastro atual.
+ * Resolve a identidade do usuário autenticado pelo cache de autenticação:
+ * `name`/`email` do payload do JWT podem estar obsoletos após uma edição, mas
+ * o cache é invalidado nas escritas de conta e tem TTL de 15s como rede de
+ * segurança.
  */
 async function resolveAuthenticatedIdentity(userId: number): Promise<AuthenticatedIdentity> {
-  const user = await findUserById(userId);
+  const user = await getCachedAuthState(userId);
 
   if (!user || !user.is_active || !user.profile_is_active) {
     throw new AppError("Sessão inválida", 401);
@@ -770,7 +771,7 @@ async function getPublicTracking(
   protocol: string,
   identity: { name: string; email: string } | null,
 ): Promise<TrackingDetailsResponse> {
-  const mode = await getSolicitationMode();
+  const mode = await getCachedSolicitationMode();
 
   if (mode !== "PUBLIC") {
     throw new AppError("Verificação indisponível no modo atual", 403);

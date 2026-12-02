@@ -133,15 +133,6 @@ export async function findUserIdByEmail(
   return row ? Number(row.user_id) : null;
 }
 
-/** Concessões do Perfil (chave + vínculo), insumo da matriz de contas (§ 4.2). */
-export async function listProfilePermissions(
-  profileId: number,
-): Promise<Array<{ permission_key: string; custody: string }>> {
-  return db("profile_permissions")
-    .where({ profile_id: profileId })
-    .select("permission_key", "custody");
-}
-
 /**
  * Garante a Extensão de profissional dentro da transação. Se ausente, cria a
  * linha com o conteúdo opcional; se já existe, mantém o registro sem sobrescrever.

@@ -341,7 +341,7 @@ Conceder `profile:manage` não é exclusividade do Admin Root: segue a regra com
 
 Regras de aplicação:
 
-- A custódia é lida na operação, não no login. O guard relê o usuário e o perfil no banco a cada requisição; desativação, troca de perfil e troca de Responsável valem imediatamente.
+- A custódia é lida na operação, não no login. O estado de autenticação vem do banco com cache em processo de 15s, invalidado por toda escrita de conta/Perfil; desativação, troca de perfil e troca de Responsável valem imediatamente na mesma instância. A custódia da linha continua sendo relida a cada operação.
 - A rota tem o gate grosso: sessão válida e a chave. O serviço do domínio aplica a custódia, em um lugar só por domínio.
 - `all` dispensa o filtro de linha. `assigned` compara o Responsável corrente com o ator. `own` compara o e-mail do Solicitante (`requests.requester_email`) com o e-mail da conta.
 - A escrita alinha com o vínculo: `triage:write`, `pending_item:*` e `prioritization:write` são exclusivos da triagem; `mapping:write` é exclusivo do mapeamento corrente. A leitura de cada etapa (`triage:read` e `mapping:read`) vale para o Responsável da triagem **ou** do mapeamento corrente; as ações comuns valem para os dois.
@@ -481,7 +481,7 @@ O perfil `Solicitante` devolve exatamente as três chaves de autoatendimento:
 - `profile` é `{ id, name, isRoot }`: `id` é a identidade estável do Perfil; `name` é o rótulo de exibição, mutável, e não participa da autorização; `isRoot` é a marca estável do Perfil Admin Root e não muda quando o Perfil é renomeado. A marca existe só na sessão — listagens e snapshots de auditoria continuam com `{ id, name }`.
 - `permissions` é a lista efetiva, na ordem do catálogo. Chave ausente significa permissão ausente.
 - `custody` usa os valores `global`, `own`, `assigned` e `all`.
-- A lista é calculada a partir do perfil vigente a cada requisição; mudanças no perfil valem na requisição seguinte.
+- A lista é calculada a partir do perfil vigente e cacheada por Perfil (5min, invalidada na edição); mudanças no perfil valem na requisição seguinte na mesma instância.
 - O frontend decide por `has(key)` e pelo vínculo, não pelo nome do perfil. A tela “minhas solicitações” usa `has("request:track")`; a resposta a pendências usa `has("pending_item:respond")`; a abertura usa `has("request:create")`.
 - A única porta sem chave é a pública anônima, no modo `PUBLIC`: sem sessão, não há ator para avaliar.
 
