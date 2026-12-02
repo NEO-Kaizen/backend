@@ -103,6 +103,8 @@ conflito e nenhuma auditoria de cancelamento.
   de um Status restrito para um destino `free`.
 - Status terminal não recebe gravações de pendências nem mapeamentos. A
   persistência de pendências verifica a flag terminal depois do bloqueio.
+- A Conversa em Status terminal é somente leitura, exceto a moderação do
+  Responsável; ver [`conversations.md`](conversations.md).
 - No `PATCH /status`, `Concluído` e `Cancelado` só podem transitar entre si.
   Uma saída direta ou por outro terminal recebe 409. A reabertura formal
   volta ao status inicial e remove as custódias e projeções vigentes.

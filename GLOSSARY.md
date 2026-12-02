@@ -19,7 +19,7 @@ Prefixo fixo do protocolo, configurado por portal. Compõe apenas o formato exib
 _Evitar_: máscara de formatação, template.
 
 **Solicitante**:
-Pessoa que registra uma solicitação e acompanha seu andamento. Pode atuar de forma anônima — a porta pública, sem conta nem perfil — ou autenticada, com uma conta regida pelas chaves `request:create`, `request:track` e `pending_item:respond`. Em ambos os casos, o vínculo com a solicitação é a _Posse_, não a custódia interna.
+Pessoa que registra uma solicitação e acompanha seu andamento. Pode atuar de forma anônima — a porta pública, sem conta nem perfil — ou autenticada, com uma conta regida pelas chaves `request:create`, `request:track`, `pending_item:respond` e `conversation:reply`. Em ambos os casos, o vínculo com a solicitação é a _Posse_, não a custódia interna.
 _Evitar_: cliente, usuário externo, requisitante.
 
 **Departamento**:
@@ -27,7 +27,7 @@ Unidade organizacional informada no cadastro do Solicitante. Na busca, o recorte
 _Evitar_: área, setor, unidade.
 
 **Anexo**:
-Arquivo enviado junto da solicitação, vinculado a ela e disponível para consulta do time interno.
+Arquivo vinculado à solicitação, a uma pendência ou a uma mensagem, com metadados e regra de acesso própria. O anexo da mensagem acompanha a audiência da Conversa; o da solicitação e o da pendência seguem o acompanhamento do Solicitante.
 _Evitar_: documento, upload, arquivo.
 
 **Fila**:
@@ -127,20 +127,70 @@ Item que impede o avanço de uma solicitação e exige ação do solicitante ou 
 _Evitar_: tarefa, item, bug, recado.
 
 **Nota interna**:
-Registro de comunicação interna sobre uma solicitação, visível apenas para o time e integrado à linha do tempo.
+Registro de comunicação interna sobre uma solicitação, visível apenas para o time e integrado à linha do tempo. Não é a Conversa.
 _Evitar_: comentário, mensagem, observação (reservado a pendência).
 
 **Linha do tempo**:
-Sequência unificada dos acontecimentos de uma solicitação: a auditoria e as notas internas.
+Sequência unificada dos acontecimentos de uma solicitação: os eventos de auditoria selecionados e as notas internas. A Conversa tem histórico próprio, entra na Auditoria, mas não na Linha do tempo.
 _Evitar_: histórico, feed, atividade.
 
 **Auditoria**:
-Registro imutável do que foi criado ou alterado no sistema, com autor, momento e valor anterior e novo. O conjunto dos registros de uma solicitação é a _trilha de alteração_.
+Registro imutável do que foi criado ou alterado no sistema, com autor, momento e valor anterior e novo. O conjunto dos registros de uma solicitação é a _trilha de alteração_. A Conversa faz parte da Auditoria; o Conteúdo original de Mensagens editadas ou removidas é preservado nela.
 _Evitar_: log, histórico, trilha de mudanças.
 
 **Tentativa**:
 Registro imutável de uma ação que foi recusada — por falta de permissão ou por regra de negócio. Preservado mesmo quando a ação não aconteceu. A _recusa_ é o ato; a _tentativa_ é o registro dele. O conjunto é a _trilha de tentativas_.
 _Evitar_: erro, negação, log.
+
+## Conversa
+
+**Conversa**:
+Thread livre por solicitação entre o Solicitante e o Responsável, separada da Pendência e da Nota interna. Uma Conversa por solicitação; o histórico é vinculado a ela. A Conversa é auditada, mas não entra na Linha do tempo.
+_Evitar_: chat, canal de conversa, mensageria.
+
+**Mensagem**:
+Intervenção escrita na Conversa, com autor, momento, texto e/ou anexos. Pode ser editada ou removida pelo autor dentro da janela; a remoção deixa uma Mensagem removida, e o Conteúdo original fica na Auditoria.
+_Evitar_: comentário, recado, notificação.
+
+**Conteúdo original**:
+Texto, anexos e Referências de uma Mensagem no momento em que foi criada ou antes de uma edição/exclusão, preservados na Auditoria. A Conversa não devolve o Conteúdo original de uma Mensagem editada ou removida.
+_Evitar_: versão, backup, cópia.
+
+**Resposta do solicitante bloqueada/liberada**:
+Estado da Conversa que libera ou bloqueia o envio, a edição e a exclusão do Solicitante. O histórico e o envio do Responsável continuam disponíveis; a liberação é ato do Responsável.
+_Evitar_: chat bloqueado, conversa cinza, canal fechado.
+
+**Liberação da conversa**:
+Ato do Responsável de permitir a resposta do Solicitante na Conversa. O ato inverso é o bloqueio da resposta; ambos deixam marcador de sistema.
+_Evitar_: desbloqueio, abertura do chat.
+
+**Moderação da conversa**:
+Ato do Responsável de remover uma Mensagem de outro autor. A moderação não edita o conteúdo alheio; deixa Mensagem removida com autor e momento da remoção, e o Conteúdo original fica na Auditoria. No Status terminal, é a única escrita permitida.
+_Evitar_: censura, exclusão administrativa.
+
+**Mensagem editada**:
+Mensagem cujo texto foi alterado pelo autor dentro da janela. O Conteúdo original anterior fica na Auditoria; a Conversa mostra o texto atual e o marcador.
+_Evitar_: versão, histórico de edição.
+
+**Mensagem removida**:
+Marcador que substitui o conteúdo de uma Mensagem excluída. Preserva autor, momento e quem removeu; o texto, os anexos e as Referências originais ficam na Auditoria e não são devolvidos pela Conversa.
+_Evitar_: tombstone, mensagem apagada, lixo.
+
+**Referência**:
+Link `#` em uma Mensagem para um detalhe visível da própria solicitação — campo, anexo ou pendência. Não concede acesso, não notifica e não referencia outra solicitação. A Auditoria guarda a Referência como parte do Conteúdo original; o valor do alvo não é congelado.
+_Evitar_: menção, link, tag.
+
+**Leitura da conversa**:
+Estado por participante que registra até onde ele leu a Conversa. Alimenta o marcador de não lidas e a Confirmação de leitura; o anônimo não tem estado persistente.
+_Evitar_: visto, lido, checkpoint.
+
+**Confirmação de entrega**:
+Sinal de que a Mensagem chegou ao destinatário autenticado. O anônimo não recebe confirmação; a entrega não é auditada.
+_Evitar_: recibo, delivery.
+
+**Confirmação de leitura**:
+Sinal de que o destinatário atual leu a Mensagem. Compartilha o estado da Leitura da conversa; outros leitores internos não geram confirmação. Não é auditada.
+_Evitar_: recibo de leitura, visto.
 
 ## Notificações e audiência
 
@@ -149,7 +199,7 @@ Aviso dirigido a um destinatário sobre um acontecimento de uma solicitação, e
 _Evitar_: alerta, aviso, push, mensagem do sistema.
 
 **Evento**:
-Acontecimento do ciclo de vida de uma solicitação capaz de originar _Notificações_ — mudança de status, pendência, agendamento ou designação.
+Acontecimento do ciclo de vida de uma solicitação capaz de originar _Notificações_ — mudança de status, pendência, agendamento, designação, Mensagem da Conversa ou liberação/bloqueio da resposta.
 _Evitar_: gatilho, trigger, ocorrência.
 
 **Centro de não lidas**:
@@ -165,20 +215,20 @@ Lista explícita dos campos que um _Payload_ pode carregar para uma audiência.
 _Evitar_: whitelist, filtro de campos.
 
 **Payload**:
-Conteúdo efetivo de uma _Notificação_, já reduzido à _Allowlist_ da audiência.
+Conteúdo efetivo de uma _Notificação_, já reduzido à _Allowlist_ da audiência. O Payload da Conversa é um ponteiro: nunca carrega o texto da Mensagem.
 _Evitar_: corpo, dados, objeto de resposta.
 
 **Destinatário**:
-Usuário que recebe uma _Notificação_.
+Usuário que recebe uma _Notificação_; o vínculo com a solicitação depende do _Evento_ e da audiência.
 _Evitar_: usuário notificado, receptor.
 
 **Canal**:
-Mecanismo de entrega de _Notificações_ (na v1, canal in-app; preparado para e-mail no RF31).
-_Evitar_: meio, adaptador de envio.
+Mecanismo de entrega de _Notificações_ (na v1, canal in-app; preparado para e-mail no RF31). Não confundir com a Conversa (RF21), que é o diálogo, não o transporte.
+_Evitar_: meio, adaptador de envio, canal de conversa.
 
 **Stream**:
-Canal contínuo de entrega de _Notificações_ em tempo real via Server-Sent Events (SSE).
-_Evitar_: websocket, conexão aberta, canal ao vivo.
+Canal contínuo de entrega de _Notificações_ em tempo real via Server-Sent Events (SSE). Não é o transporte da Conversa, que usa WebSocket próprio.
+_Evitar_: websocket de notificação, conexão aberta, canal ao vivo.
 
 ## Acesso
 
@@ -187,11 +237,11 @@ Capability nomeada `recurso:ação` — o que um perfil pode fazer, como `triage
 _Evitar_: direito, autorização (autorização é o processo), regra.
 
 **Posse**:
-Vínculo do _Solicitante_ com a solicitação que ele abriu. Não é custódia interna: nasce ao abrir e autoriza acompanhar e responder à própria solicitação. No código, as chaves `request:track` e `pending_item:respond` valem sobre esse vínculo em `own`; com sessão, a identidade é `requests.requester_user_id` (o e-mail da conta só vale nas linhas legadas sem vínculo), e sem sessão a porta pública usa o e-mail declarado e o protocolo. As duas chaves têm custódia fixa em `own`, e responder pendência exige `request:track`.
+Vínculo do _Solicitante_ com a solicitação que ele abriu. Não é custódia interna: nasce ao abrir e autoriza acompanhar e responder à própria solicitação. No código, as chaves `request:track`, `pending_item:respond` e `conversation:reply` valem sobre esse vínculo em `own`; com sessão, a identidade é `requests.requester_user_id` (o e-mail da conta só vale nas linhas legadas sem vínculo), e sem sessão a porta pública usa o e-mail declarado e o protocolo. As três chaves têm custódia fixa em `own`, e responder pendência ou Conversa exige `request:track`.
 _Evitar_: propriedade, ownership, dono.
 
 **Custódia**:
-Vínculo entre um usuário e uma linha que o autoriza a agir sobre ela. Uma permissão é `global` (não depende da linha) ou `custodial` (só vale sobre linhas em custódia). Na matriz, a chave custodial é concedida em `assigned` (Responsável corrente) ou `all` (sem filtro de linha); `own` (posse) é exclusivo de `request:track` e `pending_item:respond`. As fontes são o _Responsável_ corrente (`requests.professional_id` via `details_professional.user_id`); para as ações comuns (`request:read`, `request:write`, `request:status_change`, `internal_note:*`, `audit:read` e `queue:*`), o Responsável do mapeamento corrente também conta; `mapping:*` é exclusivo do mapeamento corrente; e, para `request:track` e `pending_item:respond`, a conta do Solicitante (`requests.requester_user_id`, com o e-mail apenas nas linhas legadas sem vínculo). Os snapshots de triagem e de mapeamento não concedem acesso.
+Vínculo entre um usuário e uma linha que o autoriza a agir sobre ela. Uma permissão é `global` (não depende da linha) ou `custodial` (só vale sobre linhas em custódia). Na matriz, a chave custodial é concedida em `assigned` (Responsável corrente) ou `all` (sem filtro de linha); `own` (posse) é exclusivo de `request:track`, `pending_item:respond` e `conversation:reply`. As fontes são o _Responsável_ corrente (`requests.professional_id` via `details_professional.user_id`); para as ações comuns (`request:read`, `request:write`, `request:status_change`, `internal_note:*`, `audit:read` e `queue:*`) e para a Conversa durante o mapeamento, o Responsável do mapeamento corrente também conta; `mapping:*` é exclusivo do mapeamento corrente; e, para `request:track`, `pending_item:respond` e `conversation:reply`, a conta do Solicitante (`requests.requester_user_id`, com o e-mail apenas nas linhas legadas sem vínculo). Os snapshots de triagem e de mapeamento não concedem acesso.
 _Evitar_: escopo, abrangência, alcance, dono, ownership.
 
 **Atribuibilidade (atribuível)**:
@@ -203,7 +253,7 @@ Registro 1:1 com a conta que serve de âncora persistida da designação de _Res
 _Evitar_: cadastro de analista, dados profissionais.
 
 **Perfil**:
-Conjunto de permissões atribuído a um usuário. Os cinco perfis base — _Solicitante_, _Analista_, _Visualizador_, _Administrador_ e _Admin Root_ — são semeados com a matriz de referência. O _Solicitante_ base tem as três chaves de autoatendimento (`request:create`, `request:track` e `pending_item:respond`) e nenhuma chave interna. Perfis customizados são compostos das mesmas permissões por quem tem `profile:manage`; o cliente cria perfis, não capabilities. O _Solicitante_ descreve um ator externo e não ocupa a hierarquia interna.
+Conjunto de permissões atribuído a um usuário. Os cinco perfis base — _Solicitante_, _Analista_, _Visualizador_, _Administrador_ e _Admin Root_ — são semeados com a matriz de referência. O _Solicitante_ base tem as quatro chaves de autoatendimento (`request:create`, `request:track`, `pending_item:respond` e `conversation:reply`) e nenhuma chave interna. Perfis customizados são compostos das mesmas permissões por quem tem `profile:manage`; o cliente cria perfis, não capabilities. O _Solicitante_ descreve um ator externo e não ocupa a hierarquia interna.
 _Evitar_: papel, cargo, função, role.
 
 **Referência de Perfil**:

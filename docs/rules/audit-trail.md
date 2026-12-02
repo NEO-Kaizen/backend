@@ -39,6 +39,25 @@ no mesmo PR.
   responsável).
 - `requester`, `manual`, `internal` — conforme o fluxo que originou a ação.
 
+## Conteúdo da Conversa
+
+- A criação, a edição, a exclusão e a moderação de Mensagem gravam evento em
+  `audit_history` na mesma transação da mudança de estado.
+- O evento guarda um snapshot canônico com identificador da Mensagem, autor,
+  texto, metadados dos anexos e Referências. Na criação, o snapshot vai em
+  `new_value`; na edição, o antes e o depois; na exclusão ou moderação, o
+  original vai em `previous_value`.
+- A liberação e o bloqueio da resposta gravam `conversation.unlock` e
+  `conversation.lock`, com o estado anterior e o novo.
+- O binário dos anexos não entra no evento: ele permanece no armazenamento
+  privado, e o snapshot guarda os metadados e o vínculo para o download de
+  auditoria.
+- A exclusão na Conversa é lógica: a linha da Mensagem e o anexo permanecem, mas
+  a Conversa e o acompanhamento público não devolvem o conteúdo removido.
+- Leitura, entrega, “digitando” e Notificações não geram evento de Auditoria.
+- A Auditoria da Conversa é interna: o Solicitante não lê. O acesso usa
+  `audit:read` + custódia, sem chave nova.
+
 ## Reconstrução de tempo por Status
 
 A reconstrução falha se a trilha for inválida ou não terminar no Status atual
@@ -49,6 +68,8 @@ persistido. As regras de domínio estão em
 - A listagem administrativa exige `audit:read`; a Linha do tempo de uma
   solicitação exige `request:read` + Custódia do Responsável da triagem **ou**
   do Designado do mapeamento corrente.
+- A listagem administrativa filtra por entidade e por solicitação; a trilha por
+  protocolo inclui os eventos da Conversa.
 - A listagem é ordenada do evento mais recente para o mais antigo.
 - Respostas administrativas não devem ser armazenadas por navegador ou
   intermediários.
@@ -58,3 +79,7 @@ persistido. As regras de domínio estão em
 - Não grave senhas, tokens ou PII desnecessária nos valores anterior/novo.
 - Em troca/redefinição de senha, o hash nunca é registrado.
 - Mensagens de erro não revelam existência de recurso de terceiros.
+- O conteúdo da Conversa é texto livre e pode conter PII; nunca é replicado em
+  Notificação, log ou resposta pública.
+- A retenção segue a Auditoria; a exclusão na Conversa é lógica e não apaga o
+  original.

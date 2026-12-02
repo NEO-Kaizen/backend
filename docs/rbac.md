@@ -28,12 +28,14 @@ Toda chave é `global` ou `custodial`.
 
 A custódia não vai no token e não envelhece com ele. As fontes do vínculo com a linha são:
 
-| Fonte                                                                 | Vale para                                                                                                           |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `requests.professional_id` via `details_professional.user_id`         | escrita da triagem: `triage:write`, `pending_item:*`, `prioritization:write` e as ações comuns abaixo               |
-| `mappings.professional_id` do Mapeamento aberto mais recente          | escrita do mapeamento: `mapping:write` e as ações comuns abaixo                                                     |
-| `requests.mapping_professional_id`                                    | Responsável do mapeamento antes de existir qualquer linha de Mapeamento                                             |
-| `requests.requester_user_id`; sem vínculo, `requests.requester_email` | posse: `request:track` e `pending_item:respond`, comparando com a conta (id; e-mail só nas linhas legadas/anônimas) |
+| Fonte                                                                 | Vale para                                                                                                                                 |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `requests.professional_id` via `details_professional.user_id`         | escrita da triagem: `triage:write`, `pending_item:*`, `prioritization:write`, as ações comuns abaixo e a Conversa durante a triagem       |
+| `mappings.professional_id` do Mapeamento aberto mais recente          | escrita do mapeamento: `mapping:write`, as ações comuns abaixo e a Conversa durante o mapeamento                                          |
+| `requests.mapping_professional_id`                                    | Responsável do mapeamento antes de existir qualquer linha de Mapeamento, inclusive para a Conversa                                        |
+| `requests.requester_user_id`; sem vínculo, `requests.requester_email` | posse: `request:track`, `pending_item:respond` e `conversation:reply`, comparando com a conta (id; e-mail só nas linhas legadas/anônimas) |
+
+A Conversa usa o Responsável da fase ativa: triagem durante a triagem; mapeamento durante o mapeamento. O Responsável do mapeamento corrente conta durante o mapeamento.
 
 **Ações comuns** (`request:read`, `request:write`, `request:status_change`, `internal_note:*`, `audit:read`, `queue:*`) e a **leitura de cada etapa** (`triage:read`, `mapping:read`) valem para o Responsável da triagem **ou** do mapeamento corrente. A etapa do Status não depende de quem age: o alvo precisa ser ativo e ter `triageMode` ou `mappingMode` `free`; restrito ou fora do modo exige `request:status_override` global.
 
@@ -45,17 +47,17 @@ Snapshots de triagem e de mapeamento são histórico: eles registram o que acont
 
 Uma chave `custodial` é concedida em um de três vínculos. O valor é o mesmo no documento, no banco e no `GET /auth/me`.
 
-| Vínculo      | Valor no código | Vale sobre                                  | Quem usa nos perfis base                                                  |
-| ------------ | --------------- | ------------------------------------------- | ------------------------------------------------------------------------- |
-| **Posse**    | `own`           | a solicitação em que o ator é o Solicitante | todos os perfis em `request:track` e `pending_item:respond`               |
-| **Custódia** | `assigned`      | linhas em que o ator é o Responsável        | Analista nas chaves internas                                              |
-| **Todas**    | `all`           | qualquer linha, sem filtro                  | Visualizador nas internas de leitura; Administrador e Admin Root em todas |
+| Vínculo      | Valor no código | Vale sobre                                  | Quem usa nos perfis base                                                          |
+| ------------ | --------------- | ------------------------------------------- | --------------------------------------------------------------------------------- |
+| **Posse**    | `own`           | a solicitação em que o ator é o Solicitante | todos os perfis em `request:track`, `pending_item:respond` e `conversation:reply` |
+| **Custódia** | `assigned`      | linhas em que o ator é o Responsável        | Analista nas chaves internas                                                      |
+| **Todas**    | `all`           | qualquer linha, sem filtro                  | Visualizador nas internas de leitura; Administrador e Admin Root em todas         |
 
 `own` não significa “dono da fila” nem “dono do sistema”: significa a solicitação em que o ator é o Solicitante. `assigned` é a custódia — o vínculo que o Responsável corrente tem com a linha. `all` dispensa o filtro de linha.
 
-Abrir uma solicitação estabelece a posse: o autor passa a ser o Solicitante daquela linha. As chaves `request:track` e `pending_item:respond` operam sobre esse vínculo em `own`. A posse autenticada vem de `requests.requester_user_id`; só nas linhas legadas ou anônimas sem vínculo a comparação cai para `requests.requester_email` normalizado. Autoria **não** concede `request:read`, `queue:read`, `triage:read` nem custódia interna: para ver a solicitação na visão interna, o autor precisa da chave interna e do vínculo `assigned`/`all`.
+Abrir uma solicitação estabelece a posse: o autor passa a ser o Solicitante daquela linha. As chaves `request:track`, `pending_item:respond` e `conversation:reply` operam sobre esse vínculo em `own`. A posse autenticada vem de `requests.requester_user_id`; só nas linhas legadas ou anônimas sem vínculo a comparação cai para `requests.requester_email` normalizado. Autoria **não** concede `request:read`, `queue:read`, `triage:read` nem custódia interna: para ver a solicitação na visão interna, o autor precisa da chave interna e do vínculo `assigned`/`all`.
 
-Só `request:track` e `pending_item:respond` aceitam `own` — nenhuma outra chave custodial usa esse vínculo. As duas têm **custódia fixa em `own`**: posse é o único vínculo que elas modelam. Não existe `request:track` em `assigned`/`all` — acompanhar a solicitação de outra pessoa é papel da visão interna (`request:read`), e responder à pendência de outra pessoa é papel de `pending_item:review`.
+Só `request:track`, `pending_item:respond` e `conversation:reply` aceitam `own` — nenhuma outra chave custodial usa esse vínculo. As três têm **custódia fixa em `own`**: posse é o único vínculo que elas modelam. Não existe `request:track` em `assigned`/`all` — acompanhar a solicitação de outra pessoa é papel da visão interna (`request:read`), responder à pendência de outra pessoa é papel de `pending_item:review` e responder na Conversa de outra pessoa é papel de `conversation:write`.
 
 `assigned` só é coerente em um perfil que possa receber atribuições: toda composição com pelo menos uma chave em `assigned` exige `is_assignable_triage` ou `is_assignable_mapping`. Sem a flag, a escrita é recusada com `400 profile_assigned_scope_without_assignability` — a guarda vale em criação, edição e duplicação, sem exceção de legado.
 
@@ -87,20 +89,21 @@ Atribuibilidade não é `request:assign`: atribuir é escolher o Responsável; s
 
 O termo _Solicitante_ cobre dois casos que não são o mesmo ator:
 
-|                | Público                                                        | Autenticado                                                                  |
-| -------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Quem é         | pessoa sem conta                                               | conta com sessão; qualquer perfil                                            |
-| Perfil         | não existe                                                     | perfil vigente; o perfil `Solicitante` tem as três chaves de autoatendimento |
-| Identidade     | e-mail declarado (`X-Requester-Identity` ou query) + protocolo | e-mail da conta, vindo da sessão, + protocolo                                |
-| Autorização    | porta pública, sem chave                                       | `request:create`, `request:track` em `own`, `pending_item:respond` em `own`  |
-| Abertura       | `POST /requests` sem chave                                     | `POST /requests` com `request:create`                                        |
-| Acompanhamento | `GET /requests?email=`, `/:protocol`, `/tracking` sem chave    | as mesmas rotas com `request:track` em `own`                                 |
-| Pendências     | leitura e resposta sem chave                                   | `pending_item:respond` em `own`                                              |
-| Visão interna  | nenhuma                                                        | só com a chave interna e a custódia                                          |
+|                | Público                                                        | Autenticado                                                                                                 |
+| -------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Quem é         | pessoa sem conta                                               | conta com sessão; qualquer perfil                                                                           |
+| Perfil         | não existe                                                     | perfil vigente; o perfil `Solicitante` tem as quatro chaves de autoatendimento                              |
+| Identidade     | e-mail declarado (`X-Requester-Identity` ou query) + protocolo | e-mail da conta, vindo da sessão, + protocolo                                                               |
+| Autorização    | porta pública, sem chave                                       | `request:create`, `request:track` em `own`, `pending_item:respond` em `own` e `conversation:reply` em `own` |
+| Abertura       | `POST /requests` sem chave                                     | `POST /requests` com `request:create`                                                                       |
+| Acompanhamento | `GET /requests?email=`, `/:protocol`, `/tracking` sem chave    | as mesmas rotas com `request:track` em `own`                                                                |
+| Pendências     | leitura e resposta sem chave                                   | `pending_item:respond` em `own`                                                                             |
+| Conversa       | leitura e resposta sem chave, quando a resposta está liberada  | `request:track` em `own` para ler; `conversation:reply` em `own` para enviar                                |
+| Visão interna  | nenhuma                                                        | só com a chave interna e a custódia                                                                         |
 
 A porta pública existe apenas porque não há ator: sem sessão, não há perfil nem chave para avaliar, e ela só opera no modo `PUBLIC`. Com sessão, qualquer perfil é um Solicitante **por chaves** — o Administrador que abre uma solicitação vê a própria solicitação exatamente como o perfil Solicitante, não como a porta pública. A sessão decide qual porta o ator usa; o modo de acesso decide se a porta pública é permitida.
 
-O perfil `Solicitante` não é um caso fora do RBAC: ele é a composição de `request:create`, `request:track` e `pending_item:respond`, sem nenhuma chave interna.
+O perfil `Solicitante` não é um caso fora do RBAC: ele é a composição de `request:create`, `request:track`, `pending_item:respond` e `conversation:reply`, sem nenhuma chave interna.
 
 ### 1.7 Dependências de chave
 
@@ -114,11 +117,12 @@ As dependências abaixo são validadas no servidor. Uma composição que viole q
 | `request:write`           | `request:read`            | editar o conteúdo interno sem poder ler a solicitação não é uma capability válida      |
 | `request:status_override` | `request:status_change`   | o override libera o alvo protegido; a decisão sobre qual solicitação continua na outra |
 | `pending_item:respond`    | `request:track`           | a pendência vive dentro de uma solicitação; responder sem acompanhar é agir às cegas   |
+| `conversation:reply`      | `request:track`           | a Conversa vive dentro de uma solicitação; responder sem acompanhar é agir às cegas    |
 | `user:manage`             | `profile:read`            | gerir contas exige ler os perfis que podem ser atribuídos                              |
 
-`request:track` sozinho é um Solicitante somente-leitura, que vê a própria solicitação mas não responde pendências. A chave `request:write` também precisa de `request:read`; suas Custódias podem ter alcances diferentes, e a resposta da mutação não revela conteúdo fora da Custódia de leitura.
+`request:track` sozinho é um Solicitante somente-leitura, que vê a própria solicitação mas não responde pendências nem Conversa. A chave `request:write` também precisa de `request:read`; suas Custódias podem ter alcances diferentes, e a resposta da mutação não revela conteúdo fora da Custódia de leitura.
 
-## 2. Os onze verbos
+## 2. Os doze verbos
 
 Toda chave termina em um destes verbos. O verbo é parte do contrato: `export` não é `read`, `track` não é `read`, e `status_override` não é `status_change`.
 
@@ -134,9 +138,10 @@ Toda chave termina em um destes verbos. O verbo é parte do contrato: `export` n
 | `export`          | extrair a fila em arquivo                                       | `queue:export`                             |
 | `review`          | validar um lote de pendências                                   | `pending_item:review`                      |
 | `respond`         | responder às pendências da própria solicitação                  | `pending_item:respond`                     |
+| `reply`           | responder na Conversa da própria solicitação                    | `conversation:reply`                       |
 | `manage`          | criar, editar, ativar ou desativar uma entidade ou configuração | `user:manage`, `profile:manage`            |
 
-## 3. Catálogo das 37 chaves
+## 3. Catálogo das 40 chaves
 
 A coluna **Custódia** diz se a chave depende da linha. A coluna **O que permite** descreve a capability, não o perfil: quem recebe a chave é decisão da matriz da § 4.
 
@@ -183,9 +188,9 @@ A coluna **Custódia** diz se a chave depende da linha. A coluna **O que permite
 
 ### 3.5 Auditoria
 
-| Chave        | Recurso | Ação | Custódia    | O que permite                            |
-| ------------ | ------- | ---- | ----------- | ---------------------------------------- |
-| `audit:read` | audit   | read | `custodial` | Ler a trilha de auditoria da solicitação |
+| Chave        | Recurso | Ação | Custódia    | O que permite                                                                      |
+| ------------ | ------- | ---- | ----------- | ---------------------------------------------------------------------------------- |
+| `audit:read` | audit   | read | `custodial` | Ler a trilha de auditoria, inclusive o Conteúdo original da Conversa e seus anexos |
 
 ### 3.6 Diretório, contas e perfis
 
@@ -212,7 +217,15 @@ A coluna **Custódia** diz se a chave depende da linha. A coluna **O que permite
 | `prioritization_config:read`   | prioritization_config | read   | `global` | Ler os critérios e os pesos da priorização                                    |
 | `prioritization_config:manage` | prioritization_config | manage | `global` | Alterar os critérios e os pesos                                               |
 
-**Totais:** 37 chaves em onze verbos. **19 `custodial`** e **18 `global`**. As chaves `form:read` e `form:manage` existiram até a Rodada 01 e foram removidas por não terem rota nem consumidor.
+### 3.8 Conversa
+
+| Chave                | Recurso      | Ação  | Custódia    | O que permite                                                                                                 |
+| -------------------- | ------------ | ----- | ----------- | ------------------------------------------------------------------------------------------------------------- |
+| `conversation:read`  | conversation | read  | `custodial` | Ler a Conversa e baixar anexos; custódia do Responsável da fase ativa                                         |
+| `conversation:write` | conversation | write | `custodial` | Enviar, liberar/bloquear a resposta e moderar Mensagens; custódia do Responsável da fase ativa                |
+| `conversation:reply` | conversation | reply | `custodial` | Responder na própria Conversa quando a resposta está liberada; custódia fixa em `own` e exige `request:track` |
+
+**Totais:** 40 chaves em doze verbos. **22 `custodial`** e **18 `global`**. As chaves `form:read` e `form:manage` existiram até a Rodada 01 e foram removidas por não terem rota nem consumidor.
 
 Detalhes que costumam gerar bug:
 
@@ -220,11 +233,15 @@ Detalhes que costumam gerar bug:
 - `request:track` é a projeção do Solicitante; `request:read` é a visão interna. Uma não substitui a outra. `request:track` devolve status, reunião e pendências, nunca triagem, prioridade ou notas internas.
 - `request:status_override` é `global` porque libera o **alvo protegido** de `PATCH /status`; não substitui `request:status_change` nem sua Custódia. Na Triagem, também libera o Status atual restrito, mas não substitui `triage:write` + Custódia nem permite um Status de saída restrito.
 - `prioritization:write` é `custodial` para a avaliação, mas inclui a leitura global dos critérios necessários ao cálculo. Quem só lê a configuração usa `prioritization_config:read`; não reutilize `prioritization:write` para isso.
-- `request:track` e `pending_item:respond` têm custódia fixa em `own` (dependências na § 1.7). Responder à pendência de outra pessoa é `pending_item:review`; acompanhar a solicitação de outra pessoa é `request:read`. `pending_item:respond` inclui a leitura das próprias pendências, como `prioritization:write` inclui os critérios; não crie uma chave separada de leitura para o Solicitante.
+- `request:track`, `pending_item:respond` e `conversation:reply` têm custódia fixa em `own` (dependências na § 1.7). Responder à pendência de outra pessoa é `pending_item:review`; responder na Conversa de outra pessoa é `conversation:write`; acompanhar a solicitação de outra pessoa é `request:read`. `pending_item:respond` inclui a leitura das próprias pendências, como `prioritization:write` inclui os critérios; não crie uma chave separada de leitura para o Solicitante.
 - `assignee_directory:read` não é `user:read`: é o diretório de quem pode receber solicitações — extensão de profissional, flag, predicado e conta ativa —, não a lista de usuários.
 - `queue:read` e `queue:export` são a própria Fila do ator: `assigned` inclui o Responsável da solicitação ou do Mapeamento corrente; `all` dispensa o filtro.
-- `audit:read` tem uma porta por domínio: `request:read` lê a solicitação; `triage:read`, `mapping:read`, `pending_item:read`, `internal_note:read` e `audit:read` leem as suas.
+- `audit:read` tem uma porta por domínio: `request:read` lê a solicitação; `triage:read`, `mapping:read`, `pending_item:read`, `internal_note:read` e `audit:read` leem as suas; `audit:read` também lê a Auditoria da Conversa, com o Conteúdo original e os anexos.
+- A Auditoria da Conversa usa `audit:read`; não existe chave `conversation:audit`, e os totais continuam 40 chaves em doze verbos.
 - `theme` cobre tema e assets. `portal_setting` cobre modo de acesso e identidade (nome da plataforma e máscara do protocolo).
+- `conversation:read` lê e baixa anexos, mas não envia; `conversation:write` inclui envio, liberação/bloqueio e moderação. Edição/exclusão do autor é regra da Mensagem, não uma chave.
+- `conversation:reply` é a porta do Solicitante; a liberação da resposta é um gate separado da chave. Ter a chave não permite enviar enquanto a resposta está bloqueada.
+- A Conversa é auditada; `audit:read` lê o Conteúdo original de Mensagens editadas/removidas e seus anexos, com custódia. O Solicitante não lê a Auditoria; leitura e entrega não são auditadas.
 
 ## 4. Perfis base
 
@@ -242,15 +259,15 @@ A hierarquia define **o que cada perfil enxerga**, não herança de permissão: 
 
 O perfil de leitura chama-se **Visualizador** — antes, _Gestor_. A renomeação é uma migration no banco, os seeds fazem lookup pelo nome atual e as trilhas de auditoria antigas preservam o nome da época.
 
-Todos os perfis base recebem as três chaves de autoatendimento (`request:create`, `request:track`, `pending_item:respond`). A tabela abaixo destaca o que distingue cada perfil nas áreas internas.
+Todos os perfis base recebem as quatro chaves de autoatendimento (`request:create`, `request:track`, `pending_item:respond` e `conversation:reply`). A tabela abaixo destaca o que distingue cada perfil nas áreas internas.
 
-| Perfil            | Pode                                                                                                                                                                       | Não pode                                                                                                                                                                           |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Solicitante**   | Abrir solicitações, acompanhar as próprias e responder às próprias pendências (as três chaves de autoatendimento)                                                          | Acessar as áreas internas; possuir qualquer chave interna                                                                                                                          |
-| **Analista**      | Triar, mapear, priorizar, colaborar e ler as solicitações sob sua custódia; receber designação                                                                             | Ler solicitações fora da custódia; exportar a fila; ler relatórios; gerenciar contas/perfis                                                                                        |
-| **Visualizador**  | Ler as áreas internas de qualquer solicitação; escrever nota interna                                                                                                       | Alterar solicitação, status ou responsável; ler os critérios de priorização; configurar o portal                                                                                   |
-| **Administrador** | Gerenciar contas de perfis estritamente abaixo do seu — Solicitante, Analista, Visualizador e customs, inclusive os que têm `user:manage`; conteúdo, configuração e perfis | Gerenciar contas de perfis de autoridade igual ou maior; criar ou promover Admin Root                                                                                              |
-| **Admin Root**    | Todas as permissões; gerenciar qualquer conta, inclusive de autoridade igual; editar o perfil Admin Root                                                                   | Gerenciar contas com o perfil Admin Root (fora de rota, e única); alterar a designação de perfil da própria conta, o próprio status ou a própria senha pelas rotas administrativas |
+| Perfil            | Pode                                                                                                                                                                                                | Não pode                                                                                                                                                                           |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Solicitante**   | Abrir solicitações, acompanhar as próprias, responder às próprias pendências e à própria Conversa (as quatro chaves de autoatendimento)                                                             | Acessar as áreas internas; possuir qualquer chave interna                                                                                                                          |
+| **Analista**      | Triar, mapear, priorizar, colaborar, ler as solicitações sob sua custódia e responder na Conversa; receber designação                                                                               | Ler solicitações fora da custódia; exportar a fila; ler relatórios; gerenciar contas/perfis                                                                                        |
+| **Visualizador**  | Ler as áreas internas de qualquer solicitação, inclusive a Conversa; escrever nota interna                                                                                                          | Alterar solicitação, status ou responsável; ler os critérios de priorização; configurar o portal                                                                                   |
+| **Administrador** | Gerenciar contas de perfis estritamente abaixo do seu — Solicitante, Analista, Visualizador e customs, inclusive os que têm `user:manage`; conteúdo, configuração, perfis e intervenção na Conversa | Gerenciar contas de perfis de autoridade igual ou maior; criar ou promover Admin Root                                                                                              |
+| **Admin Root**    | Todas as permissões; gerenciar qualquer conta, inclusive de autoridade igual; editar o perfil Admin Root                                                                                            | Gerenciar contas com o perfil Admin Root (fora de rota, e única); alterar a designação de perfil da própria conta, o próprio status ou a própria senha pelas rotas administrativas |
 
 ### 4.1 A matriz
 
@@ -295,18 +312,21 @@ Legenda: `—` = o perfil não tem a chave; `global` = chave global; `own` = pos
 | 35  | `portal_setting:manage`        | —           | —        | —            | global        | global     |
 | 36  | `prioritization_config:read`   | —           | —        | —            | global        | global     |
 | 37  | `prioritization_config:manage` | —           | —        | —            | global        | global     |
+| 38  | `conversation:read`            | —           | assigned | all          | all           | all        |
+| 39  | `conversation:write`           | —           | assigned | —            | all           | all        |
+| 40  | `conversation:reply`           | own         | own      | own          | own           | own        |
 
 **Contagem por perfil**
 
 | Perfil        | Chaves | `custodial` | `global` |
 | ------------- | ------ | ----------- | -------- |
-| Solicitante   | 3      | 2           | 1        |
-| Analista      | 18     | 16          | 2        |
-| Visualizador  | 14     | 11          | 3        |
-| Administrador | 37     | 19          | 18       |
-| Admin Root    | 37     | 19          | 18       |
+| Solicitante   | 4      | 3           | 1        |
+| Analista      | 21     | 19          | 2        |
+| Visualizador  | 16     | 13          | 3        |
+| Administrador | 40     | 22          | 18       |
+| Admin Root    | 40     | 22          | 18       |
 
-Todo perfil base recebe `request:track` e `pending_item:respond` em `own`: qualquer usuário autenticado é também um Solicitante. `own` é posse; `assigned` é custódia; autoria nunca vira custódia interna.
+Todo perfil base recebe `request:track`, `pending_item:respond` e `conversation:reply` em `own`: qualquer usuário autenticado é também um Solicitante. `own` é posse; `assigned` é custódia; autoria nunca vira custódia interna.
 
 ### 4.2 Admin Root
 
@@ -333,17 +353,19 @@ Conceder `profile:manage` não é exclusividade do Admin Root: segue a regra com
 | `mapping:write`                                                  | Responsável do mapeamento corrente                                                                                                                      |
 | `prioritization:write`                                           | Responsável da triagem — **comportamento anterior ao RBAC; confirmação pendente com Produto**                                                           |
 | `pending_item:read`, `pending_item:write`, `pending_item:review` | Responsável da triagem — **comportamento anterior ao RBAC; confirmação pendente com Produto**                                                           |
+| `conversation:read`, `conversation:write`                        | Responsável da fase ativa: triagem **ou** do mapeamento corrente                                                                                        |
 | `internal_note:read`, `internal_note:write`                      | Responsável da triagem **ou** do mapeamento corrente                                                                                                    |
 | `audit:read`                                                     | Responsável da triagem **ou** do mapeamento corrente, com uma porta por domínio                                                                         |
 | `queue:read`, `queue:export`                                     | Responsável da solicitação **ou** do Mapeamento aberto mais recente; antes da primeira linha, `requests.mapping_professional_id`; `all` dispensa filtro |
-| `request:track`, `pending_item:respond`                          | posse: `requests.requester_user_id`; sem vínculo, `requests.requester_email` = e-mail da conta do ator (custódia fixa em `own`)                         |
+| `request:track`, `pending_item:respond`, `conversation:reply`    | posse: `requests.requester_user_id`; sem vínculo, `requests.requester_email` = e-mail da conta do ator (custódia fixa em `own`)                         |
 | chaves `global`                                                  | nenhuma verificação de linha                                                                                                                            |
 
 Regras de aplicação:
 
 - A custódia é lida na operação, não no login. O estado de autenticação vem do banco com cache em processo de 15s, invalidado por toda escrita de conta/Perfil; desativação, troca de perfil e troca de Responsável valem imediatamente na mesma instância. A custódia da linha continua sendo relida a cada operação.
 - A rota tem o gate grosso: sessão válida e a chave. O serviço do domínio aplica a custódia, em um lugar só por domínio.
-- `all` dispensa o filtro de linha. `assigned` compara o Responsável corrente com o ator. `own` compara o e-mail do Solicitante (`requests.requester_email`) com o e-mail da conta.
+- `all` dispensa o filtro de linha. `assigned` compara o Responsável corrente com o ator. `own` compara a conta do Solicitante (`requests.requester_user_id`; sem vínculo, `requests.requester_email` normalizado) com a conta do ator.
+- A Conversa usa o Responsável da fase ativa. O Responsável do mapeamento corrente amplia `conversation:read`/`conversation:write` durante o mapeamento, mas não amplia a custódia de notas.
 - A escrita alinha com o vínculo: `triage:write`, `pending_item:*` e `prioritization:write` são exclusivos da triagem; `mapping:write` é exclusivo do mapeamento corrente. A leitura de cada etapa (`triage:read` e `mapping:read`) vale para o Responsável da triagem **ou** do mapeamento corrente; as ações comuns valem para os dois.
 - Designar o mapeamento zera `requests.professional_id` por exclusividade. Por isso as ações comuns — `request:read`, `request:write`, `request:status_change`, `internal_note:*`, `audit:read` e `queue:*` — somam os dois vínculos. A designação de qualquer etapa exige `request:assign` com custódia da linha (na matriz base, só Administrador/Admin Root); `mapping:write` não designa.
 - `pending_item:*` e `prioritization:write` seguem o comportamento anterior ao RBAC (só triagem). **Não são decisão fechada:** precisam de confirmação do Produto antes de qualquer ampliação.
@@ -441,6 +463,8 @@ sem mudar a permissão.
 | `GET /notifications`, `GET /notifications/stream`, `GET /notifications/unread-count`                  | sessão; autoatendimento sem chave — o destinatário é sempre o usuário da sessão                                                                                                                                                                              |
 | `PATCH /notifications/:notificationId/read`, `PATCH /notifications/read-all`                          | sessão; autoatendimento sem chave — só a própria Notificação                                                                                                                                                                                                 |
 
+As rotas da Conversa (RF21) entram no contrato HTTP próprio; a autorização já é a das chaves `conversation:read`, `conversation:write` e `conversation:reply`.
+
 A leitura administrativa do portal é por seção: a resposta devolve apenas as seções que o ator pode ler. A projeção pública de `GET /portal-config` continua sem chave.
 
 ## 8. Contrato de sessão
@@ -465,7 +489,7 @@ A leitura administrativa do portal é por seção: a resposta devolve apenas as 
 }
 ```
 
-O perfil `Solicitante` devolve exatamente as três chaves de autoatendimento:
+O perfil `Solicitante` devolve exatamente as quatro chaves de autoatendimento:
 
 ```json
 {
@@ -473,7 +497,8 @@ O perfil `Solicitante` devolve exatamente as três chaves de autoatendimento:
   "permissions": [
     { "key": "request:create", "custody": "global" },
     { "key": "request:track", "custody": "own" },
-    { "key": "pending_item:respond", "custody": "own" }
+    { "key": "pending_item:respond", "custody": "own" },
+    { "key": "conversation:reply", "custody": "own" }
   ]
 }
 ```
@@ -482,7 +507,7 @@ O perfil `Solicitante` devolve exatamente as três chaves de autoatendimento:
 - `permissions` é a lista efetiva, na ordem do catálogo. Chave ausente significa permissão ausente.
 - `custody` usa os valores `global`, `own`, `assigned` e `all`.
 - A lista é calculada a partir do perfil vigente e cacheada por Perfil (5min, invalidada na edição); mudanças no perfil valem na requisição seguinte na mesma instância.
-- O frontend decide por `has(key)` e pelo vínculo, não pelo nome do perfil. A tela “minhas solicitações” usa `has("request:track")`; a resposta a pendências usa `has("pending_item:respond")`; a abertura usa `has("request:create")`.
+- O frontend decide por `has(key)` e pelo vínculo, não pelo nome do perfil. A tela “minhas solicitações” usa `has("request:track")`; a resposta a pendências usa `has("pending_item:respond")`; a resposta na Conversa usa `has("conversation:reply")`; a abertura usa `has("request:create")`.
 - A única porta sem chave é a pública anônima, no modo `PUBLIC`: sem sessão, não há ator para avaliar.
 
 ## 9. Invariantes
@@ -492,6 +517,9 @@ Estas regras não são expressáveis como chave e continuam no código:
 - `request:assign` não decorre de `triage:write`: um perfil pode triar sem distribuir e distribuir sem triar.
 - A atribuibilidade exige a flag explícita e o predicado de chaves; ter as chaves não torna o perfil atribuível.
 - Autoria estabelece posse; as chaves de posse operam sobre ela e não aceitam outro vínculo (§ 1.3). Autoria não concede `request:read` nem custódia interna.
+- `conversation:reply` exige `request:track`; a chave não vence o bloqueio da resposta — o estado da Conversa é avaliado na operação.
+- `conversation:write` inclui envio, liberação/bloqueio e moderação; edição/exclusão do autor é regra da Mensagem, não uma chave.
+- A Conversa é auditada; `audit:read` lê o Conteúdo original e os anexos de Mensagens editadas/removidas, com custódia.
 - A custódia é por linha e é lida a cada operação. Snapshots e token não concedem acesso.
 - `request:status_override` libera o alvo protegido em `PATCH /status`; não substitui `request:status_change` nem sua Custódia. Na Triagem, a mesma chave global permite atuar sobre uma solicitação cujo Status atual é restrito, mas não substitui `triage:write` + Custódia nem torna o Status de saída restrito elegível.
 - `queue:read` e `queue:export` são a própria Fila do ator: `assigned` inclui o Responsável da solicitação ou do Mapeamento corrente; `all` dispensa o filtro. A visibilidade da fila não amplia a custódia de notas usada na busca.
@@ -511,3 +539,4 @@ Como o contrato de acesso trata dados pessoais:
 - **Desativação em vez de exclusão.** Perfis não são excluídos fisicamente; a desativação preserva a integridade referencial da trilha. Exclusão e retificação de dados do titular são tratamento da frente de contas, não da de perfis.
 - **Diretório mínimo.** `assignee_directory:read` expõe apenas quem pode receber solicitações (§ 6.1), nunca a lista completa de usuários.
 - **Porta pública mínima.** O acompanhamento anônimo usa e-mail declarado + protocolo, sem criar conta.
+- **Conversa com cópia de auditoria.** A exclusão é lógica: remove da Conversa e do público, mas o texto, os anexos e as Referências originais ficam na Auditoria, acessíveis só com `audit:read` + custódia. Apagamento definitivo por pedido LGPD é processo legal separado.

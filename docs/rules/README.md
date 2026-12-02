@@ -26,6 +26,7 @@ OpenAPI deve ser corrigida se descrever o comportamento errado.
 | [`triage.md`](triage.md)                               | Triagem sequencial, campos condicionais e status de saída     |
 | [`assignment.md`](assignment.md)                       | Responsável de triagem, designado de mapeamento e RN-010      |
 | [`pending-items.md`](pending-items.md)                 | Pendências por campo, respostas, revisão e anexos             |
+| [`conversations.md`](conversations.md)                 | Conversa da solicitação, estados, mensagens e tempo real      |
 | [`internal-observations.md`](internal-observations.md) | Linha do tempo de notas/eventos e checkpoint de leitura       |
 | [`audit-trail.md`](audit-trail.md)                     | Auditoria append-only, catálogo e origens                     |
 | [`portal-config.md`](portal-config.md)                 | Configuração do portal, categorias, status e assets           |

@@ -10,13 +10,15 @@ segundos após o commit.
   evento de negócio.
 - **Evento** — união discriminada validada na emissão. A v1 cobre mudança de
   Status, ciclo de Pendência, Agendamento do Mapeamento e Designação de
-  Responsável.
+  Responsável; o RF21 acrescenta os eventos da Conversa.
 - **Payload** — allowlist do evento. Nunca carrega mensagem técnica, scores,
-  notas internas ou campos de triagem.
+  notas internas, campos de triagem ou o texto da Mensagem da Conversa.
 - **Canal** — o canal in-app grava na transação; e-mail será outra implementação.
 - **Idempotência** — a chave é `evento:destinatário`; repetir a emissão não
   duplica a linha.
-- **Audiência** — o ator nunca recebe notificação da própria ação.
+- **Audiência** — o ator nunca recebe notificação da própria ação. O destinatário
+  depende do Evento; na Conversa é o solicitante autenticado ou o Responsável
+  corrente.
 
 ## Eventos e audiência
 
@@ -61,6 +63,29 @@ segundos após o commit.
   mesmo analista a exclusividade apenas move o vínculo, sem novo Evento.
 - O Status no Payload é o pós-RN-010 quando a Designação avança a solicitação.
 
+## Eventos da Conversa (RF21)
+
+A Conversa usa a mesma plataforma de Notificação, mas os eventos abaixo são o
+alvo do RF21 e dependem da extensão da união de Eventos. O Payload é um
+ponteiro; nunca carrega o texto da Mensagem.
+
+| Evento                                          | Destinatário                                                  | Payload                        |
+| ----------------------------------------------- | ------------------------------------------------------------- | ------------------------------ |
+| `conversation_unlocked` / `conversation_locked` | solicitante autenticado                                       | tipo, protocolo, título, ator  |
+| `conversation_message_from_responsible`         | solicitante autenticado, inclusive com resposta bloqueada     | tipo, protocolo, título, autor |
+| `conversation_message_from_requester`           | Responsável corrente; sem Responsável, Administradores ativos | tipo, protocolo, título, autor |
+
+- Emitidos na mesma transação da Mensagem ou da liberação/bloqueio.
+- O ator nunca recebe a própria ação.
+- O solicitante anônimo não recebe Notificação in-app; vê ao abrir. E-mail é
+  RF31.
+- A Mensagem do Responsável notifica mesmo com a resposta bloqueada; a
+  Notificação não promete resposta.
+- Não há Notificação para edição, exclusão, Referência `#`, leitura ou
+  auditoria.
+- Ao abrir a Conversa, as Notificações correspondentes são marcadas como lidas.
+  Se a Conversa está aberta e visível, não há toast, mas a Notificação é criada.
+
 ## Leitura
 
 - A listagem é da mais recente para a mais antiga.
@@ -68,11 +93,15 @@ segundos após o commit.
 - Notificação de outro usuário responde como inexistente, sem revelar
   existência.
 - Marcar em massa atinge apenas as notificações do usuário autenticado.
+- A leitura da Conversa marca as Notificações correspondentes como lidas; o
+  Centro de Não Lidas mantém o registro.
 
 ## Stream SSE
 
 - O destinatário é sempre o usuário autenticado; nenhuma rota aceita destinatário
   no payload.
+- A Conversa usa WebSocket próprio para o conteúdo em tempo real; o Stream SSE
+  continua sendo o transporte das Notificações.
 - A reconexão reenvia notificações posteriores à âncora, em ordem cronológica; a
   âncora precisa pertencer ao usuário.
 - Eventos ao vivo são enfileirados durante o replay para não se perderem entre a
@@ -82,7 +111,8 @@ segundos após o commit.
 ## Fora de escopo da v1
 
 - Canal de e-mail (RF31).
-- WebSocket, outbox durável, poda/retenção automática e auditoria de leitura.
+- WebSocket para Notificações; a Conversa usa WebSocket próprio no RF21.
+- Outbox durável, poda/retenção automática e auditoria de leitura.
 
 ## Persistência e contrato
 
