@@ -57,7 +57,11 @@ beforeEach(async () => {
 
   const triageUser = await insertUser({ email: "triagem@neo.com", fullName: "Triagem" });
   const mappingUser = await insertUser({ email: "mapeamento@neo.com", fullName: "Mapeamento" });
-  await insertUser({ email: "visualizador@neo.com", fullName: "Visualizador", profileName: "visualizador" });
+  await insertUser({
+    email: "visualizador@neo.com",
+    fullName: "Visualizador",
+    profileName: "visualizador",
+  });
 
   const triageProfessionalId = await insertProfessional(triageUser.user_id, "Analista");
   const mappingProfessionalId = await insertProfessional(mappingUser.user_id, "Analista");
