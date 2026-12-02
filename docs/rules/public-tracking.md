@@ -57,7 +57,8 @@ implementação, o recorte público continua sem anexos.
   erro genérico do acompanhamento.
 - Os anexos da Conversa ficam na própria Conversa; não são duplicados no bloco
   de anexos da solicitação.
-- Anexos de Mensagem removida desaparecem; a Conversa não é auditada.
+- Anexos de Mensagem removida desaparecem do acompanhamento e da Conversa, mas
+  permanecem na Auditoria; o conteúdo original não é exposto publicamente.
 - No modo `AUTHENTICATED`, a porta pública não existe; o Solicitante usa a
   sessão.
 - O detalhe público legado por protocolo continua sem anexos e sem Conversa; o
@@ -77,8 +78,8 @@ Conversa.
   quando a aba fica oculta.
 - O anônimo não tem “digitando”, confirmação de entrega ou de leitura.
 - As Referências `#` só apontam para detalhes visíveis neste recorte.
-- A Conversa não é auditada; o histórico é o das Mensagens atuais e dos
-  marcadores.
+- A Conversa é auditada; o acompanhamento mostra as Mensagens atuais e os
+  marcadores, nunca o conteúdo original de uma Mensagem editada ou removida.
 
 ## Anti-enumeração
 

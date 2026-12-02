@@ -181,9 +181,9 @@ A coluna **Custódia** diz se a chave depende da linha. A coluna **O que permite
 
 ### 3.5 Auditoria
 
-| Chave        | Recurso | Ação | Custódia    | O que permite                            |
-| ------------ | ------- | ---- | ----------- | ---------------------------------------- |
-| `audit:read` | audit   | read | `custodial` | Ler a trilha de auditoria da solicitação |
+| Chave        | Recurso | Ação | Custódia    | O que permite                                                                      |
+| ------------ | ------- | ---- | ----------- | ---------------------------------------------------------------------------------- |
+| `audit:read` | audit   | read | `custodial` | Ler a trilha de auditoria, inclusive o Conteúdo original da Conversa e seus anexos |
 
 ### 3.6 Diretório, contas e perfis
 
@@ -236,11 +236,12 @@ Detalhes que costumam gerar bug:
 - `request:track`, `pending_item:respond` e `conversation:reply` têm custódia fixa em `own` (dependências na § 1.7). Responder à pendência de outra pessoa é `pending_item:review`; responder na Conversa de outra pessoa é `conversation:write`; acompanhar a solicitação de outra pessoa é `request:read`. `pending_item:respond` inclui a leitura das próprias pendências, como `prioritization:write` inclui os critérios; não crie uma chave separada de leitura para o Solicitante.
 - `assignee_directory:read` não é `user:read`: é o diretório de quem pode receber solicitações — extensão de profissional, flag, predicado e conta ativa —, não a lista de usuários.
 - `queue:read` e `queue:export` são a própria Fila e as métricas sobre ela.
-- `audit:read` tem uma porta por domínio: `request:read` lê a solicitação; `triage:read`, `mapping:read`, `pending_item:read`, `internal_note:read` e `audit:read` leem as suas.
+- `audit:read` tem uma porta por domínio: `request:read` lê a solicitação; `triage:read`, `mapping:read`, `pending_item:read`, `internal_note:read` e `audit:read` leem as suas; `audit:read` também lê a Auditoria da Conversa, com o Conteúdo original e os anexos.
+- A Auditoria da Conversa usa `audit:read`; não existe chave `conversation:audit`, e os totais continuam 42 chaves em doze verbos.
 - `theme` cobre tema e assets. `portal_setting` cobre modo de acesso e identidade (nome da plataforma e máscara do protocolo).
 - `conversation:read` lê e baixa anexos, mas não envia; `conversation:write` inclui envio, liberação/bloqueio e moderação. Edição/exclusão do autor é regra da Mensagem, não uma chave.
 - `conversation:reply` é a porta do Solicitante; a liberação da resposta é um gate separado da chave. Ter a chave não permite enviar enquanto a resposta está bloqueada.
-- A Conversa não é auditada; `audit:read` não lê Mensagens e o conteúdo removido não é recuperável.
+- A Conversa é auditada; `audit:read` lê o Conteúdo original de Mensagens editadas/removidas e seus anexos, com custódia. O Solicitante não lê a Auditoria; leitura e entrega não são auditadas.
 
 ## 4. Perfis base
 
@@ -503,7 +504,7 @@ Estas regras não são expressáveis como chave e continuam no código:
 - Autoria estabelece posse; as chaves de posse operam sobre ela e não aceitam outro vínculo (§ 1.3). Autoria não concede `request:read` nem custódia interna.
 - `conversation:reply` exige `request:track`; a chave não vence o bloqueio da resposta — o estado da Conversa é avaliado na operação.
 - `conversation:write` inclui envio, liberação/bloqueio e moderação; edição/exclusão do autor é regra da Mensagem, não uma chave.
-- A Conversa não é auditada; `audit:read` não lê Mensagens e o conteúdo removido não é recuperável.
+- A Conversa é auditada; `audit:read` lê o Conteúdo original e os anexos de Mensagens editadas/removidas, com custódia.
 - A custódia é por linha e é lida a cada operação. Snapshots e token não concedem acesso.
 - `request:status_override` libera o alvo protegido; não substitui `request:status_change` para decidir sobre qual solicitação o status muda.
 - `queue:read` e `queue:export` são a própria Fila do ator; `requests.responsible_id` e o responsável do mapeamento corrente (#102) ampliam a visibilidade, mas não a custódia de notas usada na busca.
@@ -523,4 +524,4 @@ Como o contrato de acesso trata dados pessoais:
 - **Desativação em vez de exclusão.** Perfis não são excluídos fisicamente; a desativação preserva a integridade referencial da trilha. Exclusão e retificação de dados do titular são tratamento da frente de contas, não da de perfis.
 - **Diretório mínimo.** `assignee_directory:read` expõe apenas quem pode receber solicitações (§ 6.1), nunca a lista completa de usuários.
 - **Porta pública mínima.** O acompanhamento anônimo usa e-mail declarado + protocolo, sem criar conta.
-- **Conversa sem cópia de auditoria.** Edição e exclusão removem o conteúdo; o tombstone registra autor, momento e quem removeu, sem preservar texto ou anexos.
+- **Conversa com cópia de auditoria.** A exclusão é lógica: remove da Conversa e do público, mas o texto, os anexos e as Referências originais ficam na Auditoria, acessíveis só com `audit:read` + custódia. Apagamento definitivo por pedido LGPD é processo legal separado.

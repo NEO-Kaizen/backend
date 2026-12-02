@@ -123,11 +123,11 @@ Registro de comunicação interna sobre uma solicitação, visível apenas para 
 _Evitar_: comentário, mensagem, observação (reservado a pendência).
 
 **Linha do tempo**:
-Sequência unificada dos acontecimentos de uma solicitação: a auditoria e as notas internas. A Conversa tem histórico próprio e não entra na Linha do tempo.
+Sequência unificada dos acontecimentos de uma solicitação: os eventos de auditoria selecionados e as notas internas. A Conversa tem histórico próprio, entra na Auditoria, mas não na Linha do tempo.
 _Evitar_: histórico, feed, atividade.
 
 **Auditoria**:
-Registro imutável do que foi criado ou alterado no sistema, com autor, momento e valor anterior e novo. O conjunto dos registros de uma solicitação é a _trilha de alteração_. A Conversa não faz parte da Auditoria; edição e exclusão deixam apenas a Mensagem removida.
+Registro imutável do que foi criado ou alterado no sistema, com autor, momento e valor anterior e novo. O conjunto dos registros de uma solicitação é a _trilha de alteração_. A Conversa faz parte da Auditoria; o Conteúdo original de Mensagens editadas ou removidas é preservado nela.
 _Evitar_: log, histórico, trilha de mudanças.
 
 **Tentativa**:
@@ -137,12 +137,16 @@ _Evitar_: erro, negação, log.
 ## Conversa
 
 **Conversa**:
-Thread livre por solicitação entre o Solicitante e o Responsável, separada da Pendência e da Nota interna. Uma Conversa por solicitação; o histórico é vinculado a ela. A Conversa não é auditada e não entra na Linha do tempo.
+Thread livre por solicitação entre o Solicitante e o Responsável, separada da Pendência e da Nota interna. Uma Conversa por solicitação; o histórico é vinculado a ela. A Conversa é auditada, mas não entra na Linha do tempo.
 _Evitar_: chat, canal de conversa, mensageria.
 
 **Mensagem**:
-Intervenção escrita na Conversa, com autor, momento, texto e/ou anexos. Pode ser editada ou removida pelo autor dentro da janela; a remoção deixa uma Mensagem removida.
+Intervenção escrita na Conversa, com autor, momento, texto e/ou anexos. Pode ser editada ou removida pelo autor dentro da janela; a remoção deixa uma Mensagem removida, e o Conteúdo original fica na Auditoria.
 _Evitar_: comentário, recado, notificação.
+
+**Conteúdo original**:
+Texto, anexos e Referências de uma Mensagem no momento em que foi criada ou antes de uma edição/exclusão, preservados na Auditoria. A Conversa não devolve o Conteúdo original de uma Mensagem editada ou removida.
+_Evitar_: versão, backup, cópia.
 
 **Resposta do solicitante bloqueada/liberada**:
 Estado da Conversa que libera ou bloqueia o envio, a edição e a exclusão do Solicitante. O histórico e o envio do Responsável continuam disponíveis; a liberação é ato do Responsável.
@@ -153,19 +157,19 @@ Ato do Responsável de permitir a resposta do Solicitante na Conversa. O ato inv
 _Evitar_: desbloqueio, abertura do chat.
 
 **Moderação da conversa**:
-Ato do Responsável de remover uma Mensagem de outro autor. A moderação não edita o conteúdo alheio e deixa Mensagem removida com autor e momento da remoção. No Status terminal, é a única escrita permitida.
+Ato do Responsável de remover uma Mensagem de outro autor. A moderação não edita o conteúdo alheio; deixa Mensagem removida com autor e momento da remoção, e o Conteúdo original fica na Auditoria. No Status terminal, é a única escrita permitida.
 _Evitar_: censura, exclusão administrativa.
 
 **Mensagem editada**:
-Mensagem cujo texto foi alterado pelo autor dentro da janela. O conteúdo anterior não é preservado; a Conversa mostra o marcador.
+Mensagem cujo texto foi alterado pelo autor dentro da janela. O Conteúdo original anterior fica na Auditoria; a Conversa mostra o texto atual e o marcador.
 _Evitar_: versão, histórico de edição.
 
 **Mensagem removida**:
-Marcador que substitui o conteúdo de uma Mensagem excluída. Preserva autor, momento e quem removeu; não preserva texto nem anexos.
+Marcador que substitui o conteúdo de uma Mensagem excluída. Preserva autor, momento e quem removeu; o texto, os anexos e as Referências originais ficam na Auditoria e não são devolvidos pela Conversa.
 _Evitar_: tombstone, mensagem apagada, lixo.
 
 **Referência**:
-Link `#` em uma Mensagem para um detalhe visível da própria solicitação — campo, anexo ou pendência. Não concede acesso, não notifica e não referencia outra solicitação.
+Link `#` em uma Mensagem para um detalhe visível da própria solicitação — campo, anexo ou pendência. Não concede acesso, não notifica e não referencia outra solicitação. A Auditoria guarda a Referência como parte do Conteúdo original; o valor do alvo não é congelado.
 _Evitar_: menção, link, tag.
 
 **Leitura da conversa**:
@@ -177,7 +181,7 @@ Sinal de que a Mensagem chegou ao destinatário autenticado. O anônimo não rec
 _Evitar_: recibo, delivery.
 
 **Confirmação de leitura**:
-Sinal de que o destinatário atual leu a Mensagem. Compartilha o estado da Leitura da conversa; outros leitores internos não geram confirmação.
+Sinal de que o destinatário atual leu a Mensagem. Compartilha o estado da Leitura da conversa; outros leitores internos não geram confirmação. Não é auditada.
 _Evitar_: recibo de leitura, visto.
 
 ## Acesso

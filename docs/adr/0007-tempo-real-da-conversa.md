@@ -18,7 +18,8 @@ a Conversa**, mantendo o SSE do RF20, e enviar Mensagens por **HTTP**.
 - A Mensagem tem anexos (até 5, com limites por tipo) e validação de estado
   (bloqueada/liberada, autoria, janela de edição); o envio por HTTP reutiliza
   validação, transação e upload.
-- A Conversa não é auditada; o WebSocket é transporte, não fonte de verdade.
+- A Auditoria é a fonte de verdade do conteúdo original; o WebSocket é
+  transporte, não fonte de verdade.
 
 ## Decisão
 

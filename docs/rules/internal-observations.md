@@ -8,12 +8,13 @@ A Linha do tempo privada combina três fontes:
 3. **Registros completos** — todas as triagens e todos os mapeamentos da
    solicitação.
 
-A **Conversa** (RF21) não entra na Linha do tempo: ela tem histórico próprio e
-não é auditada.
+A **Conversa** (RF21) não entra na Linha do tempo: ela tem histórico próprio. Ela
+é auditada, mas os eventos `conversation_message.*` e `conversation.*` ficam fora
+da Linha do tempo.
 
 ## Acesso
 
-Perfis internos (Analista, Gestor, Administrador). O gate é o da rota; a
+Perfis internos (Analista, Visualizador, Administrador). O gate é o da rota; a
 Linha do tempo não reaplica a custódia do Analista.
 
 ## Busca
@@ -28,7 +29,7 @@ custódia de `internal_note:read`:
 
 - Analista só encontra por nota as solicitações em que é o responsável; ser
   responsável de mapeamento não amplia essa busca;
-- Gestor e Administrador encontram todas, pois têm custódia `all`;
+- Visualizador e Administrador encontram todas, pois têm custódia `all`;
 - Solicitante não acessa a busca interna.
 
 A Linha do tempo continua com o gate de perfil da rota, conforme a seção
@@ -62,9 +63,10 @@ Apenas:
 `request.override_status_admin` (bypass do Administrador) é normalizado na
 leitura para `request.status_change`; a ação bruta nunca sai na API.
 
-Ficam de fora `request.update`, `pending_item.*`, `user.*`, `settings.*`,
-`prioritization.*`, `request.triage`, `mapping.save` e `mapping.complete`. A
-informação de triagem/mapeamento vive nos registros anteriores.
+Ficam de fora `request.update`, `pending_item.*`, `conversation.*`,
+`conversation_message.*`, `user.*`, `settings.*`, `prioritization.*`,
+`request.triage`, `mapping.save` e `mapping.complete`. A informação de
+triagem/mapeamento vive nos registros anteriores.
 
 ## Registros anteriores
 
@@ -89,4 +91,5 @@ informação de triagem/mapeamento vive nos registros anteriores.
 
 A Linha do tempo é derivada da auditoria; não existe tabela própria de eventos. Se um
 evento precisa aparecer na Linha do tempo, ele precisa existir no catálogo de auditoria
-e ser gravado na mesma transação da mudança.
+e ser gravado na mesma transação da mudança. Nem todo evento auditável entra na Linha
+do tempo: a whitelist acima decide.

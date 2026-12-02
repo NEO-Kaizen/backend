@@ -17,8 +17,9 @@ não se confunde com **Canal**, que é entrega de Notificação.
   mesmo sem serem o Responsável; a Mensagem mostra o autor real.
 - O Solicitante vê nome de exibição e avatar do autor; nunca e-mail, perfil ou
   outros dados internos.
-- A Conversa não é auditada e não entra na Linha do tempo. Ver
-  [`../adr/0006-conversa-fora-da-auditoria.md`](../adr/0006-conversa-fora-da-auditoria.md).
+- A Conversa é auditada, mas não entra na Linha do tempo. O conteúdo original de
+  Mensagens editadas ou removidas fica na Auditoria. Ver
+  [`../adr/0006-conversa-auditavel.md`](../adr/0006-conversa-auditavel.md).
 - A Conversa não substitui a Pendência: a Pendência continua sendo o pedido
   estruturado, por item, com revisão do Responsável.
 
@@ -80,9 +81,11 @@ As chaves e a matriz estão em [`../rbac.md`](../rbac.md). Em resumo:
 - Cada Mensagem exibe autor, nome de exibição, avatar, momento e os marcadores
   de editada/removida.
 - O autor edita ou exclui as próprias Mensagens em até 15 minutos.
-- Edição mostra o marcador “editada”; o conteúdo anterior não é preservado.
+- Edição mostra o marcador “editada” e passa a exibir o texto atual; a versão
+  anterior fica na Auditoria.
 - Exclusão é lógica: a Mensagem vira **Mensagem removida**, com autor, momento e
-  quem removeu; texto e anexos não são preservados.
+  quem removeu. Texto, anexos e Referências originais ficam na Auditoria; a
+  Conversa não devolve esse conteúdo.
 - O Responsável corrente (ou Administrador/Admin Root com `conversation:write`)
   pode remover qualquer Mensagem por moderação, a qualquer tempo, inclusive no
   Status terminal.
@@ -103,7 +106,9 @@ As chaves e a matriz estão em [`../rbac.md`](../rbac.md). Em resumo:
   e Conversa.
 - O limite de 30MB para imagem vale só na Conversa; solicitação e Pendências
   continuam em 10MB.
-- Anexos de Mensagem removida desaparecem e deixam de contar no limite global.
+- Anexos de Mensagem removida desaparecem da Conversa e do acompanhamento
+  público, e deixam de contar no limite global. Os bytes permanecem no
+  armazenamento privado e só são acessíveis pela Auditoria, com `audit:read`.
 - O acompanhamento público lista e baixa os anexos originais da solicitação e os
   anexos de Pendências; os anexos da Conversa ficam na Conversa. O `#` lista
   todos, com o rótulo da origem.
@@ -124,8 +129,10 @@ As chaves e a matriz estão em [`../rbac.md`](../rbac.md). Em resumo:
 - O chip mostra o nome do detalhe; valores curtos (protocolo, status, categoria)
   mostram o valor atual; textos longos mostram só o nome.
 - Clicar rola/realça a seção; anexo abre/baixa; Pendência rola até o item.
-- A Conversa renderiza o valor atual; não há snapshot histórico. Se o detalhe
-  sumir, o chip vira “indisponível”.
+- A Conversa renderiza o valor atual; não há snapshot histórico na Conversa. A
+  Auditoria guarda a Referência como parte do conteúdo original da Mensagem, mas
+  não congela o valor do detalhe. Se o detalhe sumir, o chip vira
+  “indisponível”.
 - `#` não notifica.
 
 ## Notificações
@@ -178,15 +185,24 @@ para a decisão de transporte.
   movimentação”).
 - Não alteram o RF13 (“tempo por status”), o SLA nem a “Última atualização”
   pública do acompanhamento; a Conversa tem timestamps próprios.
-- A Conversa não é auditada. Edição e exclusão deixam apenas o marcador; texto e
-  anexos removidos não são recuperáveis. Ver
-  [`../adr/0006-conversa-fora-da-auditoria.md`](../adr/0006-conversa-fora-da-auditoria.md).
+- A Conversa é auditada: criação, edição, exclusão/moderação de Mensagem e
+  liberação/bloqueio geram evento em `audit_history` na mesma transação, com
+  snapshot do texto, dos anexos e das Referências. O original de uma Mensagem
+  editada ou removida é recuperável na Auditoria; a Conversa mostra o estado
+  atual ou o marcador. Ver
+  [`../adr/0006-conversa-auditavel.md`](../adr/0006-conversa-auditavel.md).
+- Leitura, entrega, “digitando” e Notificações não entram na Auditoria.
+- A Auditoria da Conversa é lida pela trilha existente, filtrada por solicitação,
+  com `audit:read` + custódia. O Solicitante não lê a Auditoria; não há aba
+  dedicada nesta RF.
 - A Conversa não entra na busca da fila (RF04), no PDF (RF08) nem no dataset de
   BI (RF32).
 
 ## Fora de escopo
 
-- Aba de auditoria da Conversa e recuperação do conteúdo original.
+- Aba/tela dedicada de auditoria da Conversa; a consulta usa a trilha existente.
+- Apagamento definitivo de conteúdo por solicitação LGPD; o fluxo separado é
+  jurídico/operacional.
 - `@` menções e diretório interno no compositor.
 - Busca da Conversa na fila, PDF e BI.
 - Presença online, indicador de digitando e confirmações para o anônimo.
