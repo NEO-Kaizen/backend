@@ -93,17 +93,17 @@ Cada usuário deve possuir um perfil, e um mesmo perfil pode ser utilizado por v
 
 ### Estrutura
 
-| Campo                   | Tipo         | Obrigatório | Restrição / Default                                    | Finalidade                                     |
-| ----------------------- | ------------ | ----------- | ------------------------------------------------------ | ---------------------------------------------- |
-| `profile_id`            | INTEGER      | Sim         | Primary Key, auto increment                            | Identificador único do perfil                  |
-| `name`                  | VARCHAR(60)  | Sim         | UNIQUE parcial (case-insensitive, só ativos), NOT NULL | Nome do perfil                                 |
-| `description`           | VARCHAR(255) | Não         | NULL permitido                                         | Descrição opcional do perfil                   |
-| `is_active`             | BOOLEAN      | Sim         | DEFAULT TRUE                                           | Indica se o perfil está ativo                  |
-| `is_root`               | BOOLEAN      | Sim         | DEFAULT FALSE                                          | Marca o Perfil Admin Root (escrita só do seed) |
-| `is_assignable_triage`  | BOOLEAN      | Sim         | DEFAULT FALSE                                          | Flag de Atribuibilidade na triagem             |
-| `is_assignable_mapping` | BOOLEAN      | Sim         | DEFAULT FALSE                                          | Flag de Atribuibilidade no mapeamento          |
-| `created_at`            | TIMESTAMP    | Sim         | DEFAULT CURRENT_TIMESTAMP                              | Data e hora de criação do registro             |
-| `updated_at`            | TIMESTAMP    | Sim         | DEFAULT CURRENT_TIMESTAMP                              | Data e hora da última atualização registrada   |
+| Campo                   | Tipo         | Obrigatório | Restrição / Default                                    | Finalidade                                                    |
+| ----------------------- | ------------ | ----------- | ------------------------------------------------------ | ------------------------------------------------------------- |
+| `profile_id`            | INTEGER      | Sim         | Primary Key, auto increment                            | Identificador único do perfil                                 |
+| `name`                  | VARCHAR(60)  | Sim         | UNIQUE parcial (case-insensitive, só ativos), NOT NULL | Nome do perfil                                                |
+| `description`           | VARCHAR(255) | Não         | NULL permitido                                         | Descrição opcional do perfil                                  |
+| `is_active`             | BOOLEAN      | Sim         | DEFAULT TRUE                                           | Indica se o perfil está ativo                                 |
+| `is_root`               | BOOLEAN      | Sim         | DEFAULT FALSE                                          | Marca o Perfil Admin Root (escrita só do bootstrap de perfis) |
+| `is_assignable_triage`  | BOOLEAN      | Sim         | DEFAULT FALSE                                          | Flag de Atribuibilidade na triagem                            |
+| `is_assignable_mapping` | BOOLEAN      | Sim         | DEFAULT FALSE                                          | Flag de Atribuibilidade no mapeamento                         |
+| `created_at`            | TIMESTAMP    | Sim         | DEFAULT CURRENT_TIMESTAMP                              | Data e hora de criação do registro                            |
+| `updated_at`            | TIMESTAMP    | Sim         | DEFAULT CURRENT_TIMESTAMP                              | Data e hora da última atualização registrada                  |
 
 ### Restrições
 
@@ -146,11 +146,11 @@ A tabela `profile_permissions` guarda a composição de Permissões de cada Perf
 
 ### Composição dos perfis base
 
-A composição dos cinco perfis base é semeada por `014_base_profile_permissions.js`, que lê a matriz de referência de `src/shared/catalog/baseProfiles.ts` — nenhuma cópia das chaves ou dos vínculos na seed. A conta Admin Root é criada por `015_admin_root_account.js`, apenas se não existir Admin Root, a partir de `ADMIN_ROOT_EMAIL`/`ADMIN_ROOT_PASSWORD` (documentadas em `.env.example`).
+A composição dos cinco perfis base é aplicada pela migration de dados `20261201120000_apply_base_profiles.js`, que lê a matriz de referência de `src/shared/catalog/baseProfiles.ts` — nenhuma cópia das chaves ou dos vínculos na migration. A conta Admin Root é criada no boot da aplicação por `src/bootstrap/adminRootAccount.ts`, apenas se não existir Admin Root, a partir de `ADMIN_ROOT_EMAIL`/`ADMIN_ROOT_PASSWORD` (documentadas em `.env.example`).
 
-Três migrations de dados acompanham a Rodada 01 do RBAC: `20261125120000_backfill_rbac_dependencies.js` inclui as dependências de chave em perfis existentes (`request:create` → `request:track`, `request:assign` → `assignee_directory:read`, `user:manage` → `profile:read`), de forma idempotente; `20261125120100_remove_form_permission_grants.js` remove as concessões das chaves descontinuadas `form:read` e `form:manage`; `20261127120000_remove_analyst_assign_grant.js` remove `request:assign` do Perfil base Analista (atribuir passa a ser exclusivo de Administrador/Admin Root). Todas têm `down` no-op deliberado: remover concessões aditivas ou reconstruir um estado anterior não distinguível quebraria perfis legítimos.
+Cinco migrations de dados acompanham o RBAC: `20261125120000_backfill_rbac_dependencies.js` inclui as dependências de chave em perfis existentes (`request:create` → `request:track`, `request:assign` → `assignee_directory:read`, `user:manage` → `profile:read`), de forma idempotente; `20261125120100_remove_form_permission_grants.js` remove as concessões das chaves descontinuadas `form:read` e `form:manage`; `20261127120000_remove_analyst_assign_grant.js` remove `request:assign` do Perfil base Analista (atribuir passa a ser exclusivo de Administrador/Admin Root); `20261128120000_remove_analyst_audit_grant.js` remove `audit:read` do Analista; `20261201120000_apply_base_profiles.js` garante os cinco perfis base, a marca `is_root`, as flags de Atribuibilidade e a matriz de Permissões. Todas têm `down` no-op deliberado: remover concessões aditivas ou reconstruir um estado anterior não distinguível quebraria perfis legítimos.
 
-Essas três migrations precisam rodar **antes** de o código novo receber tráfego. `buildEffectivePermissions` falha alto para dependência ausente e para chave fora do catálogo, então perfis ainda sem as dependências (ou ainda com `form:*`) quebrariam `/auth/me`, login e `GET /profiles` até a migration ser aplicada. O deploy deve rodar a migration e só então liberar a aplicação.
+Essas migrations precisam rodar **antes** de o código novo receber tráfego. `buildEffectivePermissions` falha alto para dependência ausente e para chave fora do catálogo, então perfis ainda sem as dependências (ou ainda com `form:*`) quebrariam `/auth/me`, login e `GET /profiles` até a migration ser aplicada. O deploy deve rodar as migrations e só então liberar a aplicação.
 
 ## Tabela `users`
 
@@ -292,9 +292,9 @@ A atualização posterior de `updated_at` será responsabilidade da aplicação.
 
 Os perfis base são `Solicitante`, `Analista`, `Gestor`, `Administrador` e `Admin Root`; seus nomes em `profiles.name` são os rótulos de exibição retornados pela API.
 
-As linhas de perfil continuam sendo dados de referência; a composição de Permissões (chave + vínculo), a marca `is_root` e as flags de Atribuibilidade são (re)aplicadas de forma idempotente pela seed `014_base_profile_permissions.js`, a partir da matriz de referência em código (`src/shared/catalog/baseProfiles.ts`). O seed procura os perfis base por `lower(name)` e o Admin Root pela marca `is_root` — nunca pelo nome — e nunca cria uma segunda linha: não reativa nem altera `is_active`/nome de perfil existente e não remove concessões fora da matriz. A migration `20261123140000_rename_base_profile_names_to_display_labels.js` atualiza os nomes canônicos antigos para os rótulos de exibição.
+As linhas de perfil continuam sendo dados de referência; a composição de Permissões (chave + vínculo), a marca `is_root` e as flags de Atribuibilidade são (re)aplicadas de forma idempotente pela migration de dados `20261201120000_apply_base_profiles.js`, a partir da matriz de referência em código (`src/shared/catalog/baseProfiles.ts`). A aplicação procura os perfis base por `lower(name)` e o Admin Root pela marca `is_root` — nunca pelo nome — e nunca cria uma segunda linha: não reativa nem altera `is_active`/nome de perfil existente e não remove concessões fora da matriz. A migration `20261123140000_rename_base_profile_names_to_display_labels.js` atualiza os nomes canônicos antigos para os rótulos de exibição.
 
-A conta Admin Root é única e nasce apenas da seed `015_admin_root_account.js`, a partir das variáveis de ambiente `ADMIN_ROOT_EMAIL`/`ADMIN_ROOT_PASSWORD`/`ADMIN_ROOT_NAME`; nenhuma rota cria, promove, desativa, troca de perfil ou redefine a conta.
+A conta Admin Root é única e nasce no boot da aplicação (`src/bootstrap/adminRootAccount.ts`), a partir das variáveis de ambiente `ADMIN_ROOT_EMAIL`/`ADMIN_ROOT_PASSWORD`/`ADMIN_ROOT_NAME`; nenhuma rota cria, promove, desativa, troca de perfil ou redefine a conta.
 
 Essa decisão garante que qualquer ambiente que execute as migrations receba automaticamente os perfis necessários para o funcionamento inicial da aplicação.
 
@@ -334,6 +334,10 @@ As migrations devem ser executadas na seguinte ordem:
 7. `20261122120000_add_profile_audit_entity_type.js`
 8. `20261122120100_profiles_active_name_unique_ci.js`
 
+A matriz de referência dos perfis base é aplicada por
+`20261201120000_apply_base_profiles.js`, depois da criação de
+`profile_permissions` e do índice de unicidade de nome ativo.
+
 Essa ordem garante que a tabela `profiles` exista antes da inserção dos perfis iniciais e que os perfis estejam disponíveis antes da criação e utilização da relação com `users`.
 
 A ordem também favorece o rollback, pois a tabela `users` é removida antes da tentativa de remoção dos perfis de referência.
@@ -362,8 +366,9 @@ Antes da inserção, a migration consulta quais perfis já existem e insere some
 Esses são os valores históricos da migration. A migration
 `20261123140000_rename_base_profile_names_to_display_labels` renomeia os
 registros existentes para `Solicitante`, `Analista`, `Administrador` e `Gestor`;
-o seed cria esses mesmos rótulos em instalações novas. O Perfil Admin Root é
-criado pelo seed e identificado por `is_root`.
+a migration de dados `20261201120000_apply_base_profiles` cria esses mesmos
+rótulos em instalações novas. O Perfil Admin Root é criado por ela e
+identificado por `is_root`.
 
 Essa estratégia reduz o risco de duplicidades sem utilizar `ON CONFLICT`, mantendo compatibilidade com o PostgreSQL 18 utilizado atualmente no ambiente de desenvolvimento (`postgres:18-alpine`, conforme o `README.md`).
 

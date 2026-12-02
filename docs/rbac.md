@@ -228,7 +228,7 @@ Detalhes que costumam gerar bug:
 
 ## 4. Perfis base
 
-Os cinco perfis base são semeados com a matriz de referência; exclusão física não existe para nenhum perfil; a desativação segue a regra comum (bloqueada quando há usuários vinculados). O perfil Admin Root é identificado pela marca `is_root`, nunca pelo nome; existe no máximo uma conta com ele, e é o único com proteções próprias. `profile:manage` pode alterar a composição dentro das guardas de [`custom-roles.md`](./custom-roles.md).
+Os cinco perfis base recebem a matriz de referência pela migration de dados `20261201120000_apply_base_profiles.js`; exclusão física não existe para nenhum perfil; a desativação segue a regra comum (bloqueada quando há usuários vinculados). O perfil Admin Root é identificado pela marca `is_root`, nunca pelo nome; existe no máximo uma conta com ele, e é o único com proteções próprias. `profile:manage` pode alterar a composição dentro das guardas de [`custom-roles.md`](./custom-roles.md).
 
 ```text
 Admin Root
@@ -240,7 +240,7 @@ Solicitante  (perfil autenticado; ator externo, fora da hierarquia)
 
 A hierarquia define **o que cada perfil enxerga**, não herança de permissão: o Visualizador enxerga mais que o Analista e escreve menos. Permissão não se herda por posição.
 
-O perfil de leitura chama-se **Visualizador** — antes, _Gestor_. A renomeação é uma migration no banco, os seeds fazem lookup pelo nome atual e as trilhas de auditoria antigas preservam o nome da época.
+O perfil de leitura chama-se **Visualizador** — antes, _Gestor_. A renomeação é uma migration no banco, a migration de dados faz lookup pelo nome atual e as trilhas de auditoria antigas preservam o nome da época.
 
 Todos os perfis base recebem as três chaves de autoatendimento (`request:create`, `request:track`, `pending_item:respond`). A tabela abaixo destaca o que distingue cada perfil nas áreas internas.
 
@@ -312,7 +312,7 @@ Todo perfil base recebe `request:track` e `pending_item:respond` em `own`: qualq
 
 O Admin Root é o teto da gestão de contas, identificado pela marca `is_root`, nunca pelo nome. Ele tem as mesmas chaves do Administrador; a diferença não está no conjunto de chaves, e sim nas guardas de conta e de perfil:
 
-- a conta é única: o seed cria apenas se não existir Admin Root, nunca sobrescreve, e nenhuma rota cria, promove, desativa, troca de perfil ou redefine a conta;
+- a conta é única: o bootstrap de ambiente cria apenas se não existir Admin Root, nunca sobrescreve, e nenhuma rota cria, promove, desativa, troca de perfil ou redefine a conta;
 - gerencia qualquer conta, inclusive de autoridade igual; contas com o perfil Admin Root ficam fora de rota — e não existe uma segunda;
 - é o único que edita o perfil Admin Root, que não perde `profile:manage` nem é desativado;
 - não é atribuível: as flags `is_assignable_*` ficam desligadas.
@@ -497,7 +497,7 @@ Estas regras não são expressáveis como chave e continuam no código:
 - `queue:read` e `queue:export` são a própria Fila do ator: `assigned` inclui o Responsável da solicitação ou do Mapeamento corrente; `all` dispensa o filtro. A visibilidade da fila não amplia a custódia de notas usada na busca.
 - Sem escalação cobre chave e vínculo: o concedente não amplia o que possui (`all` > `assigned`; `own` fixo nas chaves de posse; `profile:manage` incluída).
 - Contas, por autoridade (§ 4.2): quem tem `user:manage` gerencia perfis estritamente abaixo; o Admin Root gerencia qualquer conta, inclusive de autoridade igual; contas com o perfil Admin Root ficam fora de rota; ninguém gerencia a própria conta pelas rotas administrativas.
-- O Admin Root é único: no máximo uma conta `is_root`, criada só pelo seed; o perfil não perde `profile:manage` nem é desativado, e não é atribuível.
+- O Admin Root é único: no máximo uma conta `is_root`, criada só pelo bootstrap de ambiente; o perfil não perde `profile:manage` nem é desativado, e não é atribuível.
 - Snapshots de auditoria guardam o nome do perfil vigente no momento do registro; trilhas antigas continuam exibindo _Gestor_.
 - Toda recusa auditável registra a _Tentativa_ com o motivo, sem revelar a existência de recurso que o ator não pode ver.
 

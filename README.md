@@ -148,7 +148,7 @@ npm run db:setup
 
 > Se o histórico de migrations estiver inválido (por exemplo, após migrations renomeadas ou removidas), recrie o banco de desenvolvimento com `npm run docker:db:reset` (remove o volume) e depois `npm run docker:db:setup`.
 
-Os perfis iniciais da aplicação são inseridos automaticamente pela migration `insert_initial_profiles`; a composição de Permissões, a marca de Admin Root e as flags de Atribuibilidade são aplicadas de forma idempotente pelo seed `014_base_profile_permissions.js`. A conta Admin Root nasce do seed `015_admin_root_account.js` a partir de `ADMIN_ROOT_EMAIL`/`ADMIN_ROOT_PASSWORD`/`ADMIN_ROOT_NAME` (sem essas variáveis, o seed apenas avisa e não cria a conta); ela nasce com troca de senha obrigatória no primeiro login.
+Os perfis iniciais da aplicação são inseridos automaticamente pela migration `insert_initial_profiles`; a composição de Permissões, a marca de Admin Root e as flags de Atribuibilidade são aplicadas de forma idempotente pela migration de dados `20261201120000_apply_base_profiles.js`, que lê a matriz de referência em `src/shared/catalog/baseProfiles.ts`. A conta Admin Root é criada no boot da aplicação a partir de `ADMIN_ROOT_EMAIL`/`ADMIN_ROOT_PASSWORD`/`ADMIN_ROOT_NAME` (sem essas variáveis, o bootstrap apenas avisa e não cria a conta); ela nasce com troca de senha obrigatória no primeiro login.
 
 Para desfazer o último lote de migrations:
 

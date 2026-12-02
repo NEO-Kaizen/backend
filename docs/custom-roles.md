@@ -8,20 +8,20 @@ Este documento descreve como os perfis são criados, editados e compostos. As ch
 
 ## 1. Perfil base × perfil customizado
 
-Um perfil é uma composição de permissões. Os cinco perfis base — _Solicitante_, _Analista_, _Visualizador_, _Administrador_ e _Admin Root_ — são semeados com a matriz de referência do `rbac.md`.
+Um perfil é uma composição de permissões. Os cinco perfis base — _Solicitante_, _Analista_, _Visualizador_, _Administrador_ e _Admin Root_ — são criados pela migration de dados `20261201120000_apply_base_profiles.js` com a matriz de referência do `rbac.md`.
 
 Perfis customizados nascem por rota e são compostos a partir das mesmas chaves do catálogo. O cliente cria perfis, não capabilities: uma chave nova continua exigindo código, um ponto de verificação no serviço e uma affordance no frontend.
 
 | Propriedade         | Perfil base                                                                    | Perfil customizado                              |
 | ------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------- |
-| Origem              | seed                                                                           | rota `POST /profiles`                           |
+| Origem              | migration de dados                                                             | rota `POST /profiles`                           |
 | Composição          | matriz de referência do `rbac.md`                                              | escolhida pelo editor                           |
 | Desativação         | permitida quando não houver usuários vinculados (Admin Root: proteção própria) | permitida quando não houver usuários vinculados |
 | Chaves              | subconjunto da matriz de referência                                            | subconjunto escolhido no editor                 |
-| Atribuibilidade     | flags do seed                                                                  | flags explícitas, validadas pelo predicado      |
-| Conta de Admin Root | criada apenas pelo seed                                                        | não se aplica                                   |
+| Atribuibilidade     | flags da matriz                                                                | flags explícitas, validadas pelo predicado      |
+| Conta de Admin Root | bootstrap de ambiente no boot                                                  | não se aplica                                   |
 
-O _Admin Root_ é identificado pela marca `is_root`, nunca pelo nome: a conta é única, nasce só do seed e fica fora de rota.
+O _Admin Root_ é identificado pela marca `is_root`, nunca pelo nome: a conta é única, nasce do bootstrap de ambiente e fica fora de rota.
 
 O perfil `Solicitante` é a composição mínima de autoatendimento: `request:create` global, `request:track` em `own` e `pending_item:respond` em `own`. Ele não tem nenhuma chave interna. Um perfil customizado com as três chaves de autoatendimento e nenhuma chave interna é um Solicitante autenticado.
 
@@ -115,7 +115,7 @@ A ordem da composição é a ordem do catálogo, para o contrato ser determinís
 Toda edição de perfil passa pelo servidor. As guardas abaixo não são sugestões de interface: são validações de serviço.
 
 1. **Sem escalação.** Um perfil só recebe chaves que o ator possui — `profile:manage` incluída — e vínculo nunca mais amplo que o do concedente: `all` > `assigned`; `own` é fixo nas chaves de posse. O editor não consegue conceder o que não tem.
-2. **Perfil Admin Root protegido.** O perfil Admin Root é identificado por `is_root`, nunca pelo nome. Só o Admin Root o edita; ele não perde `profile:manage` nem é desativado. A conta é única, nasce só do seed e fica fora de rota.
+2. **Perfil Admin Root protegido.** O perfil Admin Root é identificado por `is_root`, nunca pelo nome. Só o Admin Root o edita; ele não perde `profile:manage` nem é desativado. A conta é única, nasce do bootstrap de ambiente e fica fora de rota.
 3. **Exclusão física não existe.** Nenhum perfil — base ou customizado — é excluído fisicamente; a desativação segue a guarda 4 para todos, salvo o Admin Root (guarda 2).
 4. **Perfil com usuários.** Não é desativado sem a realocação dos usuários para outro perfil.
 5. **Dependências de chave.** As dependências estão na § 1.7 do `rbac.md`: `*:manage` exige `*:read`; `request:create` exige `request:track`; `request:assign` exige `assignee_directory:read`; `request:status_override` exige `request:status_change`; `user:manage` exige `profile:read`; `pending_item:respond` exige `request:track`. `request:track` e `pending_item:respond` só aceitam `own`. As flags `is_assignable_triage` e `is_assignable_mapping` exigem o predicado de chaves de trabalho da § 1.4 do `rbac.md`.
