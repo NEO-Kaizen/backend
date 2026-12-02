@@ -27,7 +27,7 @@ vi.mock("../../src/database/conection.ts", async () => {
 
 vi.mock("../../src/modules/auth/auth.repository.ts", () => ({
   getAuthState: vi.fn(),
-  listUserPermissions: vi.fn(),
+  listProfilePermissions: vi.fn(),
 }));
 
 vi.mock("../../src/modules/portalConfig/portalConfig.repository.ts", () => ({
@@ -74,7 +74,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   // Sessões destes testes são do Perfil Analista: as chaves internas usadas
   // pelas rotas (request:write, request:status_change) vêm da matriz real.
-  vi.mocked(authRepository.listUserPermissions).mockResolvedValue(permissionRowsFor("Analista"));
+  vi.mocked(authRepository.listProfilePermissions).mockResolvedValue(permissionRowsFor("Analista"));
 });
 
 afterEach(() => {

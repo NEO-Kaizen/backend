@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { hashPassword } from "../../src/shared/utils/passwordHandler.ts";
-import { makeAuthUser } from "../helpers/factories.ts";
+import { makeAuthState, makeAuthUser } from "../helpers/factories.ts";
 import { fakeDbState, resetFakeDb } from "../helpers/fakeDb.ts";
 
 vi.mock("../../src/database/conection.ts", async () => {
@@ -12,6 +12,7 @@ vi.mock("../../src/modules/auth/auth.repository.ts", () => ({
   findUserByEmail: vi.fn(),
   findUserById: vi.fn(),
   getAuthState: vi.fn(),
+  listProfilePermissions: vi.fn(),
   listUserPermissions: vi.fn(),
   changePassword: vi.fn(),
 }));
@@ -94,8 +95,10 @@ describe("auth.service.authenticate", () => {
 
 describe("auth.service.getSessionUser", () => {
   it("devolve a sessão do usuário ativo", async () => {
-    vi.mocked(authRepository.findUserById).mockResolvedValue(makeAuthUser({ user_id: 7 }));
-    vi.mocked(authRepository.listUserPermissions).mockResolvedValue([
+    vi.mocked(authRepository.getAuthState).mockResolvedValue(
+      makeAuthState({ profile_name: "Analista" }),
+    );
+    vi.mocked(authRepository.listProfilePermissions).mockResolvedValue([
       { permission_key: "request:create", custody: "global" },
       { permission_key: "request:track", custody: "own" },
     ]);
@@ -105,15 +108,29 @@ describe("auth.service.getSessionUser", () => {
     expect(result.profile).toEqual({ id: "2", name: "Analista", isRoot: false });
   });
 
+  it("usa o cache do estado e das Permissões na segunda leitura", async () => {
+    vi.mocked(authRepository.getAuthState).mockResolvedValue(makeAuthState());
+    vi.mocked(authRepository.listProfilePermissions).mockResolvedValue([
+      { permission_key: "request:track", custody: "own" },
+    ]);
+
+    await authService.getSessionUser(7);
+    await authService.getSessionUser(7);
+
+    expect(authRepository.getAuthState).toHaveBeenCalledTimes(1);
+    expect(authRepository.listProfilePermissions).toHaveBeenCalledTimes(1);
+    expect(authRepository.findUserById).not.toHaveBeenCalled();
+  });
+
   it("rejeita usuário inexistente, inativo ou com perfil inativo", async () => {
-    vi.mocked(authRepository.findUserById).mockResolvedValue(undefined);
+    vi.mocked(authRepository.getAuthState).mockResolvedValue(undefined);
     await expect(authService.getSessionUser(1)).rejects.toMatchObject({ statusCode: 401 });
 
-    vi.mocked(authRepository.findUserById).mockResolvedValue(makeAuthUser({ is_active: false }));
+    vi.mocked(authRepository.getAuthState).mockResolvedValue(makeAuthState({ is_active: false }));
     await expect(authService.getSessionUser(1)).rejects.toMatchObject({ statusCode: 401 });
 
-    vi.mocked(authRepository.findUserById).mockResolvedValue(
-      makeAuthUser({ profile_is_active: false }),
+    vi.mocked(authRepository.getAuthState).mockResolvedValue(
+      makeAuthState({ profile_is_active: false }),
     );
     await expect(authService.getSessionUser(1)).rejects.toMatchObject({
       statusCode: 401,

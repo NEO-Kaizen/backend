@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { hashPassword } from "../../src/shared/utils/passwordHandler.ts";
+import { clearAllCaches } from "../../src/shared/cache/appCache.ts";
 import { makeAuthState, makeAuthUser, makeSessionResponse } from "../helpers/factories.ts";
 import { resetFakeDb } from "../helpers/fakeDb.ts";
 import {
@@ -20,7 +21,7 @@ vi.mock("../../src/modules/auth/auth.repository.ts", () => ({
   findUserByEmail: vi.fn(),
   findUserById: vi.fn(),
   getAuthState: vi.fn(),
-  listUserPermissions: vi.fn(),
+  listProfilePermissions: vi.fn(),
   changePassword: vi.fn(),
 }));
 
@@ -60,7 +61,11 @@ async function mockCurrentUser() {
   passwordHash = passwordHash || (await hashPassword(PASSWORD));
 
   vi.mocked(authRepository.getAuthState).mockImplementation(async () =>
-    makeAuthState({ password_changed_at: currentPasswordChangedAt }),
+    makeAuthState({
+      email: "maria@neo.com",
+      profile_name: "Analista",
+      password_changed_at: currentPasswordChangedAt,
+    }),
   );
   vi.mocked(authRepository.findUserByEmail).mockImplementation(async () =>
     makeAuthUser({ email: "maria@neo.com", password_hash: passwordHash }),
@@ -68,7 +73,7 @@ async function mockCurrentUser() {
   vi.mocked(authRepository.findUserById).mockImplementation(async () =>
     makeAuthUser({ email: "maria@neo.com", password_hash: passwordHash }),
   );
-  vi.mocked(authRepository.listUserPermissions).mockResolvedValue([
+  vi.mocked(authRepository.listProfilePermissions).mockResolvedValue([
     { permission_key: "request:create", custody: "global" },
     { permission_key: "request:track", custody: "own" },
   ]);
@@ -139,8 +144,11 @@ describe("E2E — fluxo de autenticação", () => {
     await client.post("/auth/login", { email: "maria@neo.com", password: PASSWORD });
     expect((await client.get("/auth/me")).status).toBe(200);
 
-    // Simula redefinição de senha por outro caminho (admin reset).
+    // Simula redefinição de senha por outro caminho (admin reset). A escrita
+    // in-app invalida a chave; mudanças externas ao processo ficam limitadas
+    // pelo TTL de 15s — aqui limpamos o cache para exercitar a revogação.
     currentPasswordChangedAt = T1;
+    clearAllCaches();
 
     const revoked = await client.get("/auth/me");
     expectErrorEnvelope(revoked, {

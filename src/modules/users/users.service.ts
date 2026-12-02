@@ -38,6 +38,7 @@ import type {
 } from "../DTOs/users/UserProfileResponse.dto.ts";
 import type { UpdateProfilePayload } from "../DTOs/users/UpdateProfileRequest.dto.ts";
 import { toProfileReference } from "../../shared/types/profile.ts";
+import { invalidateAuthState } from "../auth/auth.cache.ts";
 import * as repository from "./users.repository.ts";
 
 const AVATAR_DIR = "avatars";
@@ -420,6 +421,8 @@ export async function changeUserStatus(
     });
   });
 
+  invalidateAuthState(id);
+
   return { id: String(id), isActive: payload.isActive };
 }
 
@@ -457,6 +460,8 @@ export async function resetPassword(
       changeOrigin: CHANGE_ORIGIN_ADMIN,
     });
   });
+
+  invalidateAuthState(id);
 
   return { id: String(id), temporaryPassword };
 }
@@ -638,6 +643,8 @@ export async function updateMyProfile(
     });
   });
 
+  invalidateAuthState(userId);
+
   return getMyProfile(userId);
 }
 
@@ -784,6 +791,8 @@ export async function updateUser(
     }
     throw error;
   }
+
+  invalidateAuthState(id);
 
   const updated = await repository.findUserProfile(id);
   if (!updated) {

@@ -26,6 +26,7 @@ import { CORE_STATUS_IDS } from "../../shared/types/portalConfig.ts";
 import type { SystemSettingsRow } from "../../shared/types/systemSettings.ts";
 import { themeFromRow, themeToColumns } from "./portalConfig.mappers.ts";
 import * as repository from "./portalConfig.repository.ts";
+import { getCachedPortalConfig, invalidatePortalConfigCache } from "./portalConfig.cache.ts";
 import type { PortalConfigResponse } from "../DTOs/portalConfig/PortalConfigResponse.dto.ts";
 
 // ---------------------------------------------------------------------------
@@ -112,6 +113,11 @@ export async function getReadableSections(
 // ---------------------------------------------------------------------------
 
 export async function getPortalConfig(): Promise<PortalConfigResponse> {
+  return getCachedPortalConfig(loadPortalConfig);
+}
+
+/** Composição fresca — só executada quando a chave `portal:config` não está em cache. */
+async function loadPortalConfig(): Promise<PortalConfigResponse> {
   const [settings, themeRow, categories, statuses, criteria] = await Promise.all([
     repository.getSettingsRow(),
     repository.getThemeRow(),
@@ -152,7 +158,7 @@ export async function updateAccess(
   solicitationMode: SolicitationMode,
   userId: number,
 ): Promise<AccessSection> {
-  return db.transaction(async (trx) => {
+  const result = await db.transaction(async (trx) => {
     await repository.lockSettings(trx);
 
     const settings = await repository.getSettingsRow(trx);
@@ -171,6 +177,10 @@ export async function updateAccess(
 
     return { solicitationMode };
   });
+
+  invalidatePortalConfigCache();
+
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -181,7 +191,7 @@ export async function updateIdentity(
   fields: { platformName?: string; protocolMask?: string },
   userId: number,
 ): Promise<IdentitySection> {
-  return db.transaction(async (trx) => {
+  const result = await db.transaction(async (trx) => {
     await repository.lockSettings(trx);
 
     const settings = await repository.getSettingsRow(trx);
@@ -209,6 +219,10 @@ export async function updateIdentity(
 
     return newValue;
   });
+
+  invalidatePortalConfigCache();
+
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -219,7 +233,7 @@ export async function updateTheme(
   themeSection: ThemeSection,
   userId: number,
 ): Promise<ThemeSection> {
-  return db.transaction(async (trx) => {
+  const result = await db.transaction(async (trx) => {
     await repository.lockSettings(trx);
     await repository.lockTheme(trx);
 
@@ -240,6 +254,10 @@ export async function updateTheme(
 
     return themeSection;
   });
+
+  invalidatePortalConfigCache();
+
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -250,7 +268,7 @@ export async function updateAssetsUrl(
   patch: PortalAssetsPatch,
   userId: number,
 ): Promise<AssetsSection> {
-  return db.transaction(async (trx) => {
+  const result = await db.transaction(async (trx) => {
     await repository.lockSettings(trx);
 
     const settings = await repository.getSettingsRow(trx);
@@ -272,6 +290,10 @@ export async function updateAssetsUrl(
 
     return newValue;
   });
+
+  invalidatePortalConfigCache();
+
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -282,7 +304,7 @@ export async function updateCategories(
   categories: PortalCategory[],
   userId: number,
 ): Promise<CategoriesSection> {
-  return db.transaction(async (trx) => {
+  const result = await db.transaction(async (trx) => {
     await repository.lockSettings(trx);
 
     const prevRows = await repository.listCategories(trx);
@@ -306,6 +328,10 @@ export async function updateCategories(
 
     return { categories };
   });
+
+  invalidatePortalConfigCache();
+
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -316,7 +342,7 @@ export async function updateStatuses(
   statuses: PortalStatusPatch[],
   userId: number,
 ): Promise<StatusesSection> {
-  return db.transaction(async (trx) => {
+  const result = await db.transaction(async (trx) => {
     await repository.lockSettings(trx);
 
     const prevRows = await repository.listStatuses(trx);
@@ -398,6 +424,10 @@ export async function updateStatuses(
       })),
     };
   });
+
+  invalidatePortalConfigCache();
+
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -408,7 +438,7 @@ export async function updateCriteriaWeights(
   weights: PrioritizationWeights,
   userId: number,
 ): Promise<PrioritizationWeightsSection> {
-  return db.transaction(async (trx) => {
+  const result = await db.transaction(async (trx) => {
     await repository.lockSettings(trx);
 
     const prevRows = await repository.listCriteria(trx);
@@ -432,4 +462,8 @@ export async function updateCriteriaWeights(
 
     return { prioritizationWeights: weights };
   });
+
+  invalidatePortalConfigCache();
+
+  return result;
 }

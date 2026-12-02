@@ -28,7 +28,7 @@ vi.mock("../../src/database/conection.ts", async () => {
 
 vi.mock("../../src/modules/auth/auth.repository.ts", () => ({
   getAuthState: vi.fn(),
-  listUserPermissions: vi.fn(),
+  listProfilePermissions: vi.fn(),
 }));
 
 // O fakeDb cobre apenas a escrita da auditoria; o snapshot do Perfil do ator
@@ -122,7 +122,7 @@ beforeEach(() => {
 
   // Defaults realistas: o Administrador (id 1) é o ator; as linhas de conta
   // apontam para o Perfil Solicitante, salvo quando o teste define outro alvo.
-  vi.mocked(authRepository.listUserPermissions).mockResolvedValue(
+  vi.mocked(authRepository.listProfilePermissions).mockResolvedValue(
     permissionRowsFor("Administrador"),
   );
   vi.mocked(repository.findUserById).mockImplementation(async (id) =>
@@ -161,7 +161,9 @@ async function session(
       profile_id: PROFILE_IDS[profileLabel] as number,
     }),
   );
-  vi.mocked(authRepository.listUserPermissions).mockResolvedValue(permissionRowsFor(profileLabel));
+  vi.mocked(authRepository.listProfilePermissions).mockResolvedValue(
+    permissionRowsFor(profileLabel),
+  );
 
   return { cookie: `session_id=${makeToken()}` };
 }

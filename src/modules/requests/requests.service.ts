@@ -29,7 +29,7 @@ import type {
   RequesterRequestDetails,
   TrackingDetailsResponse,
 } from "../DTOs/requests/RequestTracking.dto.ts";
-import { getSolicitationMode } from "../portalConfig/portalConfig.repository.ts";
+import { getCachedSolicitationMode } from "../portalConfig/portalConfig.cache.ts";
 import { normalizeEmail, normalizeName } from "../../shared/utils/normalizeIdentity.ts";
 import type { SavedAttachment } from "../../shared/storage/fileStorage.ts";
 import { removeFiles } from "../../shared/storage/fileStorage.ts";
@@ -770,7 +770,7 @@ async function getPublicTracking(
   protocol: string,
   identity: { name: string; email: string } | null,
 ): Promise<TrackingDetailsResponse> {
-  const mode = await getSolicitationMode();
+  const mode = await getCachedSolicitationMode();
 
   if (mode !== "PUBLIC") {
     throw new AppError("Verificação indisponível no modo atual", 403);
