@@ -10,6 +10,11 @@ O acompanhamento aplica a própria checagem de modo; a verificação de identida
 responde indisponível em `AUTHENTICATED`. A exceção é o detalhe público antigo,
 que em `PUBLIC` aceita apenas o protocolo por compatibilidade.
 
+Um cookie de sessão inválido, expirado ou revogado é tratado como ausência de
+sessão no modo `PUBLIC`: o cookie é descartado na resposta e a rota segue pelo
+fluxo público. Isso evita que uma sessão antiga (por exemplo, após troca de
+senha ou rotação de segredo) bloqueie a criação ou o acompanhamento anônimo.
+
 > **Dívida:** as rotas de pendências não consultam o modo. Em `AUTHENTICATED`,
 > uma identidade pública previamente validada ainda consegue listar, responder e
 > anexar pendências. Ver [`README.md`](README.md).

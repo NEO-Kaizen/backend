@@ -46,8 +46,10 @@ function makeReq(overrides: Partial<FakeRequest> = {}): Request {
   } as unknown as Request;
 }
 
-function makeRes(): Response {
-  return {} as Response;
+type FakeResponse = Response & { clearCookie: ReturnType<typeof vi.fn> };
+
+function makeRes(): FakeResponse {
+  return { clearCookie: vi.fn() } as unknown as FakeResponse;
 }
 
 type NextSpy = ReturnType<typeof vi.fn> & NextFunction;
@@ -336,6 +338,38 @@ describe("requesterDualAuth", () => {
     expect(next).toHaveBeenCalledOnce();
     expect(next).toHaveBeenCalledWith();
   });
+
+  it("com cookie inválido, cai para a identidade pública e limpa o cookie", async () => {
+    const next = makeNext();
+    const res = makeRes();
+    const req = makeReq({
+      cookies: { session_id: makeTamperedToken() },
+      headers: {
+        "x-requester-identity": JSON.stringify({ name: "Maria", email: "maria@neo.com" }),
+      },
+      params: { protocol: "MAAT-ABCD-EFGH" },
+    });
+
+    await requesterDualAuth(req, res, next);
+
+    expect(next).toHaveBeenCalledOnce();
+    expect(next).toHaveBeenCalledWith();
+    expect(req.requesterIdentity).toEqual({ name: "Maria", email: "maria@neo.com" });
+    expect(res.clearCookie).toHaveBeenCalledWith("session_id", { httpOnly: true });
+  });
+
+  it("com cookie inválido e sem identidade, pede a validação pública", async () => {
+    const next = makeNext();
+    const res = makeRes();
+
+    await requesterDualAuth(makeReq({ cookies: { session_id: makeTamperedToken() } }), res, next);
+
+    expectNextError(next, {
+      statusCode: 401,
+      message: "Valide seus dados para acompanhar esta solicitação.",
+    });
+    expect(res.clearCookie).toHaveBeenCalledWith("session_id", { httpOnly: true });
+  });
 });
 
 describe("requireAccessMode", () => {
@@ -348,6 +382,35 @@ describe("requireAccessMode", () => {
     expect(next).toHaveBeenCalledOnce();
     expect(next).toHaveBeenCalledWith();
     expect(req.accessMode).toBe("PUBLIC");
+  });
+
+  it("modo PUBLIC com cookie inválido segue anonimamente e limpa o cookie", async () => {
+    vi.mocked(portalConfigRepository.getSolicitationMode).mockResolvedValue("PUBLIC");
+    const next = makeNext();
+    const res = makeRes();
+    const req = makeReq({ cookies: { session_id: makeTamperedToken() } });
+
+    await requireAccessMode()(req, res, next);
+
+    expect(next).toHaveBeenCalledOnce();
+    expect(next).toHaveBeenCalledWith();
+    expect(req.accessMode).toBe("PUBLIC");
+    expect(req.user).toBeUndefined();
+    expect(res.clearCookie).toHaveBeenCalledWith("session_id", { httpOnly: true });
+  });
+
+  it("modo PUBLIC propaga erro que não seja de autenticação", async () => {
+    vi.mocked(portalConfigRepository.getSolicitationMode).mockResolvedValue("PUBLIC");
+    vi.mocked(authRepository.getAuthState).mockRejectedValue(new Error("db indisponível"));
+    const next = makeNext();
+    const res = makeRes();
+    const req = makeReq({ cookies: { session_id: makeToken() } });
+
+    await requireAccessMode()(req, res, next);
+
+    expect(next).toHaveBeenCalledOnce();
+    expect(next.mock.calls[0]?.[0]).toBeInstanceOf(Error);
+    expect(res.clearCookie).not.toHaveBeenCalled();
   });
 
   it("modo AUTHENTICATED delega ao authMiddleware (401 sem cookie)", async () => {

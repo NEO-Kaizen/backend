@@ -4,11 +4,11 @@
 
 ## Resumo
 
-- Arquivos-fonte analisados: **204**.
+- Arquivos-fonte analisados: **205**.
 - Tipos nomeados: **404** — 277 interfaces, 124 aliases `type`, 3 classes e 0 enums.
-- Declarações sem anotação explícita: **2453** — 1788 variáveis, 327 parâmetros e 338 retornos de funções/métodos.
+- Declarações sem anotação explícita: **2456** — 1790 variáveis, 327 parâmetros e 339 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **50**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
-- Arquivos com pelo menos uma declaração sem anotação: **157**; arquivos sem ocorrências são omitidos das seções 2 e 3.
+- Arquivos com pelo menos uma declaração sem anotação: **158**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
 ## Como interpretar
@@ -7220,10 +7220,10 @@ interface GroupedIssues {
 
 ### [src/shared/middleware/accessMode.ts](../src/shared/middleware/accessMode.ts)
 
-- L7 — variável: `COOKIE_NAME`
-- L24 — retorno da função: `requireAccessMode()`
-- L32 — variável: `error`
-- L39 — variável: `hasSessionCookie`
+- L8 — variável: `COOKIE_NAME`
+- L27 — retorno da função: `requireAccessMode()`
+- L35 — variável: `error`
+- L56 — variável: `authError`
 
 ### [src/shared/middleware/auth.ts](../src/shared/middleware/auth.ts)
 
@@ -7237,10 +7237,16 @@ interface GroupedIssues {
 - L66 — variável: `currentPasswordChangedAt`
 - L85 — variável: `error`
 
+### [src/shared/middleware/authAttempt.ts](../src/shared/middleware/authAttempt.ts)
+
+- L16 — retorno da função: `<anônima>()`
+
 ### [src/shared/middleware/dualAuth.ts](../src/shared/middleware/dualAuth.ts)
 
-- L24 — variável: `hasCookie`
-- L31 — variável: `identity`
+- L7 — variável: `COOKIE_NAME`
+- L29 — variável: `hasCookie`
+- L32 — variável: `authError`
+- L49 — variável: `identity`
 
 ### [src/shared/middleware/errorHandler.ts](../src/shared/middleware/errorHandler.ts)
 

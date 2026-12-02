@@ -100,6 +100,8 @@ O termo _Solicitante_ cobre dois casos que não são o mesmo ator:
 
 A porta pública existe apenas porque não há ator: sem sessão, não há perfil nem chave para avaliar, e ela só opera no modo `PUBLIC`. Com sessão, qualquer perfil é um Solicitante **por chaves** — o Administrador que abre uma solicitação vê a própria solicitação exatamente como o perfil Solicitante, não como a porta pública. A sessão decide qual porta o ator usa; o modo de acesso decide se a porta pública é permitida.
 
+Um cookie inválido, expirado ou revogado não conta como sessão: no modo `PUBLIC` ele é descartado e o ator segue pela porta pública. A sessão só decide a porta quando o token é válido.
+
 O perfil `Solicitante` não é um caso fora do RBAC: ele é a composição de `request:create`, `request:track` e `pending_item:respond`, sem nenhuma chave interna.
 
 ### 1.7 Dependências de chave
