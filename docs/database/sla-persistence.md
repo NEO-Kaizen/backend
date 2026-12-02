@@ -14,35 +14,35 @@ Domínio novo `sla`, dono de suas tabelas e migrations (ADR-0004). Chaves UUID v
 
 ## Visão geral
 
-| Tabela | Finalidade |
-| --- | --- |
-| `sla_policies` | A política |
-| `sla_calendars` | Calendário reutilizável, com fuso |
-| `sla_calendar_hours` | Jornada semanal |
-| `sla_calendar_exceptions` | Feriados e exceções |
-| `sla_stages` | Trechos da política |
-| `sla_stage_statuses` | Status que pertencem ao Trecho |
-| `sla_targets` | Matriz de prazos (Trecho × Prioridade) |
-| `sla_alert_rules` | Limiares e destinatários |
-| `sla_policy_categories` | Associação opcional por Categoria |
-| `sla_clocks` | Relógio por solicitação e Trecho |
-| `sla_pauses` | Pausas do relógio |
-| `sla_alerts_sent` | Alertas emitidos (idempotência) |
-| `status_transitions` | Histórico de transições de Status (ADR-0010) |
+| Tabela                    | Finalidade                                   |
+| ------------------------- | -------------------------------------------- |
+| `sla_policies`            | A política                                   |
+| `sla_calendars`           | Calendário reutilizável, com fuso            |
+| `sla_calendar_hours`      | Jornada semanal                              |
+| `sla_calendar_exceptions` | Feriados e exceções                          |
+| `sla_stages`              | Trechos da política                          |
+| `sla_stage_statuses`      | Status que pertencem ao Trecho               |
+| `sla_targets`             | Matriz de prazos (Trecho × Prioridade)       |
+| `sla_alert_rules`         | Limiares e destinatários                     |
+| `sla_policy_categories`   | Associação opcional por Categoria            |
+| `sla_clocks`              | Relógio por solicitação e Trecho             |
+| `sla_pauses`              | Pausas do relógio                            |
+| `sla_alerts_sent`         | Alertas emitidos (idempotência)              |
+| `status_transitions`      | Histórico de transições de Status (ADR-0010) |
 
 ## Tabela `sla_policies`
 
-| Campo | Tipo | Restrição / Default |
-| --- | --- | --- |
-| `policy_id` | UUID | PK, `gen_random_uuid()` |
-| `name` | VARCHAR | NOT NULL, `uk_sla_policies_name` |
-| `description` | TEXT | NULL permitido |
-| `calendar_id` | UUID | FK `sla_calendars` (RESTRICT) |
-| `is_active` | BOOLEAN | NOT NULL, DEFAULT TRUE |
-| `is_default` | BOOLEAN | NOT NULL, DEFAULT FALSE |
-| `policy_version` | INTEGER | NOT NULL, DEFAULT 1 |
-| `created_at` | TIMESTAMPTZ | DEFAULT `CURRENT_TIMESTAMP` |
-| `updated_at` | TIMESTAMPTZ | NULL permitido |
+| Campo            | Tipo        | Restrição / Default              |
+| ---------------- | ----------- | -------------------------------- |
+| `policy_id`      | UUID        | PK, `gen_random_uuid()`          |
+| `name`           | VARCHAR     | NOT NULL, `uk_sla_policies_name` |
+| `description`    | TEXT        | NULL permitido                   |
+| `calendar_id`    | UUID        | FK `sla_calendars` (RESTRICT)    |
+| `is_active`      | BOOLEAN     | NOT NULL, DEFAULT TRUE           |
+| `is_default`     | BOOLEAN     | NOT NULL, DEFAULT FALSE          |
+| `policy_version` | INTEGER     | NOT NULL, DEFAULT 1              |
+| `created_at`     | TIMESTAMPTZ | DEFAULT `CURRENT_TIMESTAMP`      |
+| `updated_at`     | TIMESTAMPTZ | NULL permitido                   |
 
 - `policy_version` é incrementada a cada edição e é congelada no relógio no início do Trecho (ADR-0012).
 - índice único parcial para garantir no máximo uma política padrão ativa.
@@ -50,11 +50,11 @@ Domínio novo `sla`, dono de suas tabelas e migrations (ADR-0004). Chaves UUID v
 
 ## Tabela `sla_calendars`
 
-| Campo | Tipo | Restrição / Default |
-| --- | --- | --- |
-| `calendar_id` | UUID | PK |
-| `name` | VARCHAR | NOT NULL, único |
-| `timezone` | VARCHAR | NOT NULL, DEFAULT `America/Sao_Paulo` |
+| Campo         | Tipo    | Restrição / Default                   |
+| ------------- | ------- | ------------------------------------- |
+| `calendar_id` | UUID    | PK                                    |
+| `name`        | VARCHAR | NOT NULL, único                       |
+| `timezone`    | VARCHAR | NOT NULL, DEFAULT `America/Sao_Paulo` |
 
 O calendário é reutilizável: várias políticas podem apontar para o mesmo `calendar_id`.
 
@@ -73,11 +73,11 @@ O calendário é reutilizável: várias políticas podem apontar para o mesmo `c
 
 ## Tabela `sla_targets`
 
-| Campo | Tipo | Restrição |
-| --- | --- | --- |
-| `stage_id` | UUID | FK `sla_stages` |
-| `priority_id` | INTEGER | FK `priorities.priority_id`, NULL = "Sem prioridade" |
-| `target_minutes` | INTEGER | CHECK > 0 |
+| Campo            | Tipo    | Restrição                                            |
+| ---------------- | ------- | ---------------------------------------------------- |
+| `stage_id`       | UUID    | FK `sla_stages`                                      |
+| `priority_id`    | INTEGER | FK `priorities.priority_id`, NULL = "Sem prioridade" |
+| `target_minutes` | INTEGER | CHECK > 0                                            |
 
 - `ck_sla_targets_target_minutes_positive`.
 - UNIQUE por `(stage_id, priority_id)` com tratamento explícito de NULL (`UNIQUE NULLS NOT DISTINCT` ou índice único parcial `WHERE priority_id IS NULL`), para permitir uma única linha "Sem prioridade" por Trecho.
@@ -93,19 +93,19 @@ O calendário é reutilizável: várias políticas podem apontar para o mesmo `c
 
 ## Tabela `sla_clocks`
 
-| Campo | Tipo | Finalidade |
-| --- | --- | --- |
-| `clock_id` | UUID | PK |
-| `request_id` | BIGINT | FK `requests.request_id` |
-| `cycle` | INTEGER | Ciclo de SLA (reabertura incrementa) |
-| `stage_key` | VARCHAR | Trecho corrente |
-| `policy_id` | UUID | Política resolvida no início do Ciclo |
-| `policy_version` | INTEGER | Versão congelada (snapshot) |
-| `target_minutes` | INTEGER | Prazo-alvo congelado (snapshot) |
-| `started_at` | TIMESTAMPTZ | Início do Trecho |
-| `ended_at` | TIMESTAMPTZ | Fim do Trecho |
-| `consumed_minutes` | INTEGER | Consumo materializado |
-| `state` | ENUM | `parado`/`correndo`/`pausado`/`encerrado` |
+| Campo              | Tipo        | Finalidade                                |
+| ------------------ | ----------- | ----------------------------------------- |
+| `clock_id`         | UUID        | PK                                        |
+| `request_id`       | BIGINT      | FK `requests.request_id`                  |
+| `cycle`            | INTEGER     | Ciclo de SLA (reabertura incrementa)      |
+| `stage_key`        | VARCHAR     | Trecho corrente                           |
+| `policy_id`        | UUID        | Política resolvida no início do Ciclo     |
+| `policy_version`   | INTEGER     | Versão congelada (snapshot)               |
+| `target_minutes`   | INTEGER     | Prazo-alvo congelado (snapshot)           |
+| `started_at`       | TIMESTAMPTZ | Início do Trecho                          |
+| `ended_at`         | TIMESTAMPTZ | Fim do Trecho                             |
+| `consumed_minutes` | INTEGER     | Consumo materializado                     |
+| `state`            | ENUM        | `parado`/`correndo`/`pausado`/`encerrado` |
 
 - UNIQUE por `(request_id, cycle, stage_key)`.
 - `consumed_minutes` é recomputado do zero a partir de `status_transitions` + `sla_pauses` na mesma transação de escrita, com lock de linha no relógio; job de reconciliação não altera a leitura.
