@@ -4,6 +4,7 @@ import { BASE_PROFILES } from "../../src/shared/catalog/baseProfiles.ts";
 import {
   makeAuthState,
   makeCreateRequestResponse,
+  makeExpiredToken,
   makeRequestPayload,
   makeToken,
   makeTrackingResponse,
@@ -96,6 +97,12 @@ function formWithPayload(payload: unknown): FormData {
   return form;
 }
 
+function expectSessionCookieCleared(response: { headers: Headers }): void {
+  expect(response.headers.getSetCookie().some((cookie) => cookie.startsWith("session_id=;"))).toBe(
+    true,
+  );
+}
+
 describe("E2E — rotas de solicitação (modo PUBLIC)", () => {
   it("exige o parâmetro email na listagem pública", async () => {
     publicMode();
@@ -149,6 +156,77 @@ describe("E2E — rotas de solicitação (modo PUBLIC)", () => {
     expect(service.getTracking).toHaveBeenCalledWith(PROTOCOL, {
       user: undefined,
       requesterIdentity: { name: "Maria", email: "maria@neo.com" },
+    });
+  });
+
+  it("ignora cookie inválido e cria anonimamente (201)", async () => {
+    publicMode();
+    const created = makeCreateRequestResponse({ protocol: PROTOCOL });
+    vi.mocked(service.registerRequest).mockResolvedValue(created);
+
+    const client = new TestClient(server.baseUrl);
+    const response = await client.request("POST", "/requests", {
+      rawBody: formWithPayload(makeRequestPayload()),
+      headers: { cookie: "session_id=token-invalido" },
+    });
+
+    expect(response.status).toBe(201);
+    expect(response.body).toEqual(created);
+    expect(service.registerRequest).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      undefined,
+    );
+    expectSessionCookieCleared(response);
+  });
+
+  it("ignora cookie expirado e cria anonimamente (201)", async () => {
+    publicMode();
+    const created = makeCreateRequestResponse({ protocol: PROTOCOL });
+    vi.mocked(service.registerRequest).mockResolvedValue(created);
+
+    const client = new TestClient(server.baseUrl);
+    const response = await client.request("POST", "/requests", {
+      rawBody: formWithPayload(makeRequestPayload()),
+      headers: { cookie: `session_id=${makeExpiredToken()}` },
+    });
+
+    expect(response.status).toBe(201);
+    expectSessionCookieCleared(response);
+  });
+
+  it("com cookie inválido, acompanha pela identidade pública", async () => {
+    publicMode();
+    const tracking = makeTrackingResponse();
+    vi.mocked(service.getTracking).mockResolvedValue(tracking);
+
+    const identity = { name: "Maria", email: "maria@neo.com" };
+    const client = new TestClient(server.baseUrl);
+    const response = await client.get(`/requests/${PROTOCOL}/tracking`, {
+      cookie: "session_id=token-invalido",
+      "x-requester-identity": JSON.stringify(identity),
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(tracking);
+    expect(service.getTracking).toHaveBeenCalledWith(PROTOCOL, {
+      user: undefined,
+      requesterIdentity: identity,
+    });
+    expectSessionCookieCleared(response);
+  });
+
+  it("com cookie inválido e sem identidade, exige validação pública", async () => {
+    publicMode();
+    const client = new TestClient(server.baseUrl);
+
+    const response = await client.get(`/requests/${PROTOCOL}/tracking`, {
+      cookie: "session_id=token-invalido",
+    });
+
+    expectErrorEnvelope(response, {
+      statusCode: 401,
+      message: "Valide seus dados para acompanhar esta solicitação.",
     });
   });
 });
@@ -374,6 +452,19 @@ describe("E2E — modo AUTHENTICATED", () => {
 
     expectErrorEnvelope(await client.get("/requests"), { statusCode: 401 });
     expectErrorEnvelope(await client.get(`/requests/${PROTOCOL}`), { statusCode: 401 });
+  });
+
+  it("rejeita cookie inválido no modo AUTHENTICATED", async () => {
+    vi.mocked(portalConfigRepository.getSolicitationMode).mockResolvedValue("AUTHENTICATED");
+    const client = new TestClient(server.baseUrl);
+
+    const response = await client.request("POST", "/requests", {
+      rawBody: formWithPayload(makeRequestPayload()),
+      headers: { cookie: "session_id=token-invalido" },
+    });
+
+    expectErrorEnvelope(response, { statusCode: 401 });
+    expect(service.registerRequest).not.toHaveBeenCalled();
   });
 
   it("passa a identidade da sessão ao consultar uma solicitação", async () => {

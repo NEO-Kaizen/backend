@@ -1,15 +1,20 @@
 import type { NextFunction, Request, Response } from "express";
 import { AppError } from "../errors/AppError.ts";
-import { authMiddleware } from "./auth.ts";
+import Config from "../../configs.ts";
+import { authenticateAndCaptureError, isUnauthorizedError } from "./authAttempt.ts";
 import { parseRequesterIdentity } from "../utils/requesterIdentity.ts";
+
+const COOKIE_NAME = Config.COOKIE_NAME;
 
 /**
  * Middleware dual leve — sem acesso a DB (arquitetura: middleware não toca
  * repository). Reusado pelo acompanhamento público (`GET /requests/:protocol/
  * tracking`) e pelas pendências do solicitante.
  *
- * - com cookie `session_id`: delega ao `authMiddleware` (valida JWT e
+ * - com cookie `session_id` válido: delega ao `authMiddleware` (valida JWT e
  *   `users.is_active`);
+ * - com cookie inválido/expirado/revogado: descarta o cookie e cai para a
+ *   identidade pública;
  * - sem cookie: exige o header `X-Requester-Identity: {"name","email"}` e só
  *   faz o parse.
  *
@@ -21,11 +26,24 @@ export async function requesterDualAuth(
   res: Response,
   next: NextFunction,
 ): Promise<void> {
-  const hasCookie = !!req.cookies?.session_id;
+  const hasCookie = Boolean(req.cookies?.[COOKIE_NAME]);
 
   if (hasCookie) {
-    await authMiddleware(req, res, next);
-    return;
+    const authError = await authenticateAndCaptureError(req, res);
+
+    if (authError === null) {
+      next();
+      return;
+    }
+
+    if (!isUnauthorizedError(authError)) {
+      next(authError);
+      return;
+    }
+
+    // Cookie inválido/expirado/revogado: descarta e cai para a identidade
+    // pública, que revalida nome/e-mail/protocolo a cada chamada.
+    res.clearCookie(COOKIE_NAME, { httpOnly: true });
   }
 
   const identity = parseRequesterIdentity(
