@@ -16,6 +16,7 @@ Para executar apenas um cenário:
 
 ```bash
 npm run docker:seed:scenarios:run -- --specific=001_dashboard_demo.js
+npm run docker:seed:scenarios:run -- --specific=002_weekly_requests.js
 ```
 
 ## Convenções
@@ -25,6 +26,9 @@ npm run docker:seed:scenarios:run -- --specific=001_dashboard_demo.js
 - identifique os registros pertencentes ao cenário e remova somente esses
   registros antes de recriá-los;
 - não trunque tabelas compartilhadas;
+- ao simular mudança de status, grave o evento correspondente no histórico na
+  mesma transação; para reexecução, limpe apenas o histórico dos protocolos do
+  cenário, respeitando o bypass controlado da proteção append-only;
 - documente no próprio arquivo quais seeds-base são pré-requisitos.
 
 Assim, novos cenários de usuários, solicitações ou casos de borda podem ser
