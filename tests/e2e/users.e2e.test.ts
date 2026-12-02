@@ -10,6 +10,8 @@ import {
   makeUserRow,
   makeUserSummary,
   PROFILE_IDS,
+  PROFILE_LABEL_BY_ID,
+  profileLabelForName,
 } from "../helpers/factories.ts";
 import {
   expectErrorEnvelope,
@@ -67,14 +69,6 @@ const auditLogger = await import("../../src/shared/audit/auditLogger.ts");
 const repository = await import("../../src/modules/users/users.repository.ts");
 
 let server: TestServer;
-
-const PROFILE_LABEL_BY_ID: Record<number, string> = {
-  [PROFILE_IDS.Solicitante as number]: "Solicitante",
-  [PROFILE_IDS.Analista as number]: "Analista",
-  [PROFILE_IDS.Administrador as number]: "Administrador",
-  [PROFILE_IDS.Gestor as number]: "Gestor",
-  [PROFILE_IDS["Admin Root"] as number]: "Admin Root",
-};
 
 function permissionRowsFor(profileLabel: string) {
   const profile = BASE_PROFILES.find(
@@ -150,10 +144,9 @@ afterAll(async () => {
 });
 
 async function session(
-  profileName: "solicitante" | "analista" | "gestor" | "administrador",
+  profileName: "solicitante" | "analista" | "visualizador" | "administrador",
 ): Promise<Record<string, string>> {
-  const profileLabel =
-    Object.keys(PROFILE_IDS).find((label) => label.toLowerCase() === profileName) ?? "Analista";
+  const profileLabel = profileLabelForName(profileName);
 
   vi.mocked(authRepository.getAuthState).mockResolvedValue(
     makeAuthState({

@@ -513,14 +513,15 @@ colunas; a proveniência (`occurred_at`/ator/origem) vem do `audit_history`
 
 Observações internas imutáveis, uma linha por nota.
 
-| Campo                     | Tipo        | Obrigatório | Restrição / Default                       | Finalidade                   |
-| ------------------------- | ----------- | ----------- | ----------------------------------------- | ---------------------------- |
-| `internal_note_id`        | BIGSERIAL   | Sim         | PK                                        | Identificador                |
-| `request_id`              | BIGINT      | Sim         | FK `requests` (RESTRICT)                  | Solicitação                  |
-| `author_user_id`          | INTEGER     | Sim         | FK `users` (RESTRICT); indexado           | Autor                        |
-| `author_role_at_creation` | VARCHAR(30) | Sim         | CHECK `Analista`/`Gestor`/`Administrador` | Perfil no momento da criação |
-| `content`                 | TEXT        | Sim         | CHECK 1..4000 (após `btrim`)              | Conteúdo                     |
-| `created_at`              | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`               | Criação                      |
+| Campo                             | Tipo        | Obrigatório | Restrição / Default                                | Finalidade                        |
+| --------------------------------- | ----------- | ----------- | -------------------------------------------------- | --------------------------------- |
+| `internal_note_id`                | BIGSERIAL   | Sim         | PK                                                 | Identificador                     |
+| `request_id`                      | BIGINT      | Sim         | FK `requests` (RESTRICT)                           | Solicitação                       |
+| `author_user_id`                  | INTEGER     | Sim         | FK `users` (RESTRICT); indexado                    | Autor                             |
+| `author_profile_id_at_creation`   | INTEGER     | Não         | FK `profiles` (RESTRICT); NULL em notas históricas | Perfil do autor na criação (id)   |
+| `author_profile_name_at_creation` | VARCHAR(60) | Sim         | congelado                                          | Perfil do autor na criação (nome) |
+| `content`                         | TEXT        | Sim         | CHECK 1..4000 (após `btrim`)                       | Conteúdo                          |
+| `created_at`                      | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`                        | Criação                           |
 
 - UK `uk_request_internal_notes_request_note` (`request_id`,
   `internal_note_id`) — alvo da FK composta do checkpoint.
@@ -572,7 +573,7 @@ conforme as regras em [`docs/rules/requests-lifecycle.md`](../rules/requests-lif
   por usuário autenticado referencia `users.user_id` (coluna anulável, issue #53).
   O snapshot público dos dados continua em `requesters`; a conta é a propriedade
   verificável. Qualquer Perfil autenticado pode solicitar (`Solicitante`,
-  `Analista`, `Gestor`, `Administrador`) — não há restrição de Perfil no banco. A
+  `Analista`, `Visualizador`, `Administrador`) — não há restrição de Perfil no banco. A
   coincidência de e-mail entre conta e snapshot é invariante da aplicação, não do
   banco. Não há `UNIQUE`: um usuário pode possuir múltiplas solicitações.
 - **Exclusão de usuário:** `requester_user_id` usa `ON DELETE SET NULL` — apagar

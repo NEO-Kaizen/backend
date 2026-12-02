@@ -10,7 +10,7 @@
 
 ## Perfis
 
-Os únicos nomes de Perfil aceitos hoje são `solicitante`, `analista`, `gestor` e
+Os únicos nomes de Perfil aceitos hoje são `solicitante`, `analista`, `visualizador` e
 `administrador`. Um nome existente no banco fora dessa lista é uma falha de
 configuração, não um perfil novo.
 

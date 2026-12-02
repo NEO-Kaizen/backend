@@ -16,27 +16,38 @@ import type { PaginatedResponse } from "../../src/shared/types/pagination.ts";
 import Config from "../../src/configs.ts";
 
 /** Ids das seeds de referência (`seeds/requester_request/004_users.js`). */
-export const PROFILE_IDS: Record<string, number> = {
+export const PROFILE_IDS: Record<BaseProfileName, number> = {
   Solicitante: 1,
   Analista: 2,
   Administrador: 3,
-  Gestor: 4,
+  Visualizador: 4,
   "Admin Root": 5,
 };
 
-const PROFILE_NAMES: Record<string, string> = {
+export type BaseProfileName =
+  "Solicitante" | "Analista" | "Visualizador" | "Administrador" | "Admin Root";
+
+const PROFILE_NAMES: Record<BaseProfileName, string> = {
   Solicitante: "solicitante",
   Analista: "analista",
-  Gestor: "gestor",
+  Visualizador: "visualizador",
   Administrador: "administrador",
   "Admin Root": "admin root",
 };
 
-function profileIdForName(profileName: string): number {
+export const PROFILE_LABEL_BY_ID: Record<number, BaseProfileName> = Object.fromEntries(
+  Object.entries(PROFILE_IDS).map(([label, id]) => [id, label as BaseProfileName]),
+);
+
+export function profileLabelForName(profileName: string): BaseProfileName {
   const match = Object.entries(PROFILE_NAMES).find(
     ([, value]) => value === profileName.trim().toLowerCase(),
   );
-  return match ? (PROFILE_IDS[match[0]] as number) : (PROFILE_IDS.Analista as number);
+  return (match?.[0] as BaseProfileName | undefined) ?? "Analista";
+}
+
+function profileIdForName(profileName: string): number {
+  return PROFILE_IDS[profileLabelForName(profileName)];
 }
 
 /** Linha completa de `users` (retorno direto do Knex). */

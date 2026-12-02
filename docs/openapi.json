@@ -3786,7 +3786,7 @@
       "post": {
         "tags": ["Triagem"],
         "summary": "Criar triagem da solicitação",
-        "description": "Cria uma nova triagem (append — cada chamada gera um novo registro). A troca de categoria e a transição de status acontecem na mesma transação. Perfis: Administrador ou Analista responsável; Gestor é somente leitura.",
+        "description": "Cria uma nova triagem (append — cada chamada gera um novo registro). A troca de categoria e a transição de status acontecem na mesma transação. Perfis: Administrador ou Analista responsável; Visualizador é somente leitura.",
         "operationId": "saveTriage",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -4055,7 +4055,7 @@
       "patch": {
         "tags": ["Solicitações"],
         "summary": "Trocar status da solicitação",
-        "description": "Troca única de status (Motor de Status v4). Administrador tem bypass de perfil/restrição; o responsável com custódia só transita para status com `triageMode = free` ou `mappingMode = free` e nunca restrito. Toda transição exige `justification`; destino público exige `lastTechnicalMessage`. Status igual ao atual → 422; status inativo → 409; Gestor é somente leitura.",
+        "description": "Troca única de status (Motor de Status v4). Administrador tem bypass de perfil/restrição; o responsável com custódia só transita para status com `triageMode = free` ou `mappingMode = free` e nunca restrito. Toda transição exige `justification`; destino público exige `lastTechnicalMessage`. Status igual ao atual → 422; status inativo → 409; Visualizador é somente leitura.",
         "operationId": "patchRequestStatus",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -5226,7 +5226,7 @@
             "name": "search",
             "in": "query",
             "required": false,
-            "description": "Busca parcial, case-insensitive, por protocolo, título da Solicitação, nome do processo, descrição, problema, resultado esperado, notas internas, nome e e-mail do solicitante. Em `GET /queue`, a correspondência em notas exige a custódia de `internal_note:read`: o responsável de mapeamento amplia a fila, mas não a busca por nota. Nas rotas restritas a Gestor/Administrador não há recorte por responsável.",
+            "description": "Busca parcial, case-insensitive, por protocolo, título da Solicitação, nome do processo, descrição, problema, resultado esperado, notas internas, nome e e-mail do solicitante. Em `GET /queue`, a correspondência em notas exige a custódia de `internal_note:read`: o responsável de mapeamento amplia a fila, mas não a busca por nota. Nas rotas restritas a Visualizador/Administrador não há recorte por responsável.",
             "schema": { "type": "string", "maxLength": 254 }
           },
           {
@@ -6227,7 +6227,7 @@
             "name": "search",
             "in": "query",
             "required": false,
-            "description": "Busca parcial, case-insensitive, por protocolo, título da Solicitação, nome do processo, descrição, problema, resultado esperado, notas internas, nome e e-mail do solicitante. Em `GET /queue`, a correspondência em notas exige a custódia de `internal_note:read`: o responsável de mapeamento amplia a fila, mas não a busca por nota. Nas rotas restritas a Gestor/Administrador não há recorte por responsável.",
+            "description": "Busca parcial, case-insensitive, por protocolo, título da Solicitação, nome do processo, descrição, problema, resultado esperado, notas internas, nome e e-mail do solicitante. Em `GET /queue`, a correspondência em notas exige a custódia de `internal_note:read`: o responsável de mapeamento amplia a fila, mas não a busca por nota. Nas rotas restritas a Visualizador/Administrador não há recorte por responsável.",
             "schema": { "type": "string", "maxLength": 254 }
           },
           {
@@ -6400,7 +6400,7 @@
             }
           },
           "403": {
-            "description": "Perfil sem acesso (Administrador ou Gestor).",
+            "description": "Perfil sem acesso (Administrador ou Visualizador).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -6445,7 +6445,7 @@
             }
           },
           "403": {
-            "description": "Perfil sem acesso (Administrador ou Gestor).",
+            "description": "Perfil sem acesso (Administrador ou Visualizador).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -6463,7 +6463,7 @@
       "get": {
         "tags": ["Auditoria"],
         "summary": "Linha do tempo de auditoria por protocolo",
-        "description": "Lista os eventos de auditoria de uma solicitação, com `Cache-Control: private, no-store`. Administrador e Gestor podem consultar qualquer solicitação; Analista precisa ser responsável pela triagem ou designado do mapeamento. Solicitante não tem acesso.",
+        "description": "Lista os eventos de auditoria de uma solicitação, com `Cache-Control: private, no-store`. Administrador e Visualizador podem consultar qualquer solicitação; Analista precisa ser responsável pela triagem ou designado do mapeamento. Solicitante não tem acesso.",
         "operationId": "getAuditLogsByProtocol",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -6518,7 +6518,7 @@
       "get": {
         "tags": ["Auditoria"],
         "summary": "Consultar tempo por Status",
-        "description": "Retorna intervalos e totais de tempo por Status. Administrador e Gestor podem consultar qualquer solicitação; Analista precisa ser responsável pela triagem ou designado do mapeamento. Solicitante não tem acesso.",
+        "description": "Retorna intervalos e totais de tempo por Status. Administrador e Visualizador podem consultar qualquer solicitação; Analista precisa ser responsável pela triagem ou designado do mapeamento. Solicitante não tem acesso.",
         "operationId": "getStatusTimesByProtocol",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -6589,7 +6589,7 @@
             }
           },
           "404": {
-            "description": "Protocolo inexistente para perfil Administrador ou Gestor.",
+            "description": "Protocolo inexistente para perfil Administrador ou Visualizador.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

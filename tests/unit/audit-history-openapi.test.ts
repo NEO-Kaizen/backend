@@ -25,7 +25,7 @@ it("GET /audit-history documents its pagination filters and response envelope", 
 });
 
 it("audit-history 403 responses describe only the permitted roles", () => {
-  const expectedDescription = "Perfil sem acesso (Administrador ou Gestor).";
+  const expectedDescription = "Perfil sem acesso (Administrador ou Visualizador).";
   assert.equal(
     auditHistoryPaths["/audit-history"].get.responses["403"].description,
     expectedDescription,
