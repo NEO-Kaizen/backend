@@ -596,6 +596,7 @@ export interface PendingItemResponseInput {
   pendingItemId: string;
   batchId: string;
   patch: PendingItemResponsePatch;
+  actorId: number | null;
   actorEmail: string | undefined;
   changeOrigin: "admin" | "requester";
   ip: string | undefined;
