@@ -33,15 +33,53 @@ sessão e sem receber JWT ou cookie novo.
   solicitações legadas sem vínculo, compara o e-mail normalizado. Sessão de
   perfil interno é recusada. Em `AUTHENTICATED`, sem sessão do Solicitante
   também é recusado.
-- **Pendências:** sessão de `Solicitante` compara nome e e-mail da conta;
-  sessão interna passa sem checagem de custódia; sem cookie, exige identidade
-  pública validada.
+- **Pendências:** a Posse segue a mesma regra do acompanhamento — vínculo por
+  `requests.requester_user_id`; em solicitações legadas sem vínculo, compara
+  nome e e-mail da conta. Sessão interna passa sem checagem de custódia; sem
+  cookie, exige identidade pública validada.
 
 ## Recorte do acompanhamento
 
 O acompanhamento nunca inclui triagem, priorização, notas internas ou dados de
-outros solicitantes. O recorte público mostra apenas o estado externo; o recorte
-autenticado do Solicitante acrescenta os blocos do formulário e anexos.
+outros solicitantes. Alvo do RF21: o recorte público passa a mostrar o estado
+externo, os anexos originais da solicitação, os anexos de pendências e a
+Conversa; o recorte autenticado do Solicitante acrescenta os blocos do
+formulário e as preferências de agendamento.
+
+## Anexos
+
+Alvo do RF21: o acompanhamento público passa a listar os anexos originais da
+solicitação e os anexos de pendências, com nome, tipo, tamanho e origem. Até a
+implementação, o recorte público continua sem anexos.
+
+- O download usa a mesma prova de identidade do acompanhamento: protocolo +
+  nome + e-mail, no modo `PUBLIC`. Sem identidade válida, a resposta é o mesmo
+  erro genérico do acompanhamento.
+- Os anexos da Conversa ficam na própria Conversa; não são duplicados no bloco
+  de anexos da solicitação.
+- Anexos de Mensagem removida desaparecem do acompanhamento e da Conversa, mas
+  permanecem na Auditoria; o conteúdo original não é exposto publicamente.
+- No modo `AUTHENTICATED`, a porta pública não existe; o Solicitante usa a
+  sessão.
+- O detalhe público legado por protocolo continua sem anexos e sem Conversa; o
+  acesso completo exige a identidade.
+
+## Conversa
+
+Alvo do RF21: a Conversa passa a fazer parte do acompanhamento; o histórico é
+visível ao Solicitante. Até a implementação, o acompanhamento continua sem
+Conversa.
+
+- A resposta do Solicitante nasce bloqueada; o Responsável libera. Enquanto
+  bloqueada, o Solicitante lê o histórico e baixa anexos, mas não envia, edita
+  ou exclui.
+- O anônimo não recebe Notificação in-app; ele vê a Mensagem ao abrir ou pelo
+  polling de 2s enquanto a Conversa está aberta e a aba visível. O polling pausa
+  quando a aba fica oculta.
+- O anônimo não tem “digitando”, confirmação de entrega ou de leitura.
+- As Referências `#` só apontam para detalhes visíveis neste recorte.
+- A Conversa é auditada; o acompanhamento mostra as Mensagens atuais e os
+  marcadores, nunca o conteúdo original de uma Mensagem editada ou removida.
 
 A exceção é a seção "Solicitações com características em comum" (issue #211):
 ela mostra itens públicos de outras Solicitações, sem Protocolo nem dados
@@ -54,5 +92,7 @@ internos, conforme
   divergentes”.
 - A listagem por e-mail só devolve as solicitações do e-mail informado ou da
   sessão.
+- O download de anexos usa a mesma identidade e o mesmo erro genérico do
+  acompanhamento; não revela a existência do protocolo.
 - O protocolo é gerado por FPE sobre o id interno; não é sequencial nem
   enumerável.

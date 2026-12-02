@@ -20,10 +20,38 @@ posição do array na configuração, não um campo `order`.
   - `free`: alvo livre pelo agente da fase;
   - `conclusion_only`: alvo apenas na conclusão da fase.
 
+## Pausa de Status
+
+- `is_paused = true` classifica o tempo no Status como pausado, sem somá-lo ao
+  tempo ativo; `false` classifica o período como ativo.
+- A classificação usa o `status_id` persistido na transição, não o nome atual
+  do Status, portanto renomeações não reclassificam períodos já auditados.
+- A API expõe essa configuração somente para leitura; ela é definida por
+  migration ou seed. O contrato de leitura está descrito na
+  [OpenAPI](../openapi.json).
+
 ## Criação
 
 Toda solicitação nasce em `Solicitação enviada` (id 1), que também é o primeiro
 retrato público. O protocolo é gerado na criação e não é reutilizado.
+
+## Cancelamento pelo titular
+
+O solicitante autenticado pode cancelar enquanto o status atual for
+`Solicitação enviada` (id 1) e ainda não houver avaliação registrada em
+`triages`. A titularidade exige vínculo direto entre a solicitação e a conta.
+A justificativa é obrigatória e integra a auditoria. O estado passa para
+`Cancelado` (id 17), com atualização do retrato público e preservação dos
+dados, anexos e histórico.
+
+A confirmação é vinculada ao ciclo que estava vigente quando o titular abriu
+o modal. O backend compara a referência sob lock antes de gravar o
+cancelamento. A referência é o UUID `requests.reopen_ref`, gerado em cada
+reabertura e imune a coincidência de relógio ou de fuso. No ciclo inicial,
+clientes anteriores podem omitir a referência. Após uma reabertura, esses
+clientes precisam atualizar o acompanhamento e enviar a referência recebida
+para cancelar. Referências ausentes nesse ciclo ou de um ciclo anterior geram
+conflito e nenhuma auditoria de cancelamento.
 
 ## Triagem
 
@@ -61,32 +89,11 @@ retrato público. O protocolo é gerado na criação e não é reutilizado.
 - Administrador tem bypass de perfil/restrição. Os demais precisam ser o
   Analista responsável (triagem **ou** mapeamento) e só podem ir para Status com
   `triageMode = free` **ou** `mappingMode = free`, nunca restrito.
-- Gestor é somente leitura.
+- Perfil sem `request:status_change` não altera o Status, mesmo com leitura.
 - Status público exige retorno ao solicitante para qualquer ator; o bypass do
   Administrador **não** dispensa campos obrigatórios.
 - A auditoria do Administrador usa `request.override_status_admin`; na Linha do
   tempo interna o evento é normalizado para `request.status_change`.
-
-## Data de conclusão
-
-`requests.concluded_at` acompanha o Status 16 (Concluído):
-
-- entrar no 16 grava `now()`; permanecer no 16 (reaplicação do Status) preserva
-  a data e preenche um legado nulo; sair limpa a coluna;
-- a regra vale para todas as vias que mudam Status — troca direta, conclusão de
-  mapeamento, desfecho da Triagem, pendências, RN-010 e `updateStatusById`;
-- a escrita roda na mesma transação da mudança de Status, antes da publicação
-  da projeção pública de duplicidade;
-- reabrir uma solicitação concluída limpa a data e o corpus volta ao template de
-  aberta;
-- a varredura da janela pode republicar uma concluída que voltou para dentro da
-  janela, mas sempre relê a Solicitação e reavalia todas as regras;
-- `updated_at` e `last_external_update_at` não substituem essa data. O backfill
-  da issue #210 reconstrói a sequência pela Auditoria e relata concluídas sem
-  evento, sem inventar data.
-
-`requests.concluded_at` é distinto de `mappings.concluded_at`, que registra a
-conclusão de um esforço de mapeamento.
 
 ## Restrição e status terminal
 
@@ -94,12 +101,23 @@ conclusão de um esforço de mapeamento.
   Administrador; o mapeamento bloqueia todos; a troca direta bloqueia
   não-Administrador como **destino**, mas não impede um responsável de **sair**
   de um Status restrito para um destino `free`.
-- Status terminal não recebe novas pendências nem mapeamentos. A checagem de
-  pendência ainda usa os nomes `Concluído`/`Cancelado`, não a flag; um Status
-  terminal customizado escaparia da regra.
-- A troca direta **não** bloqueia a saída de um Status terminal hoje. Reabrir
-  solicitações encerradas está previsto na issue #148; ao sair do 16, a data de
-  conclusão é limpa e a projeção de duplicidade volta ao template de aberta.
+- Status terminal não recebe gravações de pendências nem mapeamentos. A
+  persistência de pendências verifica a flag terminal depois do bloqueio.
+- A Conversa em Status terminal é somente leitura, exceto a moderação do
+  Responsável; ver [`conversations.md`](conversations.md).
+- No `PATCH /status`, `Concluído` e `Cancelado` só podem transitar entre si.
+  Uma saída direta ou por outro terminal recebe 409. A reabertura formal
+  volta ao status inicial, limpa `requests.concluded_at` e remove as custódias
+  e projeções vigentes.
+- Após a reabertura, pendências e mapeamentos anteriores permanecem no histórico
+  e ficam fora das operações do ciclo atual. A avaliação de prioridade anterior
+  também fica fora da projeção vigente, e a projeção de duplicidade volta ao
+  template de aberta.
+- A RF02 exige sessão de Solicitante, vínculo direto, justificativa e a
+  referência do encerramento corrente. A capacidade aparece no acompanhamento
+  autenticado. O retorno ao fluxo ativo e o evento `request.reopen` ocorrem na
+  mesma transação. Quando há reunião legada arquivada nesse evento, seu snapshot
+  está disponível no detalhe autorizado de auditoria.
 
 ## Regras transversais
 

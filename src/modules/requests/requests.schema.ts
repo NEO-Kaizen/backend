@@ -12,6 +12,13 @@ import type {
   UpdateInternalRequestPayload,
 } from "../DTOs/requests/RequestRequests.dto.ts";
 
+export const reopenJustificationSchema = requiredString(4000);
+
+export const reopenRequestSchema = z.strictObject({
+  justification: reopenJustificationSchema,
+  closureRef: z.uuid("Referência de encerramento inválida."),
+});
+
 const yesNoDetailSchema = z.union(
   [
     z.literal(false),
@@ -210,6 +217,15 @@ export type AssignAnalystPayload = z.infer<typeof assignAnalystSchema>;
 // `isActive`). Status terminais não bloqueiam a saída hoje — reabrir uma
 // solicitação encerrada por esta rota é decisão pendente (issue #148). Toda
 // mudança exige justificativa (ver `docs/rules/requests-lifecycle.md`).
+
+export const cancelRequestSchema = z
+  .object({
+    justification: requiredString(4000),
+    cancelCycleRef: z.string().min(1).max(64).optional(),
+  })
+  .strict();
+
+export type CancelRequestPayload = z.infer<typeof cancelRequestSchema>;
 
 export const updateStatusSchema = z
   .object({

@@ -1,20 +1,23 @@
 import type { Request, Response } from "express";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { ValidationError } from "../../shared/errors/ValidationError.ts";
-import type { Role } from "../../shared/types/role.ts";
+import type { EffectivePermission } from "../../shared/catalog/permissionCatalog.ts";
 import { saveFiles } from "../../shared/storage/fileStorage.ts";
 import { buildZodFieldErrors, formatZodIssues } from "../../shared/validation/zodErrors.ts";
 import {
   assignAnalystSchema,
   assignRequestSchema,
+  cancelRequestSchema,
   createRequestPayloadSchema,
   listAuthenticatedRequestsQuerySchema,
   listRequestsQuerySchema,
+  reopenRequestSchema,
   updateRequestPayloadSchema,
   updateStatusSchema,
 } from "./requests.schema.ts";
 import * as service from "./requests.service.ts";
 import type { TrackingCaller } from "./requests.service.ts";
+import { reopenRequest } from "./requests-reopen.service.ts";
 
 /**
  * `req.user` só existe quando o `requireAccessMode`/`authMiddleware` autenticou
@@ -53,20 +56,39 @@ export const getRequestsByProtocol = async (req: Request, res: Response): Promis
 export const getTracking = async (req: Request, res: Response): Promise<Response> => {
   const response = await service.getTracking(assertProtocolParam(req), trackingCaller(req));
 
-  return res.status(200).json(response);
+  return res.set("Cache-Control", "private, no-store").status(200).json(response);
 };
 
 // Seção de duplicidade do Acompanhamento (RF16 — issue #211). Mesma credencial
 // dual e mesmo recorte do `tracking`; o service exclui a própria Solicitação.
 // A resposta varia por chamador, por isso não pode ser cacheada.
 export const getRequestDuplicates = async (req: Request, res: Response): Promise<Response> => {
-  res.set("Cache-Control", "no-store");
-
   const response = await service.getRequestDuplicates(
     assertProtocolParam(req),
     trackingCaller(req),
   );
 
+  return res.set("Cache-Control", "private, no-store").status(200).json(response);
+};
+
+export const postReopenRequest = async (req: Request, res: Response): Promise<Response> => {
+  const protocol = assertProtocolParam(req);
+  const parsed = reopenRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    const { message, fields } = buildZodFieldErrors(parsed.error);
+    throw new ValidationError(fields, message);
+  }
+  if (!req.user) {
+    throw new AppError("Sessão inválida", 401);
+  }
+
+  const response = await reopenRequest({
+    protocol,
+    actor: actorFromRequest(req),
+    justification: parsed.data.justification,
+    closureRef: parsed.data.closureRef,
+    ipAddress: req.ip,
+  });
   return res.status(200).json(response);
 };
 
@@ -96,7 +118,11 @@ function assertProtocolParam(req: Request): string {
 }
 
 /** Ator autenticado (id numérico + e-mail + papel) — `req.user` vem do authMiddleware. */
-function actorFromRequest(req: Request): { id: number; email: string; role: Role } {
+function actorFromRequest(req: Request): {
+  id: number;
+  email: string;
+  permissions: EffectivePermission[];
+} {
   if (!req.user) {
     throw new AppError("Token inválido ou expirado", 401);
   }
@@ -104,7 +130,10 @@ function actorFromRequest(req: Request): { id: number; email: string; role: Role
   if (!Number.isInteger(id)) {
     throw new AppError("Token inválido ou expirado", 401);
   }
-  return { id, email: req.user.email, role: req.user.role };
+  if (!req.permissions) {
+    throw new AppError("Permissões não carregadas para esta operação", 403);
+  }
+  return { id, email: req.user.email, permissions: req.permissions };
 }
 
 // Atualização interna dos blocos editáveis (issue #88) — modo de edição inline
@@ -165,10 +194,11 @@ export const postRequest = async (req: Request, res: Response): Promise<Response
 };
 
 export const getRequestsByEmail = async (req: Request, res: Response): Promise<Response> => {
-  // Modo autenticado: a listagem é sempre escopada à identidade da sessão.
-  if (req.accessMode === "AUTHENTICATED") {
+  // Sessão presente: a listagem é sempre escopada à identidade da sessão,
+  // mesmo com o portal em `PUBLIC` (a sessão decide qual porta o ator usa).
+  if (req.user) {
     if (req.query.email !== undefined) {
-      throw new AppError("O parâmetro 'email' não é aceito no modo autenticado.", 400);
+      throw new AppError("O parâmetro 'email' não é aceito com sessão autenticada.", 400);
     }
 
     const parsed = listAuthenticatedRequestsQuerySchema.safeParse(req.query);
@@ -255,5 +285,22 @@ export const patchRequestStatus = async (req: Request, res: Response): Promise<R
     req.ip,
   );
 
+  return res.status(200).json(response);
+};
+
+export const postCancelRequest = async (req: Request, res: Response): Promise<Response> => {
+  const protocol = assertProtocolParam(req);
+  const parsed = cancelRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    const { fields, message } = buildZodFieldErrors(parsed.error);
+    throw new ValidationError(fields, message);
+  }
+
+  const response = await service.cancelRequest(
+    protocol,
+    parsed.data,
+    actorFromRequest(req),
+    req.ip,
+  );
   return res.status(200).json(response);
 };

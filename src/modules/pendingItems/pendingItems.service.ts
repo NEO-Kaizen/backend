@@ -1,4 +1,15 @@
 import { randomUUID } from "node:crypto";
+import type { Knex } from "knex";
+import db from "../../database/conection.ts";
+import type { PermissionActor } from "../../shared/access/requestAccess.ts";
+import {
+  custodyFor,
+  denyRequestAccess,
+  hasResponsibleCustody,
+  isRequesterOwner,
+  permissionActorFromRequest,
+} from "../../shared/access/requestAccess.ts";
+import type { EffectivePermission } from "../../shared/catalog/permissionCatalog.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { getFieldSnapshot, isFieldKey, type FieldKey } from "../../shared/catalog/fieldCatalog.ts";
 import * as repo from "./pendingItems.repository.ts";
@@ -13,40 +24,104 @@ import type { InternalRequestRow } from "../../shared/types/requests.ts";
 import { findInternalRequestByProtocol } from "../requests/requests.repository.ts";
 import type { RequestStatus } from "../../shared/types/requests.ts";
 import { normalizeEmail, normalizeName } from "../../shared/utils/normalizeIdentity.ts";
-import { getSolicitationMode } from "../portalConfig/portalConfig.repository.ts";
+import { getCachedSolicitationMode } from "../portalConfig/portalConfig.cache.ts";
 import { removeFiles, saveFiles } from "../../shared/storage/fileStorage.ts";
 import type { AuthenticatedUser } from "../../shared/types/user.ts";
 import { ALLOWED_MIMES, MAX_FILE_SIZE_BYTES } from "../../shared/middleware/upload.ts";
-import type { PendingFieldValue } from "../../shared/types/pendingItems.ts";
+import type { CommittedNotification } from "../../shared/notifications/emitNotification.ts";
+import { publishCommittedNotifications } from "../../shared/notifications/notificationEmitter.ts";
+import {
+  emitPendingItemNotifications,
+  type PendingItemNotificationRequest,
+} from "../../shared/notifications/pendingItemNotification.ts";
+import {
+  emitPendingItemRespondedNotification,
+  type PendingItemRespondedAudience,
+} from "../../shared/notifications/pendingItemRespondedNotification.ts";
+import { findActiveAdminUserIds, findUserIdByEmail } from "../users/users.repository.ts";
 
 const TERMINAL_STATUSES = new Set(["Concluído", "Cancelado"]);
 const IN_TRIAGE_STATUS: RequestStatus = "Em triagem";
 const PENDING_INFO_STATUS: RequestStatus = "Pendente de informações";
 
+/**
+ * Relê a solicitação dentro da transação para que uma correção de título
+ * validada na mesma revisão apareça no Payload.
+ */
+async function readPendingItemNotificationRequest(
+  trx: Knex.Transaction,
+  requestId: string,
+): Promise<PendingItemNotificationRequest> {
+  const request = await repo.findRequestById(requestId, trx);
+  if (!request) throw new AppError("Solicitação não encontrada", 404);
+  return {
+    requestId: request.request_id,
+    requesterUserId: request.requester_user_id,
+    pointer: { protocol: request.protocol, title: request.title },
+  };
+}
+
+/**
+ * Executa o evento de negócio e publica as Notificações somente após o commit
+ * (ADR-0001); se a transação falhar, nada é publicado.
+ */
+async function commitPendingItemAction<TResult>(
+  action: (trx: Knex.Transaction) => Promise<{
+    result: TResult;
+    notifications: readonly CommittedNotification[];
+  }>,
+): Promise<TResult> {
+  const { result, notifications } = await db.transaction(action);
+  publishCommittedNotifications(notifications);
+  return result;
+}
+
+function responseChangeOrigin(caller: PendingCaller): "admin" | "requester" {
+  return caller.user !== undefined ? "admin" : "requester";
+}
+
+/**
+ * Ator da Notificação. Sem sessão, a identidade pública representa o
+ * solicitante vinculado; quando não há vínculo, o e-mail verificado identifica
+ * uma eventual conta do mesmo dono para a autoexclusão.
+ */
+async function resolveResponseActorUserId(
+  trx: Knex.Transaction,
+  caller: PendingCaller,
+  request: repo.RequestRef,
+): Promise<number | null> {
+  if (caller.user !== undefined) return Number(caller.user.id);
+  if (request.requester_user_id !== null) return request.requester_user_id;
+  return findUserIdByEmail(trx, request.requester_email);
+}
+
+/** Remove o ator e duplicatas antes de montar o Evento. */
+function uniqueOtherRecipients(userIds: readonly number[], actorUserId: number | null): number[] {
+  return [...new Set(userIds)].filter((userId) => userId !== actorUserId);
+}
+
+async function resolvePendingItemRespondedAudience(
+  trx: Knex.Transaction,
+  requestId: string,
+  actorUserId: number | null,
+): Promise<PendingItemRespondedAudience> {
+  const assigneeUserId = await repo.findAssigneeUserIdByRequestId(trx, requestId);
+  if (assigneeUserId !== null) {
+    return { kind: "assignee", userId: assigneeUserId };
+  }
+  return {
+    kind: "active_admins",
+    userIds: uniqueOtherRecipients(await findActiveAdminUserIds(trx), actorUserId),
+  };
+}
+
 function normalizeSummaryFieldKey(fieldKey: string): string {
   return fieldKey.trim();
 }
 
-function parsePendingFieldValue(value: unknown): PendingFieldValue {
-  if (value === null || value === undefined) return null;
-  if (typeof value === "string") {
-    try {
-      const parsed: unknown = JSON.parse(value);
-      if (typeof parsed !== "object" || parsed === null) {
-        return parsed as PendingFieldValue;
-      }
-    } catch {
-      // mantém string
-    }
-    return value;
-  }
-  if (typeof value === "number" || typeof value === "boolean") return value;
-  return null;
-}
-
 async function buildPendingItems(
   protocol: string,
-  rows: Record<string, unknown>[],
+  rows: repo.PendingItemRow[],
 ): Promise<PendingItem[]> {
   const bases = rows.map((row) => {
     const base = repo.mapRowToPendingItemBase(row);
@@ -66,10 +141,29 @@ async function buildPendingItems(
       canDownload: false,
     }));
 
-    const currentValue = parsePendingFieldValue(base.field?.currentValue ?? null);
+    let currentValue = base.field?.currentValue ?? null;
+    if (currentValue !== null && typeof currentValue === "string") {
+      try {
+        const parsed = JSON.parse(currentValue as unknown as string);
+        if (typeof parsed !== "object" || parsed === null)
+          currentValue = parsed as string | number | boolean | null;
+      } catch {
+        // mantém string
+      }
+    }
     if (base.field) base.field.currentValue = currentValue;
 
-    base.correctedValue = parsePendingFieldValue(base.correctedValue);
+    let corrected = base.correctedValue;
+    if (corrected !== null && typeof corrected === "string") {
+      try {
+        const parsed = JSON.parse(corrected as unknown as string);
+        if (typeof parsed !== "object" || parsed === null)
+          corrected = parsed as string | number | boolean | null;
+      } catch {
+        // mantém string
+      }
+    }
+    base.correctedValue = corrected;
 
     result.push({ ...base, responseAttachments: attachments });
   }
@@ -79,11 +173,18 @@ async function buildPendingItems(
 export async function createPendingItems(
   protocol: string,
   body: CreatePendingItemsBody,
-  actor: { id: number; email: string; role: string },
+  actor: PermissionActor,
   ip: string | undefined,
 ): Promise<{ batchId: string; requestAttachment: boolean; items: PendingItem[] }> {
   const request = await repo.findRequestByProtocol(protocol);
-  if (!request) throw new AppError("Solicitação não encontrada", 404);
+  if (!request) {
+    return denyRequestAccess(protocol, actor.id, ip, "pending_item:write sem solicitação");
+  }
+  if (!hasResponsibleCustody(actor, "pending_item:write", request.responsible_user_id)) {
+    return denyRequestAccess(request.protocol, actor.id, ip, "pending_item:write sem custódia", [
+      "pending_item:write",
+    ]);
+  }
   if (TERMINAL_STATUSES.has(request.status)) {
     throw new AppError("Solicitação já concluída ou cancelada", 409);
   }
@@ -102,10 +203,11 @@ export async function createPendingItems(
     throw new AppError("Campos inválidos: observation — Máximo de 2.000 caracteres.", 400);
   }
 
-  const validatedItems: Array<{ item: (typeof items)[number]; fieldKey: FieldKey }> = [];
   let internalRow: InternalRequestRow | null = null;
   if (hasItems) {
-    const raw = await findInternalRequestByProtocol(protocol);
+    const raw = (await findInternalRequestByProtocol(
+      protocol,
+    )) as unknown as InternalRequestRow | null;
     if (!raw) throw new AppError("Solicitação não encontrada", 404);
     internalRow = raw;
 
@@ -129,11 +231,8 @@ export async function createPendingItems(
           400,
         );
       }
-      validatedItems.push({ item, fieldKey });
     }
   }
-
-  await assertCanCreateOrReview(request.request_id, actor);
 
   const batchId = randomUUID();
   const requestAttachment = body.requestAttachment ?? false;
@@ -153,7 +252,8 @@ export async function createPendingItems(
       created_by: actor.email,
     });
   }
-  for (const { item, fieldKey } of validatedItems) {
+  for (const item of items) {
+    const fieldKey = normalizeSummaryFieldKey(item.fieldKey) as FieldKey;
     const snapshot = internalRow
       ? getFieldSnapshot(fieldKey, internalRow)
       : { label: fieldKey, value: null };
@@ -171,13 +271,25 @@ export async function createPendingItems(
     });
   }
 
-  const createdRows = await repo.createPendingItemsBatch({
-    requestId: request.request_id,
-    protocol,
-    batchId,
-    rows,
-    actor,
-    ip,
+  const createdRows = await commitPendingItemAction(async (trx) => {
+    const { rows: insertedRows, auditId } = await repo.createPendingItemsBatchInTransaction(trx, {
+      requestId: request.request_id,
+      protocol,
+      batchId,
+      rows,
+      observedStatusId: request.status_id,
+      observedReopenRef: request.reopen_ref,
+      actor,
+      ip,
+    });
+
+    const notifications = await emitPendingItemNotifications(trx, {
+      request: await readPendingItemNotificationRequest(trx, request.request_id),
+      actorUserId: actor.id,
+      events: [{ action: "create", auditId }],
+    });
+
+    return { result: insertedRows, notifications };
   });
 
   const mapped = await buildPendingItems(protocol, createdRows);
@@ -186,58 +298,113 @@ export async function createPendingItems(
 
 export type PendingCaller = {
   user?: AuthenticatedUser;
+  permissions?: readonly EffectivePermission[];
   requesterIdentity?: { name: string; email: string } | null;
 };
 
-/**
- * Criar/revisar exige Administrador ou o assignee atual (regras em
- * `docs/rules/pending-items.md`, mesma regra do botão "Editar" / `canTriage`).
- * Gestor é read-only.
- */
-async function assertCanCreateOrReview(
-  requestId: string,
-  actor: { id: number; role: string },
-): Promise<void> {
-  if (actor.role === "Administrador") return;
-  const professionalId = await repo.findProfessionalIdByUserId(actor.id);
-  const requestProfessionalId = await repo.findProfessionalIdByRequestId(requestId);
-  if (!professionalId || professionalId !== requestProfessionalId) {
-    throw new AppError("Acesso restrito ao responsável pela solicitação", 403);
+const TRACKING_INVALID_IDENTITY = "Valide seus dados para acompanhar esta solicitação.";
+
+function isRequesterOf(request: repo.RequestRef, actor: PermissionActor): boolean {
+  return isRequesterOwner(actor, {
+    requesterUserId: request.requester_user_id,
+    requesterEmail: request.requester_email,
+  });
+}
+
+function assertPublicIdentity(
+  request: repo.RequestRef,
+  identity: { name: string; email: string } | null,
+): void {
+  if (!identity) {
+    throw new AppError(TRACKING_INVALID_IDENTITY, 401);
+  }
+
+  const nameOk = normalizeName(request.requester_name) === normalizeName(identity.name);
+  const emailOk = normalizeEmail(request.requester_email) === normalizeEmail(identity.email);
+
+  if (!nameOk || !emailOk) {
+    throw new AppError(TRACKING_INVALID_IDENTITY, 401);
   }
 }
 
-async function assertRequesterAccess(protocol: string, caller: PendingCaller): Promise<void> {
+/**
+ * Leitura da Pendência: a porta interna exige `pending_item:read` sob Custódia;
+ * a porta do Solicitante aceita `pending_item:respond` em `own` sobre a própria
+ * solicitação. Sem sessão, a identidade pública é validada como antes.
+ */
+async function requireReadableRequest(
+  protocol: string,
+  caller: PendingCaller,
+  ip: string | undefined,
+): Promise<repo.RequestRef> {
   const request = await repo.findRequestByProtocol(protocol);
-  if (!request) throw new AppError("Valide seus dados para acompanhar esta solicitação.", 401);
 
-  if (caller.user?.role === "Solicitante") {
-    const nameOk = normalizeName(request.requester_name) === normalizeName(caller.user.name);
-    const emailOk = normalizeEmail(request.requester_email) === normalizeEmail(caller.user.email);
-    if (!nameOk || !emailOk) {
-      throw new AppError("Valide seus dados para acompanhar esta solicitação.", 401);
+  if (caller.user) {
+    const actor = permissionActorFromRequest(caller);
+    if (!request) {
+      return denyRequestAccess(protocol, actor.id, ip, "pending_item:read sem solicitação");
     }
-    return;
+
+    const canReadAssigned = hasResponsibleCustody(
+      actor,
+      "pending_item:read",
+      request.responsible_user_id,
+    );
+    const canRespondOwn =
+      custodyFor(actor, "pending_item:respond") === "own" && isRequesterOf(request, actor);
+
+    if (!canReadAssigned && !canRespondOwn) {
+      return denyRequestAccess(request.protocol, actor.id, ip, "pending_item:read sem custódia", [
+        "pending_item:read",
+      ]);
+    }
+
+    return request;
   }
 
-  // Interna (Analista/Gestor/Admin) — sem checagem de ownership
-  if (caller.user) return;
-
-  const identity = caller.requesterIdentity;
-  if (!identity) throw new AppError("Valide seus dados para acompanhar esta solicitação.", 401);
-  const nameOk = normalizeName(request.requester_name) === normalizeName(identity.name);
-  const emailOk = normalizeEmail(request.requester_email) === normalizeEmail(identity.email);
-  if (!nameOk || !emailOk) {
-    throw new AppError("Valide seus dados para acompanhar esta solicitação.", 401);
+  if (!request) {
+    throw new AppError(TRACKING_INVALID_IDENTITY, 401);
   }
+  assertPublicIdentity(request, caller.requesterIdentity ?? null);
+  return request;
+}
+
+/**
+ * Resposta e anexo pela Posse: qualquer sessão passa pelo vínculo
+ * `requester_user_id`/e-mail; a porta pública continua validando nome+e-mail.
+ */
+async function requireOwnedRequest(
+  protocol: string,
+  caller: PendingCaller,
+  ip: string | undefined,
+  detail: string,
+): Promise<{ request: repo.RequestRef; actorEmail: string | undefined }> {
+  const request = await repo.findRequestByProtocol(protocol);
+
+  if (caller.user) {
+    const actor = permissionActorFromRequest(caller);
+    if (!request) {
+      return denyRequestAccess(protocol, actor.id, ip, `${detail} sem solicitação`);
+    }
+    if (!isRequesterOf(request, actor)) {
+      return denyRequestAccess(request.protocol, actor.id, ip, detail, ["pending_item:respond"]);
+    }
+    return { request, actorEmail: actor.email };
+  }
+
+  if (!request) {
+    throw new AppError(TRACKING_INVALID_IDENTITY, 401);
+  }
+  assertPublicIdentity(request, caller.requesterIdentity ?? null);
+  return { request, actorEmail: undefined };
 }
 
 export async function listPendingItems(
   protocol: string,
   caller: PendingCaller,
+  ip: string | undefined,
 ): Promise<ListPendingItemsResponse> {
-  await assertRequesterAccess(protocol, caller);
-  const request = await repo.findRequestByProtocol(protocol);
-  if (!request) throw new AppError("Solicitação não encontrada", 404);
+  const request = await requireReadableRequest(protocol, caller, ip);
   const rows = await repo.findPendingItemsByRequestId(request.request_id);
   const items = await buildPendingItems(protocol, rows);
 
@@ -264,14 +431,15 @@ export async function respondPendingItem(
   protocol: string,
   pendingItemId: string,
   body: Record<string, unknown>,
-  actorEmail: string | undefined,
-  isInternal: boolean,
   ip: string | undefined,
   caller: PendingCaller,
 ): Promise<PendingItem> {
-  await assertRequesterAccess(protocol, caller);
-  const request = await repo.findRequestByProtocol(protocol);
-  if (!request) throw new AppError("Solicitação não encontrada", 404);
+  const { request, actorEmail } = await requireOwnedRequest(
+    protocol,
+    caller,
+    ip,
+    "pending_item:respond sem posse",
+  );
   const row = await repo.findPendingItemById(pendingItemId);
   if (!row || (row["request_id"] as string) !== request.request_id) {
     throw new AppError("Solicitação não encontrada", 404);
@@ -311,21 +479,44 @@ export async function respondPendingItem(
     patch = { response_text: response.trim() };
   }
 
-  const updated = await repo.respondPendingItemTx({
-    requestId: request.request_id,
-    protocol,
-    pendingItemId,
-    batchId: row["batch_id"] as string,
-    patch,
-    actorEmail,
-    isInternal,
-    ip,
-    decideStatus: (facts) =>
-      facts.requestedRemaining === 0 &&
-      facts.attachmentSatisfied &&
-      facts.currentStatusName !== IN_TRIAGE_STATUS
-        ? IN_TRIAGE_STATUS
-        : null,
+  const updated = await commitPendingItemAction(async (trx) => {
+    const result = await repo.applyPendingItemResponse(trx, {
+      requestId: request.request_id,
+      protocol,
+      pendingItemId,
+      batchId: row["batch_id"] as string,
+      patch: patch as repo.PendingItemResponsePatch,
+      actorId: caller.user?.id !== undefined ? Number(caller.user.id) : null,
+      actorEmail,
+      changeOrigin: responseChangeOrigin(caller),
+      ip,
+      decideStatus: (facts) =>
+        facts.requestedRemaining === 0 &&
+        facts.attachmentSatisfied &&
+        facts.currentStatusName !== IN_TRIAGE_STATUS
+          ? IN_TRIAGE_STATUS
+          : null,
+    });
+
+    const actorUserId = await resolveResponseActorUserId(trx, caller, request);
+    const audience = await resolvePendingItemRespondedAudience(
+      trx,
+      request.request_id,
+      actorUserId,
+    );
+
+    const committedNotifications = await emitPendingItemRespondedNotification(trx, {
+      auditId: result.auditId,
+      requestId: request.request_id,
+      requestPointer: {
+        protocol: request.protocol,
+        title: request.title,
+      },
+      actorUserId,
+      audience,
+    });
+
+    return { result: result.row, notifications: committedNotifications };
   });
 
   const list = await buildPendingItems(protocol, [updated]);
@@ -345,9 +536,12 @@ export async function addAttachment(
   downloadUrl: string | null;
   canDownload: boolean;
 }> {
-  await assertRequesterAccess(protocol, caller);
-  const request = await repo.findRequestByProtocol(protocol);
-  if (!request) throw new AppError("Solicitação não encontrada", 404);
+  const { request } = await requireOwnedRequest(
+    protocol,
+    caller,
+    ip,
+    "pending_item:respond sem posse",
+  );
   const row = await repo.findPendingItemById(pendingItemId);
   if (!row || (row["request_id"] as string) !== request.request_id) {
     throw new AppError("Solicitação não encontrada", 404);
@@ -463,13 +657,18 @@ function parseCorrectedValue(raw: string | null): unknown {
 export async function reviewPendingItems(
   protocol: string,
   body: ReviewPendingItemsBody,
-  actor: { id: number; email: string; role: string },
+  actor: PermissionActor,
   ip: string | undefined,
 ): Promise<{ batchId: string; items: PendingItem[] }> {
   const request = await repo.findRequestByProtocol(protocol);
-  if (!request) throw new AppError("Solicitação não encontrada", 404);
-
-  await assertCanCreateOrReview(request.request_id, actor);
+  if (!request) {
+    return denyRequestAccess(protocol, actor.id, ip, "pending_item:review sem solicitação");
+  }
+  if (!hasResponsibleCustody(actor, "pending_item:review", request.responsible_user_id)) {
+    return denyRequestAccess(request.protocol, actor.id, ip, "pending_item:review sem custódia", [
+      "pending_item:review",
+    ]);
+  }
 
   const batchId = body.batchId.trim();
   const batchRows = await repo.findPendingItemsByBatchId(batchId, request.request_id);
@@ -506,16 +705,28 @@ export async function reviewPendingItems(
     return { id: decision.id, decision: "validate", note: decision.note ?? null, fieldKey, value };
   });
 
-  const decidedRows = await repo.applyReviewDecisionsTx({
-    requestId: request.request_id,
-    protocol,
-    batchId,
-    decisions,
-    requestAttachment: body.requestAttachment,
-    actor,
-    ip,
-    currentStatusName: request.status,
-    decideStatus: (facts) => (facts.hasReopen ? PENDING_INFO_STATUS : null),
+  const decidedRows = await commitPendingItemAction(async (trx) => {
+    const { rows: reviewedRows, actionAuditIds } = await repo.applyReviewDecisionsInTransaction(
+      trx,
+      {
+        requestId: request.request_id,
+        protocol,
+        batchId,
+        decisions,
+        requestAttachment: body.requestAttachment,
+        actor,
+        ip,
+        decideStatus: (facts) => (facts.hasReopen ? PENDING_INFO_STATUS : null),
+      },
+    );
+
+    const notifications = await emitPendingItemNotifications(trx, {
+      request: await readPendingItemNotificationRequest(trx, request.request_id),
+      actorUserId: actor.id,
+      events: [...actionAuditIds].map(([action, auditId]) => ({ action, auditId })),
+    });
+
+    return { result: reviewedRows, notifications };
   });
 
   const mapped = await buildPendingItems(protocol, decidedRows);
@@ -528,7 +739,7 @@ export async function verifyPublicAccess(
   email: string,
   providedProtocol: string,
 ): Promise<void> {
-  const mode = await getSolicitationMode();
+  const mode = await getCachedSolicitationMode();
   if (mode !== "PUBLIC") throw new AppError("Verificação indisponível no modo atual", 403);
   if (providedProtocol.trim() !== protocol) {
     throw new AppError("Valide seus dados para acompanhar esta solicitação.", 401);

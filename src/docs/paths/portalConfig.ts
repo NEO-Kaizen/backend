@@ -21,6 +21,32 @@ export default {
       },
     },
   },
+  "/portal-config/sections": {
+    get: {
+      tags: ["Configuração do portal"],
+      summary: "Consultar seções legíveis da configuração do portal",
+      description:
+        "Configuração do portal recortada pelas seções legíveis ao ator. Exige ao menos uma chave de leitura de seção — `theme:read`, `category:read`, `status:read`, " +
+        "`portal_setting:read` ou `prioritization_config:read` — e devolve apenas as seções que o ator pode ler: " +
+        "`portal_setting:read` → platformName, solicitationMode, protocolMask; `theme:read` → theme, assets; " +
+        "`category:read` → categories; `status:read` → statuses; `prioritization_config:read` → prioritizationWeights. " +
+        "A projeção pública de `GET /portal-config` permanece sem chave.",
+      operationId: "getReadableSections",
+      security: [{ cookieAuth: [] }],
+      responses: {
+        "200": {
+          description: "Configuração recortada pelas seções legíveis ao ator.",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/PortalSections" },
+            },
+          },
+        },
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Sem nenhuma chave de leitura do portal."),
+      },
+    },
+  },
   "/portal-config/access": {
     patch: {
       tags: ["Configuração do portal"],
@@ -273,7 +299,7 @@ export default {
       tags: ["Configuração do portal"],
       summary: "Alterar status do ciclo do portal",
       description:
-        "Substitui a lista completa de status do ciclo de forma atômica. Statuses de núcleo são imutáveis; a elegibilidade para o corpus do 16 (ligado) e do 17 (desligado) também é fixa. `isDuplicateCorpusEligible` é obrigatório em cada item. Alterar elegibilidade, `isActive`, `isTerminal` ou `isRestricted` reavalia, na mesma transação, as projeções das Solicitações do Status. Exige perfil `Administrador`.",
+        "Substitui a lista completa de status do ciclo de forma atômica. Statuses de núcleo são imutáveis; a elegibilidade para o corpus do 16 (ligado) e do 17 (desligado) também é fixa. `isDuplicateCorpusEligible` é obrigatório em cada item. Alterar elegibilidade, `isActive`, `isTerminal` ou `isRestricted` reavalia, na mesma transação, as projeções das Solicitações do Status. `isPaused` é somente leitura nas respostas e definido por migration/seed; não pode ser enviado neste PATCH. Exige perfil `Administrador`.",
       operationId: "updatePortalStatuses",
       security: [{ cookieAuth: [] }],
       requestBody: {
@@ -281,6 +307,94 @@ export default {
         content: {
           "application/json": {
             schema: { $ref: "#/components/schemas/PortalStatusesPatchBody" },
+            example: {
+              statuses: [
+                {
+                  id: 1,
+                  name: "Solicitação enviada",
+                  isCore: true,
+                  isPublic: true,
+                  isTerminal: false,
+                  triageMode: "none",
+                  mappingMode: "none",
+                  isRestricted: false,
+                  tone: "neutral",
+                  isActive: true,
+                },
+                {
+                  id: 3,
+                  name: "Em triagem",
+                  isCore: true,
+                  isPublic: true,
+                  isTerminal: false,
+                  triageMode: "free",
+                  mappingMode: "none",
+                  isRestricted: false,
+                  tone: "info",
+                  isActive: true,
+                },
+                {
+                  id: 4,
+                  name: "Pendente de informações",
+                  isCore: true,
+                  isPublic: true,
+                  isTerminal: false,
+                  triageMode: "free",
+                  mappingMode: "free",
+                  isRestricted: false,
+                  tone: "warning",
+                  isActive: true,
+                },
+                {
+                  id: 6,
+                  name: "Mapeamento agendado",
+                  isCore: true,
+                  isPublic: false,
+                  isTerminal: false,
+                  triageMode: "none",
+                  mappingMode: "conclusion_only",
+                  isRestricted: false,
+                  tone: "info",
+                  isActive: true,
+                },
+                {
+                  id: 7,
+                  name: "Em mapeamento",
+                  isCore: true,
+                  isPublic: true,
+                  isTerminal: false,
+                  triageMode: "none",
+                  mappingMode: "free",
+                  isRestricted: false,
+                  tone: "info",
+                  isActive: true,
+                },
+                {
+                  id: 16,
+                  name: "Concluído",
+                  isCore: true,
+                  isPublic: true,
+                  isTerminal: true,
+                  triageMode: "conclusion_only",
+                  mappingMode: "conclusion_only",
+                  isRestricted: false,
+                  tone: "success",
+                  isActive: true,
+                },
+                {
+                  id: 17,
+                  name: "Cancelado",
+                  isCore: true,
+                  isPublic: true,
+                  isTerminal: true,
+                  triageMode: "conclusion_only",
+                  mappingMode: "conclusion_only",
+                  isRestricted: false,
+                  tone: "error",
+                  isActive: true,
+                },
+              ],
+            },
           },
         },
       },

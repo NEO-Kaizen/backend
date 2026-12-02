@@ -5,6 +5,7 @@
 - Issue #23 — BANCO DE DADOS - Modelar persistência das solicitações
 - Issue #53 — vínculo opcional da solicitação com `users`
 - Issue #130 — revisão do banco de dados e melhorias
+- Issue #148 — referência do encerramento para reabertura
 - Issue #210 — `requests.concluded_at` para a janela do corpus de duplicidade
 
 ## Objetivo
@@ -103,32 +104,28 @@ Opcionalmente estende uma conta de `users` (1:1).
 
 Tabela de referência administrável pelo módulo de configurações.
 
-| Campo                  | Tipo        | Obrigatório | Restrição / Default                                                 | Finalidade                                                |
-| ---------------------- | ----------- | ----------- | ------------------------------------------------------------------- | --------------------------------------------------------- |
-| `category_id`          | INTEGER     | Sim         | PK, auto increment                                                  | Identificador da categoria                                |
-| `name`                 | VARCHAR(80) | Sim         | UK `uk_categories_name`; UK `uk_categories_name_ci` (`lower(name)`) | Nome — limite 80                                          |
-| `description`          | TEXT        | Não         | NULL permitido                                                      | Descrição                                                 |
-| `status`               | ENUM        | Sim         | `active`/`inactive`; DEFAULT `active`                               | Situação do cadastro                                      |
-| `display_order`        | INTEGER     | Não         | NULL permitido                                                      | Ordem de exibição                                         |
-| `is_publicly_listable` | BOOLEAN     | Sim         | DEFAULT FALSE; migration liga as existentes                         | Categoria alimenta o corpus público de duplicidade (RF16) |
-| `created_at`           | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`                                         | Data e hora de criação                                    |
+| Campo           | Tipo        | Obrigatório | Restrição / Default                                                 | Finalidade                 |
+| --------------- | ----------- | ----------- | ------------------------------------------------------------------- | -------------------------- |
+| `category_id`   | INTEGER     | Sim         | PK, auto increment                                                  | Identificador da categoria |
+| `name`          | VARCHAR(80) | Sim         | UK `uk_categories_name`; UK `uk_categories_name_ci` (`lower(name)`) | Nome — limite 80           |
+| `description`   | TEXT        | Não         | NULL permitido                                                      | Descrição                  |
+| `status`        | ENUM        | Sim         | `active`/`inactive`; DEFAULT `active`                               | Situação do cadastro       |
+| `display_order` | INTEGER     | Não         | NULL permitido                                                      | Ordem de exibição          |
+| `created_at`    | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`                                         | Data e hora de criação     |
 
 - `uk_categories_name_ci` reforça no banco a unicidade case-insensitive.
 - índice em `status` (`idx_categories_status`).
-- `is_publicly_listable` é a allowlist do corpus de duplicidade (issue #209):
-  nasce `false` para categorias novas e foi ligada para as categorias existentes
-  na migration. Regras em
-  [`duplicate-detection.md`](../rules/duplicate-detection.md).
 
 ## Tabela `statuses`
 
 Armazena o catálogo de Status do Motor v4. Apenas parte dos Status é pública
 (`is_public = true`); os 17 valores semeados são a referência base, não uma
 lista fechada. A semântica das flags e modos (`is_core`, `is_public`,
-`is_terminal`, `is_restricted`, `triage_mode`, `mapping_mode`) está em
-[`docs/rules/requests-lifecycle.md`](../rules/requests-lifecycle.md); esta
-seção descreve apenas o schema. O default de `is_active` passou a `true` na
-revisão #130 (`20260929000000_database_review_integrity_tuning.js`).
+`is_terminal`, `is_restricted`, `is_paused`, `triage_mode`, `mapping_mode`)
+está em [`Pausa de Status`](../rules/requests-lifecycle.md#pausa-de-status) e
+nas regras de [ciclo de vida](../rules/requests-lifecycle.md);
+esta seção descreve apenas o schema. O default de `is_active` passou a `true`
+na revisão #130 (`20260929000000_database_review_integrity_tuning.js`).
 
 | Campo                          | Tipo         | Obrigatório | Restrição / Default                   | Finalidade                                             |
 | ------------------------------ | ------------ | ----------- | ------------------------------------- | ------------------------------------------------------ |
@@ -144,22 +141,8 @@ revisão #130 (`20260929000000_database_review_integrity_tuning.js`).
 | `triage_mode`                  | ENUM         | Sim         | `status_triage_mode`; DEFAULT `none`  | Como o status se relaciona à triagem                   |
 | `mapping_mode`                 | ENUM         | Sim         | `status_mapping_mode`; DEFAULT `none` | Como se relaciona ao mapeamento                        |
 | `is_public`                    | BOOLEAN      | Sim         | DEFAULT FALSE                         | Visível ao solicitante                                 |
+| `is_paused`                    | BOOLEAN      | Sim         | DEFAULT FALSE                         | Indica se o Status pausa a contagem ativa              |
 | `is_duplicate_corpus_eligible` | BOOLEAN      | Sim         | DEFAULT TRUE                          | Status alimenta o corpus público de duplicidade (RF16) |
-
-| Campo           | Tipo         | Obrigatório | Restrição / Default                          | Finalidade                    |
-| --------------- | ------------ | ----------- | -------------------------------------------- | ----------------------------- |
-| `status_id`     | INTEGER      | Sim         | Primary Key, auto increment                  | Identificador estável (1..50) |
-| `order_number`  | INTEGER      | Sim         | UNIQUE (`uk_statuses_order`)                 | Ordem de exibição             |
-| `name`          | VARCHAR(100) | Sim         | UNIQUE (`uk_statuses_name`)                  | Nome do Status                |
-| `description`   | TEXT         | Não         | NULL permitido                               | Descrição do Status           |
-| `is_core`       | BOOLEAN      | Sim         | DEFAULT FALSE                                | Núcleo imutável               |
-| `is_public`     | BOOLEAN      | Sim         | DEFAULT FALSE                                | Nome visível ao solicitante   |
-| `is_terminal`   | BOOLEAN      | Sim         | DEFAULT FALSE                                | Encerra a solicitação         |
-| `is_restricted` | BOOLEAN      | Sim         | DEFAULT FALSE                                | Só Administrador define       |
-| `triage_mode`   | ENUM         | Sim         | `none`/`free`/`conclusion_only`              | Alvo da fase de triagem       |
-| `mapping_mode`  | ENUM         | Sim         | `none`/`free`/`conclusion_only`              | Alvo da fase de mapeamento    |
-| `tone`          | ENUM         | Sim         | `error`/`success`/`info`/`warning`/`neutral` | Tom visual                    |
-| `is_active`     | BOOLEAN      | Sim         | DEFAULT TRUE                                 | Participa de novos fluxos     |
 
 ### Restrições
 
@@ -169,12 +152,6 @@ revisão #130 (`20260929000000_database_review_integrity_tuning.js`).
 - Status core (`1, 3, 4, 6, 7, 16, 17`) não podem ser removidos, renomeados,
   desativados nem ter flags/modos alterados;
 - o `CHECK` de `entity_type` da auditoria é independente deste catálogo.
-- `is_duplicate_corpus_eligible` é a allowlist do corpus de duplicidade:
-  nasce `true`; a migration da #209 desliga os ids 10, 13, 16, 17 e 19 (quando
-  existirem) e a migration da #210 religa o 16 para o corpus de concluídas
-  dentro da janela. Como o default é `true`, a migration que criar o Status 19
-  (`Duplicada`) deve desligá-lo explicitamente. Regras em
-  [`duplicate-detection.md`](../rules/duplicate-detection.md).
 - O enum `status_tone` usa `error | success | info | warning | neutral`;
   `status_triage_mode`/`status_mapping_mode` usam
   `none | free | conclusion_only`.
@@ -259,8 +236,9 @@ vêm de `users`, nunca desta tabela.
   aqui e continua logando;
 - índice em `status` (`idx_details_professional_status`).
 
-Atribuibilidade (ver `docs/rules/assignment.md`):
-`status = 'active'` **e** `users.is_active` **e** perfil `analista`.
+Elegibilidade para atribuição (ver `docs/rules/assignment.md` e `docs/rbac.md`):
+`details_professional.status = 'active'`, `users.is_active`, Perfil ativo e
+flag de Atribuibilidade mais as chaves de trabalho exigidas para a etapa.
 
 ## Tabela `requests`
 
@@ -308,6 +286,25 @@ Cada linha é uma solicitação, identificada pelo protocolo público e pelo
 
 ### Colunas de fluxo, triagem e acompanhamento
 
+`requests.closure_ref` é um UUID anulável que identifica o encerramento
+corrente. O trigger gera um UUID ao inserir ou mover um pedido para
+`Concluído` (16) ou `Cancelado` (17), inclusive na troca entre esses estados.
+Edições comuns preservam o UUID. A saída desses estados limpa a referência.
+A migration preenche a referência dos pedidos legados em 16 ou 17 e mantém
+suas datas e auditorias existentes.
+
+`requests.last_reopened_at` é o marco anulável do ciclo reaberto, gravado sob
+bloqueio com o relógio do PostgreSQL. As consultas operacionais de pendências,
+mapeamento e prioridade usam esse marco e conservam os registros anteriores.
+A identidade do ciclo é `requests.reopen_ref`, um UUID anulável gerado na mesma
+transação da reabertura: é ele que o acompanhamento devolve como
+`cancelCycleRef` e que a autorização de cancelamento compara. O UUID não
+depende de relógio, fuso ou representação textual; dois ciclos nunca
+compartilham a mesma referência. Edições comuns preservam o UUID e apenas uma
+nova reabertura o substitui. O evento `request.reopen` pode arquivar em
+`audit_history.previous_meeting` uma projeção legada sem mapeamento
+correspondente, antes de limpar a reunião vigente.
+
 | Campo                     | Tipo         | Obrigatório | Restrição / Default                            | Finalidade                                                   |
 | ------------------------- | ------------ | ----------- | ---------------------------------------------- | ------------------------------------------------------------ |
 | `category_id`             | INTEGER      | Sim         | FK `categories` (RESTRICT)                     | Categoria                                                    |
@@ -338,12 +335,6 @@ Cada linha é uma solicitação, identificada pelo protocolo público e pelo
   `estimated_monthly_effort >= 0` (`ck_requests_estimated_monthly_effort`).
 - `screening_result` aceita apenas `elegivel`, `nao_elegivel` ou `NULL`
   (`ck_requests_screening_result`).
-- `concluded_at` é gravado com `now()` ao entrar no Status 16; reaplicar o 16
-  preserva a data (e preenche um legado nulo); sair limpa a coluna em todas as
-  vias de mudança de Status (Motor, triagem, pendências, RN-010 e
-  `updateStatusById`). O backfill da issue #210 reconstrói a data pela Auditoria;
-  `updated_at` nunca é fallback. A coluna alimenta a janela do corpus de
-  duplicidade, não o `mappings.concluded_at`.
 
 ### Respostas "Sim/Não (+ detalhamento)"
 
@@ -525,14 +516,15 @@ colunas; a proveniência (`occurred_at`/ator/origem) vem do `audit_history`
 
 Observações internas imutáveis, uma linha por nota.
 
-| Campo                     | Tipo        | Obrigatório | Restrição / Default                       | Finalidade                   |
-| ------------------------- | ----------- | ----------- | ----------------------------------------- | ---------------------------- |
-| `internal_note_id`        | BIGSERIAL   | Sim         | PK                                        | Identificador                |
-| `request_id`              | BIGINT      | Sim         | FK `requests` (RESTRICT)                  | Solicitação                  |
-| `author_user_id`          | INTEGER     | Sim         | FK `users` (RESTRICT); indexado           | Autor                        |
-| `author_role_at_creation` | VARCHAR(30) | Sim         | CHECK `Analista`/`Gestor`/`Administrador` | Perfil no momento da criação |
-| `content`                 | TEXT        | Sim         | CHECK 1..4000 (após `btrim`)              | Conteúdo                     |
-| `created_at`              | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`               | Criação                      |
+| Campo                             | Tipo        | Obrigatório | Restrição / Default                                | Finalidade                        |
+| --------------------------------- | ----------- | ----------- | -------------------------------------------------- | --------------------------------- |
+| `internal_note_id`                | BIGSERIAL   | Sim         | PK                                                 | Identificador                     |
+| `request_id`                      | BIGINT      | Sim         | FK `requests` (RESTRICT)                           | Solicitação                       |
+| `author_user_id`                  | INTEGER     | Sim         | FK `users` (RESTRICT); indexado                    | Autor                             |
+| `author_profile_id_at_creation`   | INTEGER     | Não         | FK `profiles` (RESTRICT); NULL em notas históricas | Perfil do autor na criação (id)   |
+| `author_profile_name_at_creation` | VARCHAR(60) | Sim         | congelado                                          | Perfil do autor na criação (nome) |
+| `content`                         | TEXT        | Sim         | CHECK 1..4000 (após `btrim`)                       | Conteúdo                          |
+| `created_at`                      | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`                        | Criação                           |
 
 - UK `uk_request_internal_notes_request_note` (`request_id`,
   `internal_note_id`) — alvo da FK composta do checkpoint.
@@ -583,8 +575,8 @@ conforme as regras em [`docs/rules/requests-lifecycle.md`](../rules/requests-lif
 - **Vínculo com a conta autenticada (`requester_user_id`):** a solicitação criada
   por usuário autenticado referencia `users.user_id` (coluna anulável, issue #53).
   O snapshot público dos dados continua em `requesters`; a conta é a propriedade
-  verificável. Qualquer perfil pode solicitar (`solicitante`, `analista`,
-  `gestor`, `administrador`) — não há restrição de perfil no banco. A
+  verificável. Qualquer Perfil autenticado pode solicitar (`Solicitante`,
+  `Analista`, `Visualizador`, `Administrador`) — não há restrição de Perfil no banco. A
   coincidência de e-mail entre conta e snapshot é invariante da aplicação, não do
   banco. Não há `UNIQUE`: um usuário pode possuir múltiplas solicitações.
 - **Exclusão de usuário:** `requester_user_id` usa `ON DELETE SET NULL` — apagar
@@ -614,7 +606,10 @@ conforme as regras em [`docs/rules/requests-lifecycle.md`](../rules/requests-lif
 - **Observações internas imutáveis:** `request_internal_notes` não é editada;
   correções viram novas notas. O checkpoint de leitura é por usuário.
 - **Auditoria append-only:** `audit_history` tem trigger que impede UPDATE/DELETE
-  (`20260923000001_add_audit_history_append_only_guard.js`).
+  (`20260923000001_add_audit_history_append_only_guard.js`). As FKs dos snapshots
+  de Status usam `ON DELETE SET NULL`; a trigger permite somente essa nulificação
+  automática dos IDs quando um Status é removido. Os valores textuais do evento
+  permanecem no histórico (`20261201150000_fix_status_audit_constraints.js`).
 - **Exclusão de anexos:** `attachments.request_id` usa `ON DELETE CASCADE`
   (anexo não existe sem o pedido), enquanto a referência a `pending_items` usa
   `ON DELETE SET NULL`.

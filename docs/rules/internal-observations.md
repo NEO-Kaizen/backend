@@ -8,10 +8,42 @@ A Linha do tempo privada combina três fontes:
 3. **Registros completos** — todas as triagens e todos os mapeamentos da
    solicitação.
 
+A **Conversa** (RF21) não entra na Linha do tempo: ela tem histórico próprio. Ela
+é auditada, mas os eventos `conversation_message.*` e `conversation.*` ficam fora
+da Linha do tempo.
+
 ## Acesso
 
-Perfis internos (Analista, Gestor, Administrador). O gate é o da rota; a
-Linha do tempo não reaplica a custódia do Analista.
+Perfis internos com `internal_note:read` + Custódia do Responsável da triagem
+**ou** do Designado do mapeamento corrente. O gate é o da rota; a Linha do
+tempo não reaplica a custódia.
+
+Quem lê a visão interna sem `internal_note:read` na linha recebe
+`internalObservations: null`, mesmo que a solicitação tenha observações
+gravadas.
+
+## Busca
+
+A busca da fila (`GET /queue` e exportação CSV) considera o conteúdo das notas
+internas como um dos campos pesquisáveis, além de protocolo, título, nome do
+processo, descrição, problema, resultado esperado, nome e e-mail do solicitante.
+A nota só faz a solicitação corresponder; o conteúdo não é devolvido na resposta.
+
+A listagem usa o escopo da fila: o Analista vê solicitações em que é responsável
+de triagem ou de mapeamento. A correspondência por nota usa a custódia de
+`internal_note:read`, a mesma das notas:
+
+- Com `internal_note:read` em `assigned`, a busca por nota encontra
+  solicitações em que o ator é o responsável da triagem **ou** o Designado do
+  mapeamento corrente;
+- Com custódia `all`, encontra todas;
+- Solicitante não acessa a busca interna.
+
+A Linha do tempo continua com o gate de perfil da rota, conforme a seção
+anterior; a regra de custódia acima vale somente para a busca agregada.
+
+O campo legado `requests.internal_notes` (`internalObservations`) não participa
+da busca; apenas `request_internal_notes.content`.
 
 ## Página e ordenação
 
@@ -38,9 +70,10 @@ Apenas:
 `request.override_status_admin` (bypass do Administrador) é normalizado na
 leitura para `request.status_change`; a ação bruta nunca sai na API.
 
-Ficam de fora `request.update`, `pending_item.*`, `user.*`, `settings.*`,
-`prioritization.*`, `request.triage`, `mapping.save` e `mapping.complete`. A
-informação de triagem/mapeamento vive nos registros anteriores.
+Ficam de fora `request.update`, `pending_item.*`, `conversation.*`,
+`conversation_message.*`, `user.*`, `settings.*`, `prioritization.*`,
+`request.triage`, `mapping.save` e `mapping.complete`. A informação de
+triagem/mapeamento vive nos registros anteriores.
 
 ## Registros anteriores
 
@@ -65,4 +98,5 @@ informação de triagem/mapeamento vive nos registros anteriores.
 
 A Linha do tempo é derivada da auditoria; não existe tabela própria de eventos. Se um
 evento precisa aparecer na Linha do tempo, ele precisa existir no catálogo de auditoria
-e ser gravado na mesma transação da mudança.
+e ser gravado na mesma transação da mudança. Nem todo evento auditável entra na Linha
+do tempo: a whitelist acima decide.

@@ -85,13 +85,29 @@ async function projectionRow(protocol: string) {
   return testDb("request_public_projections").where({ request_id: request.request_id }).first();
 }
 
-async function markCompletedWithoutConcludedAt(protocol: string): Promise<void> {
-  await testDb("requests").where({ protocol }).update({
-    status_id: 16,
-    concluded_at: null,
-    updated_at: LEGACY_UPDATED_AT,
-    updated_by: "legacy@neo.com",
+/**
+ * Simula linhas legadas, anteriores ao trigger de auditoria de Status: o
+ * backfill existe justamente para dados que não têm o evento transacional
+ * exigido do fluxo atual.
+ */
+async function legacyStatusUpdate(
+  apply: (trx: import("knex").Knex.Transaction) => Promise<unknown>,
+): Promise<void> {
+  await testDb.transaction(async (trx) => {
+    await trx.raw("SET LOCAL session_replication_role = replica");
+    await apply(trx);
   });
+}
+
+async function markCompletedWithoutConcludedAt(protocol: string): Promise<void> {
+  await legacyStatusUpdate((trx) =>
+    trx("requests").where({ protocol }).update({
+      status_id: 16,
+      concluded_at: null,
+      updated_at: LEGACY_UPDATED_AT,
+      updated_by: "legacy@neo.com",
+    }),
+  );
 }
 
 async function insertStatusAudit(input: {
@@ -344,7 +360,9 @@ describe("DB — backfill de concluded_at pela Auditoria", () => {
     // Hook determinístico na fronteira do repository: a leitura de candidatas
     // ainda enxerga o 16, mas o UPDATE do backfill encontra o novo Status.
     backfillHooks.afterCandidatesLoaded = async () => {
-      await testDb("requests").where({ protocol: created.protocol }).update({ status_id: 13 });
+      await legacyStatusUpdate((trx) =>
+        trx("requests").where({ protocol: created.protocol }).update({ status_id: 13 }),
+      );
     };
 
     const report = await backfillConcludedAt();

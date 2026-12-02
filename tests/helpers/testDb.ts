@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { hashPassword } from "../../src/shared/utils/passwordHandler.ts";
 import type { UserRow } from "../../src/shared/types/user.ts";
 import { STATUS_IDS } from "../../src/shared/types/status.ts";
+import { recordAudit } from "../../src/shared/audit/auditLogger.ts";
 
 /**
  * Banco de testes real (PostgreSQL descartável).
@@ -81,6 +82,58 @@ export const testDb = knex({
   },
 });
 
+interface TestStatusTransitionOptions {
+  source?: Knex | Knex.Transaction;
+  actionType?: "request.status_change" | "request.override_status_admin";
+  userId?: number | null;
+}
+
+/**
+ * Atualiza uma solicitação em fixtures de teste mantendo o mesmo invariante
+ * da aplicação: Status novo + auditoria correspondente na mesma transação.
+ */
+export async function updateRequestStatusForTest(
+  protocol: string,
+  statusId: number,
+  options: TestStatusTransitionOptions = {},
+): Promise<void> {
+  const apply = async (trx: Knex.Transaction): Promise<void> => {
+    const request = await trx("requests as r")
+      .join("statuses as currentStatus", "currentStatus.status_id", "r.status_id")
+      .where("r.protocol", protocol)
+      .first<{ status_id: number; name: string }>("r.status_id", "currentStatus.name");
+    if (!request) throw new Error(`Solicitação não encontrada: ${protocol}`);
+
+    const target = await trx("statuses")
+      .where({ status_id: statusId })
+      .first<{ name: string }>("name");
+    if (!target) throw new Error(`Status não encontrado: ${statusId}`);
+    if (request.status_id === statusId) return;
+
+    await recordAudit(trx, {
+      entityType: "request",
+      entityId: protocol,
+      actionType: options.actionType ?? "request.status_change",
+      userId: options.userId ?? null,
+      previousValue: request.name,
+      newValue: target.name,
+      changeOrigin: options.userId ? "admin" : "system",
+    });
+
+    await trx("requests").where({ protocol }).update({ status_id: statusId });
+  };
+
+  if (options.source) {
+    const source = options.source;
+    if ("commit" in source && "rollback" in source) {
+      await apply(source as Knex.Transaction);
+      return;
+    }
+  }
+
+  await testDb.transaction(apply);
+}
+
 /**
  * Sobe todas as migrations pendentes e os dados de referência que não são
  * criados por migration (criteria e priorities vivem nos seeds). Os seeds
@@ -89,7 +142,7 @@ export const testDb = knex({
 export async function ensureMigrated(): Promise<void> {
   await testDb.migrate.latest();
 
-  for (const seed of ["002_criteria.js", "003_priorities.js"]) {
+  for (const seed of ["002_criteria.js", "003_priorities.js", "014_base_profile_permissions.js"]) {
     await testDb.seed.run({
       directory: resolve(ROOT_DIR, "seeds/requester_request"),
       specific: seed,
@@ -119,7 +172,8 @@ export async function resetTestDb(): Promise<void> {
   await testDb.transaction(async (trx) => {
     await trx.raw("SET LOCAL session_replication_role = replica");
     await trx.raw(`
-      TRUNCATE TABLE audit_history, requests, requesters, details_professional, users
+      TRUNCATE TABLE audit_history, request_public_projections, requests, requesters,
+        details_professional, users, profile_permissions
       RESTART IDENTITY CASCADE
     `);
   });
@@ -157,6 +211,14 @@ export async function resetTestDb(): Promise<void> {
   await testDb("statuses")
     .whereIn("status_id", INELIGIBLE_STATUS_IDS)
     .update({ is_duplicate_corpus_eligible: false });
+
+  // Restaura a matriz de Permissões dos perfis base (idempotente) depois de
+  // testes que editem concessões/flags.
+  await testDb.seed.run({
+    directory: resolve(ROOT_DIR, "seeds/requester_request"),
+    specific: "014_base_profile_permissions.js",
+    extension: "js",
+  });
 }
 
 export async function closeTestDb(): Promise<void> {
@@ -178,7 +240,9 @@ interface InsertUserInput {
 /** Insere um usuário real com a senha (hash bcrypt) indicada. */
 export async function insertUser(input: InsertUserInput = {}): Promise<UserRow> {
   const profileName = input.profileName ?? "analista";
-  const profile = await testDb("profiles").where({ name: profileName }).first("profile_id");
+  const profile = await testDb("profiles")
+    .whereRaw("lower(name) = lower(?)", [profileName])
+    .first("profile_id");
 
   if (!profile) {
     throw new Error(`Perfil de teste não encontrado: ${profileName}`);

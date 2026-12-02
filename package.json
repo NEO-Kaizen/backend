@@ -28,6 +28,8 @@
     "duplicates:calibrate": "node scripts/duplicates/calibrate.mjs",
     "duplicates:load": "node scripts/duplicates/load.mjs",
     "verify": "npm run check && npm test",
+    "verify:notifications": "node scripts/verify-pending-item-notifications.mjs",
+    "verify:notifications:rollback": "node scripts/verify-notification-rollback.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",

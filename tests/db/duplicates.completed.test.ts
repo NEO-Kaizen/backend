@@ -6,7 +6,7 @@ import {
   type TestServer,
 } from "../helpers/http.ts";
 import { makeRequestPayload } from "../helpers/factories.ts";
-import { closeTestDb, insertAdmin, resetTestDb, testDb } from "../helpers/testDb.ts";
+import { closeTestDb, insertAdmin, insertUser, resetTestDb, testDb } from "../helpers/testDb.ts";
 import {
   rebuildDuplicateIndex,
   resetDuplicateIndex,
@@ -24,6 +24,8 @@ vi.mock("../../src/database/conection.ts", async () => {
   const { testDb } = await import("../helpers/testDb.ts");
   return { default: testDb };
 });
+
+const { registerRequest } = await import("../../src/modules/requests/requests.service.ts");
 
 const DEMAND: DemandBlock = {
   title: "Automatizar conciliação",
@@ -68,6 +70,27 @@ async function createRequest(payload: CreateRequestPayload = makeRequestPayload(
 
   expect(response.status).toBe(201);
   return response.body;
+}
+
+/** Solicitação com vínculo direto, necessária para a reabertura formal. */
+async function createOwnedRequest(): Promise<{ protocol: string; client: TestClient }> {
+  const user = await insertUser({
+    fullName: "Maria Solicitante",
+    email: "titular@example.invalid",
+    profileName: "solicitante",
+  });
+  const payload = makeRequestPayload();
+  payload.requester.fullName = user.full_name;
+  payload.requester.corporateEmail = user.email;
+  const { protocol } = await registerRequest(payload, [], user.user_id);
+
+  const client = new TestClient(server.baseUrl);
+  const login = await client.post("/auth/login", {
+    email: user.email,
+    password: "SenhaTeste@123",
+  });
+  expect(login.status).toBe(200);
+  return { protocol, client };
 }
 
 async function requestRow(protocol: string) {
@@ -261,15 +284,13 @@ describe("DB — concluídas com texto tarjado e janela", () => {
   });
 
   it("reabertura limpa concluded_at e volta ao template de aberta", async () => {
-    const created = await createRequest();
+    const created = await createOwnedRequest();
     await concludeByPatch(created.protocol);
+    const closed = await requestRow(created.protocol);
 
-    const client = new TestClient(server.baseUrl);
-    await loginAdmin(client);
-    const reopen = await client.patch(`/requests/${created.protocol}/status`, {
-      targetStatus: 1,
+    const reopen = await created.client.post(`/requests/${created.protocol}/reopen`, {
       justification: "Reabertura solicitada pelo solicitante.",
-      lastTechnicalMessage: "Sua solicitação voltou para o fluxo.",
+      closureRef: closed.closure_ref,
     });
 
     expect(reopen.status).toBe(200);

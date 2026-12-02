@@ -1,7 +1,9 @@
 import db from "../../database/conection.ts";
+import { findAssignableProfileIds } from "../../shared/access/assignability.ts";
 import type { FindQueueParams } from "../DTOs/queue/queue.dto.ts";
 import type { QueueItem, QueueMetricsResponse } from "../../shared/types/queue.types.ts";
 import { applyQueueFilters } from "./queue.filters.ts";
+import { applyQueueSort } from "./queue.sort.ts";
 
 /**
  * Status que contam como "em andamento" nas métricas da fila (Home/Fila).
@@ -24,10 +26,8 @@ const IN_PROGRESS_STATUS_NAMES = [
 export const fetchQueueMetrics = async (scopedUserId?: number): Promise<QueueMetricsResponse> => {
   const query = db("requests").leftJoin("statuses as s", "s.status_id", "requests.status_id");
 
-  // Escopo por Analista (issue #102): conta apenas as solicitações em que o
-  // usuário é responsável de triagem OU de mapeamento. Os joins são 1:1
-  // (`professional_id`/`mapping_professional_id` são únicos), então não inflam
-  // as contagens.
+  // `applyQueueFilters` aplica o mesmo escopo à lista e à exportação:
+  // Responsável da solicitação ou do Mapeamento corrente.
   if (scopedUserId !== undefined) {
     query
       .leftJoin(
@@ -35,17 +35,9 @@ export const fetchQueueMetrics = async (scopedUserId?: number): Promise<QueueMet
         "assignee.professional_id",
         "requests.professional_id",
       )
-      .leftJoin(
-        "details_professional as mapping_assignee",
-        "mapping_assignee.professional_id",
-        "requests.mapping_professional_id",
-      )
-      .andWhere((builder) => {
-        builder
-          .where("assignee.user_id", scopedUserId)
-          .orWhere("mapping_assignee.user_id", scopedUserId);
-      });
+      .leftJoin("users as assignee_user", "assignee_user.user_id", "assignee.user_id");
   }
+  applyQueueFilters(query, { scopedUserId });
 
   const result = await query
     .select(
@@ -87,34 +79,27 @@ export const findQueueRequests = async (
       "assignee.professional_id",
       "requests.professional_id",
     )
-    .leftJoin("users as assignee_user", "assignee_user.user_id", "assignee.user_id")
-    // Eixo de mapeamento, usado apenas pelo escopo do Analista (#102).
-    .leftJoin(
-      "details_professional as mapping_assignee",
-      "mapping_assignee.professional_id",
-      "requests.mapping_professional_id",
-    );
+    .leftJoin("users as assignee_user", "assignee_user.user_id", "assignee.user_id");
 
   applyQueueFilters(baseQuery, params);
 
   const countQuery = baseQuery.clone().count("* as total").first();
 
-  const itemsQuery = baseQuery
-    .select(
-      "requests.protocol",
-      "requests.created_at as createdAt",
-      "requests.process_name as processName",
-      "priority_tbl.level as priority",
-      "status.name as status",
-      // Expor user_id como assigneeId conforme `docs/rules/assignment.md` (frontend usa user_id)
-      db.raw('assignee_user.user_id::text as "assigneeId"'),
-      "assignee_user.full_name as assignee",
-      "requester.full_name as requesterName",
-      "requester.corporate_email as requesterEmail",
-    )
-    .orderBy("requests.created_at", "desc")
-    .limit(limit)
-    .offset(offset);
+  const itemsQuery = baseQuery.select(
+    "requests.protocol",
+    "requests.created_at as createdAt",
+    "requests.process_name as processName",
+    "priority_tbl.level as priority",
+    "status.name as status",
+    // Expor user_id como assigneeId conforme `docs/rules/assignment.md` (frontend usa user_id)
+    db.raw('assignee_user.user_id::text as "assigneeId"'),
+    "assignee_user.full_name as assignee",
+    "requester.full_name as requesterName",
+    "requester.corporate_email as requesterEmail",
+  );
+
+  applyQueueSort(itemsQuery, params.sortBy, params.sortOrder);
+  itemsQuery.limit(limit).offset(offset);
 
   const [countResult, items] = await Promise.all([countQuery, itemsQuery]);
   const total = countResult ? Number(countResult.total) : 0;
@@ -122,16 +107,43 @@ export const findQueueRequests = async (
   return { items, total };
 };
 
+/**
+ * Departamentos distintos e globais do solicitante, sem depender dos filtros
+ * nem da paginação da fila. A deduplicação é case-insensitive, alinhada ao
+ * filtro `department`; valores com caixas diferentes preservam a primeira
+ * grafia em ordem alfabética.
+ */
+export const fetchAllDepartments = async (): Promise<string[]> => {
+  const rows = (await db("requests")
+    .join("requesters as requester", "requester.requester_id", "requests.requester_id")
+    .select(db.raw(`trim(requester.department) as department`))
+    .whereNotNull("requester.department")
+    .andWhereRaw("trim(requester.department) <> ''")
+    .distinct()
+    .orderByRaw("trim(requester.department) asc")) as Array<{ department: string }>;
+
+  const seen = new Set<string>();
+  return rows
+    .map((row) => row.department)
+    .filter((department) => {
+      const key = department.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+};
+
 export const fetchAllAssignees = async (): Promise<{ id: string; name: string }[]> => {
-  const rows = await db("details_professional as dp")
+  const profileIds = await findAssignableProfileIds({ queryable: db });
+  if (profileIds.length === 0) return [];
+
+  return db("details_professional as dp")
     .join("users as u", "u.user_id", "dp.user_id")
     .join("profiles as p", "p.profile_id", "u.profile_id")
     .where("dp.status", "active")
     .andWhere("u.is_active", true)
     .andWhere("p.is_active", true)
-    .where("p.name", "analista")
+    .whereIn("p.profile_id", profileIds)
     .select(db.raw("u.user_id::text as id"), "u.full_name as name")
     .orderBy("u.full_name", "asc");
-
-  return rows;
 };

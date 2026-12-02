@@ -194,7 +194,7 @@ describe("DB — GET /requests/:protocol/duplicates (issue #211)", () => {
     expect(duplicates.body).toEqual(tracking.body);
   });
 
-  it("perfil interno recebe o mesmo 403 do Acompanhamento", async () => {
+  it("perfil interno sem posse recebe o mesmo 404 do Acompanhamento", async () => {
     await insertUser({ email: "analista@neo.com", profileName: "analista" });
     await setSolicitationMode("AUTHENTICATED");
 
@@ -204,8 +204,8 @@ describe("DB — GET /requests/:protocol/duplicates (issue #211)", () => {
     const duplicates = await client.get("/requests/MAAT-AAAA-BBBB/duplicates");
     const tracking = await client.get("/requests/MAAT-AAAA-BBBB/tracking");
 
-    expectErrorEnvelope(duplicates, { statusCode: 403 });
-    expectErrorEnvelope(tracking, { statusCode: 403 });
+    expectErrorEnvelope(duplicates, { statusCode: 404 });
+    expectErrorEnvelope(tracking, { statusCode: 404 });
     expect(duplicates.body).toEqual(tracking.body);
   });
 

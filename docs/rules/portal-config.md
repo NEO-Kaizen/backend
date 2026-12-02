@@ -6,7 +6,8 @@ cada seção é salva ou descartada por inteiro.
 ## Acesso
 
 O modo `PUBLIC`/`AUTHENTICATED` vale imediatamente para as rotas do fluxo do
-solicitante, sem cache ou restart.
+solicitante: a escrita invalida as chaves de cache do modo e da projeção
+pública, sem restart. O TTL de 5min é apenas a rede de segurança.
 
 ## Aparência e identidade
 
@@ -44,6 +45,8 @@ solicitante, sem cache ou restart.
 - Ao menos um Status precisa ficar ativo.
 - A leitura inclui Status inativos; eles permanecem registrados e não entram em
   novos fluxos.
+- `isPaused` é somente leitura nas respostas e não pode ser enviado em
+  `PATCH /portal-config/statuses`; sua configuração é feita por migration/seed.
 - A ordem do array é a ordem de exibição.
 
 As regras de transição estão em

@@ -1,6 +1,7 @@
 import { ErrorResponse, ValidationErrorResponse } from "./common.ts";
 
 import {
+  SessionProfileReference,
   AuthenticatedUser,
   LoginRequest,
   LoginResponse,
@@ -10,15 +11,13 @@ import {
 } from "./auth.ts";
 
 import {
-  Role,
-  ProfileName,
   UserMetrics,
   UserSummary,
   UserListResponse,
   RequesterProfileBlock,
   ProfessionalProfileBlock,
   UserProfileResponse,
-  AssignAnalyst,
+  AssignableProfessional,
   RequesterInput,
   ProfessionalInput,
   CreateUserRequest,
@@ -59,6 +58,8 @@ import {
   RequesterAttachment,
   PublicRequestDetails,
   RequesterRequestDetails,
+  ReopenRequestPayload,
+  ReopenRequestResponse,
   PublicTrackingResponse,
   AuthenticatedTrackingResponse,
   TrackingResponse,
@@ -66,6 +67,8 @@ import {
   AssignRequestPayload,
   AssignRequestResponse,
   AssignAnalystPayload,
+  CancelRequestPayload,
+  CancelRequestResponse,
   UpdateStatusPayload,
   UpdateStatusResponse,
 } from "./request.ts";
@@ -113,9 +116,6 @@ import {
   TimelineActor,
   TimelineNote,
   TimelineEvent,
-  TimelineItem,
-  TriageHistoryEntry,
-  MappingHistoryEntry,
   InternalNotesResponse,
   CreateInternalNoteRequest,
   MarkInternalNotesReadRequest,
@@ -140,10 +140,12 @@ import {
 
 import {
   PortalConfig,
+  PortalSections,
   PortalTheme,
   PortalAssets,
   PortalCategory,
   PortalStatus,
+  PortalStatusPatch,
   PrioritizationWeights,
   ThemeTokens,
   ThemeGradient,
@@ -164,7 +166,15 @@ import {
   EvaluatePrioritizationResponse,
 } from "./prioritization.ts";
 
+import { StatusTimeInterval, StatusTimeByStatus, StatusTimeResponse } from "./audit.ts";
+
 import {
+  NotificationStatusChangedPayload,
+  NotificationMappingScheduledPayload,
+  NotificationPendingItemLifecyclePayload,
+  NotificationPendingItemRespondedPayload,
+  NotificationPendingItemRespondedUnassignedPayload,
+  NotificationResponsibleAssignedPayload,
   NotificationPayload,
   NotificationItem,
   NotificationListResponse,
@@ -173,11 +183,28 @@ import {
   NotificationMarkAllReadResponse,
 } from "./notifications.ts";
 
+import { RequestMutationAcknowledgement } from "./requestsInternal.ts";
+
+import {
+  Profile,
+  ProfileReference,
+  ProfileSnapshot,
+  ProfilePermission,
+  ProfileKeyCatalog,
+  ProfilePermissionCatalogEntry,
+  ProfileCreateRequest,
+  ProfileUpdateRequest,
+  ProfileStatusRequest,
+  ProfileStatusResponse,
+  ProfileDuplicateRequest,
+} from "./profile.ts";
+
 export const schemas = {
   ErrorResponse,
   ValidationErrorResponse,
 
   // Auth
+  SessionProfileReference,
   AuthenticatedUser,
   LoginRequest,
   LoginResponse,
@@ -186,15 +213,13 @@ export const schemas = {
   ChangePasswordResponse,
 
   // Users
-  Role,
-  ProfileName,
   UserMetrics,
   UserSummary,
   UserListResponse,
   RequesterProfileBlock,
   ProfessionalProfileBlock,
   UserProfileResponse,
-  AssignAnalyst,
+  AssignableProfessional,
   RequesterInput,
   ProfessionalInput,
   CreateUserRequest,
@@ -234,6 +259,8 @@ export const schemas = {
   RequesterAttachment,
   PublicRequestDetails,
   RequesterRequestDetails,
+  ReopenRequestPayload,
+  ReopenRequestResponse,
   PublicTrackingResponse,
   AuthenticatedTrackingResponse,
   TrackingResponse,
@@ -241,6 +268,8 @@ export const schemas = {
   AssignRequestPayload,
   AssignRequestResponse,
   AssignAnalystPayload,
+  CancelRequestPayload,
+  CancelRequestResponse,
   UpdateStatusPayload,
   UpdateStatusResponse,
 
@@ -287,9 +316,6 @@ export const schemas = {
   TimelineActor,
   TimelineNote,
   TimelineEvent,
-  TimelineItem,
-  TriageHistoryEntry,
-  MappingHistoryEntry,
   InternalNotesResponse,
   CreateInternalNoteRequest,
   MarkInternalNotesReadRequest,
@@ -311,10 +337,12 @@ export const schemas = {
 
   // Portal config
   PortalConfig,
+  PortalSections,
   PortalTheme,
   PortalAssets,
   PortalCategory,
   PortalStatus,
+  PortalStatusPatch,
   PrioritizationWeights,
   ThemeTokens,
   ThemeGradient,
@@ -326,6 +354,9 @@ export const schemas = {
   PortalCategoriesPatchBody,
   PortalStatusesPatchBody,
   PortalPrioritizationWeightsPatchBody,
+  StatusTimeInterval,
+  StatusTimeByStatus,
+  StatusTimeResponse,
 
   // Prioritization
   PrioritizationCriterion,
@@ -333,7 +364,27 @@ export const schemas = {
   EvaluatePrioritizationRequest,
   EvaluatePrioritizationResponse,
 
+  // Perfis
+  Profile,
+  ProfileReference,
+  ProfileSnapshot,
+  ProfilePermission,
+  ProfileKeyCatalog,
+  ProfilePermissionCatalogEntry,
+  ProfileCreateRequest,
+  ProfileUpdateRequest,
+  ProfileStatusRequest,
+  ProfileStatusResponse,
+  ProfileDuplicateRequest,
+  RequestMutationAcknowledgement,
+
   // Notifications
+  NotificationStatusChangedPayload,
+  NotificationMappingScheduledPayload,
+  NotificationPendingItemLifecyclePayload,
+  NotificationPendingItemRespondedPayload,
+  NotificationPendingItemRespondedUnassignedPayload,
+  NotificationResponsibleAssignedPayload,
   NotificationPayload,
   NotificationItem,
   NotificationListResponse,

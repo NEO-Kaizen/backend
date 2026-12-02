@@ -187,7 +187,7 @@ function mockSolicitanteSession(): void {
 }
 
 function solicitanteCookie(): Record<string, string> {
-  return { cookie: `session_id=${makeToken({ id: "1", role: "Solicitante" })}` };
+  return { cookie: `session_id=${makeToken({ id: "1" })}` };
 }
 
 describe("E2E — GET /requests/:protocol/duplicates", () => {
@@ -199,22 +199,24 @@ describe("E2E — GET /requests/:protocol/duplicates", () => {
     expect(requestsRepository.findInternalRequestByProtocol).not.toHaveBeenCalled();
   });
 
-  it("recusa perfil interno com o mesmo 403 do Acompanhamento", async () => {
+  it("perfil interno dono da Solicitação usa a mesma autorização do Acompanhamento", async () => {
     vi.mocked(authRepository.getAuthState).mockResolvedValue(
       makeAuthState({ profile_name: "analista" }),
     );
+    vi.mocked(requestsRepository.findInternalRequestByProtocol).mockResolvedValue(makeRequestRow());
+    vi.mocked(duplicatesRepository.findPublishedPublicIdByRequestId).mockResolvedValue(
+      OWN_PUBLIC_ID,
+    );
+    vi.mocked(indexLifecycle.searchDuplicateIndex).mockReturnValue([{ ...ITEM, score: 1 }]);
 
-    const token = makeToken({ id: "1", role: "Analista", email: "maria@neo.com" });
+    const token = makeToken({ id: "1", email: "maria@neo.com" });
     const client = new TestClient(server.baseUrl);
     const response = await client.get(`/requests/${PROTOCOL}/duplicates`, {
       cookie: `session_id=${token}`,
     });
 
-    expectErrorEnvelope(response, {
-      statusCode: 403,
-      message: "Perfis internos devem acompanhar pela consulta interna.",
-    });
-    expect(requestsRepository.findInternalRequestByProtocol).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ confidence: "high", items: [ITEM] });
   });
 
   it("terceiro autenticado recebe 404 sem revelar a existência", async () => {
@@ -244,7 +246,7 @@ describe("E2E — GET /requests/:protocol/duplicates", () => {
     const response = await client.get(`/requests/${PROTOCOL}/duplicates`, solicitanteCookie());
 
     expect(response.status).toBe(200);
-    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(response.body).toEqual({ confidence: "high", items: [ITEM] });
   });
 

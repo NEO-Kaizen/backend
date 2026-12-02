@@ -6,7 +6,13 @@ import {
   cleanupTestUploads,
 } from "../helpers/http.ts";
 import { makeRequestPayload } from "../helpers/factories.ts";
-import { closeTestDb, insertAdmin, resetTestDb, testDb } from "../helpers/testDb.ts";
+import {
+  closeTestDb,
+  insertAdmin,
+  resetTestDb,
+  testDb,
+  updateRequestStatusForTest,
+} from "../helpers/testDb.ts";
 import {
   rebuildDuplicateIndex,
   resetDuplicateIndex,
@@ -89,10 +95,9 @@ async function checkDuplicates(demand: DemandBlock) {
 }
 
 async function setStatusAndPublish(protocol: string, statusId: number): Promise<void> {
+  // O Motor de Status exige auditoria na mesma transação da troca de Status.
+  await updateRequestStatusForTest(protocol, statusId);
   const request = await requestRow(protocol);
-  await testDb("requests")
-    .where({ request_id: request.request_id })
-    .update({ status_id: statusId });
   await testDb.transaction((trx) => publishRequestProjection(trx, request.request_id));
 }
 

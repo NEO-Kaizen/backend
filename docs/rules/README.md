@@ -26,6 +26,7 @@ OpenAPI deve ser corrigida se descrever o comportamento errado.
 | [`triage.md`](triage.md)                               | Triagem sequencial, campos condicionais e status de saída        |
 | [`assignment.md`](assignment.md)                       | Responsável de triagem, designado de mapeamento e RN-010         |
 | [`pending-items.md`](pending-items.md)                 | Pendências por campo, respostas, revisão e anexos                |
+| [`conversations.md`](conversations.md)                 | Conversa da solicitação, estados, mensagens e tempo real         |
 | [`internal-observations.md`](internal-observations.md) | Linha do tempo de notas/eventos e checkpoint de leitura          |
 | [`audit-trail.md`](audit-trail.md)                     | Auditoria append-only, catálogo e origens                        |
 | [`portal-config.md`](portal-config.md)                 | Configuração do portal, categorias, status e assets              |
@@ -33,6 +34,7 @@ OpenAPI deve ser corrigida se descrever o comportamento errado.
 | [`reports.md`](reports.md)                             | Dashboard, métricas e exportação CSV                             |
 | [`notifications.md`](notifications.md)                 | Eventos, audiência, allowlist e entrega SSE                      |
 | [`public-tracking.md`](public-tracking.md)             | Modo de acesso, identidade do solicitante e anti-enumeração      |
+| [`request-search.md`](request-search.md)               | Busca por conteúdo, filtros de data/departamento e ordenação     |
 | [`duplicate-detection.md`](duplicate-detection.md)     | Alerta de duplicidade, corpus, texto tarjado, janela e confiança |
 
 ## Decisões pendentes
@@ -43,7 +45,7 @@ vez de inventar uma regra nova:
 
 - `free` como destino de conclusão de triagem/mapeamento (hoje só
   `conclusion_only` é aceito).
-- Gestor como Responsável (hoje só `analista` é atribuível).
+- Perfil de leitura como Responsável (só perfis com flag de Atribuibilidade são designáveis).
 - Identificador público do responsável (`professional_id` × `user_id`).
 - Código único para erro de validação (`400` × `422`).
 - Escopo de autoatendimento de `PUT /users/me`.

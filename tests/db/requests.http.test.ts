@@ -8,6 +8,7 @@ import {
   type TestServer,
 } from "../helpers/http.ts";
 import { makeRequestPayload } from "../helpers/factories.ts";
+import { clearAllCaches } from "../../src/shared/cache/appCache.ts";
 import { closeTestDb, insertUser, resetTestDb, testDb } from "../helpers/testDb.ts";
 import Config from "../../src/configs.ts";
 
@@ -134,7 +135,7 @@ describe("HTTP real — POST /requests multipart", () => {
     const withEmail = await client.get("/requests?email=maria@neo.com");
     expect(withEmail.status).toBe(400);
     expect(withEmail.body).toMatchObject({
-      message: "O parâmetro 'email' não é aceito no modo autenticado.",
+      message: "O parâmetro 'email' não é aceito com sessão autenticada.",
     });
 
     const scoped = await client.get("/requests?page=1&pageSize=10");
@@ -144,6 +145,9 @@ describe("HTTP real — POST /requests multipart", () => {
     const sessionToken = client.getCookie("session_id")?.value;
     expect(sessionToken).toBeTruthy();
     await testDb("users").where({ user_id: user.user_id }).update({ is_active: false });
+    // Escrita direta no banco não passa pela invalidação do service; limpa o
+    // cache para exercitar a releitura (a app real invalidaria na escrita).
+    clearAllCaches();
 
     const deactivated = new TestClient(server.baseUrl);
     const blocked = await deactivated.get("/requests", {

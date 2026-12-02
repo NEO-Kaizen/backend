@@ -1,31 +1,61 @@
 import jwt from "jsonwebtoken";
 import type { AuthUserRow, UserRow } from "../../src/shared/types/user.ts";
 import type { AuthState } from "../../src/modules/auth/auth.repository.ts";
-import type { Role } from "../../src/shared/types/role.ts";
 import { generateToken, type TokenPayload } from "../../src/shared/utils/jwtUtil.ts";
 import type { CriterionRow } from "../../src/shared/types/prioritization.ts";
 import type { LoginResponseDTO } from "../../src/modules/DTOs/auth/LoginResponse.dto.ts";
 import type { CreateRequestPayload } from "../../src/modules/DTOs/requests/RequestRequests.dto.ts";
 import type { CreateRequestResponse } from "../../src/modules/DTOs/requests/RequestResponse.dto.ts";
 import type { TrackingDetailsResponse } from "../../src/modules/DTOs/requests/RequestTracking.dto.ts";
-import type { AssignAnalyst, UserSummary } from "../../src/modules/DTOs/users/UserResponse.dto.ts";
+import type {
+  AssignableProfessional,
+  UserSummary,
+} from "../../src/modules/DTOs/users/UserResponse.dto.ts";
 import type { UserProfileResponseDTO } from "../../src/modules/DTOs/users/UserProfileResponse.dto.ts";
 import type { PaginatedResponse } from "../../src/shared/types/pagination.ts";
+import type {
+  PortalConfig,
+  PortalStatus,
+  StatusToneTokens,
+  ThemeTokens,
+} from "../../src/shared/types/portalConfig.ts";
+import type { StatusTone } from "../../src/shared/types/systemTheme.ts";
 import Config from "../../src/configs.ts";
 
-export const PROFILE_IDS: Record<Role, number> = {
+/** Ids das seeds de referência (`seeds/requester_request/004_users.js`). */
+export const PROFILE_IDS: Record<BaseProfileName, number> = {
   Solicitante: 1,
   Analista: 2,
   Administrador: 3,
-  Gestor: 4,
+  Visualizador: 4,
+  "Admin Root": 5,
 };
 
-const PROFILE_NAMES: Record<Role, string> = {
+export type BaseProfileName =
+  "Solicitante" | "Analista" | "Visualizador" | "Administrador" | "Admin Root";
+
+const PROFILE_NAMES: Record<BaseProfileName, string> = {
   Solicitante: "solicitante",
   Analista: "analista",
-  Gestor: "gestor",
+  Visualizador: "visualizador",
   Administrador: "administrador",
+  "Admin Root": "admin root",
 };
+
+export const PROFILE_LABEL_BY_ID: Record<number, BaseProfileName> = Object.fromEntries(
+  Object.entries(PROFILE_IDS).map(([label, id]) => [id, label as BaseProfileName]),
+);
+
+export function profileLabelForName(profileName: string): BaseProfileName {
+  const match = Object.entries(PROFILE_NAMES).find(
+    ([, value]) => value === profileName.trim().toLowerCase(),
+  );
+  return (match?.[0] as BaseProfileName | undefined) ?? "Analista";
+}
+
+function profileIdForName(profileName: string): number {
+  return PROFILE_IDS[profileLabelForName(profileName)];
+}
 
 /** Linha completa de `users` (retorno direto do Knex). */
 export function makeUserRow(overrides: Partial<UserRow> = {}): UserRow {
@@ -37,7 +67,7 @@ export function makeUserRow(overrides: Partial<UserRow> = {}): UserRow {
     email: "teste@neo.com",
     avatar_url: null,
     password_hash: "$2b$10$abcdefghijklmnopqrstuvabcdefghijklmnopqrstuvwxyz01234",
-    profile_id: PROFILE_IDS.Analista,
+    profile_id: PROFILE_IDS.Analista as number,
     is_active: true,
     must_change_password: false,
     password_changed_at: now,
@@ -49,17 +79,15 @@ export function makeUserRow(overrides: Partial<UserRow> = {}): UserRow {
 
 /** Linha completa de autenticação (`users` JOIN `profiles`). */
 export function makeAuthUser(overrides: Partial<AuthUserRow> = {}): AuthUserRow {
-  const profileName = overrides.profile_name ?? "analista";
-  const role =
-    (Object.keys(PROFILE_NAMES) as Role[]).find((key) => PROFILE_NAMES[key] === profileName) ??
-    "Analista";
+  const profileName = overrides.profile_name ?? "Analista";
 
   return {
     ...makeUserRow({
-      profile_id: overrides.profile_id ?? PROFILE_IDS[role],
+      profile_id: overrides.profile_id ?? profileIdForName(profileName),
     }),
     profile_name: profileName,
     profile_is_active: true,
+    profile_is_root: false,
     ...overrides,
   };
 }
@@ -71,7 +99,7 @@ export function makeSessionResponse(overrides: Partial<LoginResponseDTO> = {}): 
     name: "Usuário de Teste",
     email: "teste@neo.com",
     avatarUrl: null,
-    role: "Analista",
+    profile: { id: String(PROFILE_IDS.Analista as number), name: "Analista", isRoot: false },
     mustChangePassword: false,
     ...overrides,
   };
@@ -81,8 +109,13 @@ export function makeSessionResponse(overrides: Partial<LoginResponseDTO> = {}): 
 export function makeAuthState(overrides: Partial<AuthState> = {}): AuthState {
   return {
     is_active: true,
+    full_name: "Usuário de Teste",
+    email: "teste@neo.com",
+    avatar_url: null,
+    profile_id: PROFILE_IDS.Analista as number,
     profile_is_active: true,
     profile_name: "analista",
+    profile_is_root: false,
     must_change_password: false,
     password_changed_at: new Date("2026-01-01T00:00:00.000Z"),
     ...overrides,
@@ -95,7 +128,6 @@ export function makeTokenPayload(overrides: Partial<TokenPayload> = {}): TokenPa
     id: "1",
     name: "Usuário de Teste",
     email: "teste@neo.com",
-    role: "Analista",
     password_changed_at: new Date("2026-01-01T00:00:00.000Z").getTime(),
     scope: "session",
     ...overrides,
@@ -229,7 +261,7 @@ export function makeUserSummary(overrides: Partial<UserSummary> = {}): UserSumma
     fullName: "Usuário de Teste",
     email: "teste@neo.com",
     avatarUrl: null,
-    profile: "Analista",
+    profile: { id: String(PROFILE_IDS.Analista as number), name: "Analista" },
     isActive: true,
     mustChangePassword: false,
     createdAt: "2026-01-01T00:00:00.000Z",
@@ -237,7 +269,9 @@ export function makeUserSummary(overrides: Partial<UserSummary> = {}): UserSumma
   };
 }
 
-export function makeAnalyst(overrides: Partial<AssignAnalyst> = {}): AssignAnalyst {
+export function makeAnalyst(
+  overrides: Partial<AssignableProfessional> = {},
+): AssignableProfessional {
   return {
     id: "2",
     fullName: "Ana Analista",
@@ -257,7 +291,7 @@ export function makeUserProfile(
     id: "7",
     fullName: "Maria",
     email: "maria@neo.com",
-    role: "Solicitante",
+    profile: { id: String(PROFILE_IDS.Solicitante as number), name: "Solicitante" },
     avatarUrl: null,
     requester: {
       area: "Financeiro",
@@ -279,6 +313,94 @@ export function makeUserPage(
     pageSize: 10,
     total: 1,
     totalPages: 1,
+    ...overrides,
+  };
+}
+
+const STATUS_TONE_FIXTURE = {
+  color: "#0055ff",
+  background: "#eef2ff",
+  backgroundLocked: false,
+} satisfies StatusToneTokens;
+
+function makeThemeTokens(): ThemeTokens {
+  return {
+    background: "#ffffff",
+    surface: "#ffffff",
+    border: "#dddddd",
+    textPrimary: "#111111",
+    textSecondary: "#555555",
+    heading: "#111111",
+    richBlack: "#000000",
+    primary: "#0055ff",
+    secondary: "#00aa88",
+    tint: "#eef2ff",
+    onPrimary: "#ffffff",
+    onDark: "#ffffff",
+    onGradient: "#ffffff",
+    gradient: { from: "#ffffff", to: "#eeeeee", angle: 143 },
+    statuses: {
+      error: STATUS_TONE_FIXTURE,
+      success: STATUS_TONE_FIXTURE,
+      info: STATUS_TONE_FIXTURE,
+      warning: STATUS_TONE_FIXTURE,
+      neutral: STATUS_TONE_FIXTURE,
+    } satisfies Record<StatusTone, StatusToneTokens>,
+  };
+}
+
+function makePortalStatus(overrides: Partial<PortalStatus> = {}): PortalStatus {
+  return {
+    id: 2,
+    name: "Em análise",
+    isCore: false,
+    isPublic: true,
+    isTerminal: false,
+    isPaused: false,
+    triageMode: "free",
+    mappingMode: "none",
+    isRestricted: false,
+    tone: "info",
+    isActive: true,
+    isDuplicateCorpusEligible: true,
+    ...overrides,
+  };
+}
+
+/** Configuração pública completa, com a forma real do `GET /portal-config`. */
+export function makePortalConfig(overrides: Partial<PortalConfig> = {}): PortalConfig {
+  return {
+    platformName: "NEO",
+    solicitationMode: "PUBLIC",
+    protocolMask: "MAAT-XXXX-XXXX",
+    theme: { light: makeThemeTokens(), dark: makeThemeTokens() },
+    assets: {
+      logoLightUrl: "",
+      logoDarkUrl: "",
+      logoUsePrimaryColor: false,
+      avatarLightUrl: "",
+      avatarDarkUrl: "",
+      loginImageLightUrl: "",
+      loginImageDarkUrl: "",
+      faviconLightUrl: "",
+      faviconDarkUrl: "",
+    },
+    categories: [
+      { id: 1, name: "Automação", description: "", isActive: true, isPubliclyListable: true },
+    ],
+    statuses: [makePortalStatus()],
+    prioritizationWeights: {
+      operationalImpact: 5,
+      operationalRisk: 5,
+      urgency: 5,
+      volumetry: 5,
+      manualEffort: 5,
+      clientImpact: 5,
+      regulatoryDeadline: 5,
+      affectedAreas: 5,
+      strategicAlignment: 5,
+      estimatedComplexity: 5,
+    },
     ...overrides,
   };
 }

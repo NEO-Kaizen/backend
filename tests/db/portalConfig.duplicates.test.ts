@@ -14,7 +14,11 @@ import {
   resetDuplicateIndex,
 } from "../../src/modules/duplicates/indexLifecycle.ts";
 import type { CreateRequestResponse } from "../../src/modules/DTOs/requests/RequestResponse.dto.ts";
-import type { PortalCategory, PortalStatus } from "../../src/shared/types/portalConfig.ts";
+import type {
+  PortalCategory,
+  PortalStatus,
+  PortalStatusPatch,
+} from "../../src/shared/types/portalConfig.ts";
 
 vi.mock("../../src/database/conection.ts", async () => {
   const { testDb } = await import("../helpers/testDb.ts");
@@ -115,7 +119,7 @@ async function categoriesPayload(): Promise<PortalCategory[]> {
   }));
 }
 
-async function statusesPayload(): Promise<PortalStatus[]> {
+async function statusesPayload(): Promise<PortalStatusPatch[]> {
   const rows = await testDb("statuses").orderBy("order_number", "asc");
   return rows.map((row) => ({
     id: row.status_id,
