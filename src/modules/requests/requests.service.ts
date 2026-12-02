@@ -31,6 +31,7 @@ import type {
 } from "../DTOs/requests/RequestTracking.dto.ts";
 import { getSolicitationMode } from "../portalConfig/portalConfig.repository.ts";
 import { normalizeEmail, normalizeName } from "../../shared/utils/normalizeIdentity.ts";
+import { buildAttachmentDownloadPath } from "../../shared/utils/attachmentUrls.ts";
 import type { SavedAttachment } from "../../shared/storage/fileStorage.ts";
 import { removeFiles } from "../../shared/storage/fileStorage.ts";
 import type {
@@ -450,12 +451,17 @@ export async function findInternalByProtocol(
         : null,
     mappingDate: meetingScheduledFor ? toSaoPauloDateOnly(meetingScheduledFor) : null,
     meeting,
+    // RF09: quem chega ao detalhe interno tem `request:read` com Custódia na
+    // linha — o mesmo vínculo que autoriza o download (`attachments.service.ts`).
     attachments: attachments.map((attachment) => ({
       fileName: attachment.file_name,
       mimeType: attachment.content_type,
       sizeBytes: Number(attachment.size_bytes),
-      downloadUrl: null,
-      canDownload: false,
+      downloadUrl: buildAttachmentDownloadPath(
+        String(request["protocol"] ?? protocol),
+        attachment.attachment_id,
+      ),
+      canDownload: true,
     })),
     openedAt,
     lastUpdate,
@@ -719,15 +725,15 @@ async function buildAuthenticatedDetails(
         ? schedulePreferences.map((preference) => toDateTimeMinutes(preference.scheduled_for))
         : null,
     mappingDate: meeting ? toSaoPauloDateOnly(meeting.scheduledFor) : null,
-    // Anexos do acompanhamento: metadados apenas; sem endpoint de download o
-    // `downloadUrl` fica vazio e `canDownload` falso (mesma postura do /internal).
+    // Anexos do acompanhamento autenticado (RF09): o dono da sessão chegou aqui
+    // pelo mesmo vínculo `own` que autoriza o download.
     attachments: attachments.map((attachment) => ({
       id: attachment.attachment_id as string,
       fileName: attachment.file_name as string,
       mimeType: attachment.content_type as string,
       sizeBytes: Number(attachment.size_bytes),
-      downloadUrl: "",
-      canDownload: false,
+      downloadUrl: buildAttachmentDownloadPath(row.protocol, attachment.attachment_id),
+      canDownload: true,
     })),
   };
 }

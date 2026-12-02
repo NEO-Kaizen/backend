@@ -34,6 +34,7 @@ OpenAPI deve ser corrigida se descrever o comportamento errado.
 | [`notifications.md`](notifications.md)                 | Eventos, audiência, allowlist e entrega SSE                   |
 | [`public-tracking.md`](public-tracking.md)             | Modo de acesso, identidade do solicitante e anti-enumeração   |
 | [`request-search.md`](request-search.md)               | Busca por conteúdo, filtros de data/departamento e ordenação  |
+| [`attachments.md`](attachments.md)                     | Visualização, download e ZIP de Anexos (RF09) e auditoria     |
 
 ## Decisões pendentes
 

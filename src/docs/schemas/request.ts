@@ -327,7 +327,12 @@ export const InternalAttachment = {
     fileName: { type: "string", example: "comprovante.pdf" },
     mimeType: { type: "string", example: "application/pdf" },
     sizeBytes: { type: "integer", example: 1024 },
-    downloadUrl: { ...nullableString, example: "/uploads/requests/abc.pdf" },
+    downloadUrl: {
+      ...nullableString,
+      description:
+        "Caminho relativo à API de `GET /requests/{protocol}/attachments/{attachmentId}` (RF09). `null` quando o download não é oferecido ao chamador.",
+      example: "/requests/MAAT-8K3P-9X2M/attachments/cc000000-0000-4000-8000-000000000002",
+    },
     canDownload: { type: "boolean", example: true },
   },
 };
@@ -491,7 +496,12 @@ export const RequesterAttachment = {
     fileName: { type: "string" },
     mimeType: { type: "string" },
     sizeBytes: { type: "integer" },
-    downloadUrl: { type: "string" },
+    downloadUrl: {
+      type: "string",
+      description:
+        "Caminho relativo à API de `GET /requests/{protocol}/attachments/{attachmentId}` (RF09).",
+      example: "/requests/MAAT-8K3P-9X2M/attachments/cc000000-0000-4000-8000-000000000002",
+    },
     canDownload: { type: "boolean" },
   },
 };
