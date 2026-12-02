@@ -360,7 +360,7 @@ export async function getStatusTimesByProtocol(
 
 /**
  * Timeline de auditoria por protocolo (`GET /audit-logs/:protocol`, issue
- * #124). Acesso: Administrador/Gestor (admin-like) ou ANALYST_ASSIGNEE da
+ * #124). Acesso: Administrador/Visualizador (admin-like) ou ANALYST_ASSIGNEE da
  * solicitação (responsável da triagem ou designado do mapeamento).
  */
 export async function listAuditLogsByProtocol(

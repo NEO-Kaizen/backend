@@ -40,7 +40,7 @@ export default {
         "200": { description: "Página de eventos.", ...json("AuditHistoryListResponse") },
         "400": error("Query inválida."),
         "401": error("Sem sessão ou token inválido."),
-        "403": error("Perfil sem acesso (Administrador ou Gestor)."),
+        "403": error("Perfil sem acesso (Administrador ou Visualizador)."),
       },
     },
   },
@@ -64,7 +64,7 @@ export default {
         "200": { description: "Detalhe do evento.", ...json("AuditHistoryDetail") },
         "400": error("ID inválido (inteiro >= 1)."),
         "401": error("Sem sessão ou token inválido."),
-        "403": error("Perfil sem acesso (Administrador ou Gestor)."),
+        "403": error("Perfil sem acesso (Administrador ou Visualizador)."),
         "404": error("Registro não encontrado."),
       },
     },
@@ -75,7 +75,7 @@ export default {
       tags: ["Auditoria"],
       summary: "Linha do tempo de auditoria por protocolo",
       description:
-        "Lista os eventos de auditoria de uma solicitação, com `Cache-Control: private, no-store`. Administrador e Gestor podem consultar qualquer solicitação; Analista precisa ser responsável pela triagem ou designado do mapeamento. Solicitante não tem acesso.",
+        "Lista os eventos de auditoria de uma solicitação, com `Cache-Control: private, no-store`. Administrador e Visualizador podem consultar qualquer solicitação; Analista precisa ser responsável pela triagem ou designado do mapeamento. Solicitante não tem acesso.",
       operationId: "getAuditLogsByProtocol",
       security: [{ cookieAuth: [] }],
       parameters: [protocolParam],
@@ -103,7 +103,7 @@ export default {
       tags: ["Auditoria"],
       summary: "Consultar tempo por Status",
       description:
-        "Retorna intervalos e totais de tempo por Status. Administrador e Gestor podem consultar qualquer solicitação; Analista precisa ser responsável pela triagem ou designado do mapeamento. Solicitante não tem acesso.",
+        "Retorna intervalos e totais de tempo por Status. Administrador e Visualizador podem consultar qualquer solicitação; Analista precisa ser responsável pela triagem ou designado do mapeamento. Solicitante não tem acesso.",
       operationId: "getStatusTimesByProtocol",
       security: [{ cookieAuth: [] }],
       parameters: [
@@ -179,7 +179,7 @@ export default {
           },
         },
         "404": {
-          description: "Protocolo inexistente para perfil Administrador ou Gestor.",
+          description: "Protocolo inexistente para perfil Administrador ou Visualizador.",
           content: {
             "application/json": {
               schema: { $ref: "#/components/schemas/ErrorResponse" },

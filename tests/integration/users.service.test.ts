@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { makeAuthState, makeAuthUser, makeUserRow } from "../helpers/factories.ts";
+import {
+  makeAuthState,
+  makeAuthUser,
+  makeUserRow,
+  type BaseProfileName,
+} from "../helpers/factories.ts";
 import { fakeDbState, resetFakeDb } from "../helpers/fakeDb.ts";
 import { BASE_PROFILES } from "../../src/shared/catalog/baseProfiles.ts";
 import {
@@ -56,8 +61,6 @@ const repository = await import("../../src/modules/users/users.repository.ts");
 const authRepository = await import("../../src/modules/auth/auth.repository.ts");
 const usersService = await import("../../src/modules/users/users.service.ts");
 const auditLogger = await import("../../src/shared/audit/auditLogger.ts");
-
-type BaseProfileName = "Solicitante" | "Analista" | "Gestor" | "Administrador" | "Admin Root";
 
 /** Concessões reais da matriz de perfis base (`src/shared/catalog/baseProfiles.ts`). */
 function grantRowsOf(profileName: BaseProfileName): PermissionGrantSource[] {

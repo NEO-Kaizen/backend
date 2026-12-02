@@ -17,8 +17,8 @@ describe("matriz de perfis base — atribuição", () => {
     expect(grantOf("Analista", "request:assign")).toBeUndefined();
   });
 
-  it("o perfil de leitura (Gestor) não recebe request:assign", () => {
-    expect(grantOf("Gestor", "request:assign")).toBeUndefined();
+  it("o perfil de leitura (Visualizador) não recebe request:assign", () => {
+    expect(grantOf("Visualizador", "request:assign")).toBeUndefined();
   });
 
   it("Administrador e Admin Root atribuem qualquer solicitação", () => {

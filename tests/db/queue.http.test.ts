@@ -140,11 +140,11 @@ beforeAll(async () => {
 beforeEach(async () => {
   await resetTestDb();
   await seedQueue();
-  await insertUser({ email: "gestor@neo.com", profileName: "gestor" });
+  await insertUser({ email: "visualizador@neo.com", profileName: "visualizador" });
 
   client = new TestClient(server.baseUrl);
   const login = await client.post("/auth/login", {
-    email: "gestor@neo.com",
+    email: "visualizador@neo.com",
     password: DEFAULT_TEST_PASSWORD,
   });
   expect(login.status).toBe(200);
