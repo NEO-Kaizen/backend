@@ -58,7 +58,7 @@ export async function up(knex) {
 }
 
 /**
- * Restaura o conjunto anterior da trigger.
+ * Restaura a trigger da migration de snapshots que precede esta correção.
  *
  * @param {import("knex").Knex} knex
  * @returns {Promise<void>}
@@ -87,6 +87,8 @@ export async function down(knex) {
             AND audit.action_type IN (
               'request.status_change',
               'request.override_status_admin',
+              'request.status_override',
+              'request.reopen',
               'request.triage'
             )
             AND audit.status_id = NEW.status_id

@@ -602,7 +602,10 @@ conforme as regras em [`docs/rules/requests-lifecycle.md`](../rules/requests-lif
 - **Observações internas imutáveis:** `request_internal_notes` não é editada;
   correções viram novas notas. O checkpoint de leitura é por usuário.
 - **Auditoria append-only:** `audit_history` tem trigger que impede UPDATE/DELETE
-  (`20260923000001_add_audit_history_append_only_guard.js`).
+  (`20260923000001_add_audit_history_append_only_guard.js`). As FKs dos snapshots
+  de Status usam `ON DELETE SET NULL`; a trigger permite somente essa nulificação
+  automática dos IDs quando um Status é removido. Os valores textuais do evento
+  permanecem no histórico (`20261201150000_fix_status_audit_constraints.js`).
 - **Exclusão de anexos:** `attachments.request_id` usa `ON DELETE CASCADE`
   (anexo não existe sem o pedido), enquanto a referência a `pending_items` usa
   `ON DELETE SET NULL`.

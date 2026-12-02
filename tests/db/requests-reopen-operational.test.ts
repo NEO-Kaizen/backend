@@ -52,6 +52,9 @@ const TRIAGE = {
   lastTechnicalMessage: "Avaliação registrada.",
 } as const;
 
+const statusActionsMigration = { name: "20261201120000_fix_request_status_audit_actions.js" };
+const statusConstraintsMigration = { name: "20261201150000_fix_status_audit_constraints.js" };
+
 beforeEach(resetTestDb);
 afterAll(async () => {
   await closeTestDb();
@@ -156,6 +159,92 @@ const review = (f: Fixture, item: { batchId: string; id: string }) =>
     f.admin,
     undefined,
   );
+
+it("rollback das migrations de Status preserva as transições e snapshots anteriores", async () => {
+  let constraintsMigrationRolledBack = false;
+  let actionsMigrationRolledBack = false;
+  const readStatusDeleteRules = () =>
+    testDb("pg_constraint")
+      .select({ name: "conname", rule: "confdeltype" })
+      .whereIn("conname", [
+        "audit_history_previous_status_id_foreign",
+        "audit_history_status_id_foreign",
+      ])
+      .orderBy("conname");
+
+  try {
+    expect(await readStatusDeleteRules()).toEqual([
+      { name: "audit_history_previous_status_id_foreign", rule: "n" },
+      { name: "audit_history_status_id_foreign", rule: "n" },
+    ]);
+
+    const statusBounds = await testDb("statuses")
+      .max({ statusId: "status_id", orderNumber: "order_number" })
+      .first();
+    const removableStatusId = Number(statusBounds?.statusId ?? 0) + 1000;
+    const removableStatusName = `Status histórico removível ${removableStatusId}`;
+    await testDb("statuses").insert({
+      status_id: removableStatusId,
+      name: removableStatusName,
+      order_number: Number(statusBounds?.orderNumber ?? 0) + 1,
+      is_terminal: true,
+      is_public: false,
+      is_active: true,
+    });
+    const [historicalAudit] = await testDb("audit_history")
+      .insert({
+        entity_type: "request",
+        entity_id: "rollback-test",
+        action_type: "request.status_change",
+        previous_value: removableStatusName,
+        new_value: removableStatusName,
+        status_id: removableStatusId,
+        previous_status_id: removableStatusId,
+      })
+      .returning("audit_id");
+    if (!historicalAudit) throw new Error("Falha ao criar auditoria de teste.");
+
+    await testDb("statuses").where({ status_id: removableStatusId }).del();
+    expect(
+      await testDb("audit_history")
+        .where({ audit_id: historicalAudit.audit_id })
+        .first("status_id", "previous_status_id", "previous_value", "new_value"),
+    ).toEqual({
+      status_id: null,
+      previous_status_id: null,
+      previous_value: removableStatusName,
+      new_value: removableStatusName,
+    });
+
+    await testDb.migrate.down(statusConstraintsMigration);
+    constraintsMigrationRolledBack = true;
+    expect(await readStatusDeleteRules()).toEqual([
+      { name: "audit_history_previous_status_id_foreign", rule: "r" },
+      { name: "audit_history_status_id_foreign", rule: "r" },
+    ]);
+
+    const afterConstraintsRollback = await fixture();
+    await changeStatus(afterConstraintsRollback, STATUS_IDS.completed);
+    expect(await events(afterConstraintsRollback.protocol, "request.status_override")).toHaveLength(
+      1,
+    );
+    await reopen(afterConstraintsRollback);
+    expect(await events(afterConstraintsRollback.protocol, "request.reopen")).toHaveLength(1);
+
+    await resetTestDb();
+    await testDb.migrate.down(statusActionsMigration);
+    actionsMigrationRolledBack = true;
+
+    const afterActionsRollback = await fixture();
+    await changeStatus(afterActionsRollback, STATUS_IDS.completed);
+    expect(await events(afterActionsRollback.protocol, "request.status_override")).toHaveLength(1);
+    await reopen(afterActionsRollback);
+    expect(await events(afterActionsRollback.protocol, "request.reopen")).toHaveLength(1);
+  } finally {
+    if (actionsMigrationRolledBack) await testDb.migrate.up(statusActionsMigration);
+    if (constraintsMigrationRolledBack) await testDb.migrate.up(statusConstraintsMigration);
+  }
+});
 
 function attach(f: Fixture, id: string) {
   const buffer = Buffer.from("%PDF-1.4 fixture");
