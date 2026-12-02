@@ -2,13 +2,9 @@
 
 **Status:** aceito — 02/12/2026
 
-O RF21 permite editar e excluir Mensagens da Conversa. A primeira versão deste
-ADR (01/12/2026) concluiu que a Conversa ficaria **fora da auditoria** e que
-texto e anexos removidos seriam descartados. A revisão do PR #243 questionou o
-descarte: ele quebra o padrão do restante da aplicação, que não exclui registros
-e mantém a trilha de auditoria append-only. Revimos a decisão: **toda Mensagem é
-auditável**, o conteúdo original fica na Auditoria e a Conversa mostra apenas o
-estado atual ou o marcador.
+O RF21 permite editar e excluir Mensagens da Conversa. Decidimos que **toda
+Mensagem é auditável**: o conteúdo original fica na Auditoria e a Conversa mostra
+apenas o estado atual ou o marcador.
 
 ## Contexto
 
@@ -50,7 +46,7 @@ estado atual ou o marcador.
 
 - **Manter a Conversa fora da Auditoria:** preservaria menos PII e reduziria
   armazenamento, mas descartaria a prova do texto e dos anexos e quebraria o
-  padrão de retenção do sistema. Foi a decisão revista.
+  padrão de retenção do sistema.
 - **Auditar só edição e exclusão:** daria rastreabilidade parcial, mas uma
   Mensagem nunca alterada não teria conteúdo auditado e a criação dependeria da
   linha atual.
