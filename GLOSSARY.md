@@ -233,3 +233,49 @@ _Evitar_: modo de portal, visibilidade, tipo de acesso.
 **Aparência**:
 Conjunto de cores e estilos que o portal apresenta. Há mais de uma; duas são vigentes ao mesmo tempo, uma para o slot claro e outra para o slot escuro, e o solicitante escolhe entre as oferecidas.
 _Evitar_: tema, theme, skin, paleta.
+
+## SLA
+
+**SLA**:
+Compromisso de prazo da equipe para tratar uma solicitação, medido por Trecho de SLA e Prioridade.
+_Evitar_: prazo desejado, previsão de conclusão, prazo.
+
+**Política de SLA**:
+Conjunto parametrizável que reúne calendário, Trechos de SLA, prazos, alertas de consumo e regras de pausa, administrado pelo Administrador.
+_Evitar_: regra de SLA, configuração de prazo, política de atendimento.
+
+**Trecho de SLA**:
+Parte do ciclo de uma solicitação com prazo próprio, definida por um conjunto de Status mapeados.
+_Evitar_: etapa de SLA, fase de SLA, fase, etapa.
+
+**Prazo-alvo**:
+Quantidade de horas úteis permitidas para um Trecho de SLA, dada a Prioridade vigente da solicitação.
+_Evitar_: SLA, prazo, limite.
+
+**Horas úteis**:
+Tempo dentro da jornada do calendário, descontados fins de semana, feriados e intervalos.
+_Evitar_: horas, dias úteis, tempo corrido.
+
+**Relógio de SLA**:
+Contador de horas úteis consumidas em um Trecho de SLA de uma solicitação, que pode estar parado, correndo, pausado ou encerrado.
+_Evitar_: cronômetro, timer, contador.
+
+**Consumo**:
+Razão entre as horas úteis já gastas no Trecho e o Prazo-alvo, expressa em porcentagem.
+_Evitar_: progresso, percentual, uso.
+
+**Pausa**:
+Intervalo em que o Relógio de SLA não corre, com motivo de solicitante ou de terceiro, cuja retomada preserva o consumo acumulado.
+_Evitar_: suspensão, espera, bloqueio.
+
+**Ciclo de SLA**:
+Percurso de uma solicitação desde o início do primeiro Trecho até um Status terminal; a reabertura inicia um Ciclo novo e preserva o anterior.
+_Evitar_: ciclo de vida, rodada, iteração.
+
+**Prazo desejado**:
+Data informada pelo Solicitante no formulário como expectativa de atendimento; não é SLA nem base de atraso.
+_Evitar_: SLA, prazo de atendimento, deadline.
+
+**Previsão de conclusão**:
+Data publicada pela equipe no acompanhamento da solicitação; não é SLA.
+_Evitar_: SLA, prazo, deadline.
