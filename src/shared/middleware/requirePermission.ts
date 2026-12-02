@@ -82,7 +82,9 @@ export function requireAnyPermission(keys: readonly PermissionKey[]) {
 
     if (!permissions.some((permission) => requiredKeys.includes(permission.key))) {
       await recordDeniedPermissionAttempt(req, Number(req.user.id), requiredKeys);
-      next(new AppError(permissionDeniedMessage(requiredKeys), 403));
+      next(
+        new AppError(permissionDeniedMessage(requiredKeys), 403, "INSUFFICIENT_ROLE_PERMISSIONS"),
+      );
       return;
     }
 

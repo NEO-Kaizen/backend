@@ -13,8 +13,10 @@ import type {
   PortalAssetsPatch,
   PortalCategory,
   PortalStatus,
+  PortalStatusPatch,
   PrioritizationWeights,
   PrioritizationWeightsSection,
+  SolicitationMode,
   StatusesSection,
   StatusRow,
   ThemeSection,
@@ -53,6 +55,7 @@ function statusToPortal(st: StatusRow): PortalStatus {
     isCore: st.is_core ?? false,
     isPublic: st.is_public ?? false,
     isTerminal: st.is_terminal ?? false,
+    isPaused: st.is_paused,
     triageMode: st.triage_mode ?? "none",
     mappingMode: st.mapping_mode ?? "none",
     isRestricted: st.is_restricted ?? false,
@@ -146,7 +149,7 @@ export async function getPortalConfig(): Promise<PortalConfigResponse> {
 // ---------------------------------------------------------------------------
 
 export async function updateAccess(
-  solicitationMode: string,
+  solicitationMode: SolicitationMode,
   userId: number,
 ): Promise<AccessSection> {
   return db.transaction(async (trx) => {
@@ -166,7 +169,7 @@ export async function updateAccess(
       newValue: canonicalJson({ solicitationMode }),
     });
 
-    return { solicitationMode: solicitationMode as AccessSection["solicitationMode"] };
+    return { solicitationMode };
   });
 }
 
@@ -310,7 +313,7 @@ export async function updateCategories(
 // ---------------------------------------------------------------------------
 
 export async function updateStatuses(
-  statuses: PortalStatus[],
+  statuses: PortalStatusPatch[],
   userId: number,
 ): Promise<StatusesSection> {
   return db.transaction(async (trx) => {
@@ -388,7 +391,12 @@ export async function updateStatuses(
       newValue: canonicalJson(statuses),
     });
 
-    return { statuses };
+    return {
+      statuses: statuses.map((status) => ({
+        ...status,
+        isPaused: prevById.get(status.id)?.is_paused ?? false,
+      })),
+    };
   });
 }
 

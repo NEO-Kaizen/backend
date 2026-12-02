@@ -1,26 +1,43 @@
 import type { PermissionActor } from "../../shared/access/requestAccess.ts";
 import {
   custodyFor,
-  hasResponsibleCustody,
+  denyRequestAccess,
+  hasAnyResponsibleCustody,
   recordAccessDeniedAttempt,
-  requireResponsibleCustody,
 } from "../../shared/access/requestAccess.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
+import { z } from "zod";
 import type {
   AuditHistoryQuery,
   AuditHistorySummary,
   AuditHistoryDetail,
   AuditHistoryListResponse,
+  StatusTimeResponse,
 } from "../DTOs/auditHistory/AuditHistory.dto.ts";
 import * as repository from "./auditHistory.repository.ts";
 import type { AuditAccessScope } from "./auditHistory.repository.ts";
-import { auditCatalog, type AuditEntityName } from "../../shared/audit/auditCatalog.ts";
+import { auditCatalog, isAuditEntityName } from "../../shared/audit/auditCatalog.ts";
+import {
+  isRequestStatusTransitionAction,
+  parseAuditedStatusName,
+} from "../../shared/audit/statusTransition.ts";
+import {
+  findRequestStatusContext,
+  INITIAL_REQUEST_STATUS,
+  type RequestStatusContext,
+} from "../requests/requests.repository.ts";
+import {
+  calculateStatusTime,
+  StatusTimeHistoryDivergenceError,
+  type StatusTimeSummary,
+  type StatusTimeTransition,
+} from "./statusTime.ts";
 import { toActorProfileSnapshot } from "../../shared/types/profile.ts";
-import { findRequestStatusContext } from "../requests/requests.repository.ts";
 
-const entityLabels: Record<AuditEntityName, string> = Object.fromEntries(
-  Object.entries(auditCatalog).map(([key, val]) => [key, val.label]),
-) as Record<AuditEntityName, string>;
+/** Rótulo do catálogo; valores históricos fora dele caem no próprio nome persistido. */
+function entityTypeLabel(entityType: string): string {
+  return isAuditEntityName(entityType) ? auditCatalog[entityType].label : entityType;
+}
 
 /** Recorte da Custódia `audit:read` para as consultas administrativas. */
 function auditScopeFor(actor: PermissionActor): AuditAccessScope {
@@ -44,8 +61,10 @@ export async function listAuditHistoryLogs(
 
   const formatted: AuditHistorySummary[] = items.map((row) => ({
     audit_id: Number(row.audit_id),
+    // Valores históricos podem estar fora do catálogo atual; o contrato expõe
+    // o valor persistido e o label cai no fallback.
     entity_type: row.entity_type,
-    entity_type_label: entityLabels[row.entity_type as AuditEntityName] ?? row.entity_type,
+    entity_type_label: entityTypeLabel(row.entity_type),
     action_type: row.action_type,
     actor: {
       kind: row.user_id === null ? "system" : "user",
@@ -64,12 +83,21 @@ export async function listAuditHistoryLogs(
   };
 }
 
+const previousMeetingSchema = z.object({
+  scheduledFor: z.string().nullable(),
+  link: z.string().nullable(),
+});
+
 function toDetail(
   row: NonNullable<Awaited<ReturnType<typeof repository.findAuditHistoryById>>>,
 ): AuditHistoryDetail {
   const occurredAt =
     row.occurred_at instanceof Date ? row.occurred_at.toISOString() : String(row.occurred_at);
   const userId = row.user_id === null ? null : Number(row.user_id);
+  const previousMeeting =
+    row.action_type === "request.reopen"
+      ? previousMeetingSchema.safeParse(row.previous_meeting)
+      : undefined;
   return {
     audit_id: Number(row.audit_id),
     entity_type: row.entity_type,
@@ -85,6 +113,7 @@ function toDetail(
     new_value: row.new_value,
     note: row.note,
     last_technical_message: row.last_technical_message ?? null,
+    ...(previousMeeting?.success ? { previous_meeting: previousMeeting.data } : {}),
     ip_address: row.ip_address ?? null,
     change_origin: row.change_origin,
     denied_permission_keys: row.denied_permission_keys ?? [],
@@ -117,7 +146,11 @@ export async function getAuditHistoryDetail(
     const protocol = await repository.findAuditTargetProtocol(row.entity_type, row.entity_id);
     const request = protocol ? await findRequestStatusContext(protocol) : undefined;
     const isVisible =
-      request !== undefined && hasResponsibleCustody(actor, "audit:read", request.assignee_user_id);
+      request !== undefined &&
+      hasAnyResponsibleCustody(actor, "audit:read", [
+        request.assignee_user_id,
+        request.mapping_assignee_user_id,
+      ]);
 
     if (!isVisible) {
       await recordAccessDeniedAttempt(
@@ -134,27 +167,208 @@ export async function getAuditHistoryDetail(
   return toDetail(row);
 }
 
+function parseStatusTransition(
+  value: string | null,
+  snapshotStatusId: number | string | null,
+  statusIdByName: ReadonlyMap<string, number>,
+  statusNameById: ReadonlyMap<number, string>,
+): { status: string | null; statusId: number | undefined } {
+  const parsedStatusName = parseAuditedStatusName(value);
+  if (parsedStatusName === null) return { status: null, statusId: undefined };
+
+  const statusId = readStatusId(snapshotStatusId) ?? statusIdByName.get(parsedStatusName);
+  return {
+    status:
+      statusId !== undefined
+        ? (statusNameById.get(statusId) ?? parsedStatusName)
+        : parsedStatusName,
+    statusId,
+  };
+}
+
+function readStatusId(value: number | string | null): number | undefined {
+  if (typeof value === "number" && Number.isInteger(value)) return value;
+  if (typeof value === "string" && Number.isInteger(Number(value))) return Number(value);
+  return undefined;
+}
+
+async function calculateStatusTimeForRequest(
+  request: NonNullable<Awaited<ReturnType<typeof findRequestStatusContext>>>,
+  now: Date,
+): Promise<StatusTimeSummary> {
+  const [statuses, auditRows] = await Promise.all([
+    repository.listStatuses(),
+    repository.listAuditHistoryByProtocol(request.protocol),
+  ]);
+  const statusIdByName = new Map(statuses.map((status) => [status.name, status.status_id]));
+  const statusNameById = new Map(statuses.map((status) => [status.status_id, status.name]));
+  const pausedStatusIds = statuses
+    .filter((status) => status.is_paused)
+    .map((status) => status.status_id);
+  const terminalStatusIds = statuses
+    .filter((status) => status.is_terminal)
+    .map((status) => status.status_id);
+
+  const chronologicalRows = [...auditRows].reverse();
+  const transitions: StatusTimeTransition[] = [];
+
+  for (const row of chronologicalRows) {
+    if (!isRequestStatusTransitionAction(row.action_type)) continue;
+
+    const statusTransition = parseStatusTransition(
+      row.new_value,
+      row.status_id,
+      statusIdByName,
+      statusNameById,
+    );
+    if (!statusTransition.status) {
+      throw new AppError(
+        "A transição não contém um Status válido na auditoria.",
+        409,
+        "STATUS_HISTORY_DIVERGENCE",
+      );
+    }
+
+    const occurredAt =
+      row.occurred_at instanceof Date ? row.occurred_at : new Date(String(row.occurred_at));
+    if (Number.isNaN(occurredAt.getTime())) {
+      throw new AppError(
+        "A transição contém uma data inválida na auditoria.",
+        409,
+        "STATUS_HISTORY_DIVERGENCE",
+      );
+    }
+
+    transitions.push({
+      status: statusTransition.status,
+      statusId: statusTransition.statusId,
+      occurredAt,
+    });
+  }
+
+  const openedAt =
+    request.created_at instanceof Date ? request.created_at : new Date(String(request.created_at));
+  if (Number.isNaN(openedAt.getTime())) {
+    throw new AppError("Data de abertura da solicitação inválida", 500);
+  }
+
+  const earliestAuditRow = chronologicalRows.find((row) =>
+    isRequestStatusTransitionAction(row.action_type),
+  );
+  const previousStatus = parseStatusTransition(
+    earliestAuditRow?.previous_value ?? null,
+    earliestAuditRow?.previous_status_id ?? null,
+    statusIdByName,
+    statusNameById,
+  );
+  const currentStatus = request.current_status_name;
+  if (!currentStatus) {
+    throw new AppError("Status atual da solicitação inválido", 500);
+  }
+  const initialStatus = previousStatus.status ?? INITIAL_REQUEST_STATUS;
+  if (!previousStatus.status && earliestAuditRow) {
+    throw new AppError(
+      "Não foi possível reconstruir o Status inicial a partir da auditoria.",
+      409,
+      "STATUS_HISTORY_DIVERGENCE",
+    );
+  }
+
+  try {
+    return calculateStatusTime({
+      openedAt,
+      initialStatus,
+      initialStatusId: previousStatus.statusId ?? statusIdByName.get(INITIAL_REQUEST_STATUS),
+      currentStatus,
+      currentStatusId: request.current_status_id !== null ? request.current_status_id : undefined,
+      currentIsTerminal: request.current_is_terminal,
+      pausedStatusIds,
+      terminalStatusIds,
+      transitions,
+      now,
+    });
+  } catch (error) {
+    if (error instanceof StatusTimeHistoryDivergenceError) {
+      throw new AppError(
+        "A trilha de auditoria diverge do Status atual da solicitação.",
+        409,
+        "STATUS_HISTORY_DIVERGENCE",
+      );
+    }
+    throw error;
+  }
+}
+
+async function assertRequestCustody(
+  protocol: string,
+  request: RequestStatusContext | undefined,
+  actor: PermissionActor,
+  ipAddress: string | undefined,
+): Promise<RequestStatusContext> {
+  if (!request) {
+    await denyRequestAccess(protocol.trim(), actor.id, ipAddress, "request:read sem custódia", [
+      "request:read",
+    ]);
+    throw new AppError("Solicitação não encontrada", 404);
+  }
+
+  if (
+    !hasAnyResponsibleCustody(actor, "request:read", [
+      request.assignee_user_id,
+      request.mapping_assignee_user_id,
+    ])
+  ) {
+    await denyRequestAccess(protocol.trim(), actor.id, ipAddress, "request:read sem custódia", [
+      "request:read",
+    ]);
+  }
+  return request;
+}
+
+async function findCustodiedRequest(
+  protocol: string,
+  actor: PermissionActor,
+  ipAddress: string | undefined,
+): Promise<RequestStatusContext> {
+  return assertRequestCustody(
+    protocol,
+    await findRequestStatusContext(protocol.trim()),
+    actor,
+    ipAddress,
+  );
+}
+
+export async function getStatusTimesByProtocol(
+  protocol: string,
+  actor: PermissionActor,
+  ipAddress: string | undefined,
+): Promise<StatusTimeResponse> {
+  const request = await findCustodiedRequest(protocol, actor, ipAddress);
+
+  const calculatedAt = new Date();
+  const summary = await calculateStatusTimeForRequest(request, calculatedAt);
+
+  return {
+    protocol: request.protocol,
+    calculatedAt: calculatedAt.toISOString(),
+    intervals: summary.intervals,
+    totalsByStatus: summary.totalsByStatus,
+    totalActiveMilliseconds: summary.totalActiveMilliseconds,
+    totalPausedMilliseconds: summary.totalPausedMilliseconds,
+  };
+}
+
 /**
  * Timeline de auditoria por protocolo (`GET /audit-logs/:protocol`, issue
- * #124). A chave `audit:read` é o gate da rota; a linha é resolvida pela
- * Custódia do Responsável corrente, sem revelar existência fora dela.
+ * #124). Acesso: Administrador/Visualizador (admin-like) ou ANALYST_ASSIGNEE da
+ * solicitação (responsável da triagem ou designado do mapeamento).
  */
 export async function listAuditLogsByProtocol(
   protocol: string,
   actor: PermissionActor,
   ipAddress: string | undefined,
 ): Promise<AuditHistoryDetail[]> {
-  const normalized = protocol.trim();
-
-  const request = await requireResponsibleCustody(
-    await findRequestStatusContext(normalized),
-    actor,
-    "audit:read",
-    normalized,
-    ipAddress,
-    "audit:read sem custódia",
-    (row) => row.assignee_user_id,
-  );
+  const request = await findCustodiedRequest(protocol, actor, ipAddress);
 
   const rows = await repository.listAuditHistoryByProtocol(request.protocol);
   return rows.map((row) => toDetail(row));

@@ -10,7 +10,7 @@ const NEW_PROFILE_NAME = "Visualizador";
  * auditoria preservam o nome vigente no momento da escrita (ADR-0002).
  *
  * O rollback é simétrico. A migration bloqueia ambiguidade e colisão de nome,
- * inclusive com Perfil inativo, porque a seed 013 resolve perfis base por
+ * inclusive com Perfil inativo, porque a seed 014 resolve perfis base por
  * `lower(name)` e não pode escolher entre homônimos.
  *
  * @param {import("knex").Knex} knex

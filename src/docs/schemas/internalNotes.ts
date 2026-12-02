@@ -46,6 +46,7 @@ export const TimelineEvent = {
         "request.reassign",
         "request.unassign",
         "request.status_change",
+        "request.reopen",
         "mapping.assign",
       ],
       example: "request.status_change",
@@ -61,7 +62,7 @@ export const TimelineEvent = {
     changeOrigin: {
       type: "string",
       nullable: true,
-      enum: ["admin", "system", "internal"],
+      enum: ["admin", "system", "internal", "requester"],
       example: "internal",
     },
     justification: { type: "string", nullable: true },
@@ -86,5 +87,25 @@ export const InternalNotesResponse = {
     unseenCount: { type: "integer", example: 0 },
     triages: { type: "array", items: { type: "object" } },
     mappings: { type: "array", items: { type: "object" } },
+  },
+};
+
+export const CreateInternalNoteRequest = {
+  type: "object",
+  required: ["content"],
+  properties: {
+    content: { type: "string", minLength: 1, maxLength: 4000 },
+  },
+};
+
+export const MarkInternalNotesReadRequest = {
+  type: "object",
+  required: ["lastReadNoteId"],
+  properties: {
+    lastReadNoteId: {
+      type: "string",
+      pattern: "^[1-9]\\d*$",
+      description: "`internal_note_id` numérico como string.",
+    },
   },
 };

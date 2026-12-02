@@ -1,7 +1,7 @@
 import type { PermissionKey } from "../../shared/catalog/permissionCatalog.ts";
 import {
   denyRequestAccess,
-  hasResponsibleCustody,
+  hasAnyResponsibleCustody,
   type PermissionActor,
 } from "../../shared/access/requestAccess.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
@@ -68,7 +68,9 @@ async function requireRequestAccess(
     return denyRequestAccess(protocol, actor.id, ipAddress, `${key} sem custódia`);
   }
 
-  if (!hasResponsibleCustody(actor, key, request.responsible_user_id)) {
+  if (
+    !hasAnyResponsibleCustody(actor, key, [request.responsible_user_id, request.mapping_user_id])
+  ) {
     return denyRequestAccess(protocol, actor.id, ipAddress, `${key} sem custódia`, [key]);
   }
 
@@ -148,11 +150,12 @@ function normalizeEventAction(action: AuditTimelineAction): TimelineEventAction 
     : action;
 }
 
-/** `request.status_change` e seu override de Admin compartilham render/payload. */
+/** Ações que carregam justificativa e retorno público da transição. */
 function isStatusChangeAction(action: AuditTimelineAction): boolean {
   return (
     action === "request.status_change" ||
     action === "request.override_status_admin" ||
+    action === "request.reopen" ||
     action === "request.status_override"
   );
 }
@@ -164,6 +167,8 @@ function composeEventText(
   statusNames: Map<number, string>,
 ): string {
   switch (row.action_type) {
+    case "request.reopen":
+      return "Solicitação reaberta";
     case "request.status_change":
     case "request.override_status_admin":
     case "request.status_override": {

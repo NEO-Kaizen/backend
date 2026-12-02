@@ -1,3 +1,5 @@
+import { auditActionTypes } from "./audit.ts";
+
 /**
  * Histórico de auditoria — detalhe administrativo dos mesmos eventos da
  * timeline. O ator carrega snapshot de Perfil quando o evento o registrou.
@@ -22,10 +24,19 @@ export const AuditHistorySummary = {
   type: "object",
   required: ["audit_id", "entity_type", "entity_type_label", "action_type", "actor", "occurred_at"],
   properties: {
-    audit_id: { type: "integer", example: 900 },
-    entity_type: { type: "string", example: "request" },
-    entity_type_label: { type: "string", example: "Solicitações" },
-    action_type: { type: "string", example: "request.status_change" },
+    audit_id: { type: "integer", example: 1 },
+    entity_type: {
+      type: "string",
+      description:
+        "Valor persistido em `audit_history.entity_type`. O catálogo atual é `user`, `prioritization`, `request`, `mapping`, `settings`, `pending_item`; valores anteriores fora do catálogo continuam legíveis.",
+      example: "request",
+    },
+    entity_type_label: { type: "string", example: "Usuários" },
+    action_type: {
+      type: "string",
+      enum: auditActionTypes,
+      example: "request.status_change",
+    },
     actor: { $ref: "#/components/schemas/AuditActor" },
     occurred_at: { type: "string", format: "date-time", example: "2026-11-23T12:00:00.000Z" },
   },
@@ -49,10 +60,14 @@ export const AuditHistoryDetail = {
     "occurred_at",
   ],
   properties: {
-    audit_id: { type: "integer", example: 900 },
-    entity_type: { type: "string", example: "request" },
-    entity_id: { type: "string", example: "MAAT-8K3P-9X2M" },
-    action_type: { type: "string", example: "request.access_denied" },
+    audit_id: { type: "integer" },
+    entity_type: { type: "string" },
+    entity_id: { type: "string" },
+    action_type: {
+      type: "string",
+      enum: auditActionTypes,
+      example: "request.status_change",
+    },
     actor: { $ref: "#/components/schemas/AuditActor" },
     previous_value: { type: "string", nullable: true },
     new_value: { type: "string", nullable: true },
@@ -66,6 +81,16 @@ export const AuditHistoryDetail = {
       example: ["request:read"],
       description:
         "Chaves de Permissão avaliadas na recusa (`*.access_denied`): ausentes no gate ou presentes sem o vínculo suficiente (Custódia ou Posse) na linha. Vazio nas demais ações — a chave que autorizou não é registrada.",
+    },
+    previous_meeting: {
+      type: "object",
+      description:
+        "Reunião legada arquivada no evento request.reopen, quando não havia mapeamento correspondente.",
+      required: ["scheduledFor", "link"],
+      properties: {
+        scheduledFor: { type: "string", format: "date-time", nullable: true },
+        link: { type: "string", nullable: true },
+      },
     },
     occurred_at: { type: "string", format: "date-time", example: "2026-11-23T12:00:00.000Z" },
   },

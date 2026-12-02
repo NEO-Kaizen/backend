@@ -1,3 +1,15 @@
+import { STATUS_MODES } from "../../shared/types/portalConfig.ts";
+
+// ---------------------------------------------------------------------------
+// Status mode (Motor de Status v4)
+// ---------------------------------------------------------------------------
+
+export const StatusMode = {
+  type: "string",
+  enum: [...STATUS_MODES],
+  example: "none",
+};
+
 // ---------------------------------------------------------------------------
 // Status tone (reuse)
 // ---------------------------------------------------------------------------
@@ -54,19 +66,47 @@ export const ThemeTokens = {
     "statuses",
   ],
   properties: {
-    background: { type: "string", example: "#FFFFFF" },
-    surface: { type: "string", example: "#F8FAFC" },
-    border: { type: "string", example: "#E2E8F0" },
-    textPrimary: { type: "string", example: "#0F172A" },
-    textSecondary: { type: "string", example: "#475569" },
-    heading: { type: "string", example: "#0F172A" },
-    richBlack: { type: "string", example: "#020617" },
-    primary: { type: "string", example: "#2563EB" },
-    secondary: { type: "string", example: "#64748B" },
-    tint: { type: "string", example: "#DBEAFE" },
-    onPrimary: { type: "string", example: "#FFFFFF" },
-    onDark: { type: "string", example: "#FFFFFF" },
-    onGradient: { type: "string", example: "#FFFFFF" },
+    background: {
+      type: "string",
+      pattern: "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+      example: "#FFFFFF",
+    },
+    surface: { type: "string", pattern: "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$", example: "#F8FAFC" },
+    border: { type: "string", pattern: "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$", example: "#E2E8F0" },
+    textPrimary: {
+      type: "string",
+      pattern: "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+      example: "#0F172A",
+    },
+    textSecondary: {
+      type: "string",
+      pattern: "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+      example: "#475569",
+    },
+    heading: { type: "string", pattern: "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$", example: "#0F172A" },
+    richBlack: {
+      type: "string",
+      pattern: "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+      example: "#020617",
+    },
+    primary: { type: "string", pattern: "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$", example: "#2563EB" },
+    secondary: {
+      type: "string",
+      pattern: "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+      example: "#64748B",
+    },
+    tint: { type: "string", pattern: "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$", example: "#DBEAFE" },
+    onPrimary: {
+      type: "string",
+      pattern: "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+      example: "#FFFFFF",
+    },
+    onDark: { type: "string", pattern: "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$", example: "#FFFFFF" },
+    onGradient: {
+      type: "string",
+      pattern: "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+      example: "#FFFFFF",
+    },
     gradient: { $ref: "#/components/schemas/ThemeGradient" },
     statuses: {
       type: "object",
@@ -142,7 +182,7 @@ export const PortalCategory = {
   properties: {
     id: { type: "integer", example: 1 },
     name: { type: "string", maxLength: 40, example: "Infraestrutura" },
-    description: { type: "string", maxLength: 200, example: "Demandas de TI e infraestrutura" },
+    description: { type: "string", maxLength: 200, example: "Solicitações de TI e infraestrutura" },
     isActive: { type: "boolean", example: true },
   },
 };
@@ -151,40 +191,75 @@ export const PortalCategory = {
 // Portal status
 // ---------------------------------------------------------------------------
 
+const portalStatusPatchRequired = [
+  "id",
+  "name",
+  "isCore",
+  "isPublic",
+  "isTerminal",
+  "triageMode",
+  "mappingMode",
+  "isRestricted",
+  "tone",
+  "isActive",
+];
+
+const portalStatusPatchProperties = {
+  id: { type: "integer", minimum: 1, maximum: 50, example: 1 },
+  name: { type: "string", maxLength: 40, example: "Solicitação enviada" },
+  isCore: { type: "boolean", example: true },
+  isPublic: { type: "boolean", example: true },
+  isTerminal: { type: "boolean", example: false },
+  triageMode: { type: "string", enum: ["none", "free", "conclusion_only"], example: "none" },
+  mappingMode: { type: "string", enum: ["none", "free", "conclusion_only"], example: "none" },
+  isRestricted: { type: "boolean", example: false },
+  tone: {
+    type: "string",
+    enum: ["error", "success", "info", "warning", "neutral"],
+    example: "neutral",
+  },
+  isActive: { type: "boolean", example: true },
+};
+
 export const PortalStatus = {
   type: "object",
-  required: [
-    "id",
-    "name",
-    "isCore",
-    "isPublic",
-    "isTerminal",
-    "triageMode",
-    "mappingMode",
-    "isRestricted",
-    "tone",
-    "isActive",
-  ],
+  required: [...portalStatusPatchRequired, "isPaused"],
   properties: {
-    id: { type: "integer", minimum: 1, maximum: 50, example: 1 },
-    name: { type: "string", maxLength: 40, example: "Solicitação enviada" },
-    isCore: { type: "boolean", example: true },
-    isPublic: { type: "boolean", example: true },
-    isTerminal: { type: "boolean", example: false },
-    triageMode: { type: "string", enum: ["none", "free", "conclusion_only"], example: "none" },
-    mappingMode: { type: "string", enum: ["none", "free", "conclusion_only"], example: "none" },
-    isRestricted: { type: "boolean", example: false },
-    tone: {
-      type: "string",
-      enum: ["error", "success", "info", "warning", "neutral"],
-      example: "neutral",
+    ...portalStatusPatchProperties,
+    triageMode: { $ref: "#/components/schemas/StatusMode" },
+    mappingMode: { $ref: "#/components/schemas/StatusMode" },
+    isPaused: {
+      type: "boolean",
+      readOnly: true,
+      description:
+        "Indica que o Status é período de pausa: o tempo nesse Status não conta como tempo ativo. Configurado somente por migration/seed.",
+      example: false,
     },
-    isActive: { type: "boolean", example: true },
+  },
+  example: {
+    id: 4,
+    name: "Pendente de informações",
+    isCore: true,
+    isPublic: true,
+    isTerminal: false,
+    isPaused: true,
+    triageMode: "free",
+    mappingMode: "free",
+    isRestricted: false,
+    tone: "warning",
+    isActive: true,
   },
 };
 
+export const PortalStatusPatch = {
+  type: "object",
+  additionalProperties: false,
+  required: portalStatusPatchRequired,
+  properties: portalStatusPatchProperties,
+};
+
 // ---------------------------------------------------------------------------
-// Prioritization weights (11 criteria, integer 1-10)
+// Prioritization weights (10 criteria, integer 1-10)
 // ---------------------------------------------------------------------------
 
 export const PrioritizationWeights = {
@@ -283,6 +358,7 @@ export const PortalSections = {
 
 export const PortalAccessPatchBody = {
   type: "object",
+  additionalProperties: false,
   required: ["solicitationMode"],
   properties: {
     solicitationMode: {
@@ -295,6 +371,7 @@ export const PortalAccessPatchBody = {
 
 export const PortalIdentityPatchBody = {
   type: "object",
+  additionalProperties: false,
   properties: {
     platformName: { type: "string", minLength: 1, maxLength: 80, example: "MAAT" },
     protocolMask: {
@@ -308,6 +385,7 @@ export const PortalIdentityPatchBody = {
 
 export const PortalThemePatchBody = {
   type: "object",
+  additionalProperties: false,
   required: ["theme"],
   properties: {
     theme: { $ref: "#/components/schemas/PortalTheme" },
@@ -316,6 +394,7 @@ export const PortalThemePatchBody = {
 
 export const PortalCategoriesPatchBody = {
   type: "object",
+  additionalProperties: false,
   required: ["categories"],
   properties: {
     categories: {
@@ -329,19 +408,21 @@ export const PortalCategoriesPatchBody = {
 
 export const PortalStatusesPatchBody = {
   type: "object",
+  additionalProperties: false,
   required: ["statuses"],
   properties: {
     statuses: {
       type: "array",
       minItems: 1,
       maxItems: 50,
-      items: { $ref: "#/components/schemas/PortalStatus" },
+      items: { $ref: "#/components/schemas/PortalStatusPatch" },
     },
   },
 };
 
 export const PortalPrioritizationWeightsPatchBody = {
   type: "object",
+  additionalProperties: false,
   required: ["prioritizationWeights"],
   properties: {
     prioritizationWeights: { $ref: "#/components/schemas/PrioritizationWeights" },
