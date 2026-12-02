@@ -41,8 +41,44 @@ sessão e sem receber JWT ou cookie novo.
 ## Recorte do acompanhamento
 
 O acompanhamento nunca inclui triagem, priorização, notas internas ou dados de
-outros solicitantes. O recorte público mostra apenas o estado externo; o recorte
-autenticado do Solicitante acrescenta os blocos do formulário e anexos.
+outros solicitantes. Alvo do RF21: o recorte público passa a mostrar o estado
+externo, os anexos originais da solicitação, os anexos de pendências e a
+Conversa; o recorte autenticado do Solicitante acrescenta os blocos do
+formulário e as preferências de agendamento.
+
+## Anexos
+
+Alvo do RF21: o acompanhamento público passa a listar os anexos originais da
+solicitação e os anexos de pendências, com nome, tipo, tamanho e origem. Até a
+implementação, o recorte público continua sem anexos.
+
+- O download usa a mesma prova de identidade do acompanhamento: protocolo +
+  nome + e-mail, no modo `PUBLIC`. Sem identidade válida, a resposta é o mesmo
+  erro genérico do acompanhamento.
+- Os anexos da Conversa ficam na própria Conversa; não são duplicados no bloco
+  de anexos da solicitação.
+- Anexos de Mensagem removida desaparecem; a Conversa não é auditada.
+- No modo `AUTHENTICATED`, a porta pública não existe; o Solicitante usa a
+  sessão.
+- O detalhe público legado por protocolo continua sem anexos e sem Conversa; o
+  acesso completo exige a identidade.
+
+## Conversa
+
+Alvo do RF21: a Conversa passa a fazer parte do acompanhamento; o histórico é
+visível ao Solicitante. Até a implementação, o acompanhamento continua sem
+Conversa.
+
+- A resposta do Solicitante nasce bloqueada; o Responsável libera. Enquanto
+  bloqueada, o Solicitante lê o histórico e baixa anexos, mas não envia, edita
+  ou exclui.
+- O anônimo não recebe Notificação in-app; ele vê a Mensagem ao abrir ou pelo
+  polling de 2s enquanto a Conversa está aberta e a aba visível. O polling pausa
+  quando a aba fica oculta.
+- O anônimo não tem “digitando”, confirmação de entrega ou de leitura.
+- As Referências `#` só apontam para detalhes visíveis neste recorte.
+- A Conversa não é auditada; o histórico é o das Mensagens atuais e dos
+  marcadores.
 
 ## Anti-enumeração
 
@@ -50,5 +86,7 @@ autenticado do Solicitante acrescenta os blocos do formulário e anexos.
   divergentes”.
 - A listagem por e-mail só devolve as solicitações do e-mail informado ou da
   sessão.
+- O download de anexos usa a mesma identidade e o mesmo erro genérico do
+  acompanhamento; não revela a existência do protocolo.
 - O protocolo é gerado por FPE sobre o id interno; não é sequencial nem
   enumerável.

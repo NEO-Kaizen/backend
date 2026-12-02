@@ -76,6 +76,8 @@ retrato público. O protocolo é gerado na criação e não é reutilizado.
 - Status terminal não recebe novas pendências nem mapeamentos. A checagem de
   pendência ainda usa os nomes `Concluído`/`Cancelado`, não a flag; um Status
   terminal customizado escaparia da regra.
+- A Conversa em Status terminal é somente leitura, exceto a moderação do
+  Responsável; ver [`conversations.md`](conversations.md).
 - A troca direta **não** bloqueia a saída de um Status terminal hoje. Reabrir
   solicitações encerradas está previsto na issue #148.
 

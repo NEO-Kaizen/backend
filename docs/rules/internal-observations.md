@@ -8,6 +8,9 @@ A Linha do tempo privada combina três fontes:
 3. **Registros completos** — todas as triagens e todos os mapeamentos da
    solicitação.
 
+A **Conversa** (RF21) não entra na Linha do tempo: ela tem histórico próprio e
+não é auditada.
+
 ## Acesso
 
 Perfis internos (Analista, Gestor, Administrador). O gate é o da rota; a
