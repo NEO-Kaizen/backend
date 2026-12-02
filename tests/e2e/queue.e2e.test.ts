@@ -1,6 +1,11 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { BASE_PROFILES } from "../../src/shared/catalog/baseProfiles.ts";
-import { makeAuthState, makeToken, PROFILE_IDS } from "../helpers/factories.ts";
+import {
+  makeAuthState,
+  makeToken,
+  PROFILE_IDS,
+  profileLabelForName,
+} from "../helpers/factories.ts";
 import {
   expectErrorEnvelope,
   startTestServer,
@@ -57,7 +62,7 @@ function permissionRowsFor(profileLabel: string) {
 }
 
 function sessionFor(profileName: "visualizador" | "solicitante") {
-  const profileLabel = profileName === "visualizador" ? "Visualizador" : "Solicitante";
+  const profileLabel = profileLabelForName(profileName);
 
   vi.mocked(authRepository.getAuthState).mockResolvedValue(
     makeAuthState({

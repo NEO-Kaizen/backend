@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { BaseProfileName } from "../helpers/factories.ts";
 import { resetFakeDb } from "../helpers/fakeDb.ts";
 import type { AuthenticatedUser } from "../../src/shared/types/user.ts";
 import type { PendingCaller } from "../../src/modules/pendingItems/pendingItems.service.ts";
@@ -65,8 +66,6 @@ const PROTOCOL = "MAAT-2R7Q-4M1C";
 const REQUEST_ID = "req-1";
 const PENDING_ITEM_ID = "pi-1";
 const OWNER_ID = 104;
-
-type BaseProfileName = "Solicitante" | "Analista" | "Visualizador" | "Administrador" | "Admin Root";
 
 /** Concessões reais da matriz de perfis base (`src/shared/catalog/baseProfiles.ts`). */
 function grantRowsOf(profileName: BaseProfileName): PermissionGrantSource[] {

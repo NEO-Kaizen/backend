@@ -429,11 +429,11 @@ describe("integração HTTP de auditoria e transições de Status (Postgres real
 
   it("PATCH /requests/:protocol/status returns the denied response and records the attempt", async () => {
     const { baseUrl, cookieName, createToken } = getContext();
-    const manager = await testDb("users as u")
+    const visualizador = await testDb("users as u")
       .join("profiles as p", "p.profile_id", "u.profile_id")
       .whereRaw("lower(p.name) = ?", ["visualizador"])
       .first<TestAccount>("u.user_id", "u.email", "u.full_name", "u.password_changed_at");
-    assert.ok(manager, "o seed deve disponibilizar um usuário Visualizador");
+    assert.ok(visualizador, "o seed deve disponibilizar um usuário Visualizador");
     const request = await testDb("requests")
       .where({ protocol })
       .first<{ status_id: number }>("status_id");
@@ -448,7 +448,7 @@ describe("integração HTTP de auditoria e transições de Status (Postgres real
     const response = await fetch(`${baseUrl}/requests/${protocol}/status`, {
       method: "PATCH",
       headers: {
-        Cookie: `${cookieName}=${createToken(manager)}`,
+        Cookie: `${cookieName}=${createToken(visualizador)}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
@@ -470,7 +470,7 @@ describe("integração HTTP de auditoria e transições de Status (Postgres real
         entity_type: "request",
         entity_id: protocol,
         action_type: "request.access_denied",
-        user_id: manager.user_id,
+        user_id: visualizador.user_id,
       })
       .orderBy("audit_id", "desc")
       .first("audit_id");

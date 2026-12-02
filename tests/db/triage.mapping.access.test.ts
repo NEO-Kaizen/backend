@@ -23,7 +23,7 @@ const PROTOCOL = "CUST-0001";
 let server: TestServer;
 let triageClient: TestClient;
 let mappingClient: TestClient;
-let managerClient: TestClient;
+let visualizadorClient: TestClient;
 
 async function login(email: string): Promise<TestClient> {
   const client = new TestClient(server.baseUrl);
@@ -112,7 +112,7 @@ beforeEach(async () => {
 
   triageClient = await login("triagem@neo.com");
   mappingClient = await login("mapeamento@neo.com");
-  managerClient = await login("visualizador@neo.com");
+  visualizadorClient = await login("visualizador@neo.com");
 });
 
 afterAll(async () => {
@@ -135,8 +135,8 @@ describe("HTTP real — leitura simétrica de Triagem e Mapeamento", () => {
   });
 
   it("Visualizador lê as duas etapas", async () => {
-    const triage = await managerClient.get(`/requests/${PROTOCOL}/triage`);
-    const mapping = await managerClient.get(`/queue/requests/${PROTOCOL}/mapping`);
+    const triage = await visualizadorClient.get(`/requests/${PROTOCOL}/triage`);
+    const mapping = await visualizadorClient.get(`/queue/requests/${PROTOCOL}/mapping`);
 
     expect(triage.status).toBe(200);
     expect(mapping.status).toBe(200);
@@ -154,7 +154,7 @@ describe("HTTP real — escrita permanece exclusiva da etapa", () => {
   });
 
   it("Visualizador não edita o mapeamento", async () => {
-    const response = await managerClient.put(`/queue/requests/${PROTOCOL}/mapping`, {
+    const response = await visualizadorClient.put(`/queue/requests/${PROTOCOL}/mapping`, {
       notes: "Tentativa do Visualizador.",
       completeMapping: false,
     });
@@ -179,8 +179,8 @@ describe("HTTP real — auditoria x timeline da solicitação", () => {
   });
 
   it("Visualizador lê a listagem de auditoria e a timeline", async () => {
-    const listing = await managerClient.get("/audit-history?page=1&limit=10");
-    const timeline = await managerClient.get(`/audit-logs/${PROTOCOL}`);
+    const listing = await visualizadorClient.get("/audit-history?page=1&limit=10");
+    const timeline = await visualizadorClient.get(`/audit-logs/${PROTOCOL}`);
 
     expect(listing.status).toBe(200);
     expect(timeline.status).toBe(200);
