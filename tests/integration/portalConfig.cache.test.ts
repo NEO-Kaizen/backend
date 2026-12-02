@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { PortalConfigResponse } from "../../src/modules/DTOs/portalConfig/PortalConfigResponse.dto.ts";
+import { makePortalConfig } from "../helpers/factories.ts";
 import { clearAllCaches } from "../../src/shared/cache/appCache.ts";
 
 vi.mock("../../src/modules/portalConfig/portalConfig.repository.ts", () => ({
@@ -33,7 +33,7 @@ describe("portal config cache", () => {
   });
 
   it("serve a projeção consolidada do cache e relê após invalidar a configuração", async () => {
-    const config = { platformName: "NEO" } as unknown as PortalConfigResponse;
+    const config = makePortalConfig();
     const loader = vi.fn(async () => config);
 
     await getCachedPortalConfig(loader);
@@ -47,7 +47,7 @@ describe("portal config cache", () => {
 
   it("invalidar a projeção não descarta o modo de abertura", async () => {
     vi.mocked(repository.getSolicitationMode).mockResolvedValue("AUTHENTICATED");
-    const loader = vi.fn(async () => ({ platformName: "NEO" }) as unknown as PortalConfigResponse);
+    const loader = vi.fn(async () => makePortalConfig());
 
     await getCachedSolicitationMode();
     await getCachedPortalConfig(loader);

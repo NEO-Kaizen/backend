@@ -13,6 +13,13 @@ import type {
 } from "../../src/modules/DTOs/users/UserResponse.dto.ts";
 import type { UserProfileResponseDTO } from "../../src/modules/DTOs/users/UserProfileResponse.dto.ts";
 import type { PaginatedResponse } from "../../src/shared/types/pagination.ts";
+import type {
+  PortalConfig,
+  PortalStatus,
+  StatusToneTokens,
+  ThemeTokens,
+} from "../../src/shared/types/portalConfig.ts";
+import type { StatusTone } from "../../src/shared/types/systemTheme.ts";
 import Config from "../../src/configs.ts";
 
 /** Ids das seeds de referência (`seeds/requester_request/004_users.js`). */
@@ -295,6 +302,91 @@ export function makeUserPage(
     pageSize: 10,
     total: 1,
     totalPages: 1,
+    ...overrides,
+  };
+}
+
+const STATUS_TONE_FIXTURE = {
+  color: "#0055ff",
+  background: "#eef2ff",
+  backgroundLocked: false,
+} satisfies StatusToneTokens;
+
+function makeThemeTokens(): ThemeTokens {
+  return {
+    background: "#ffffff",
+    surface: "#ffffff",
+    border: "#dddddd",
+    textPrimary: "#111111",
+    textSecondary: "#555555",
+    heading: "#111111",
+    richBlack: "#000000",
+    primary: "#0055ff",
+    secondary: "#00aa88",
+    tint: "#eef2ff",
+    onPrimary: "#ffffff",
+    onDark: "#ffffff",
+    onGradient: "#ffffff",
+    gradient: { from: "#ffffff", to: "#eeeeee", angle: 143 },
+    statuses: {
+      error: STATUS_TONE_FIXTURE,
+      success: STATUS_TONE_FIXTURE,
+      info: STATUS_TONE_FIXTURE,
+      warning: STATUS_TONE_FIXTURE,
+      neutral: STATUS_TONE_FIXTURE,
+    } satisfies Record<StatusTone, StatusToneTokens>,
+  };
+}
+
+function makePortalStatus(overrides: Partial<PortalStatus> = {}): PortalStatus {
+  return {
+    id: 2,
+    name: "Em análise",
+    isCore: false,
+    isPublic: true,
+    isTerminal: false,
+    isPaused: false,
+    triageMode: "free",
+    mappingMode: "none",
+    isRestricted: false,
+    tone: "info",
+    isActive: true,
+    ...overrides,
+  };
+}
+
+/** Configuração pública completa, com a forma real do `GET /portal-config`. */
+export function makePortalConfig(overrides: Partial<PortalConfig> = {}): PortalConfig {
+  return {
+    platformName: "NEO",
+    solicitationMode: "PUBLIC",
+    protocolMask: "MAAT-XXXX-XXXX",
+    theme: { light: makeThemeTokens(), dark: makeThemeTokens() },
+    assets: {
+      logoLightUrl: "",
+      logoDarkUrl: "",
+      logoUsePrimaryColor: false,
+      avatarLightUrl: "",
+      avatarDarkUrl: "",
+      loginImageLightUrl: "",
+      loginImageDarkUrl: "",
+      faviconLightUrl: "",
+      faviconDarkUrl: "",
+    },
+    categories: [{ id: 1, name: "Automação", description: "", isActive: true }],
+    statuses: [makePortalStatus()],
+    prioritizationWeights: {
+      operationalImpact: 5,
+      operationalRisk: 5,
+      urgency: 5,
+      volumetry: 5,
+      manualEffort: 5,
+      clientImpact: 5,
+      regulatoryDeadline: 5,
+      affectedAreas: 5,
+      strategicAlignment: 5,
+      estimatedComplexity: 5,
+    },
     ...overrides,
   };
 }

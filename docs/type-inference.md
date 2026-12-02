@@ -7335,7 +7335,7 @@ interface GroupedIssues {
 - L57 — variável: `isPendingChangeAllowedRoute`
 - L69 — variável: `tokenPasswordChangedAt`
 - L70 — variável: `currentPasswordChangedAt`
-- L89 — variável: `error`
+- L90 — variável: `error`
 
 ### [src/shared/middleware/dualAuth.ts](../src/shared/middleware/dualAuth.ts)
 

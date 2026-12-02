@@ -74,7 +74,8 @@ export async function authMiddleware(
       return;
     }
 
-    // Identidade e nome do Perfil vêm do banco a cada request — nunca do JWT.
+    // Identidade e nome do Perfil vêm do estado cacheado (fonte: banco, ADR 0010)
+    // — nunca do JWT.
     req.user = {
       id: payload.id,
       name: userState.full_name,

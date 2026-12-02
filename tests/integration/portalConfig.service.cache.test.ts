@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { PortalConfigResponse } from "../../src/modules/DTOs/portalConfig/PortalConfigResponse.dto.ts";
 import type { SystemSettingsRow } from "../../src/shared/types/systemSettings.ts";
+import type { PortalStatusPatch, StatusRow } from "../../src/shared/types/portalConfig.ts";
+import { CORE_STATUS_IDS } from "../../src/shared/types/portalConfig.ts";
 import { clearAllCaches } from "../../src/shared/cache/appCache.ts";
 import { fakeDbState, resetFakeDb } from "../helpers/fakeDb.ts";
+import { makePortalConfig } from "../helpers/factories.ts";
 
 vi.mock("../../src/database/conection.ts", async () => {
   const { createFakeDb } = await import("../helpers/fakeDb.ts");
@@ -16,9 +18,19 @@ vi.mock("../../src/shared/audit/auditLogger.ts", () => ({
 vi.mock("../../src/modules/portalConfig/portalConfig.repository.ts", () => ({
   getSolicitationMode: vi.fn(),
   lockSettings: vi.fn(),
+  lockTheme: vi.fn(),
   getSettingsRow: vi.fn(),
+  getThemeRow: vi.fn(),
+  listCategories: vi.fn(),
+  listStatuses: vi.fn(),
+  listCriteria: vi.fn(),
   updateSettingsAccess: vi.fn(),
   updateSettingsIdentity: vi.fn(),
+  updateTheme: vi.fn(),
+  updateAssets: vi.fn(),
+  upsertCategories: vi.fn(),
+  upsertStatuses: vi.fn(),
+  updateCriteriaWeights: vi.fn(),
 }));
 
 const repository = await import("../../src/modules/portalConfig/portalConfig.repository.ts");
@@ -51,14 +63,91 @@ function settingsRow(overrides: Partial<SystemSettingsRow> = {}): SystemSettings
 
 function arrangeWrite(): void {
   vi.mocked(repository.lockSettings).mockResolvedValue(undefined);
+  vi.mocked(repository.lockTheme).mockResolvedValue(undefined);
   vi.mocked(repository.getSettingsRow).mockResolvedValue(settingsRow());
+  vi.mocked(repository.getThemeRow).mockResolvedValue(undefined);
+  vi.mocked(repository.listCategories).mockResolvedValue([]);
+  vi.mocked(repository.listStatuses).mockResolvedValue([]);
+  vi.mocked(repository.listCriteria).mockResolvedValue([]);
   vi.mocked(repository.updateSettingsAccess).mockResolvedValue(undefined);
   vi.mocked(repository.updateSettingsIdentity).mockResolvedValue(undefined);
+  vi.mocked(repository.updateTheme).mockResolvedValue(undefined);
+  vi.mocked(repository.updateAssets).mockResolvedValue(undefined);
+  vi.mocked(repository.upsertCategories).mockResolvedValue(undefined);
+  vi.mocked(repository.upsertStatuses).mockResolvedValue(undefined);
+  vi.mocked(repository.updateCriteriaWeights).mockResolvedValue(undefined);
 }
 
 function configLoader() {
-  return vi.fn(async () => ({ platformName: "NEO" }) as unknown as PortalConfigResponse);
+  return vi.fn(async () => makePortalConfig());
 }
+
+const CORE_STATUS_FIXTURES: StatusRow[] = CORE_STATUS_IDS.map((statusId, index) => ({
+  status_id: statusId,
+  name: `Status core ${statusId}`,
+  is_public: true,
+  is_core: true,
+  is_restricted: false,
+  is_terminal: false,
+  is_paused: false,
+  triage_mode: "none",
+  mapping_mode: "none",
+  tone: "info",
+  order_number: index + 1,
+  is_active: true,
+}));
+
+function toStatusPatch(row: StatusRow): PortalStatusPatch {
+  return {
+    id: row.status_id,
+    name: row.name,
+    isCore: row.is_core,
+    isPublic: row.is_public,
+    isTerminal: row.is_terminal,
+    triageMode: row.triage_mode,
+    mappingMode: row.mapping_mode,
+    isRestricted: row.is_restricted,
+    tone: row.tone,
+    isActive: row.is_active,
+  };
+}
+
+interface PortalSectionWrite {
+  name: string;
+  arrange: () => void;
+  run: () => Promise<unknown>;
+}
+
+/** As demais seções compartilham `runPortalWrite`; acesso e identidade têm casos próprios. */
+const PORTAL_SECTION_WRITES: PortalSectionWrite[] = [
+  {
+    name: "updateTheme",
+    arrange: () => undefined,
+    run: () => portalService.updateTheme({ theme: makePortalConfig().theme }, 1),
+  },
+  {
+    name: "updateAssetsUrl",
+    arrange: () => undefined,
+    run: () => portalService.updateAssetsUrl({}, 1),
+  },
+  {
+    name: "updateCategories",
+    arrange: () => undefined,
+    run: () => portalService.updateCategories(makePortalConfig().categories, 1),
+  },
+  {
+    name: "updateStatuses",
+    arrange: () => {
+      vi.mocked(repository.listStatuses).mockResolvedValue(CORE_STATUS_FIXTURES);
+    },
+    run: () => portalService.updateStatuses(CORE_STATUS_FIXTURES.map(toStatusPatch), 1),
+  },
+  {
+    name: "updateCriteriaWeights",
+    arrange: () => undefined,
+    run: () => portalService.updateCriteriaWeights(makePortalConfig().prioritizationWeights, 1),
+  },
+];
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -102,6 +191,28 @@ describe("portal config service cache invalidation", () => {
     expect(loader).toHaveBeenCalledTimes(2);
     expect(fakeDbState.commits).toBe(1);
   });
+
+  it.each(PORTAL_SECTION_WRITES)(
+    "$name invalida a projeção e preserva o modo depois do commit",
+    async ({ arrange, run }) => {
+      arrangeWrite();
+      arrange();
+      vi.mocked(repository.getSolicitationMode).mockResolvedValue("PUBLIC");
+      const loader = configLoader();
+
+      await getCachedSolicitationMode();
+      await getCachedPortalConfig(loader);
+
+      await run();
+
+      await getCachedSolicitationMode();
+      await getCachedPortalConfig(loader);
+
+      expect(repository.getSolicitationMode).toHaveBeenCalledTimes(1);
+      expect(loader).toHaveBeenCalledTimes(2);
+      expect(fakeDbState.commits).toBe(1);
+    },
+  );
 
   it("não invalida quando a transação falha antes do commit", async () => {
     arrangeWrite();
