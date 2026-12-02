@@ -513,14 +513,14 @@ colunas; a proveniência (`occurred_at`/ator/origem) vem do `audit_history`
 
 Observações internas imutáveis, uma linha por nota.
 
-| Campo                     | Tipo        | Obrigatório | Restrição / Default                       | Finalidade                   |
-| ------------------------- | ----------- | ----------- | ----------------------------------------- | ---------------------------- |
-| `internal_note_id`        | BIGSERIAL   | Sim         | PK                                        | Identificador                |
-| `request_id`              | BIGINT      | Sim         | FK `requests` (RESTRICT)                  | Solicitação                  |
-| `author_user_id`          | INTEGER     | Sim         | FK `users` (RESTRICT); indexado           | Autor                        |
-| `author_role_at_creation` | VARCHAR(30) | Sim         | CHECK `Analista`/`Gestor`/`Administrador` | Perfil no momento da criação |
-| `content`                 | TEXT        | Sim         | CHECK 1..4000 (após `btrim`)              | Conteúdo                     |
-| `created_at`              | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`               | Criação                      |
+| Campo                             | Tipo        | Obrigatório | Restrição / Default               | Finalidade                   |
+| --------------------------------- | ----------- | ----------- | --------------------------------- | ---------------------------- |
+| `internal_note_id`                | BIGSERIAL   | Sim         | PK                                | Identificador                |
+| `request_id`                      | BIGINT      | Sim         | FK `requests` (RESTRICT)          | Solicitação                  |
+| `author_user_id`                  | INTEGER     | Sim         | FK `users` (RESTRICT); indexado   | Autor                        |
+| `author_profile_name_at_creation` | VARCHAR(30) | Sim         | CHECK removido (`20261119120200`) | Perfil no momento da criação |
+| `content`                         | TEXT        | Sim         | CHECK 1..4000 (após `btrim`)      | Conteúdo                     |
+| `created_at`                      | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`       | Criação                      |
 
 - UK `uk_request_internal_notes_request_note` (`request_id`,
   `internal_note_id`) — alvo da FK composta do checkpoint.

@@ -13,7 +13,7 @@ export interface FindQueueParams extends QueueFilterQuery, QueueSortQuery {
   scopedUserId?: number;
   /**
    * Custódia de `internal_note:read` aplicada somente à correspondência em
-   * notas. `undefined` = sem restrição (Visualizador/Administrador e exportação CSV).
+   * notas. `undefined` = sem restrição (`queue:read` em `all`).
    */
   noteCustodianUserId?: number;
   limit: number;

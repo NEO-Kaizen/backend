@@ -7,7 +7,7 @@ const NEW_PROFILE_NAME = "Visualizador";
  * mudam.
  *
  * Snapshots históricos não são atualizados: Notas internas e eventos de
- * auditoria preservam o nome vigente no momento da escrita (ADR-0002).
+ * auditoria preservam o nome vigente no momento da escrita (docs/rbac.md).
  *
  * O rollback é simétrico. A migration bloqueia ambiguidade e colisão de nome,
  * inclusive com Perfil inativo, porque a seed 014 resolve perfis base por
@@ -17,7 +17,7 @@ const NEW_PROFILE_NAME = "Visualizador";
  * @returns {Promise<void>}
  */
 export async function up(knex) {
-  await renameProfile(knex, OLD_PROFILE_NAME, NEW_PROFILE_NAME, "Migração");
+  await renameProfile(knex, OLD_PROFILE_NAME, NEW_PROFILE_NAME, "Migração bloqueada");
 }
 
 /**
@@ -25,7 +25,7 @@ export async function up(knex) {
  * @returns {Promise<void>}
  */
 export async function down(knex) {
-  await renameProfile(knex, NEW_PROFILE_NAME, OLD_PROFILE_NAME, "Rollback");
+  await renameProfile(knex, NEW_PROFILE_NAME, OLD_PROFILE_NAME, "Rollback bloqueado");
 }
 
 async function renameProfile(knex, fromName, toName, operation) {
@@ -35,11 +35,13 @@ async function renameProfile(knex, fromName, toName, operation) {
     .select("profile_id");
 
   if (matches.length === 0) {
-    return;
+    throw new Error(
+      `${operation}: Perfil de origem "${fromName}" não encontrado; a migration não pode ser aplicada (ou já foi).`,
+    );
   }
 
   if (matches.length > 1) {
-    throw new Error(`${operation} bloqueada: mais de um Perfil não-root usa o nome "${fromName}".`);
+    throw new Error(`${operation}: mais de um Perfil não-root usa o nome "${fromName}".`);
   }
 
   const target = matches[0];
@@ -50,7 +52,7 @@ async function renameProfile(knex, fromName, toName, operation) {
 
   if (collision) {
     throw new Error(
-      `${operation} bloqueada: já existe um Perfil com o nome "${toName}". ` +
+      `${operation}: já existe um Perfil com o nome "${toName}". ` +
         "Renomeie o homônimo antes de repetir a migration.",
     );
   }

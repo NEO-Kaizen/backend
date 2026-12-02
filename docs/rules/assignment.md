@@ -52,7 +52,7 @@ Quem lê a visão interna sem `internal_note:read` recebe
 `internalObservations: null`; sem `pending_item:read` — como o Designado do
 mapeamento — os blocos de Pendência saem zerados.
 
-> Incluir `gestor` como atribuível é uma decisão pendente; ver
+> Incluir `visualizador` como atribuível é uma decisão pendente; ver
 > [`README.md`](README.md).
 
 ### Duas listas com filtros diferentes
