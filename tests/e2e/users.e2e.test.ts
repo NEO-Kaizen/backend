@@ -122,8 +122,9 @@ beforeEach(() => {
 
   // Defaults realistas: o Administrador (id 1) é o ator; as linhas de conta
   // apontam para o Perfil Solicitante, salvo quando o teste define outro alvo.
-  vi.mocked(authRepository.listProfilePermissions).mockResolvedValue(
-    permissionRowsFor("Administrador"),
+  // As Permissões são resolvidas por `profile_id`, como no cache real.
+  vi.mocked(authRepository.listProfilePermissions).mockImplementation(async (profileId) =>
+    permissionRowsFor(PROFILE_LABEL_BY_ID[profileId] ?? "Solicitante"),
   );
   vi.mocked(repository.findUserById).mockImplementation(async (id) =>
     id === 1
@@ -160,9 +161,6 @@ async function session(
       profile_name: profileName,
       profile_id: PROFILE_IDS[profileLabel] as number,
     }),
-  );
-  vi.mocked(authRepository.listProfilePermissions).mockResolvedValue(
-    permissionRowsFor(profileLabel),
   );
 
   return { cookie: `session_id=${makeToken()}` };

@@ -4,10 +4,7 @@ import { recordAudit } from "../../shared/audit/auditLogger.ts";
 import type { AssignabilityStage } from "../../shared/access/assignability.ts";
 import { isAuthorityStrictlyBelow } from "../../shared/access/accountAuthority.ts";
 import type { PermissionActor } from "../../shared/access/requestAccess.ts";
-import {
-  buildEffectivePermissions,
-  type EffectivePermission,
-} from "../../shared/catalog/permissionCatalog.ts";
+import type { EffectivePermission } from "../../shared/catalog/permissionCatalog.ts";
 import db from "../../database/conection.ts";
 import path from "node:path";
 import fs from "node:fs";
@@ -38,7 +35,11 @@ import type {
 } from "../DTOs/users/UserProfileResponse.dto.ts";
 import type { UpdateProfilePayload } from "../DTOs/users/UpdateProfileRequest.dto.ts";
 import { toProfileReference } from "../../shared/types/profile.ts";
-import { invalidateAuthState } from "../auth/auth.cache.ts";
+import {
+  getCachedAuthState,
+  getCachedProfilePermissions,
+  invalidateAuthState,
+} from "../auth/auth.cache.ts";
 import * as repository from "./users.repository.ts";
 
 const AVATAR_DIR = "avatars";
@@ -115,7 +116,7 @@ function parseProfileId(rawId: string): number {
 
 /** Autoridade do ator: Permissões do gate + marca `is_root` do Perfil vigente. */
 async function resolveActorAuthority(actor: AccountActor): Promise<ActorAuthority> {
-  const actorUser = await repository.findUserById(actor.id);
+  const actorUser = await getCachedAuthState(actor.id);
 
   if (!actorUser) {
     throw new AppError("Token inválido ou expirado", 401);
@@ -126,25 +127,22 @@ async function resolveActorAuthority(actor: AccountActor): Promise<ActorAuthorit
 
 /**
  * Permissões efetivas do próprio ator para o autoatendimento, que não passa
- * pelo gate de chave. Lida do banco a cada chamada (§ 5).
+ * pelo gate de chave. Usa o mesmo cache do `authMiddleware` e o cache por
+ * Perfil; escritas de conta/Perfil invalidam as entradas.
  */
 export async function loadActorPermissions(actorId: number): Promise<EffectivePermission[]> {
-  const actorUser = await repository.findUserById(actorId);
+  const actorUser = await getCachedAuthState(actorId);
 
   if (!actorUser) {
     throw new AppError("Token inválido ou expirado", 401);
   }
 
-  const grants = await repository.listProfilePermissions(actorUser.profile_id);
-
-  return buildEffectivePermissions(grants);
+  return getCachedProfilePermissions(actorUser.profile_id);
 }
 
 /** Concessões de um Perfil, validadas pelo catálogo (chave, vínculo e dependências). */
 async function resolveProfileGrants(profileId: number): Promise<readonly EffectivePermission[]> {
-  const grants = await repository.listProfilePermissions(profileId);
-
-  return buildEffectivePermissions(grants);
+  return getCachedProfilePermissions(profileId);
 }
 
 /** Conta do Perfil Admin Root: única, criada só pelo seed e fora de rota (§ 4.2). */
@@ -553,7 +551,7 @@ export async function updateMyProfile(
     throw new AppError("Envie 'removeAvatar' ou 'avatar', não ambos.", 400);
   }
 
-  const user = await repository.findUserById(userId);
+  const user = await getCachedAuthState(userId);
   if (!user) {
     throw new AppError("Usuário não encontrado", 404);
   }
