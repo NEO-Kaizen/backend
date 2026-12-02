@@ -9,6 +9,7 @@ import auditHistoryPaths from "./auditHistory.ts";
 import internalNotesPaths from "./internalNotes.ts";
 import pendingItemsPaths from "./pendingItems.ts";
 import notificationsPaths from "./notifications.ts";
+import attachmentsPaths from "./attachments.ts";
 
 export const paths = {
   ...authPaths,
@@ -22,4 +23,5 @@ export const paths = {
   ...internalNotesPaths,
   ...pendingItemsPaths,
   ...notificationsPaths,
+  ...attachmentsPaths,
 } as const;

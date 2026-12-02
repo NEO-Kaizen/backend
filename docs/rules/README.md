@@ -33,6 +33,7 @@ OpenAPI deve ser corrigida se descrever o comportamento errado.
 | [`reports.md`](reports.md)                             | Dashboard, métricas e exportação CSV                          |
 | [`notifications.md`](notifications.md)                 | Eventos, audiência, allowlist e entrega SSE                   |
 | [`public-tracking.md`](public-tracking.md)             | Modo de acesso, identidade do solicitante e anti-enumeração   |
+| [`attachments.md`](attachments.md)                     | Visualização, download e ZIP de Anexos (RF09) e auditoria     |
 
 ## Decisões pendentes
 

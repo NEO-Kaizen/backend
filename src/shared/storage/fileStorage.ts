@@ -47,6 +47,29 @@ export async function saveFiles(
   return saved;
 }
 
+/** Prefixo legado de `attachments.file_path` (seeds antigos gravavam a URL estática). */
+const LEGACY_PUBLIC_PREFIX = /^\/?uploads\//;
+
+/**
+ * Caminho absoluto de um arquivo persistido, a partir da chave gravada no banco.
+ *
+ * Aceita a chave atual (basename gerado por `saveFiles`) e o formato legado
+ * `/uploads/<subdir>/<arquivo>`. Devolve `null` quando a chave escaparia do
+ * diretório de armazenamento (path traversal) — a chave é tratada como dado
+ * não confiável mesmo vindo do banco.
+ */
+export function resolveStoredFilePath(
+  storageKey: string,
+  baseDir: string = Config.UPLOAD_DIR,
+): string | null {
+  const root = path.resolve(baseDir);
+  const relativeKey = storageKey.replace(LEGACY_PUBLIC_PREFIX, "");
+  if (relativeKey === "" || path.isAbsolute(relativeKey)) return null;
+
+  const resolved = path.resolve(root, relativeKey);
+  return resolved.startsWith(root + path.sep) ? resolved : null;
+}
+
 export async function removeFiles(saved: SavedAttachment[]): Promise<void> {
   await Promise.allSettled(
     saved.map((attachment) => fs.promises.rm(attachment.storagePath, { force: true })),

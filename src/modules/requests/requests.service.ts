@@ -20,6 +20,8 @@ import type {
 } from "../DTOs/requests/RequestTracking.dto.ts";
 import { getSolicitationMode } from "../portalConfig/portalConfig.repository.ts";
 import { normalizeEmail, normalizeName } from "../../shared/utils/normalizeIdentity.ts";
+import { isRequestOwner } from "../../shared/utils/requestOwnership.ts";
+import { buildAttachmentDownloadPath } from "../../shared/utils/attachmentUrls.ts";
 import type { SavedAttachment } from "../../shared/storage/fileStorage.ts";
 import { removeFiles } from "../../shared/storage/fileStorage.ts";
 import type {
@@ -359,12 +361,14 @@ export async function findInternalByProtocol(
         : null,
     mappingDate: meetingScheduledFor ? toSaoPauloDateOnly(meetingScheduledFor) : null,
     meeting,
+    // RF09: quem chega ao detalhe interno já passou pela mesma autorização do
+    // download (`attachments.service.ts`), então o link é sempre oferecido.
     attachments: attachments.map((attachment) => ({
       fileName: attachment.file_name,
       mimeType: attachment.content_type,
       sizeBytes: Number(attachment.size_bytes),
-      downloadUrl: null,
-      canDownload: false,
+      downloadUrl: buildAttachmentDownloadPath(request.protocol, attachment.attachment_id),
+      canDownload: true,
     })),
     openedAt,
     lastUpdate,
@@ -539,38 +543,17 @@ async function buildAuthenticatedDetails(
         ? schedulePreferences.map((preference) => toDateTimeMinutes(preference.scheduled_for))
         : null,
     mappingDate: meeting ? toSaoPauloDateOnly(meeting.scheduledFor) : null,
-    // Anexos do acompanhamento: metadados apenas; sem endpoint de download o
-    // `downloadUrl` fica vazio e `canDownload` falso (mesma postura do /internal).
+    // Anexos do acompanhamento autenticado (RF09): o dono da sessão chegou aqui
+    // pelo mesmo vínculo `own` que autoriza o download.
     attachments: attachments.map((attachment) => ({
       id: attachment.attachment_id,
       fileName: attachment.file_name,
       mimeType: attachment.content_type,
       sizeBytes: Number(attachment.size_bytes),
-      downloadUrl: "",
-      canDownload: false,
+      downloadUrl: buildAttachmentDownloadPath(row.protocol, attachment.attachment_id),
+      canDownload: true,
     })),
   };
-}
-
-/**
- * Dono da solicitaÃ§Ã£o na sessÃ£o autenticada.
- *
- * A fonte primÃ¡ria Ã© o vÃ­nculo direto `requests.requester_user_id` (gravado no
- * `POST /requests` em modo AUTHENTICATED), imune a uma troca posterior de
- * e-mail/nome no cadastro.
- */
-function isTrackingOwner(row: InternalRequestRow, user: AuthenticatedUser): boolean {
-  const requesterUserId = row.requester_user_id;
-
-  if (requesterUserId !== null && requesterUserId !== undefined) {
-    return requesterUserId === Number(user.id);
-  }
-
-  // Fallback: solicitaÃ§Ãµes sem vÃ­nculo (`requester_user_id` NULL) â€” criadas em
-  // modo PUBLIC/anÃ´nimo antes da curadoria do 1:1. Compara o e-mail
-  // normalizado do snapshot `requesters`; o vÃ­nculo Ã© curado progressivamente
-  // por `resolveRequesterId` a cada nova solicitaÃ§Ã£o autenticada.
-  return normalizeEmail(row.requester_email ?? "") === normalizeEmail(user.email);
 }
 
 async function getAuthenticatedTracking(
@@ -588,7 +571,7 @@ async function getAuthenticatedTracking(
 
   // Protocolo inexistente ou de terceiro: mesma resposta (404), para nÃ£o
   // revelar a existÃªncia de solicitaÃ§Ãµes alheias (anti-enumeraÃ§Ã£o).
-  if (!row || !isTrackingOwner(row, user)) {
+  if (!row || !isRequestOwner(row, user)) {
     throw new AppError("Protocolo nÃ£o encontrado", 404);
   }
 

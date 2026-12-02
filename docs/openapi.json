@@ -29,6 +29,7 @@
     { "name": "Auditoria", "description": "Trilha de auditoria" },
     { "name": "Notas internas", "description": "Notas internas de solicitações" },
     { "name": "Pendências", "description": "Pendências e verificação pública" },
+    { "name": "Anexos", "description": "Visualização e download de Anexos da solicitação (RF09)" },
     { "name": "Notificações", "description": "Notificações in-app e entrega SSE" }
   ],
   "security": [{ "cookieAuth": [] }],
@@ -757,7 +758,8 @@
           "downloadUrl": {
             "type": "string",
             "nullable": true,
-            "example": "/uploads/requests/abc.pdf"
+            "description": "Caminho relativo à API de `GET /requests/{protocol}/attachments/{attachmentId}` (RF09). `null` quando o download não é oferecido ao chamador.",
+            "example": "/requests/MAAT-8K3P-9X2M/attachments/cc000000-0000-4000-8000-000000000002"
           },
           "canDownload": { "type": "boolean", "example": true }
         }
@@ -916,7 +918,11 @@
           "fileName": { "type": "string" },
           "mimeType": { "type": "string" },
           "sizeBytes": { "type": "integer" },
-          "downloadUrl": { "type": "string" },
+          "downloadUrl": {
+            "type": "string",
+            "description": "Caminho relativo à API de `GET /requests/{protocol}/attachments/{attachmentId}` (RF09).",
+            "example": "/requests/MAAT-8K3P-9X2M/attachments/cc000000-0000-4000-8000-000000000002"
+          },
           "canDownload": { "type": "boolean" }
         }
       },
@@ -5742,6 +5748,140 @@
           },
           "401": {
             "description": "Sessão ausente ou inválida.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/attachments/archive": {
+      "get": {
+        "tags": ["Anexos"],
+        "summary": "Baixar todos os Anexos da solicitação (ZIP)",
+        "description": "Empacota todos os Anexos da solicitação — os enviados na abertura e os de Pendências — em `anexos-{protocol}.zip`. As entradas não são comprimidas (os formatos aceitos já são comprimidos); nomes repetidos recebem sufixo ` (2)`, ` (3)`… Se algum arquivo estiver indisponível no armazenamento, nada é entregue.\n\n**Acesso (sessão obrigatória):** o Solicitante baixa os Anexos das próprias solicitações (posse); Gestor e Administrador, de qualquer solicitação; Analista, das solicitações atribuídas a ele (triagem ou mapeamento). Qualquer perfil baixa os Anexos de uma solicitação que ele mesmo abriu. O acesso sem sessão (identidade pública) não é suportado.\n\n**Auditoria (RN13):** todo acesso bem-sucedido grava um evento `request.*` em `audit_history` antes de o arquivo ser enviado; sem registro, não há download. Evento: `request.download_attachments`.",
+        "operationId": "downloadRequestAttachmentsArchive",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Arquivo ZIP com os Anexos.",
+            "headers": {
+              "Content-Disposition": {
+                "schema": { "type": "string" },
+                "description": "`attachment` ou `inline`, com `filename` ASCII e `filename*` UTF-8 (RFC 6266/5987)."
+              },
+              "Cache-Control": { "schema": { "type": "string", "enum": ["private, no-store"] } },
+              "X-Content-Type-Options": { "schema": { "type": "string", "enum": ["nosniff"] } }
+            },
+            "content": { "application/zip": { "schema": { "type": "string", "format": "binary" } } }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Troca de senha pendente, ou Analista sem atribuição na solicitação (mesma regra do detalhe interno).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Protocolo não encontrado (ou de terceiro, para o Solicitante); `request_has_no_attachments` quando a solicitação não tem Anexos; `attachment_file_unavailable` quando um arquivo não está no armazenamento.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/attachments/{attachmentId}": {
+      "get": {
+        "tags": ["Anexos"],
+        "summary": "Visualizar ou baixar um Anexo",
+        "description": "Entrega o arquivo de um Anexo da solicitação com o MIME gravado no upload. `disposition=inline` abre no navegador (evento `request.view_attachment`); `disposition=attachment` (padrão) força o download (evento `request.download_attachment`). É a URL exposta em `downloadUrl` nos detalhes interno e de acompanhamento autenticado.\n\n**Acesso (sessão obrigatória):** o Solicitante baixa os Anexos das próprias solicitações (posse); Gestor e Administrador, de qualquer solicitação; Analista, das solicitações atribuídas a ele (triagem ou mapeamento). Qualquer perfil baixa os Anexos de uma solicitação que ele mesmo abriu. O acesso sem sessão (identidade pública) não é suportado.\n\n**Auditoria (RN13):** todo acesso bem-sucedido grava um evento `request.*` em `audit_history` antes de o arquivo ser enviado; sem registro, não há download.",
+        "operationId": "downloadRequestAttachment",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          },
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "required": true,
+            "description": "Identificador do Anexo (`attachments.attachment_id`).",
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "disposition",
+            "in": "query",
+            "required": false,
+            "description": "`inline` para visualizar; `attachment` para baixar.",
+            "schema": {
+              "type": "string",
+              "enum": ["inline", "attachment"],
+              "default": "attachment"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conteúdo do Anexo.",
+            "headers": {
+              "Content-Disposition": {
+                "schema": { "type": "string" },
+                "description": "`attachment` ou `inline`, com `filename` ASCII e `filename*` UTF-8 (RFC 6266/5987)."
+              },
+              "Cache-Control": { "schema": { "type": "string", "enum": ["private, no-store"] } },
+              "X-Content-Type-Options": { "schema": { "type": "string", "enum": ["nosniff"] } }
+            },
+            "content": {
+              "application/pdf": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": { "type": "string", "format": "binary" }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": { "type": "string", "format": "binary" }
+              },
+              "image/png": { "schema": { "type": "string", "format": "binary" } },
+              "image/jpeg": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "400": {
+            "description": "`attachmentId` não é um UUID ou `disposition` inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Troca de senha pendente, ou Analista sem atribuição na solicitação (mesma regra do detalhe interno).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Protocolo não encontrado (ou de terceiro, para o Solicitante), Anexo inexistente nesta solicitação, ou `attachment_file_unavailable` quando o arquivo não está no armazenamento.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

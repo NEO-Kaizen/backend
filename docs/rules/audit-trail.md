@@ -15,14 +15,14 @@ as telas de auditoria derivam dela.
 
 ## Catálogo
 
-| Entidade         | Ações                                                                                                           |
-| ---------------- | --------------------------------------------------------------------------------------------------------------- |
-| `user`           | `create`, `activate`, `deactivate`, `reset_password`, `change_password`, `update_profile`, `update`             |
-| `prioritization` | `evaluate`                                                                                                      |
-| `request`        | `assign`, `reassign`, `unassign`, `status_change`, `update`, `triage`, `override_status_admin`, `access_denied` |
-| `mapping`        | `assign`, `save`, `complete`                                                                                    |
-| `settings`       | `update`                                                                                                        |
-| `pending_item`   | `create`, `respond`, `attach`, `validate`, `reopen`                                                             |
+| Entidade         | Ações                                                                                                                                                                             |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `user`           | `create`, `activate`, `deactivate`, `reset_password`, `change_password`, `update_profile`, `update`                                                                               |
+| `prioritization` | `evaluate`                                                                                                                                                                        |
+| `request`        | `assign`, `reassign`, `unassign`, `status_change`, `update`, `triage`, `override_status_admin`, `access_denied`, `view_attachment`, `download_attachment`, `download_attachments` |
+| `mapping`        | `assign`, `save`, `complete`                                                                                                                                                      |
+| `settings`       | `update`                                                                                                                                                                          |
+| `pending_item`   | `create`, `respond`, `attach`, `validate`, `reopen`                                                                                                                               |
 
 Entidade nova exige atualização do catálogo em código **e** do `CHECK` do banco
 no mesmo PR.

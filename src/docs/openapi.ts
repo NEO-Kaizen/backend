@@ -44,6 +44,7 @@ export const openapiBase = {
     { name: "Auditoria", description: "Trilha de auditoria" },
     { name: "Notas internas", description: "Notas internas de solicitações" },
     { name: "Pendências", description: "Pendências e verificação pública" },
+    { name: "Anexos", description: "Visualização e download de Anexos da solicitação (RF09)" },
     { name: "Notificações", description: "Notificações in-app e entrega SSE" },
   ],
   security: [

@@ -40,6 +40,10 @@ export const auditCatalog = {
       // `PATCH /requests/:protocol/status` e tentativas de acesso negado.
       "override_status_admin",
       "access_denied",
+      // RF09 + RN13: visualização e download de Anexos da solicitação.
+      "view_attachment",
+      "download_attachment",
+      "download_attachments",
     ],
   },
   mapping: {

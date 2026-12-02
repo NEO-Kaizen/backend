@@ -23,7 +23,7 @@ Pessoa que registra uma solicitação e acompanha seu andamento. Pode atuar de f
 _Evitar_: cliente, usuário externo, requisitante.
 
 **Anexo**:
-Arquivo enviado junto da solicitação, vinculado a ela e disponível para consulta do time interno.
+Arquivo enviado junto da solicitação (na abertura ou em resposta a uma Pendência), vinculado a ela. O Solicitante dono e o time interno com alcance sobre a solicitação o visualizam e baixam; todo acesso é auditado (RF09).
 _Evitar_: documento, upload, arquivo.
 
 **Fila**:
