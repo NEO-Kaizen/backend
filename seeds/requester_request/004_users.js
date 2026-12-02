@@ -2,10 +2,12 @@ import { hashPassword } from "../../src/shared/utils/passwordHandler.ts";
 
 export async function seed(knex) {
   const profiles = await knex("profiles").select("profile_id", "name");
-  const profileIdByName = new Map(profiles.map((p) => [p.name, p.profile_id]));
+  const profileIdByName = new Map(
+    profiles.map((profile) => [profile.name.toLowerCase(), profile.profile_id]),
+  );
 
   const requireProfile = (name) => {
-    const id = profileIdByName.get(name);
+    const id = profileIdByName.get(name.toLowerCase());
     if (!id) throw new Error(`Perfil '${name}' não encontrado. Rode as migrations primeiro.`);
     return id;
   };
@@ -42,7 +44,7 @@ export async function seed(knex) {
         full_name: "Gestor Teste",
         email: "gestor_teste@email.com",
         password_hash: passwordHash,
-        profile_id: requireProfile("gestor"),
+        profile_id: requireProfile("visualizador"),
         is_active: true,
         must_change_password: false,
         created_at: new Date(),
@@ -75,7 +77,7 @@ export async function seed(knex) {
         full_name: "Ana Gestora",
         email: "ana.gestora@email.com",
         password_hash: passwordHash,
-        profile_id: requireProfile("gestor"),
+        profile_id: requireProfile("visualizador"),
         is_active: true,
         must_change_password: false,
         created_at: new Date(),
@@ -130,7 +132,7 @@ export async function seed(knex) {
         full_name: "Elisa Gestora",
         email: "elisa.gestora@email.com",
         password_hash: passwordHash,
-        profile_id: requireProfile("gestor"),
+        profile_id: requireProfile("visualizador"),
         is_active: true,
         must_change_password: true,
         created_at: new Date(),
@@ -182,6 +184,10 @@ export async function seed(knex) {
       },
     ])
     .onConflict("user_id")
+    // Mantém intactas as linhas de um banco já semeado: a migration renomeia
+    // o Perfil, mas full_name e e-mail dos usuários 103/106/111 permanecem
+    // como estavam. Para validar o login com o rótulo novo, recrie o banco de
+    // desenvolvimento antes de rodar as seeds.
     .ignore();
 
   await knex.raw(

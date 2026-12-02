@@ -19,6 +19,10 @@
     { "name": "Solicitações", "description": "Cadastro, consulta e atualização de solicitações" },
     { "name": "Triagem", "description": "Avaliação de triagem de solicitações" },
     { "name": "Usuários", "description": "Cadastro, listagem e métricas de usuários" },
+    {
+      "name": "Perfis",
+      "description": "Perfis base e customizados: catálogo de chaves, composição e ciclo de vida"
+    },
     { "name": "Fila de atendimento", "description": "Métricas, listagem e mapeamento da fila" },
     {
       "name": "Configuração do portal",
@@ -84,34 +88,38 @@
           }
         }
       },
+      "SessionProfileReference": {
+        "description": "Perfil da sessão, com a marca estável do Admin Root.",
+        "allOf": [{ "$ref": "#/components/schemas/ProfileReference" }],
+        "type": "object",
+        "required": ["id", "name", "isRoot"],
+        "properties": {
+          "isRoot": {
+            "type": "boolean",
+            "example": false,
+            "description": "`true` apenas quando a conta pertence ao Perfil Admin Root."
+          }
+        }
+      },
       "AuthenticatedUser": {
         "type": "object",
-        "required": ["id", "name", "email", "avatarUrl", "role", "mustChangePassword"],
+        "required": ["id", "email", "name", "profile", "mustChangePassword"],
         "properties": {
           "id": { "type": "string", "example": "101" },
-          "name": { "type": "string", "example": "Administrador Teste" },
-          "email": {
-            "type": "string",
-            "format": "email",
-            "example": "administrador_teste@email.com"
-          },
+          "email": { "type": "string", "example": "administrador_teste@email.com" },
+          "name": { "type": "string", "example": "administrador" },
           "avatarUrl": {
             "type": "string",
             "nullable": true,
             "example": "/uploads/avatars/101-foto.jpg"
           },
-          "role": {
-            "type": "string",
-            "enum": ["Solicitante", "Analista", "Gestor", "Administrador"],
-            "example": "Administrador"
-          },
+          "profile": { "$ref": "#/components/schemas/SessionProfileReference" },
           "mustChangePassword": { "type": "boolean", "example": false }
         }
       },
       "LoginRequest": {
         "type": "object",
         "required": ["email", "password"],
-        "additionalProperties": false,
         "properties": {
           "email": {
             "type": "string",
@@ -121,7 +129,13 @@
           "password": { "type": "string", "format": "password", "example": "steste123" }
         }
       },
-      "LoginResponse": { "$ref": "#/components/schemas/AuthenticatedUser" },
+      "LoginResponse": {
+        "type": "object",
+        "allOf": [
+          { "$ref": "#/components/schemas/AuthenticatedUser" },
+          { "type": "object", "properties": {} }
+        ]
+      },
       "LogoutResponse": {
         "type": "object",
         "required": ["message"],
@@ -130,24 +144,15 @@
       "ChangePasswordRequest": {
         "type": "object",
         "required": ["currentPassword", "newPassword", "confirmNewPassword"],
-        "additionalProperties": false,
         "properties": {
           "currentPassword": { "type": "string", "format": "password" },
           "newPassword": { "type": "string", "format": "password" },
           "confirmNewPassword": { "type": "string", "format": "password" }
         }
       },
-      "ChangePasswordResponse": { "$ref": "#/components/schemas/AuthenticatedUser" },
-      "Role": {
-        "type": "string",
-        "enum": ["Solicitante", "Analista", "Gestor", "Administrador"],
-        "example": "Analista"
-      },
-      "ProfileName": {
-        "type": "string",
-        "enum": ["solicitante", "analista", "gestor", "administrador"],
-        "description": "Nome do Perfil em `profiles.name` (minúsculo). Hoje `resolveRole` aceita apenas estes quatro nomes; perfis customizados ainda não estão implementados.",
-        "example": "analista"
+      "ChangePasswordResponse": {
+        "type": "object",
+        "allOf": [{ "$ref": "#/components/schemas/AuthenticatedUser" }]
       },
       "UserMetrics": {
         "type": "object",
@@ -196,7 +201,7 @@
             "nullable": true,
             "example": "/uploads/avatars/101-foto.jpg"
           },
-          "profile": { "$ref": "#/components/schemas/Role" },
+          "profile": { "$ref": "#/components/schemas/ProfileReference" },
           "isActive": { "type": "boolean", "example": true },
           "mustChangePassword": { "type": "boolean", "example": false },
           "createdAt": { "type": "string", "format": "date-time" }
@@ -247,12 +252,20 @@
       },
       "UserProfileResponse": {
         "type": "object",
-        "required": ["id", "fullName", "email", "role", "avatarUrl", "requester", "professional"],
+        "required": [
+          "id",
+          "fullName",
+          "email",
+          "profile",
+          "avatarUrl",
+          "requester",
+          "professional"
+        ],
         "properties": {
           "id": { "type": "string", "example": "101" },
           "fullName": { "type": "string", "example": "Maria Silva" },
           "email": { "type": "string", "format": "email", "example": "maria.silva@empresa.com" },
-          "role": { "$ref": "#/components/schemas/Role" },
+          "profile": { "$ref": "#/components/schemas/ProfileReference" },
           "avatarUrl": {
             "type": "string",
             "nullable": true,
@@ -270,28 +283,21 @@
           }
         }
       },
-      "AssignAnalyst": {
+      "AssignableProfessional": {
         "type": "object",
         "required": ["id", "fullName", "email", "specialty", "categories", "notes", "requestLoad"],
         "properties": {
-          "id": { "type": "string", "description": "`users.user_id` como string." },
-          "fullName": { "type": "string" },
-          "email": { "type": "string", "format": "email" },
-          "specialty": {
-            "type": "string",
-            "description": "Cargo do analista; string vazia permitida (\"\".)."
-          },
+          "id": { "type": "string", "example": "101" },
+          "fullName": { "type": "string", "example": "Maria Silva" },
+          "email": { "type": "string", "format": "email", "example": "maria.silva@empresa.com" },
+          "specialty": { "type": "string", "example": "Analista de Sistemas" },
           "categories": {
             "type": "array",
             "items": { "type": "string" },
-            "description": "Nomes das categorias atendidas; lista vazia permitida."
+            "example": ["Sistemas", "Automação"]
           },
-          "notes": { "type": "string", "nullable": true },
-          "requestLoad": {
-            "type": "integer",
-            "nullable": true,
-            "description": "Solicitações atribuídas; `null` quando não calculado."
-          }
+          "notes": { "type": "string", "nullable": true, "example": "Atende à tarde." },
+          "requestLoad": { "type": "integer", "example": 3 }
         }
       },
       "RequesterInput": {
@@ -324,15 +330,18 @@
       },
       "CreateUserRequest": {
         "type": "object",
-        "required": ["fullName", "email", "role", "requester"],
+        "required": ["fullName", "email", "profileId", "requester"],
         "properties": {
           "fullName": { "type": "string", "maxLength": 150 },
           "email": { "type": "string", "format": "email" },
-          "role": { "$ref": "#/components/schemas/ProfileName" },
+          "profileId": {
+            "type": "string",
+            "description": "Identidade estável do Perfil (`profiles.profile_id`)."
+          },
           "requester": { "$ref": "#/components/schemas/RequesterInput" },
           "professional": {
             "allOf": [{ "$ref": "#/components/schemas/ProfessionalInput" }],
-            "description": "Obrigatório quando `role = analista`; proibido para os demais perfis."
+            "description": "Opcional; permitido somente para Perfil ativo com flag de Atribuibilidade (`profile_not_assignable` caso contrário)."
           }
         }
       },
@@ -342,7 +351,7 @@
           "id",
           "fullName",
           "email",
-          "role",
+          "profile",
           "isActive",
           "mustChangePassword",
           "createdAt",
@@ -352,7 +361,7 @@
           "id": { "type": "string" },
           "fullName": { "type": "string" },
           "email": { "type": "string", "format": "email" },
-          "role": { "$ref": "#/components/schemas/Role" },
+          "profile": { "$ref": "#/components/schemas/ProfileReference" },
           "isActive": { "type": "boolean" },
           "mustChangePassword": { "type": "boolean" },
           "createdAt": { "type": "string", "format": "date-time" },
@@ -367,10 +376,13 @@
         "properties": {
           "fullName": { "type": "string", "maxLength": 150 },
           "email": { "type": "string", "format": "email" },
-          "role": { "$ref": "#/components/schemas/ProfileName" },
+          "profileId": {
+            "type": "string",
+            "description": "Identidade estável do Perfil de destino."
+          },
           "professional": {
             "allOf": [{ "$ref": "#/components/schemas/ProfessionalInput" }],
-            "description": "Somente para o perfil analista."
+            "description": "Somente para Perfil com flag de Atribuibilidade."
           },
           "requester": {
             "type": "object",
@@ -961,6 +973,8 @@
           "requester",
           "demand",
           "operational",
+          "canCancel",
+          "canReopen",
           "schedulePreferences",
           "mappingDate",
           "attachments"
@@ -979,6 +993,23 @@
           "requester": { "$ref": "#/components/schemas/RequesterBlock" },
           "demand": { "$ref": "#/components/schemas/DemandBlock" },
           "operational": { "$ref": "#/components/schemas/RequesterOperational" },
+          "canCancel": {
+            "type": "boolean",
+            "description": "Indica elegibilidade atual para o titular autenticado."
+          },
+          "cancelCycleRef": {
+            "type": "string",
+            "description": "Referência opaca do ciclo atual (`initial` ou o UUID da reabertura). Presente somente quando canCancel é verdadeiro."
+          },
+          "canReopen": {
+            "type": "boolean",
+            "description": "Verdadeiro para o titular direto com encerramento vigente em 16 ou 17."
+          },
+          "closureRef": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Presente somente quando canReopen é verdadeiro."
+          },
           "complementary": { "$ref": "#/components/schemas/ComplementaryBlock" },
           "schedulePreferences": {
             "type": "array",
@@ -990,6 +1021,57 @@
             "type": "array",
             "items": { "$ref": "#/components/schemas/RequesterAttachment" }
           }
+        },
+        "oneOf": [
+          {
+            "properties": { "canReopen": { "type": "boolean", "enum": [true] } },
+            "required": ["closureRef"]
+          },
+          {
+            "properties": { "canReopen": { "type": "boolean", "enum": [false] } },
+            "not": { "required": ["closureRef"] }
+          }
+        ],
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "properties": { "canCancel": { "type": "boolean", "enum": [true] } },
+                "required": ["cancelCycleRef"]
+              },
+              {
+                "properties": { "canCancel": { "type": "boolean", "enum": [false] } },
+                "not": { "required": ["cancelCycleRef"] }
+              }
+            ]
+          }
+        ]
+      },
+      "ReopenRequestPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["justification", "closureRef"],
+        "properties": {
+          "justification": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000,
+            "description": "Justificativa obrigatória. Os limites se aplicam após remover espaços das extremidades."
+          },
+          "closureRef": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Referência do encerramento atual."
+          }
+        }
+      },
+      "ReopenRequestResponse": {
+        "type": "object",
+        "required": ["protocol", "statusId", "status"],
+        "properties": {
+          "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
+          "statusId": { "type": "integer", "enum": [1] },
+          "status": { "type": "string", "enum": ["Solicitação enviada"] }
         }
       },
       "PublicTrackingResponse": {
@@ -1079,6 +1161,30 @@
             "example": "22"
           }
         }
+      },
+      "CancelRequestPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["justification"],
+        "properties": {
+          "justification": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\s*\\S(?:[\\s\\S]{0,3998}\\S)?\\s*$",
+            "description": "Justificativa obrigatória, com limite aplicado após remover espaços nas extremidades."
+          },
+          "cancelCycleRef": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Referência do ciclo lida no acompanhamento (`initial` ou o UUID da reabertura vigente). A omissão só é aceita no ciclo inicial."
+          }
+        }
+      },
+      "CancelRequestResponse": {
+        "type": "object",
+        "required": ["status"],
+        "properties": { "status": { "type": "string", "enum": ["Cancelado"] } }
       },
       "UpdateStatusPayload": {
         "type": "object",
@@ -1181,7 +1287,7 @@
       },
       "QueueResponse": {
         "type": "object",
-        "required": ["data", "page", "pageSize", "total", "totalPages", "assignees"],
+        "required": ["data", "page", "pageSize", "total", "totalPages", "assignees", "departments"],
         "properties": {
           "data": { "type": "array", "items": { "$ref": "#/components/schemas/QueueItem" } },
           "page": { "type": "integer", "example": 1 },
@@ -1192,6 +1298,12 @@
             "type": "array",
             "description": "Responsáveis atribuíveis para o filtro da fila.",
             "items": { "$ref": "#/components/schemas/QueueAssignee" }
+          },
+          "departments": {
+            "type": "array",
+            "description": "Departamentos distintos e globais do solicitante, ordenados; não dependem dos filtros nem da paginação.",
+            "items": { "type": "string" },
+            "example": ["Desenvolvimento", "Financeiro"]
           }
         }
       },
@@ -1314,7 +1426,7 @@
             "type": "string",
             "format": "uuid",
             "nullable": true,
-            "description": "`details_professional.professional_id` do executor do mapeamento (`mappings.professional_id`). Não altera a custódia em `requests.mapping_professional_id`. Permitido ao Administrador, ao responsável da solicitação ou ao designado atual."
+            "description": "`details_professional.professional_id` do executor do mapeamento (`mappings.professional_id`). Não altera a custódia em `requests.mapping_professional_id`. Exige `request:assign` + Custódia do Responsável da triagem ou do mapeamento corrente (na matriz base, Administrador/Admin Root)."
           },
           "scheduledFor": { "type": "string", "format": "date-time", "nullable": true },
           "durationMinutes": { "type": "integer", "minimum": 15, "maximum": 480, "nullable": true },
@@ -1739,21 +1851,30 @@
       },
       "TimelineActor": {
         "type": "object",
-        "required": ["id", "name", "role"],
+        "required": ["id", "name", "profile"],
         "properties": {
           "id": { "type": "string", "example": "101" },
-          "name": { "type": "string", "example": "Analista Teste" },
-          "role": { "type": "string", "enum": ["Analista", "Gestor", "Administrador"] }
+          "name": { "type": "string", "example": "Maria Silva" },
+          "profile": {
+            "type": "object",
+            "nullable": true,
+            "allOf": [{ "$ref": "#/components/schemas/ProfileSnapshot" }],
+            "description": "Snapshot do Perfil. `null` quando o evento não registrou Perfil; em notas antigas, `profile.id` é `null`."
+          }
         }
       },
       "TimelineNote": {
         "type": "object",
         "required": ["type", "id", "content", "createdAt", "author"],
         "properties": {
-          "type": { "type": "string", "enum": ["note"] },
-          "id": { "type": "string", "description": "`internal_note_id` numérico como string." },
-          "content": { "type": "string", "maxLength": 4000 },
-          "createdAt": { "type": "string", "format": "date-time" },
+          "type": { "type": "string", "enum": ["note"], "example": "note" },
+          "id": { "type": "string", "example": "42" },
+          "content": { "type": "string", "example": "Nota importante sobre a solicitação" },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-11-23T12:00:00.000Z"
+          },
           "author": { "$ref": "#/components/schemas/TimelineActor" }
         }
       },
@@ -1761,12 +1882,8 @@
         "type": "object",
         "required": ["type", "id", "action", "text", "occurredAt", "actor", "changeOrigin"],
         "properties": {
-          "type": { "type": "string", "enum": ["event"] },
-          "id": {
-            "type": "string",
-            "description": "`audit:<audit_id>`; a ação bruta de bypass é normalizada.",
-            "example": "audit:58"
-          },
+          "type": { "type": "string", "enum": ["event"], "example": "event" },
+          "id": { "type": "string", "example": "audit:900" },
           "action": {
             "type": "string",
             "enum": [
@@ -1774,59 +1891,31 @@
               "request.reassign",
               "request.unassign",
               "request.status_change",
+              "request.reopen",
               "mapping.assign"
-            ]
+            ],
+            "example": "request.status_change"
           },
-          "text": {
+          "text": { "type": "string", "example": "Status alterado: Em análise" },
+          "occurredAt": {
             "type": "string",
-            "description": "Frase completa já renderizada no backend, em pt-BR.",
-            "example": "Status alterado: Em triagem"
+            "format": "date-time",
+            "example": "2026-11-23T12:00:00.000Z"
           },
-          "occurredAt": { "type": "string", "format": "date-time" },
           "actor": {
             "type": "object",
-            "allOf": [{ "$ref": "#/components/schemas/TimelineActor" }],
             "nullable": true,
-            "description": "`null` para ação de sistema ou usuário removido."
+            "allOf": [{ "$ref": "#/components/schemas/TimelineActor" }],
+            "description": "`null` em ações de sistema."
           },
           "changeOrigin": {
             "type": "string",
-            "enum": ["admin", "system", "internal"],
-            "nullable": true
-          },
-          "justification": {
-            "type": "string",
             "nullable": true,
-            "description": "Justificativa interna da transição; nunca o retorno público."
+            "enum": ["admin", "system", "internal", "requester"],
+            "example": "internal"
           },
-          "lastTechnicalMessage": {
-            "type": "string",
-            "nullable": true,
-            "description": "Snapshot do retorno público da própria transição."
-          }
-        }
-      },
-      "TimelineItem": {
-        "oneOf": [
-          { "$ref": "#/components/schemas/TimelineNote" },
-          { "$ref": "#/components/schemas/TimelineEvent" }
-        ],
-        "discriminator": { "propertyName": "type" }
-      },
-      "TriageHistoryEntry": {
-        "type": "object",
-        "required": ["triage", "occurredAt"],
-        "properties": {
-          "triage": { "$ref": "#/components/schemas/TriagemResponse" },
-          "occurredAt": { "type": "string", "format": "date-time" }
-        }
-      },
-      "MappingHistoryEntry": {
-        "type": "object",
-        "required": ["mapping", "occurredAt"],
-        "properties": {
-          "mapping": { "$ref": "#/components/schemas/MappingHistoryResponse" },
-          "occurredAt": { "type": "string", "format": "date-time" }
+          "justification": { "type": "string", "nullable": true },
+          "lastTechnicalMessage": { "type": "string", "nullable": true }
         }
       },
       "InternalNotesResponse": {
@@ -1835,28 +1924,21 @@
         "properties": {
           "items": {
             "type": "array",
-            "description": "Página da Linha do tempo em ordem mais recente primeiro.",
-            "items": { "$ref": "#/components/schemas/TimelineItem" }
+            "items": {
+              "oneOf": [
+                { "$ref": "#/components/schemas/TimelineNote" },
+                { "$ref": "#/components/schemas/TimelineEvent" }
+              ]
+            }
           },
           "nextCursor": {
             "type": "string",
             "nullable": true,
-            "description": "Cursor opaco; `null` quando não há página mais antiga."
+            "example": "eyJ0IjoiMjAyNi0xMS0yM1QxMjowMDowMFoi"
           },
-          "unseenCount": {
-            "type": "integer",
-            "description": "Notas de outros autores após o checkpoint de leitura; eventos não contam."
-          },
-          "triages": {
-            "type": "array",
-            "description": "Registros completos, oldest → newest, idênticos em todas as páginas.",
-            "items": { "$ref": "#/components/schemas/TriageHistoryEntry" }
-          },
-          "mappings": {
-            "type": "array",
-            "description": "Registros completos, oldest → newest, idênticos em todas as páginas.",
-            "items": { "$ref": "#/components/schemas/MappingHistoryEntry" }
-          }
+          "unseenCount": { "type": "integer", "example": 0 },
+          "triages": { "type": "array", "items": { "type": "object" } },
+          "mappings": { "type": "array", "items": { "type": "object" } }
         }
       },
       "CreateInternalNoteRequest": {
@@ -1877,11 +1959,17 @@
       },
       "AuditActor": {
         "type": "object",
-        "required": ["kind", "userId", "displayName"],
+        "required": ["kind", "userId", "displayName", "profile"],
         "properties": {
-          "kind": { "type": "string", "enum": ["system", "user"] },
-          "userId": { "type": "integer", "nullable": true },
-          "displayName": { "type": "string", "nullable": true }
+          "kind": { "type": "string", "enum": ["system", "user"], "example": "user" },
+          "userId": { "type": "integer", "nullable": true, "example": 101 },
+          "displayName": { "type": "string", "nullable": true, "example": "Maria Silva" },
+          "profile": {
+            "type": "object",
+            "nullable": true,
+            "allOf": [{ "$ref": "#/components/schemas/ProfileReference" }],
+            "description": "Snapshot do Perfil do ator; `null` em ações de sistema e eventos antigos."
+          }
         }
       },
       "AuditHistorySummary": {
@@ -1902,9 +1990,53 @@
             "example": "request"
           },
           "entity_type_label": { "type": "string", "example": "Usuários" },
-          "action_type": { "type": "string", "example": "request.status_change" },
+          "action_type": {
+            "type": "string",
+            "enum": [
+              "user.create",
+              "user.activate",
+              "user.deactivate",
+              "user.reset_password",
+              "user.change_password",
+              "user.update_profile",
+              "user.update",
+              "prioritization.evaluate",
+              "prioritization.access_denied",
+              "request.assign",
+              "request.reassign",
+              "request.unassign",
+              "request.status_change",
+              "request.reopen",
+              "request.update",
+              "request.triage",
+              "request.override_status_admin",
+              "request.status_override",
+              "request.access_denied",
+              "queue.access_denied",
+              "reports.access_denied",
+              "mapping.assign",
+              "mapping.save",
+              "mapping.complete",
+              "settings.update",
+              "pending_item.create",
+              "pending_item.respond",
+              "pending_item.attach",
+              "pending_item.validate",
+              "pending_item.reopen",
+              "profile.create",
+              "profile.update",
+              "profile.activate",
+              "profile.deactivate",
+              "profile.duplicate"
+            ],
+            "example": "request.status_change"
+          },
           "actor": { "$ref": "#/components/schemas/AuditActor" },
-          "occurred_at": { "type": "string", "format": "date-time" }
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-11-23T12:00:00.000Z"
+          }
         }
       },
       "AuditHistoryListResponse": {
@@ -1934,29 +2066,85 @@
           "last_technical_message",
           "ip_address",
           "change_origin",
+          "denied_permission_keys",
           "occurred_at"
         ],
         "properties": {
           "audit_id": { "type": "integer" },
           "entity_type": { "type": "string" },
           "entity_id": { "type": "string" },
-          "action_type": { "type": "string" },
+          "action_type": {
+            "type": "string",
+            "enum": [
+              "user.create",
+              "user.activate",
+              "user.deactivate",
+              "user.reset_password",
+              "user.change_password",
+              "user.update_profile",
+              "user.update",
+              "prioritization.evaluate",
+              "prioritization.access_denied",
+              "request.assign",
+              "request.reassign",
+              "request.unassign",
+              "request.status_change",
+              "request.reopen",
+              "request.update",
+              "request.triage",
+              "request.override_status_admin",
+              "request.status_override",
+              "request.access_denied",
+              "queue.access_denied",
+              "reports.access_denied",
+              "mapping.assign",
+              "mapping.save",
+              "mapping.complete",
+              "settings.update",
+              "pending_item.create",
+              "pending_item.respond",
+              "pending_item.attach",
+              "pending_item.validate",
+              "pending_item.reopen",
+              "profile.create",
+              "profile.update",
+              "profile.activate",
+              "profile.deactivate",
+              "profile.duplicate"
+            ],
+            "example": "request.status_change"
+          },
           "actor": { "$ref": "#/components/schemas/AuditActor" },
           "previous_value": { "type": "string", "nullable": true },
           "new_value": { "type": "string", "nullable": true },
           "note": {
             "type": "string",
             "nullable": true,
-            "description": "Justificativa interna da transição."
+            "example": "Permissão ausente: request:read"
           },
-          "last_technical_message": {
+          "last_technical_message": { "type": "string", "nullable": true },
+          "ip_address": { "type": "string", "nullable": true, "example": "203.0.113.10" },
+          "change_origin": { "type": "string", "nullable": true, "example": "system" },
+          "denied_permission_keys": {
+            "type": "array",
+            "items": { "type": "string" },
+            "example": ["request:read"],
+            "description": "Chaves de Permissão avaliadas na recusa (`*.access_denied`): ausentes no gate ou presentes sem o vínculo suficiente (Custódia ou Posse) na linha. Vazio nas demais ações — a chave que autorizou não é registrada."
+          },
+          "previous_meeting": {
+            "type": "object",
+            "description": "Reunião legada arquivada no evento request.reopen, quando não havia mapeamento correspondente.",
+            "required": ["scheduledFor", "link"],
+            "properties": {
+              "scheduledFor": { "type": "string", "format": "date-time", "nullable": true },
+              "link": { "type": "string", "nullable": true }
+            }
+          },
+          "occurred_at": {
             "type": "string",
-            "nullable": true,
-            "description": "Snapshot do retorno público da transição."
-          },
-          "ip_address": { "type": "string", "nullable": true },
-          "change_origin": { "type": "string", "nullable": true },
-          "occurred_at": { "type": "string", "format": "date-time" }
+            "format": "date-time",
+            "example": "2026-11-23T12:00:00.000Z"
+          }
         }
       },
       "DashboardSituation": {
@@ -2149,6 +2337,27 @@
           "prioritizationWeights": { "$ref": "#/components/schemas/PrioritizationWeights" }
         }
       },
+      "PortalSections": {
+        "type": "object",
+        "description": "Visão administrativa da configuração. Cada membro está presente apenas quando o ator tem a chave de leitura da seção: `portal_setting:read` → platformName, solicitationMode, protocolMask; `theme:read` → theme, assets; `category:read` → categories; `status:read` → statuses; `prioritization_config:read` → prioritizationWeights.",
+        "properties": {
+          "platformName": { "type": "string", "example": "MAAT" },
+          "solicitationMode": {
+            "type": "string",
+            "enum": ["PUBLIC", "AUTHENTICATED"],
+            "example": "PUBLIC"
+          },
+          "protocolMask": { "type": "string", "example": "MAAT" },
+          "theme": { "$ref": "#/components/schemas/PortalTheme" },
+          "assets": { "$ref": "#/components/schemas/PortalAssets" },
+          "categories": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/PortalCategory" }
+          },
+          "statuses": { "type": "array", "items": { "$ref": "#/components/schemas/PortalStatus" } },
+          "prioritizationWeights": { "$ref": "#/components/schemas/PrioritizationWeights" }
+        }
+      },
       "PortalTheme": {
         "type": "object",
         "required": ["light", "dark"],
@@ -2217,7 +2426,8 @@
           "mappingMode",
           "isRestricted",
           "tone",
-          "isActive"
+          "isActive",
+          "isPaused"
         ],
         "properties": {
           "id": { "type": "integer", "minimum": 1, "maximum": 50, "example": 1 },
@@ -2227,6 +2437,65 @@
           "isTerminal": { "type": "boolean", "example": false },
           "triageMode": { "$ref": "#/components/schemas/StatusMode" },
           "mappingMode": { "$ref": "#/components/schemas/StatusMode" },
+          "isRestricted": { "type": "boolean", "example": false },
+          "tone": {
+            "type": "string",
+            "enum": ["error", "success", "info", "warning", "neutral"],
+            "example": "neutral"
+          },
+          "isActive": { "type": "boolean", "example": true },
+          "isPaused": {
+            "type": "boolean",
+            "readOnly": true,
+            "description": "Indica que o Status é período de pausa: o tempo nesse Status não conta como tempo ativo. Configurado somente por migration/seed.",
+            "example": false
+          }
+        },
+        "example": {
+          "id": 4,
+          "name": "Pendente de informações",
+          "isCore": true,
+          "isPublic": true,
+          "isTerminal": false,
+          "isPaused": true,
+          "triageMode": "free",
+          "mappingMode": "free",
+          "isRestricted": false,
+          "tone": "warning",
+          "isActive": true
+        }
+      },
+      "PortalStatusPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "isCore",
+          "isPublic",
+          "isTerminal",
+          "triageMode",
+          "mappingMode",
+          "isRestricted",
+          "tone",
+          "isActive"
+        ],
+        "properties": {
+          "id": { "type": "integer", "minimum": 1, "maximum": 50, "example": 1 },
+          "name": { "type": "string", "maxLength": 40, "example": "Solicitação enviada" },
+          "isCore": { "type": "boolean", "example": true },
+          "isPublic": { "type": "boolean", "example": true },
+          "isTerminal": { "type": "boolean", "example": false },
+          "triageMode": {
+            "type": "string",
+            "enum": ["none", "free", "conclusion_only"],
+            "example": "none"
+          },
+          "mappingMode": {
+            "type": "string",
+            "enum": ["none", "free", "conclusion_only"],
+            "example": "none"
+          },
           "isRestricted": { "type": "boolean", "example": false },
           "tone": {
             "type": "string",
@@ -2461,7 +2730,7 @@
             "type": "array",
             "minItems": 1,
             "maxItems": 50,
-            "items": { "$ref": "#/components/schemas/PortalStatus" }
+            "items": { "$ref": "#/components/schemas/PortalStatusPatch" }
           }
         }
       },
@@ -2471,6 +2740,128 @@
         "required": ["prioritizationWeights"],
         "properties": {
           "prioritizationWeights": { "$ref": "#/components/schemas/PrioritizationWeights" }
+        }
+      },
+      "StatusTimeInterval": {
+        "type": "object",
+        "required": [
+          "status",
+          "enteredAt",
+          "exitedAt",
+          "activeMilliseconds",
+          "pausedMilliseconds",
+          "isPaused"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Nome do Status deste intervalo.",
+            "example": "Pendente de informações"
+          },
+          "enteredAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Instante em que a solicitação entrou neste Status.",
+            "example": "2026-11-20T11:00:00.000Z"
+          },
+          "exitedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": null,
+            "description": "Instante de saída; null somente para o Status atual não terminal. Em Status terminal, coincide com enteredAt."
+          },
+          "activeMilliseconds": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Tempo ativo dentro do intervalo, em milissegundos.",
+            "example": 0
+          },
+          "pausedMilliseconds": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Tempo pausado dentro do intervalo, em milissegundos.",
+            "example": 10800000
+          },
+          "isPaused": {
+            "type": "boolean",
+            "description": "Indica se o Status está configurado como pausa.",
+            "example": true
+          }
+        }
+      },
+      "StatusTimeByStatus": {
+        "type": "object",
+        "required": ["status", "activeMilliseconds", "pausedMilliseconds", "isPaused"],
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Nome agregado do Status.",
+            "example": "Pendente de informações"
+          },
+          "activeMilliseconds": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Soma do tempo ativo deste Status em todos os intervalos.",
+            "example": 0
+          },
+          "pausedMilliseconds": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Soma do tempo pausado deste Status em todos os intervalos.",
+            "example": 10800000
+          },
+          "isPaused": {
+            "type": "boolean",
+            "description": "Indica se o Status agregado está configurado como pausa.",
+            "example": true
+          }
+        }
+      },
+      "StatusTimeResponse": {
+        "type": "object",
+        "required": [
+          "protocol",
+          "calculatedAt",
+          "intervals",
+          "totalsByStatus",
+          "totalActiveMilliseconds",
+          "totalPausedMilliseconds"
+        ],
+        "properties": {
+          "protocol": {
+            "type": "string",
+            "description": "Protocolo público da solicitação.",
+            "example": "MAAT-8K3P-9X2M"
+          },
+          "calculatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Instante usado para calcular a duração do Status atual.",
+            "example": "2026-11-20T14:22:45.736Z"
+          },
+          "intervals": {
+            "type": "array",
+            "description": "Entradas e saídas históricas em cada Status.",
+            "items": { "$ref": "#/components/schemas/StatusTimeInterval" }
+          },
+          "totalsByStatus": {
+            "type": "array",
+            "description": "Soma consolidada por nome de Status.",
+            "items": { "$ref": "#/components/schemas/StatusTimeByStatus" }
+          },
+          "totalActiveMilliseconds": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Soma de todos os períodos ativos, em milissegundos.",
+            "example": 3600000
+          },
+          "totalPausedMilliseconds": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Soma de todos os períodos pausados, em milissegundos.",
+            "example": 10800000
+          }
         }
       },
       "PrioritizationCriterion": {
@@ -2522,10 +2913,224 @@
           "calculatedBy": { "type": "integer" }
         }
       },
-      "NotificationPayload": {
+      "Profile": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "isActive",
+          "isRoot",
+          "isAssignableTriage",
+          "isAssignableMapping",
+          "userCount",
+          "permissions"
+        ],
+        "properties": {
+          "id": { "type": "string", "example": "6" },
+          "name": { "type": "string", "example": "Coordenador" },
+          "description": {
+            "type": ["string", "null"],
+            "example": "Tria e redistribui qualquer solicitação"
+          },
+          "isActive": { "type": "boolean", "example": true },
+          "isRoot": {
+            "type": "boolean",
+            "example": false,
+            "description": "`true` apenas no próprio Perfil Admin Root."
+          },
+          "isAssignableTriage": { "type": "boolean", "example": true },
+          "isAssignableMapping": { "type": "boolean", "example": false },
+          "userCount": {
+            "type": "integer",
+            "example": 0,
+            "description": "Contas vinculadas ao Perfil, inclusive inativas."
+          },
+          "permissions": {
+            "type": "array",
+            "description": "Composição efetiva na ordem do catálogo de chaves.",
+            "items": { "$ref": "#/components/schemas/ProfilePermission" }
+          }
+        }
+      },
+      "ProfileReference": {
+        "type": "object",
+        "required": ["id", "name"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "6",
+            "description": "Identidade estável do Perfil (`String(profiles.profile_id)`)."
+          },
+          "name": {
+            "type": "string",
+            "example": "Analista",
+            "description": "Rótulo vigente do Perfil; nunca autoriza nem identifica."
+          }
+        }
+      },
+      "ProfileSnapshot": {
+        "type": "object",
+        "required": ["id", "name"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": true,
+            "example": "2",
+            "description": "Identidade registrada na época; `null` quando só o nome foi preservado."
+          },
+          "name": {
+            "type": "string",
+            "example": "Analista",
+            "description": "Nome congelado no momento do registro."
+          }
+        }
+      },
+      "ProfilePermission": {
+        "type": "object",
+        "required": ["key", "custody"],
+        "properties": {
+          "key": { "type": "string", "example": "triage:read" },
+          "custody": {
+            "type": "string",
+            "enum": ["global", "own", "assigned", "all"],
+            "example": "all"
+          }
+        }
+      },
+      "ProfileKeyCatalog": {
+        "type": "object",
+        "required": ["permissions", "assignabilityPredicates"],
+        "properties": {
+          "permissions": {
+            "type": "array",
+            "description": "As 37 chaves na ordem de referência da matriz de Perfil.",
+            "items": { "$ref": "#/components/schemas/ProfilePermissionCatalogEntry" }
+          },
+          "assignabilityPredicates": {
+            "type": "object",
+            "required": ["triage", "mapping"],
+            "properties": {
+              "triage": {
+                "type": "array",
+                "items": { "type": "string" },
+                "example": ["request:read", "triage:read", "triage:write"]
+              },
+              "mapping": {
+                "type": "array",
+                "items": { "type": "string" },
+                "example": ["request:read", "mapping:read", "mapping:write"]
+              }
+            }
+          }
+        }
+      },
+      "ProfilePermissionCatalogEntry": {
+        "type": "object",
+        "required": ["key", "custodyType", "allowedCustodies", "dependencies"],
+        "properties": {
+          "key": { "type": "string", "example": "triage:read" },
+          "custodyType": {
+            "type": "string",
+            "enum": ["global", "custodial"],
+            "example": "custodial"
+          },
+          "allowedCustodies": {
+            "type": "array",
+            "items": { "type": "string", "enum": ["global", "own", "assigned", "all"] },
+            "example": ["assigned", "all"]
+          },
+          "dependencies": {
+            "type": "array",
+            "items": { "type": "string" },
+            "example": [],
+            "description": "Chaves que precisam estar presentes junto desta."
+          }
+        }
+      },
+      "ProfileCreateRequest": {
+        "type": "object",
+        "required": ["name", "permissions"],
+        "properties": {
+          "name": { "type": "string", "maxLength": 60, "example": "Coordenador" },
+          "description": {
+            "type": ["string", "null"],
+            "maxLength": 255,
+            "example": "Tria e redistribui qualquer solicitação"
+          },
+          "isAssignableTriage": { "type": "boolean", "example": true },
+          "isAssignableMapping": { "type": "boolean", "example": false },
+          "permissions": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ProfilePermission" },
+            "example": [
+              { "key": "request:read", "custody": "all" },
+              { "key": "request:assign", "custody": "all" },
+              { "key": "request:status_change", "custody": "all" },
+              { "key": "request:status_override", "custody": "global" },
+              { "key": "queue:read", "custody": "all" },
+              { "key": "triage:read", "custody": "all" },
+              { "key": "triage:write", "custody": "all" },
+              { "key": "assignee_directory:read", "custody": "global" }
+            ]
+          }
+        }
+      },
+      "ProfileUpdateRequest": {
+        "type": "object",
+        "description": "Edição parcial e atômica. Campo ausente é intocado; `permissions` presente substitui a composição inteira.",
+        "properties": {
+          "name": { "type": "string", "maxLength": 60, "example": "Coordenador" },
+          "description": {
+            "type": ["string", "null"],
+            "maxLength": 255,
+            "example": "Nova descrição"
+          },
+          "isAssignableTriage": { "type": "boolean", "example": true },
+          "isAssignableMapping": { "type": "boolean", "example": false },
+          "permissions": {
+            "type": "array",
+            "description": "Presente substitui integralmente; nunca faz merge.",
+            "items": { "$ref": "#/components/schemas/ProfilePermission" }
+          }
+        }
+      },
+      "ProfileStatusRequest": {
+        "type": "object",
+        "required": ["isActive"],
+        "properties": { "isActive": { "type": "boolean", "example": false } }
+      },
+      "ProfileStatusResponse": {
+        "type": "object",
+        "required": ["id", "isActive"],
+        "properties": {
+          "id": { "type": "string", "example": "6" },
+          "isActive": { "type": "boolean", "example": false }
+        }
+      },
+      "ProfileDuplicateRequest": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "maxLength": 60, "example": "Coordenador (cópia)" },
+          "description": {
+            "type": ["string", "null"],
+            "maxLength": 255,
+            "description": "Quando ausente, herda a descrição do Perfil de origem."
+          }
+        }
+      },
+      "RequestMutationAcknowledgement": {
+        "type": "object",
+        "required": ["protocol", "updated"],
+        "properties": {
+          "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
+          "updated": { "type": "boolean", "enum": [true] }
+        }
+      },
+      "NotificationStatusChangedPayload": {
         "type": "object",
         "additionalProperties": false,
-        "description": "Payload reduzido à Allowlist do Evento. Nunca contém mensagem técnica, scores, notas internas ou campos de triagem.",
+        "description": "Payload reduzido à Allowlist do Evento de mudança de Status. Nunca contém mensagem técnica, scores, notas internas ou campos de triagem.",
         "required": ["type", "protocol", "title", "newStatus"],
         "properties": {
           "type": { "type": "string", "enum": ["status_changed"], "example": "status_changed" },
@@ -2538,12 +3143,121 @@
           "newStatus": { "type": "string", "maxLength": 100, "example": "Aguardando mapeamento" }
         }
       },
+      "NotificationMappingScheduledPayload": {
+        "type": "object",
+        "description": "Payload do Evento de Agendamento do Mapeamento: data/hora do Agendamento.",
+        "required": ["type", "protocol", "title", "scheduledAt"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["mapping_scheduled"],
+            "example": "mapping_scheduled"
+          },
+          "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
+          "title": { "type": "string", "example": "Automatizar conciliação bancária" },
+          "scheduledAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Data/hora do Agendamento (ISO-8601 UTC).",
+            "example": "2026-08-15T14:00:00Z"
+          }
+        }
+      },
+      "NotificationPendingItemLifecyclePayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Payload dos Eventos de criação, reabertura e validação de Pendência: tipo, protocolo e título.",
+        "required": ["type", "protocol", "title"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["pending_item_created", "pending_item_reopened", "pending_item_validated"],
+            "example": "pending_item_created"
+          },
+          "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
+          "title": { "type": "string", "example": "Automatizar conciliação bancária" }
+        }
+      },
+      "NotificationPendingItemRespondedPayload": {
+        "type": "object",
+        "description": "Payload do Evento de Pendência respondida com Responsável designado. Aponta para a solicitação sem expor dados internos.",
+        "required": ["type", "protocol", "title"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["pending_item_responded"],
+            "example": "pending_item_responded"
+          },
+          "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
+          "title": { "type": "string", "example": "Automatizar conciliação bancária" }
+        }
+      },
+      "NotificationPendingItemRespondedUnassignedPayload": {
+        "type": "object",
+        "description": "Payload do Evento de Pendência respondida sem Responsável designado; inclui o aviso explícito para os Administradores ativos.",
+        "required": ["type", "protocol", "title", "notice"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["pending_item_responded_unassigned"],
+            "example": "pending_item_responded_unassigned"
+          },
+          "protocol": { "type": "string", "example": "MAAT-2R7Q-4M1C" },
+          "title": { "type": "string", "example": "Analisar inadimplência por região" },
+          "notice": {
+            "type": "string",
+            "enum": ["Sem responsável designado"],
+            "example": "Sem responsável designado"
+          }
+        }
+      },
+      "NotificationResponsibleAssignedPayload": {
+        "type": "object",
+        "description": "Payload do Evento de Designação de Responsável: categoria e Status atual da solicitação no momento da designação. Aponta para a solicitação sem expor dados internos.",
+        "required": ["type", "protocol", "title", "category", "status"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["responsible_assigned"],
+            "example": "responsible_assigned"
+          },
+          "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
+          "title": { "type": "string", "example": "Automatizar conciliação bancária" },
+          "category": { "type": "string", "example": "Automação" },
+          "status": { "type": "string", "example": "Aguardando mapeamento" }
+        }
+      },
+      "NotificationPayload": {
+        "oneOf": [
+          { "$ref": "#/components/schemas/NotificationStatusChangedPayload" },
+          { "$ref": "#/components/schemas/NotificationMappingScheduledPayload" },
+          { "$ref": "#/components/schemas/NotificationPendingItemLifecyclePayload" },
+          { "$ref": "#/components/schemas/NotificationPendingItemRespondedPayload" },
+          { "$ref": "#/components/schemas/NotificationPendingItemRespondedUnassignedPayload" },
+          { "$ref": "#/components/schemas/NotificationResponsibleAssignedPayload" }
+        ],
+        "discriminator": { "propertyName": "type" },
+        "description": "Payload reduzido à Allowlist do Evento. Nunca contém mensagem técnica, scores, notas internas ou campos de triagem."
+      },
       "NotificationItem": {
         "type": "object",
         "required": ["id", "type", "payload", "readAt", "createdAt"],
         "properties": {
           "id": { "type": "string", "example": "f0000000-0000-4000-8000-000000000001" },
-          "type": { "type": "string", "enum": ["status_changed"], "example": "status_changed" },
+          "type": {
+            "type": "string",
+            "enum": [
+              "status_changed",
+              "mapping_scheduled",
+              "pending_item_responded",
+              "pending_item_responded_unassigned",
+              "responsible_assigned",
+              "pending_item_created",
+              "pending_item_reopened",
+              "pending_item_validated"
+            ],
+            "example": "status_changed"
+          },
           "payload": { "$ref": "#/components/schemas/NotificationPayload" },
           "readAt": { "type": "string", "format": "date-time", "nullable": true, "example": null },
           "createdAt": {
@@ -2849,7 +3563,7 @@
             }
           },
           "403": {
-            "description": "Perfil sem acesso (Analista, Gestor ou Administrador).",
+            "description": "Sem `assignee_directory:read`.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -2907,7 +3621,7 @@
       "get": {
         "tags": ["Solicitações"],
         "summary": "Consulta administrativa de solicitação",
-        "description": "Retorna os blocos completos, status, priorização, responsáveis, anexos, pendências e estado de leitura. Requer perfil Analista (restrito às solicitações atribuídas), Gestor ou Administrador.",
+        "description": "Retorna os blocos completos, status, priorização, responsáveis, anexos, pendências e estado de leitura. Exige `request:read` + Custódia do Responsável da triagem ou do Designado do mapeamento corrente. Sem `internal_note:read` na linha, `internalObservations` vem `null`; sem `pending_item:read`, `pendingSummary`/`unread` vêm zerados e `correctionAlert` vem `null`.",
         "operationId": "getInternalRequestByProtocol",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -2935,13 +3649,13 @@
             }
           },
           "403": {
-            "description": "Perfil ou custódia insuficiente.",
+            "description": "Sem `request:read`.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "404": {
-            "description": "Protocolo inexistente.",
+            "description": "Protocolo inexistente ou fora da Custódia (`request_not_found`).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -2951,7 +3665,7 @@
       "patch": {
         "tags": ["Solicitações"],
         "summary": "Atualização interna de solicitação",
-        "description": "Substitui os blocos editáveis (`requester`, `demand`, `operational`, `complementary`). Chave ausente = campo limpo (NULL). Administrador/Gestor editam qualquer solicitação; Analista apenas as atribuídas a ele.",
+        "description": "Substitui os blocos editáveis (`requester`, `demand`, `operational`, `complementary`). Chave ausente = campo limpo (NULL). Exige `request:write` + Custódia do Responsável da triagem ou do mapeamento corrente; quem escreve sem `request:read` recebe `200 { protocol, updated: true }` em vez do detalhe.",
         "operationId": "patchInternalRequestByProtocol",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -2973,10 +3687,15 @@
         },
         "responses": {
           "200": {
-            "description": "Solicitação atualizada.",
+            "description": "Solicitação atualizada (detalhe) ou acknowledgement sem `request:read`.",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/InternalRequestDetail" }
+                "schema": {
+                  "oneOf": [
+                    { "$ref": "#/components/schemas/InternalRequestDetail" },
+                    { "$ref": "#/components/schemas/RequestMutationAcknowledgement" }
+                  ]
+                }
               }
             }
           },
@@ -2993,13 +3712,13 @@
             }
           },
           "403": {
-            "description": "Perfil ou custódia insuficiente.",
+            "description": "Sem `request:write`.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "404": {
-            "description": "Protocolo inexistente.",
+            "description": "Protocolo inexistente ou fora da Custódia (`request_not_found`).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -3019,7 +3738,7 @@
       "get": {
         "tags": ["Triagem"],
         "summary": "Consultar triagem da solicitação",
-        "description": "Retorna a triagem vigente (a última criada) ou `null` se ainda não houver. Gestor tem leitura; Analista só acessa as atribuídas.",
+        "description": "Retorna a triagem vigente (a última criada) ou `null` se ainda não houver. Exige `triage:read` + Custódia do Responsável da triagem **ou** do mapeamento corrente; fora dela responde `403`.",
         "operationId": "getTriage",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -3051,13 +3770,13 @@
             }
           },
           "403": {
-            "description": "Usuário sem acesso à solicitação.",
+            "description": "Sem `triage:read` ou Custódia do Responsável da triagem ou do mapeamento corrente.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "404": {
-            "description": "Protocolo inexistente.",
+            "description": "Protocolo inexistente (`request_not_found`).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -3067,7 +3786,7 @@
       "post": {
         "tags": ["Triagem"],
         "summary": "Criar triagem da solicitação",
-        "description": "Cria uma nova triagem (append — cada chamada gera um novo registro). A troca de categoria e a transição de status acontecem na mesma transação. Perfis: Administrador ou Analista responsável; Gestor é somente leitura.",
+        "description": "Cria uma nova triagem (append — cada chamada gera um novo registro). A troca de categoria e a transição de status acontecem na mesma transação. Perfis: Administrador ou Analista responsável; Visualizador é somente leitura.",
         "operationId": "saveTriage",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -3105,13 +3824,13 @@
             }
           },
           "403": {
-            "description": "Perfil ou custódia insuficiente.",
+            "description": "Sem `triage:write` ou Custódia da linha.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "404": {
-            "description": "Protocolo inexistente.",
+            "description": "Protocolo inexistente (`request_not_found`).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -3135,7 +3854,7 @@
       "get": {
         "tags": ["Solicitações"],
         "summary": "Acompanhamento do solicitante",
-        "description": "Acompanhamento bimodal. Cookie de sessão do Solicitante → `mode: authenticated`; identidade pública (protocolo + nome + e-mail) via `X-Requester-Identity` → `mode: public`. O recorte nunca inclui triagem, priorização ou notas internas.",
+        "description": "Acompanhamento bimodal. Cookie de sessão do Solicitante → `mode: authenticated`; identidade pública (protocolo + nome + e-mail) via `X-Requester-Identity` → `mode: public`. O recorte exclui triagem, priorização e notas internas. Apenas o modo autenticado informa canReopen e, para titular direto elegível, closureRef.",
         "operationId": "getTracking",
         "security": [{ "cookieAuth": [] }, { "requesterIdentity": [] }],
         "parameters": [
@@ -3158,6 +3877,9 @@
         "responses": {
           "200": {
             "description": "Detalhe de acompanhamento.",
+            "headers": {
+              "Cache-Control": { "schema": { "type": "string", "example": "private, no-store" } }
+            },
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/TrackingResponse" } }
             }
@@ -3169,13 +3891,159 @@
             }
           },
           "403": {
-            "description": "Perfil interno ou verificação indisponível no modo AUTHENTICATED.",
+            "description": "Sessão sem `request:track` ou verificação indisponível no modo AUTHENTICATED.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "404": {
-            "description": "Protocolo não encontrado ou de terceiro.",
+            "description": "Protocolo não encontrado ou de terceiro (anti-enumeração).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/reopen": {
+      "post": {
+        "tags": ["Solicitações"],
+        "summary": "Reabrir solicitação encerrada",
+        "description": "O titular direto com sessão e `request:track` em `own` pode reabrir um encerramento vigente em Concluído (16) ou Cancelado (17). O servidor preserva o protocolo, retorna ao status 1, atualiza as projeções e grava a auditoria na mesma transação. O acompanhamento público e o vínculo por e-mail não autorizam esta operação.",
+        "operationId": "postReopenRequest",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M", "pattern": "\\S" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ReopenRequestPayload" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Solicitação reaberta após commit.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ReopenRequestResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Protocolo vazio ou composto apenas por espaços.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sessão sem a permissão request:track.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Protocolo inexistente ou sem vínculo direto com o solicitante autenticado.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Estado inelegível ou referência de encerramento obsoleta (rf02_closure_conflict).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Payload inválido.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/cancel": {
+      "post": {
+        "tags": ["Solicitações"],
+        "summary": "Cancelar solicitação antes da triagem",
+        "description": "Disponível ao solicitante autenticado com vínculo direto, no estado Solicitação enviada e sem avaliação registrada.",
+        "operationId": "postCancelRequest",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio. Deve conter ao menos um caractere que não seja espaço em branco.",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M", "pattern": "\\S" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CancelRequestPayload" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Solicitação cancelada.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CancelRequestResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Protocolo vazio ou composto apenas por espaços em branco.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil sem permissão para cancelar.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Protocolo não encontrado para o titular autenticado.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Conflito com outra alteração ou ciclo obsoleto (rf07_cycle_conflict).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Justificativa inválida ou solicitação inelegível (rf07_not_eligible).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -3187,7 +4055,7 @@
       "patch": {
         "tags": ["Solicitações"],
         "summary": "Trocar status da solicitação",
-        "description": "Troca única de status (Motor de Status v4). Administrador tem bypass de perfil/restrição; o responsável com custódia só transita para status com `triageMode = free` ou `mappingMode = free` e nunca restrito. Toda transição exige `justification`; destino público exige `lastTechnicalMessage`. Status igual ao atual → 422; status inativo → 409; Gestor é somente leitura.",
+        "description": "Troca única de status (Motor de Status v4). Administrador tem bypass de perfil/restrição; o responsável com custódia só transita para status com `triageMode = free` ou `mappingMode = free` e nunca restrito. Toda transição exige `justification`; destino público exige `lastTechnicalMessage`. Status igual ao atual → 422; status inativo → 409; Visualizador é somente leitura.",
         "operationId": "patchRequestStatus",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -3227,19 +4095,19 @@
             }
           },
           "403": {
-            "description": "Sem permissão para alterar o status.",
+            "description": "Sem `request:status_change`; alvo restrito ou fora do modo `free` exige `request:status_override` global (`request_status_override_required`).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "404": {
-            "description": "Protocolo ou status de destino inexistente.",
+            "description": "Protocolo inexistente, fora da Custódia ou status de destino inexistente.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "409": {
-            "description": "Status de destino inativo ou conflito de concorrência.",
+            "description": "Status de destino inativo, conflito de concorrência ou saída de Concluído/Cancelado sem reabertura formal (rf02_use_reopen).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -3257,7 +4125,7 @@
       "patch": {
         "tags": ["Solicitações"],
         "summary": "Atribuir responsável interno",
-        "description": "Define/remove o responsável de triagem (`assigneeId`) ou o designado do mapeamento (`mappingAssigneeId`) — exatamente um por chamada. Nesta rota ambos são `users.user_id` numérico em string. Liberado ao Administrador ou ao Analista responsável pela solicitação; Gestor não atribui.",
+        "description": "Define/remove o responsável de triagem (`assigneeId`) ou o designado do mapeamento (`mappingAssigneeId`) — exatamente um por chamada. Nesta rota ambos são `users.user_id` numérico em string. Exige `request:assign` + Custódia do Responsável da triagem ou do mapeamento corrente; na matriz base, só Administrador e Admin Root atribuem.",
         "operationId": "patchInternalAssignee",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -3299,13 +4167,19 @@
             }
           },
           "403": {
-            "description": "Perfil ou custódia insuficiente.",
+            "description": "Sem `request:assign`.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "404": {
-            "description": "Protocolo inexistente.",
+            "description": "Protocolo inexistente ou fora da Custódia (`request_not_found`).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Estado ou custódia mudou durante a atribuição.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -3360,13 +4234,19 @@
             }
           },
           "403": {
-            "description": "Perfil ou custódia insuficiente.",
+            "description": "Sem `request:assign`.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "404": {
-            "description": "Protocolo inexistente.",
+            "description": "Protocolo inexistente ou fora da Custódia (`request_not_found`).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Estado ou custódia mudou durante a atribuição.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -3482,24 +4362,45 @@
     "/users/analysts": {
       "get": {
         "tags": ["Usuários"],
-        "summary": "Listar analistas",
-        "description": "Lista os analistas ativos para o modal de atribuição. Endpoint definitivo, sem query e sem paginação — filtros são feitos no cliente.",
-        "operationId": "listAnalysts",
+        "summary": "Listar profissionais atribuíveis",
+        "description": "Diretório de Responsáveis por etapa: Perfil ativo com flag de Atribuibilidade e o predicado de chaves da etapa. Sem paginação. Exige `assignee_directory:read`.",
+        "operationId": "listAssignableProfessionals",
         "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "query",
+            "required": false,
+            "description": "Quando presente, omite o criador da solicitação e responde `404 request_not_found` se o protocolo não existir.",
+            "schema": { "type": "string" }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "Lista direta de analistas.",
+            "description": "Lista direta de profissionais atribuíveis.",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
-                  "items": { "$ref": "#/components/schemas/AssignAnalyst" }
+                  "items": { "$ref": "#/components/schemas/AssignableProfessional" }
                 }
               }
             }
           },
           "401": {
             "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `assignee_directory:read`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Protocolo informado não existe (`request_not_found`).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -3545,11 +4446,11 @@
         "security": [{ "cookieAuth": [] }],
         "parameters": [
           {
-            "name": "profile",
+            "name": "profileId",
             "in": "query",
             "required": false,
-            "description": "Nome do Perfil em `profiles.name`.",
-            "schema": { "type": "string", "example": "analista" }
+            "description": "Identidade estável do Perfil (`profiles.profile_id`).",
+            "schema": { "type": "string", "example": "2" }
           },
           {
             "name": "search",
@@ -3615,7 +4516,7 @@
                   "value": {
                     "fullName": "Maria Silva",
                     "email": "maria.silva@empresa.com",
-                    "role": "analista",
+                    "profileId": "2",
                     "requester": {
                       "area": "TI",
                       "department": "Desenvolvimento",
@@ -3635,7 +4536,7 @@
                   "value": {
                     "fullName": "Carlos Souza",
                     "email": "carlos.souza@empresa.com",
-                    "role": "solicitante",
+                    "profileId": "1",
                     "requester": {
                       "area": "Administrativo",
                       "manager": "Ana Paula",
@@ -3739,7 +4640,7 @@
       "put": {
         "tags": ["Usuários"],
         "summary": "Atualizar usuário",
-        "description": "Edição administrativa parcial (merge): `fullName`, `email`, `role`, `professional` e `requester`. Contas de Administrador só podem ter o bloco `requester` alterado.",
+        "description": "Edição administrativa parcial (merge): `fullName`, `email`, `profileId`, `professional` e `requester`. Contas de Administrador só podem ter o bloco `requester` alterado.",
         "operationId": "updateUser",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -3919,11 +4820,364 @@
         }
       }
     },
+    "/profiles": {
+      "get": {
+        "tags": ["Perfis"],
+        "summary": "Listar perfis",
+        "description": "Lista os perfis ativos e inativos com a composição ordenada, as flags de Atribuibilidade, a marca `isRoot` (presente no próprio Perfil Admin Root) e a contagem de contas vinculadas.",
+        "operationId": "listProfiles",
+        "security": [{ "cookieAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Perfis cadastrados.",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Profile" } }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil sem a permissão profile:read.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Perfis"],
+        "summary": "Criar perfil customizado",
+        "description": "Cria um Perfil customizado com as guardas de composição: sem escalação de chave e de vínculo, dependências de chave, custódia fixa das chaves de posse e unicidade de nome (case-insensitive) entre perfis ativos.",
+        "operationId": "createProfile",
+        "security": [{ "cookieAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ProfileCreateRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Perfil criado.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Profile" } }
+            }
+          },
+          "400": {
+            "description": "Composição inválida (chave, vínculo, dependência, escopo `assigned` sem flag ou escalação) ou nome já usado por perfil ativo. Códigos: `profile_permission_unknown_key`, `profile_permission_invalid_custody`, `profile_permission_fixed_custody`, `profile_permission_duplicate_key`, `profile_permission_missing_dependency`, `profile_flag_predicate_missing`, `profile_assigned_scope_without_assignability`, `profile_permission_key_escalation`, `profile_permission_custody_escalation`, `profile_name_taken`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil sem a permissão profile:manage.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Payload inválido.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/profiles/keys": {
+      "get": {
+        "tags": ["Perfis"],
+        "summary": "Catálogo de chaves do editor de perfis",
+        "description": "Devolve as 37 chaves na ordem de referência (tipo, vínculos permitidos, dependências) e os predicados de Atribuibilidade das flags.",
+        "operationId": "getProfileKeyCatalog",
+        "security": [{ "cookieAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Catálogo de chaves.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ProfileKeyCatalog" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil sem a permissão profile:read.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/profiles/{id}": {
+      "get": {
+        "tags": ["Perfis"],
+        "summary": "Detalhar perfil",
+        "description": "Detalha um Perfil com a composição na ordem do catálogo.",
+        "operationId": "getProfile",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "example": "6" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Perfil.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Profile" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil sem a permissão profile:read.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Perfil não encontrado.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": ["Perfis"],
+        "summary": "Editar perfil (parcial e atômico)",
+        "description": "Edita nome, descrição, flags e/ou composição. Campo ausente é intocado; `permissions` presente substitui integralmente. Remover chave de trabalho exige desligar a flag de Atribuibilidade correspondente na mesma chamada; com solicitações abertas atribuídas a usuários do perfil, a recusa é `409` com os protocolos. Composição com escopo `assigned` exige ao menos uma flag de Atribuibilidade. O Perfil Admin Root só é editado pelo Admin Root, mantém `profile:manage` e não recebe flags.",
+        "operationId": "updateProfile",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "example": "6" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ProfileUpdateRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Perfil atualizado.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Profile" } }
+            }
+          },
+          "400": {
+            "description": "Composição inválida, nome já usado por perfil ativo, remoção de chave de trabalho com a flag de Atribuibilidade ligada, escopo `assigned` sem flag de Atribuibilidade, retirada de `profile:manage` do Perfil Admin Root ou flag no Perfil Admin Root. Códigos: `profile_permission_unknown_key`, `profile_permission_invalid_custody`, `profile_permission_fixed_custody`, `profile_permission_duplicate_key`, `profile_permission_missing_dependency`, `profile_flag_predicate_missing`, `profile_assigned_scope_without_assignability`, `profile_permission_key_escalation`, `profile_permission_custody_escalation`, `profile_name_taken`, `profile_work_key_flag_on`, `profile_root_requires_manage`, `profile_root_not_assignable`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil sem a permissão profile:manage ou ator que não é o Admin Root editando o Perfil Admin Root (`profile_root_protected`).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Perfil não encontrado.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Solicitações abertas atribuídas a usuários do perfil na etapa cuja chave de trabalho seria removida. Realoque-as antes de repetir a edição. Códigos: `profile_work_key_open_requests`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Payload inválido ou sem nenhum campo para atualização.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/profiles/{id}/status": {
+      "patch": {
+        "tags": ["Perfis"],
+        "summary": "Ativar ou desativar perfil",
+        "description": "Desativação bloqueada quando há contas vinculadas (regra uniforme, base incluído). O Perfil Admin Root nunca é desativado. Exclusão física não existe.",
+        "operationId": "changeProfileStatus",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "example": "6" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ProfileStatusRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Status alterado.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ProfileStatusResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Perfil com contas vinculadas, Perfil Admin Root ou nome em uso por outro perfil ativo. Códigos: `profile_has_users`, `profile_root_not_deactivatable`, `profile_name_taken`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil sem a permissão profile:manage.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Perfil não encontrado.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Payload inválido.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/profiles/{id}/duplicate": {
+      "post": {
+        "tags": ["Perfis"],
+        "summary": "Duplicar perfil",
+        "description": "Cria um Perfil customizado a partir da composição e das flags de outro perfil (base ou customizado), com nome novo. Passa pelas mesmas validações da criação contra o conjunto do ator. Duplicar o Perfil Admin Root gera um custom comum.",
+        "operationId": "duplicateProfile",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "example": "5" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ProfileDuplicateRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Perfil customizado criado.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Profile" } }
+            }
+          },
+          "400": {
+            "description": "Escalação de chave/vínculo, dependência, predicado de flag, escopo `assigned` sem flag de Atribuibilidade ou nome já usado por perfil ativo. Códigos: `profile_permission_unknown_key`, `profile_permission_invalid_custody`, `profile_permission_fixed_custody`, `profile_permission_duplicate_key`, `profile_permission_missing_dependency`, `profile_flag_predicate_missing`, `profile_assigned_scope_without_assignability`, `profile_permission_key_escalation`, `profile_permission_custody_escalation`, `profile_name_taken`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil sem a permissão profile:manage.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Perfil de origem não encontrado.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Payload inválido.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
     "/queue/metrics": {
       "get": {
         "tags": ["Fila de atendimento"],
         "summary": "Métricas da fila",
-        "description": "Métricas consolidadas da fila. Para o Analista, considera apenas as solicitações em que ele é responsável (triagem ou mapeamento); Gestor/Administrador veem o total.",
+        "description": "Métricas consolidadas da fila. `queue:read` em `assigned` considera apenas as solicitações em que o ator é Responsável (triagem ou mapeamento); `all` vê o total.",
         "operationId": "getQueueMetrics",
         "security": [{ "cookieAuth": [] }],
         "responses": {
@@ -3940,7 +5194,7 @@
             }
           },
           "403": {
-            "description": "Perfil sem acesso (Analista, Gestor ou Administrador).",
+            "description": "Sem `queue:read`.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -3952,7 +5206,7 @@
       "get": {
         "tags": ["Fila de atendimento"],
         "summary": "Listar fila de atendimento",
-        "description": "Listagem paginada da fila com busca e filtros. O Analista vê apenas as solicitações atribuídas a ele; Gestor/Administrador veem todas.",
+        "description": "Listagem paginada da fila com busca por conteúdo, filtros por data/departamento e ordenação. As datas comparam `created_at` em UTC e são inclusivas nas duas pontas. Os filtros são combináveis entre si e com `search`. `queue:read` em `assigned` vê apenas as solicitações sob sua responsabilidade; `all` vê todas. A busca por notas internas usa a custódia de `internal_note:read`.",
         "operationId": "getQueue",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -3972,7 +5226,7 @@
             "name": "search",
             "in": "query",
             "required": false,
-            "description": "Busca parcial, case-insensitive, por protocolo, e-mail corporativo, nome do solicitante, descrição, problema e conteúdo das notas internas. Em `GET /queue`, a correspondência em notas exige a custódia de `internal_note:read`: o responsável de mapeamento amplia a fila, mas não a busca por nota. Nas rotas restritas a Gestor/Administrador não há recorte por responsável.",
+            "description": "Busca parcial, case-insensitive, por protocolo, título da Solicitação, nome do processo, descrição, problema, resultado esperado, notas internas, nome e e-mail do solicitante. Em `GET /queue`, a correspondência em notas exige a custódia de `internal_note:read`: o responsável de mapeamento amplia a fila, mas não a busca por nota. Nas rotas restritas a Visualizador/Administrador não há recorte por responsável.",
             "schema": { "type": "string", "maxLength": 254 }
           },
           {
@@ -4001,6 +5255,45 @@
             "required": false,
             "description": "`true`/`1` lista apenas sem responsável. Não pode ser combinado com `assigneeId` diferente de `unassigned`.",
             "schema": { "type": "string", "enum": ["true", "1", "false", "0"] }
+          },
+          {
+            "name": "createdFrom",
+            "in": "query",
+            "required": false,
+            "description": "Data inicial de abertura (`AAAA-MM-DD`), inclusiva, comparada com `created_at` em UTC. Não pode ser posterior a `createdTo`.",
+            "schema": { "type": "string", "format": "date", "example": "2026-11-01" }
+          },
+          {
+            "name": "createdTo",
+            "in": "query",
+            "required": false,
+            "description": "Data final de abertura (`AAAA-MM-DD`), inclusiva, comparada com `created_at` em UTC.",
+            "schema": { "type": "string", "format": "date", "example": "2026-11-30" }
+          },
+          {
+            "name": "department",
+            "in": "query",
+            "required": false,
+            "description": "Departamento do solicitante (com trim). Comparação exata e case-insensitive; solicitações sem departamento não correspondem.",
+            "schema": { "type": "string", "maxLength": 200, "example": "Desenvolvimento" }
+          },
+          {
+            "name": "sortBy",
+            "in": "query",
+            "required": false,
+            "description": "Campo de ordenação, aplicável a `GET /queue` e a `GET /reports/requests.csv`. `status` segue `statuses.order_number` e `priority` a Prioridade (Crítica antes de Baixa em `desc`), com solicitações sem prioridade sempre no fim. `protocol` é comparado sem diferenciar maiúsculas. O desempate é feito por `protocol` ascendente, exceto quando `protocol` é o próprio campo ordenado. Valores: `createdAt`, `protocol`, `status` ou `priority`.",
+            "schema": {
+              "type": "string",
+              "enum": ["createdAt", "protocol", "status", "priority"],
+              "default": "createdAt"
+            }
+          },
+          {
+            "name": "sortOrder",
+            "in": "query",
+            "required": false,
+            "description": "Direção da ordenação.",
+            "schema": { "type": "string", "enum": ["asc", "desc"], "default": "desc" }
           }
         ],
         "responses": {
@@ -4023,7 +5316,7 @@
             }
           },
           "403": {
-            "description": "Perfil sem acesso.",
+            "description": "Sem `queue:read`.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -4061,7 +5354,7 @@
             }
           },
           "403": {
-            "description": "Perfil sem acesso.",
+            "description": "Sem `mapping:read` ou Custódia do Responsável da triagem ou do mapeamento corrente.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -4077,7 +5370,7 @@
       "put": {
         "tags": ["Fila de atendimento"],
         "summary": "Criar ou atualizar mapeamento",
-        "description": "Campo ausente mantém o valor atual; `null` limpa; `participants` substitui a lista por completo. `completeMapping: true` exige `targetStatus`; quando o destino é `Mapeamento agendado` (id 6), exige reunião válida (modalidade, data, duração e link/local); para os demais destinos exige `justification` e, se o destino for público, `lastTechnicalMessage`.",
+        "description": "Campo ausente mantém o valor atual; `null` limpa; `participants` substitui a lista por completo. `completeMapping: true` exige `targetStatus`; quando o destino é `Mapeamento agendado` (id 6), exige reunião válida (modalidade, data, duração e link/local); para os demais destinos exige `justification` e, se o destino for público, `lastTechnicalMessage`. Conteúdo exige `mapping:write` + Custódia do mapeamento corrente; designação (`mappingAssigneeId`) exige `request:assign` + Custódia do Responsável da triagem ou do mapeamento corrente.",
         "operationId": "putMapping",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -4150,7 +5443,7 @@
             }
           },
           "403": {
-            "description": "Sem permissão para editar o mapeamento.",
+            "description": "Sem `mapping:write` (conteúdo) ou `request:assign` (designação), ou sem Custódia compatível.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -4188,6 +5481,35 @@
             "description": "Configuração consolidada do portal.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/PortalConfig" } }
+            }
+          }
+        }
+      }
+    },
+    "/portal-config/sections": {
+      "get": {
+        "tags": ["Configuração do portal"],
+        "summary": "Consultar seções legíveis da configuração do portal",
+        "description": "Configuração do portal recortada pelas seções legíveis ao ator. Exige ao menos uma chave de leitura de seção — `theme:read`, `category:read`, `status:read`, `portal_setting:read` ou `prioritization_config:read` — e devolve apenas as seções que o ator pode ler: `portal_setting:read` → platformName, solicitationMode, protocolMask; `theme:read` → theme, assets; `category:read` → categories; `status:read` → statuses; `prioritization_config:read` → prioritizationWeights. A projeção pública de `GET /portal-config` permanece sem chave.",
+        "operationId": "getReadableSections",
+        "security": [{ "cookieAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Configuração recortada pelas seções legíveis ao ator.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/PortalSections" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem nenhuma chave de leitura do portal.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           }
         }
@@ -4518,14 +5840,102 @@
       "patch": {
         "tags": ["Configuração do portal"],
         "summary": "Alterar status do ciclo do portal",
-        "description": "Substitui a lista completa de status do ciclo de forma atômica. Statuses de núcleo são imutáveis. Exige perfil `Administrador`.",
+        "description": "Substitui a lista completa de status do ciclo de forma atômica. `isPaused` é somente leitura nas respostas e definido por migration/seed; não pode ser enviado neste PATCH. Exige perfil `Administrador`.",
         "operationId": "updatePortalStatuses",
         "security": [{ "cookieAuth": [] }],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/PortalStatusesPatchBody" }
+              "schema": { "$ref": "#/components/schemas/PortalStatusesPatchBody" },
+              "example": {
+                "statuses": [
+                  {
+                    "id": 1,
+                    "name": "Solicitação enviada",
+                    "isCore": true,
+                    "isPublic": true,
+                    "isTerminal": false,
+                    "triageMode": "none",
+                    "mappingMode": "none",
+                    "isRestricted": false,
+                    "tone": "neutral",
+                    "isActive": true
+                  },
+                  {
+                    "id": 3,
+                    "name": "Em triagem",
+                    "isCore": true,
+                    "isPublic": true,
+                    "isTerminal": false,
+                    "triageMode": "free",
+                    "mappingMode": "none",
+                    "isRestricted": false,
+                    "tone": "info",
+                    "isActive": true
+                  },
+                  {
+                    "id": 4,
+                    "name": "Pendente de informações",
+                    "isCore": true,
+                    "isPublic": true,
+                    "isTerminal": false,
+                    "triageMode": "free",
+                    "mappingMode": "free",
+                    "isRestricted": false,
+                    "tone": "warning",
+                    "isActive": true
+                  },
+                  {
+                    "id": 6,
+                    "name": "Mapeamento agendado",
+                    "isCore": true,
+                    "isPublic": false,
+                    "isTerminal": false,
+                    "triageMode": "none",
+                    "mappingMode": "conclusion_only",
+                    "isRestricted": false,
+                    "tone": "info",
+                    "isActive": true
+                  },
+                  {
+                    "id": 7,
+                    "name": "Em mapeamento",
+                    "isCore": true,
+                    "isPublic": true,
+                    "isTerminal": false,
+                    "triageMode": "none",
+                    "mappingMode": "free",
+                    "isRestricted": false,
+                    "tone": "info",
+                    "isActive": true
+                  },
+                  {
+                    "id": 16,
+                    "name": "Concluído",
+                    "isCore": true,
+                    "isPublic": true,
+                    "isTerminal": true,
+                    "triageMode": "conclusion_only",
+                    "mappingMode": "conclusion_only",
+                    "isRestricted": false,
+                    "tone": "success",
+                    "isActive": true
+                  },
+                  {
+                    "id": 17,
+                    "name": "Cancelado",
+                    "isCore": true,
+                    "isPublic": true,
+                    "isTerminal": true,
+                    "triageMode": "conclusion_only",
+                    "mappingMode": "conclusion_only",
+                    "isRestricted": false,
+                    "tone": "error",
+                    "isActive": true
+                  }
+                ]
+              }
             }
           }
         },
@@ -4631,7 +6041,7 @@
       "get": {
         "tags": ["Priorização"],
         "summary": "Listar critérios de priorização",
-        "description": "Lista os critérios ativos e seus pesos. Leitura liberada aos perfis internos (Gestor é somente leitura também aqui).",
+        "description": "Lista os critérios ativos e seus pesos. Exige `prioritization:write` (avaliador) ou `prioritization_config:read` (configuração).",
         "operationId": "listPrioritizationCriteria",
         "security": [{ "cookieAuth": [] }],
         "responses": {
@@ -4650,7 +6060,7 @@
             }
           },
           "403": {
-            "description": "Perfil sem acesso.",
+            "description": "Sem chave de priorização.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -4662,7 +6072,7 @@
       "put": {
         "tags": ["Priorização"],
         "summary": "Avaliar pontuação de priorização",
-        "description": "Calcula e persiste a priorização (RN-007/RN-008) na mesma transação do evento `prioritization.evaluate`. Todas as notas dos critérios ativos são obrigatórias. Perfis: Administrador ou Analista responsável pela solicitação.",
+        "description": "Calcula e persiste a priorização (RN-007/RN-008) na mesma transação do evento `prioritization.evaluate`. Todas as notas dos critérios ativos são obrigatórias. Exige `prioritization:write` + Custódia do Responsável da triagem (comportamento anterior ao RBAC; confirmação pendente com Produto).",
         "operationId": "evaluatePrioritizationScore",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -4704,13 +6114,19 @@
             }
           },
           "403": {
-            "description": "Perfil ou custódia insuficiente.",
+            "description": "Sem `prioritization:write` ou Custódia da linha.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "404": {
             "description": "Protocolo inexistente.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Ciclo ou custódia alterado durante a avaliação.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -4722,7 +6138,7 @@
       "get": {
         "tags": ["Relatórios"],
         "summary": "Relatório do dashboard",
-        "description": "Agregados das solicitações para o dashboard gerencial. Gestor e Administrador. `open` = status não terminal; `closed` = terminal; `overdue` = aberta com prazo desejado vencido; `unassigned` = aberta sem responsável de triagem.",
+        "description": "Agregados das solicitações para o dashboard gerencial. Exige `reports:read`. `open` = status não terminal; `closed` = terminal; `overdue` = aberta com prazo desejado vencido; `unassigned` = aberta sem responsável de triagem.",
         "operationId": "getDashboard",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -4791,7 +6207,7 @@
             }
           },
           "403": {
-            "description": "Perfil sem acesso (Gestor ou Administrador).",
+            "description": "Sem `reports:read`.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -4803,7 +6219,7 @@
       "get": {
         "tags": ["Relatórios"],
         "summary": "Exportar solicitações em CSV",
-        "description": "Exporta todas as solicitações correspondentes aos filtros (sem paginação). Gestor e Administrador.\n\n**Formato:** `text/csv; charset=utf-8`, UTF-8 com BOM, separador `;`, CRLF, campos entre aspas quando necessário. Valores iniciados por `=`, `+`, `-` ou `@` são prefixados com `'` para neutralizar fórmulas de planilha. Arquivo `solicitacoes-AAAA-MM-DD.csv` com `Content-Disposition: attachment`, `Cache-Control: no-store` e `X-Content-Type-Options: nosniff`.\n\n**Colunas:** Protocolo; Data de Abertura; Área; Processo; Categoria; Status; Prioridade; Responsável; Data de Mapeamento; Data da Última Atualização; Resultado da Triagem; Data de Conclusão. Datas no fuso `America/Sao_Paulo`.\n\n`status` é o nome exato do Status; `priority=nenhum` filtra prioridade nula; `assigneeId` aceita UUID, `user_id` numérico ou `unassigned`; `unassigned=true` não pode ser combinado com `assigneeId` diferente de `unassigned`.",
+        "description": "Exporta todas as solicitações correspondentes aos filtros (sem paginação). Exige `queue:export` + Custódia.\n\n**Formato:** `text/csv; charset=utf-8`, UTF-8 com BOM, separador `;`, CRLF, campos entre aspas quando necessário. Valores iniciados por `=`, `+`, `-` ou `@` são prefixados com `'` para neutralizar fórmulas de planilha. Arquivo `solicitacoes-AAAA-MM-DD.csv` com `Content-Disposition: attachment`, `Cache-Control: no-store` e `X-Content-Type-Options: nosniff`.\n\n**Colunas:** Protocolo; Data de Abertura; Área; Processo; Categoria; Status; Prioridade; Responsável; Data de Mapeamento; Data da Última Atualização; Resultado da Triagem; Data de Conclusão. Datas nas colunas do CSV no fuso `America/Sao_Paulo`; os filtros `createdFrom`/`createdTo` usam UTC.\n\n`status` é o nome exato do Status; `priority=nenhum` filtra prioridade nula; `assigneeId` aceita UUID, `user_id` numérico ou `unassigned`; `unassigned=true` não pode ser combinado com `assigneeId` diferente de `unassigned`. `createdFrom`/`createdTo` filtram a abertura em UTC (inclusivo nas duas pontas) e `department` filtra o departamento do solicitante; todos são combináveis com `search`. A ordenação é aplicada após os filtros, com o mesmo `sortBy`/`sortOrder` da fila.",
         "operationId": "exportRequestsCsv",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -4811,7 +6227,7 @@
             "name": "search",
             "in": "query",
             "required": false,
-            "description": "Busca parcial, case-insensitive, por protocolo, e-mail corporativo, nome do solicitante, descrição, problema e conteúdo das notas internas. Em `GET /queue`, a correspondência em notas exige a custódia de `internal_note:read`: o responsável de mapeamento amplia a fila, mas não a busca por nota. Nas rotas restritas a Gestor/Administrador não há recorte por responsável.",
+            "description": "Busca parcial, case-insensitive, por protocolo, título da Solicitação, nome do processo, descrição, problema, resultado esperado, notas internas, nome e e-mail do solicitante. Em `GET /queue`, a correspondência em notas exige a custódia de `internal_note:read`: o responsável de mapeamento amplia a fila, mas não a busca por nota. Nas rotas restritas a Visualizador/Administrador não há recorte por responsável.",
             "schema": { "type": "string", "maxLength": 254 }
           },
           {
@@ -4837,6 +6253,45 @@
             "in": "query",
             "required": false,
             "schema": { "type": "string", "enum": ["true", "1", "false", "0"] }
+          },
+          {
+            "name": "createdFrom",
+            "in": "query",
+            "required": false,
+            "description": "Data inicial de abertura (`AAAA-MM-DD`), inclusiva, comparada com `created_at` em UTC. Não pode ser posterior a `createdTo`.",
+            "schema": { "type": "string", "format": "date", "example": "2026-11-01" }
+          },
+          {
+            "name": "createdTo",
+            "in": "query",
+            "required": false,
+            "description": "Data final de abertura (`AAAA-MM-DD`), inclusiva, comparada com `created_at` em UTC.",
+            "schema": { "type": "string", "format": "date", "example": "2026-11-30" }
+          },
+          {
+            "name": "department",
+            "in": "query",
+            "required": false,
+            "description": "Departamento do solicitante (com trim). Comparação exata e case-insensitive; solicitações sem departamento não correspondem.",
+            "schema": { "type": "string", "maxLength": 200, "example": "Desenvolvimento" }
+          },
+          {
+            "name": "sortBy",
+            "in": "query",
+            "required": false,
+            "description": "Campo de ordenação, aplicável a `GET /queue` e a `GET /reports/requests.csv`. `status` segue `statuses.order_number` e `priority` a Prioridade (Crítica antes de Baixa em `desc`), com solicitações sem prioridade sempre no fim. `protocol` é comparado sem diferenciar maiúsculas. O desempate é feito por `protocol` ascendente, exceto quando `protocol` é o próprio campo ordenado. Valores: `createdAt`, `protocol`, `status` ou `priority`.",
+            "schema": {
+              "type": "string",
+              "enum": ["createdAt", "protocol", "status", "priority"],
+              "default": "createdAt"
+            }
+          },
+          {
+            "name": "sortOrder",
+            "in": "query",
+            "required": false,
+            "description": "Direção da ordenação.",
+            "schema": { "type": "string", "enum": ["asc", "desc"], "default": "desc" }
           }
         ],
         "responses": {
@@ -4865,7 +6320,7 @@
             }
           },
           "403": {
-            "description": "Perfil sem acesso (Gestor ou Administrador).",
+            "description": "Sem `queue:export` ou Custódia da linha.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -4877,7 +6332,7 @@
       "get": {
         "tags": ["Auditoria"],
         "summary": "Listar trilha de auditoria",
-        "description": "Lista paginada dos eventos de auditoria, ordenada por `occurred_at DESC`. Query é estrita (parâmetro desconhecido → `400`). `total` é a contagem antes da paginação; `page`/`limit` ecoam os valores aplicados. Perfis: Administrador ou Gestor. Respostas com `Cache-Control: private, no-store`.",
+        "description": "Lista paginada dos eventos de auditoria, ordenada por `occurred_at DESC`. Query é estrita (parâmetro desconhecido → `400`). `total` é a contagem antes da paginação; `page`/`limit` ecoam os valores aplicados. Exige `audit:read`. Respostas com `Cache-Control: private, no-store`.",
         "operationId": "listAuditHistory",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -4885,22 +6340,41 @@
             "name": "page",
             "in": "query",
             "required": false,
-            "schema": { "type": "integer", "minimum": 1, "default": 1 }
+            "description": "Página solicitada (padrão: 1).",
+            "schema": { "type": "integer", "minimum": 1, "default": 1, "example": 1 }
           },
           {
             "name": "limit",
             "in": "query",
             "required": false,
-            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 }
+            "description": "Itens por página (padrão: 20; máximo: 100).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "example": 20
+            }
           },
           {
             "name": "entityType",
             "in": "query",
             "required": false,
-            "description": "Filtra por entidade do catálogo de auditoria.",
+            "description": "Filtra pelo tipo de entidade auditada.",
             "schema": {
               "type": "string",
-              "enum": ["user", "prioritization", "request", "mapping", "settings", "pending_item"]
+              "enum": [
+                "user",
+                "prioritization",
+                "request",
+                "queue",
+                "reports",
+                "mapping",
+                "settings",
+                "pending_item",
+                "profile"
+              ],
+              "example": "request"
             }
           }
         ],
@@ -4926,7 +6400,7 @@
             }
           },
           "403": {
-            "description": "Perfil sem acesso (Administrador ou Gestor).",
+            "description": "Perfil sem acesso (Administrador ou Visualizador).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -4971,7 +6445,7 @@
             }
           },
           "403": {
-            "description": "Perfil sem acesso (Administrador ou Gestor).",
+            "description": "Perfil sem acesso (Administrador ou Visualizador).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -4989,7 +6463,7 @@
       "get": {
         "tags": ["Auditoria"],
         "summary": "Linha do tempo de auditoria por protocolo",
-        "description": "Lista os eventos de auditoria de uma solicitação, com `Cache-Control: private, no-store`. Perfis internos; Analista precisa ser responsável (triagem ou mapeamento).",
+        "description": "Lista os eventos de auditoria de uma solicitação, com `Cache-Control: private, no-store`. Administrador e Visualizador podem consultar qualquer solicitação; Analista precisa ser responsável pela triagem ou designado do mapeamento. Solicitante não tem acesso.",
         "operationId": "getAuditLogsByProtocol",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -5026,7 +6500,7 @@
             }
           },
           "403": {
-            "description": "Perfil ou custódia insuficiente.",
+            "description": "Sem `request:read` ou Custódia da linha.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -5035,6 +6509,103 @@
             "description": "Protocolo inexistente.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/audit-logs/{protocol}/status-times": {
+      "get": {
+        "tags": ["Auditoria"],
+        "summary": "Consultar tempo por Status",
+        "description": "Retorna intervalos e totais de tempo por Status. Administrador e Visualizador podem consultar qualquer solicitação; Analista precisa ser responsável pela triagem ou designado do mapeamento. Solicitante não tem acesso.",
+        "operationId": "getStatusTimesByProtocol",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tempo ativo e pausado por Status.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StatusTimeResponse" },
+                "example": {
+                  "protocol": "MAAT-8K3P-9X2M",
+                  "calculatedAt": "2026-11-20T14:00:00.000Z",
+                  "intervals": [
+                    {
+                      "status": "Em triagem",
+                      "enteredAt": "2026-11-20T10:00:00.000Z",
+                      "exitedAt": "2026-11-20T11:00:00.000Z",
+                      "activeMilliseconds": 3600000,
+                      "pausedMilliseconds": 0,
+                      "isPaused": false
+                    },
+                    {
+                      "status": "Pendente de informações",
+                      "enteredAt": "2026-11-20T11:00:00.000Z",
+                      "exitedAt": null,
+                      "activeMilliseconds": 0,
+                      "pausedMilliseconds": 10800000,
+                      "isPaused": true
+                    }
+                  ],
+                  "totalsByStatus": [
+                    {
+                      "status": "Em triagem",
+                      "activeMilliseconds": 3600000,
+                      "pausedMilliseconds": 0,
+                      "isPaused": false
+                    },
+                    {
+                      "status": "Pendente de informações",
+                      "activeMilliseconds": 0,
+                      "pausedMilliseconds": 10800000,
+                      "isPaused": true
+                    }
+                  ],
+                  "totalActiveMilliseconds": 3600000,
+                  "totalPausedMilliseconds": 10800000
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil sem acesso ou Analista sem custódia (responsável pela triagem ou designado do mapeamento). Solicitante não tem acesso.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Protocolo inexistente para perfil Administrador ou Visualizador.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Histórico de Status divergente da solicitação.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" },
+                "example": {
+                  "status": "error",
+                  "statusCode": 409,
+                  "message": "A trilha de auditoria diverge do Status atual da solicitação.",
+                  "code": "STATUS_HISTORY_DIVERGENCE"
+                }
+              }
             }
           }
         }
@@ -5091,7 +6662,7 @@
             }
           },
           "403": {
-            "description": "Perfil Solicitante.",
+            "description": "Sem `internal_note:read` + Custódia da linha.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -5147,7 +6718,7 @@
             }
           },
           "403": {
-            "description": "Perfil Solicitante.",
+            "description": "Sem `internal_note:read` + Custódia da linha.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -5200,7 +6771,7 @@
             }
           },
           "403": {
-            "description": "Perfil Solicitante.",
+            "description": "Sem `internal_note:read` + Custódia da linha.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -5218,7 +6789,7 @@
       "get": {
         "tags": ["Pendências"],
         "summary": "Listar pendências",
-        "description": "Envelope do lote vigente (`batchId`, flag `requestAttachment` e `items`). Dual-auth: cookie interno ou identidade do solicitante.",
+        "description": "Envelope do lote vigente (`batchId`, flag `requestAttachment` e `items`). Exclui pendências anteriores à reabertura. Na porta interna exige `pending_item:read` + Custódia do Responsável da triagem (comportamento anterior ao RBAC; confirmação pendente com Produto); dual-auth com a identidade do solicitante.",
         "operationId": "listPendingItems",
         "security": [{ "cookieAuth": [] }, { "requesterIdentity": [] }],
         "parameters": [
@@ -5252,7 +6823,7 @@
             }
           },
           "404": {
-            "description": "Solicitação não encontrada.",
+            "description": "Solicitação não encontrada ou fora da Custódia.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -5262,7 +6833,7 @@
       "post": {
         "tags": ["Pendências"],
         "summary": "Criar pendências",
-        "description": "Cria um lote com observação e/ou campos marcados. Exige Administrador ou o responsável da solicitação. Na mesma transação, a solicitação passa para `Pendente de informações` (o novo status não é devolvido).",
+        "description": "Cria um lote com observação e/ou campos marcados. Exige `pending_item:write` + Custódia do Responsável da triagem (comportamento anterior ao RBAC; confirmação pendente com Produto). Na mesma transação, a solicitação passa para `Pendente de informações` (o novo status não é devolvido).",
         "operationId": "createPendingItems",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -5304,19 +6875,19 @@
             }
           },
           "403": {
-            "description": "Perfil ou custódia insuficiente.",
+            "description": "Sem `pending_item:write`.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "404": {
-            "description": "Solicitação não encontrada.",
+            "description": "Solicitação não encontrada ou fora da Custódia.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "409": {
-            "description": "Solicitação concluída/cancelada ou lote já em aberto.",
+            "description": "Solicitação encerrada, alterada em concorrência ou lote vigente em aberto.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -5328,7 +6899,7 @@
       "patch": {
         "tags": ["Pendências"],
         "summary": "Revisar pendências",
-        "description": "Valida ou reabre itens de um lote, de forma parcial e repetível. Exige Administrador ou o responsável da solicitação.",
+        "description": "Valida ou reabre itens de um lote, de forma parcial e repetível. Exige `pending_item:review` + Custódia do Responsável da triagem (comportamento anterior ao RBAC; confirmação pendente com Produto).",
         "operationId": "reviewPendingItems",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -5370,19 +6941,19 @@
             }
           },
           "403": {
-            "description": "Perfil ou custódia insuficiente.",
+            "description": "Sem `pending_item:review`.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "404": {
-            "description": "Solicitação ou lote não encontrado.",
+            "description": "Solicitação/lote não encontrado ou fora da Custódia.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "409": {
-            "description": "Item não está no estado permitido.",
+            "description": "Item fora do estado permitido, pendência histórica, solicitação encerrada ou custódia alterada.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -5394,7 +6965,7 @@
       "patch": {
         "tags": ["Pendências"],
         "summary": "Responder pendência",
-        "description": "Responde um item por vez. `field_edit` recebe `correctedValue`; `observation` recebe `response`. Dual-auth.",
+        "description": "Responde um item por vez. `field_edit` recebe `correctedValue`; `observation` recebe `response`. Dual-auth: sessão com `pending_item:respond` em `own` ou porta pública com o e-mail do Solicitante. Na mesma transação, a resposta gera uma Notificação ao Responsável ou, sem Responsável designado, aos usuários com `user:manage` (RF20 — issue #159).",
         "operationId": "respondPendingItem",
         "security": [{ "cookieAuth": [] }, { "requesterIdentity": [] }],
         "parameters": [
@@ -5446,7 +7017,7 @@
             }
           },
           "409": {
-            "description": "Pendência já respondida ou em estado não permitido.",
+            "description": "Pendência já respondida, histórica ou solicitação encerrada.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -5509,6 +7080,12 @@
           },
           "404": {
             "description": "Solicitação ou pendência não encontrada.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Pendência histórica ou solicitação encerrada.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

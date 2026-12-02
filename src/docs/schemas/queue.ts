@@ -56,7 +56,7 @@ export const QueueItem = {
 
 export const QueueResponse = {
   type: "object",
-  required: ["data", "page", "pageSize", "total", "totalPages", "assignees"],
+  required: ["data", "page", "pageSize", "total", "totalPages", "assignees", "departments"],
   properties: {
     data: { type: "array", items: { $ref: "#/components/schemas/QueueItem" } },
     page: { type: "integer", example: 1 },
@@ -67,6 +67,13 @@ export const QueueResponse = {
       type: "array",
       description: "Responsáveis atribuíveis para o filtro da fila.",
       items: { $ref: "#/components/schemas/QueueAssignee" },
+    },
+    departments: {
+      type: "array",
+      description:
+        "Departamentos distintos e globais do solicitante, ordenados; não dependem dos filtros nem da paginação.",
+      items: { type: "string" },
+      example: ["Desenvolvimento", "Financeiro"],
     },
   },
 };
@@ -194,7 +201,7 @@ export const MappingPayload = {
       format: "uuid",
       nullable: true,
       description:
-        "`details_professional.professional_id` do executor do mapeamento (`mappings.professional_id`). Não altera a custódia em `requests.mapping_professional_id`. Permitido ao Administrador, ao responsável da solicitação ou ao designado atual.",
+        "`details_professional.professional_id` do executor do mapeamento (`mappings.professional_id`). Não altera a custódia em `requests.mapping_professional_id`. Exige `request:assign` + Custódia do Responsável da triagem ou do mapeamento corrente (na matriz base, Administrador/Admin Root).",
     },
     scheduledFor: { type: "string", format: "date-time", nullable: true },
     durationMinutes: { type: "integer", minimum: 15, maximum: 480, nullable: true },

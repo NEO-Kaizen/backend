@@ -15,19 +15,21 @@ as telas de auditoria derivam dela.
 
 ## Catálogo
 
-| Entidade               | Ações                                                                                                           |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `user`                 | `create`, `activate`, `deactivate`, `reset_password`, `change_password`, `update_profile`, `update`             |
-| `prioritization`       | `evaluate`                                                                                                      |
-| `request`              | `assign`, `reassign`, `unassign`, `status_change`, `update`, `triage`, `override_status_admin`, `access_denied` |
-| `mapping`              | `assign`, `save`, `complete`                                                                                    |
-| `settings`             | `update`                                                                                                        |
-| `pending_item`         | `create`, `respond`, `attach`, `validate`, `reopen`                                                             |
-| `conversation`         | `unlock`, `lock`                                                                                                |
-| `conversation_message` | `create`, `edit`, `delete`, `moderate`                                                                          |
+Os nomes das entidades e os valores de ação vigentes estão definidos na
+[OpenAPI](../openapi.json).
 
 Entidade nova exige atualização do catálogo em código **e** do `CHECK` do banco
 no mesmo PR.
+
+## Transições de Status
+
+- Toda mudança de Status e seu evento de auditoria são gravados na mesma
+  transação. Uma tentativa negada não altera o Status.
+- Uma constraint trigger exige, no commit, exatamente um evento de auditoria
+  correspondente a cada mudança real de `requests.status_id` na mesma
+  transação.
+- Transições automáticas usam origem de sistema; ações humanas usam o ator da
+  sessão.
 
 ## Origens
 
@@ -53,15 +55,21 @@ no mesmo PR.
 - A exclusão na Conversa é lógica: a linha da Mensagem e o anexo permanecem, mas
   a Conversa e o acompanhamento público não devolvem o conteúdo removido.
 - Leitura, entrega, “digitando” e Notificações não geram evento de Auditoria.
-
-## Consulta
-
-- Administrador e Visualizador leem a listagem administrativa; Analista lê a
-  trilha de uma solicitação apenas se for responsável (triagem ou mapeamento).
-- A listagem administrativa filtra por entidade e por solicitação; a trilha por
-  protocolo inclui os eventos da Conversa.
 - A Auditoria da Conversa é interna: o Solicitante não lê. O acesso usa
   `audit:read` + custódia, sem chave nova.
+
+## Reconstrução de tempo por Status
+
+A reconstrução falha se a trilha for inválida ou não terminar no Status atual
+persistido. As regras de domínio estão em
+[`status-time.md`](status-time.md); o formato e o acesso estão na
+[OpenAPI](../openapi.json).
+
+- A listagem administrativa exige `audit:read`; a Linha do tempo de uma
+  solicitação exige `request:read` + Custódia do Responsável da triagem **ou**
+  do Designado do mapeamento corrente.
+- A listagem administrativa filtra por entidade e por solicitação; a trilha por
+  protocolo inclui os eventos da Conversa.
 - A listagem é ordenada do evento mais recente para o mais antigo.
 - Respostas administrativas não devem ser armazenadas por navegador ou
   intermediários.

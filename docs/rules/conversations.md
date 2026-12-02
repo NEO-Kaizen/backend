@@ -19,7 +19,7 @@ não se confunde com **Canal**, que é entrega de Notificação.
   outros dados internos.
 - A Conversa é auditada, mas não entra na Linha do tempo. O conteúdo original de
   Mensagens editadas ou removidas fica na Auditoria. Ver
-  [`../adr/0006-conversa-auditavel.md`](../adr/0006-conversa-auditavel.md).
+  [`../adr/0011-conversa-auditavel.md`](../adr/0011-conversa-auditavel.md).
 - A Conversa não substitui a Pendência: a Pendência continua sendo o pedido
   estruturado, por item, com revisão do Responsável.
 
@@ -157,7 +157,7 @@ Em resumo:
 
 ## Tempo real e leitura
 
-Ver [`../adr/0007-tempo-real-da-conversa.md`](../adr/0007-tempo-real-da-conversa.md)
+Ver [`../adr/0012-tempo-real-da-conversa.md`](../adr/0012-tempo-real-da-conversa.md)
 para a decisão de transporte.
 
 - Autenticado: WebSocket da Conversa para nova Mensagem, digitando, entrega,
@@ -190,7 +190,7 @@ para a decisão de transporte.
   snapshot do texto, dos anexos e das Referências. O original de uma Mensagem
   editada ou removida é recuperável na Auditoria; a Conversa mostra o estado
   atual ou o marcador. Ver
-  [`../adr/0006-conversa-auditavel.md`](../adr/0006-conversa-auditavel.md).
+  [`../adr/0011-conversa-auditavel.md`](../adr/0011-conversa-auditavel.md).
 - Leitura, entrega, “digitando” e Notificações não entram na Auditoria.
 - A Auditoria da Conversa é lida pela trilha existente, filtrada por solicitação,
   com `audit:read` + custódia. O Solicitante não lê a Auditoria; não há aba

@@ -34,6 +34,7 @@ OpenAPI deve ser corrigida se descrever o comportamento errado.
 | [`reports.md`](reports.md)                             | Dashboard, métricas e exportação CSV                          |
 | [`notifications.md`](notifications.md)                 | Eventos, audiência, allowlist e entrega SSE                   |
 | [`public-tracking.md`](public-tracking.md)             | Modo de acesso, identidade do solicitante e anti-enumeração   |
+| [`request-search.md`](request-search.md)               | Busca por conteúdo, filtros de data/departamento e ordenação  |
 
 ## Decisões pendentes
 
@@ -43,7 +44,7 @@ vez de inventar uma regra nova:
 
 - `free` como destino de conclusão de triagem/mapeamento (hoje só
   `conclusion_only` é aceito).
-- Gestor como Responsável (hoje só `analista` é atribuível).
+- Perfil de leitura como Responsável (só perfis com flag de Atribuibilidade são designáveis).
 - Identificador público do responsável (`professional_id` × `user_id`).
 - Código único para erro de validação (`400` × `422`).
 - Escopo de autoatendimento de `PUT /users/me`.

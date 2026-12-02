@@ -142,12 +142,15 @@ export interface PortalStatus {
   isCore: boolean;
   isPublic: boolean;
   isTerminal: boolean;
+  readonly isPaused: boolean;
   triageMode: StatusMode;
   mappingMode: StatusMode;
   isRestricted: boolean;
   tone: StatusTone;
   isActive: boolean;
 }
+
+export type PortalStatusPatch = Omit<PortalStatus, "isPaused">;
 
 // Critérios fixos de priorização (allowlist das chaves aceitas).
 export const PRIORITIZATION_CRITERIA = [
@@ -182,6 +185,13 @@ export interface PortalConfig {
   prioritizationWeights: PrioritizationWeights;
 }
 
+/**
+ * Resposta de `GET /portal-config/sections`: a mesma projeção da configuração,
+ * recortada pelas chaves de leitura da seção. Membro ausente = seção que o ator
+ * não pode ler (contrato RBAC § 7).
+ */
+export type PortalSections = Partial<PortalConfig>;
+
 export type AccessSection = Pick<PortalConfig, "solicitationMode">;
 export type IdentitySection = Pick<PortalConfig, "platformName" | "protocolMask">;
 export type ThemeSection = Pick<PortalConfig, "theme">;
@@ -207,6 +217,7 @@ export interface StatusRow {
   is_core: boolean;
   is_restricted: boolean;
   is_terminal: boolean;
+  is_paused: boolean;
   triage_mode: StatusMode;
   mapping_mode: StatusMode;
   tone: StatusTone;

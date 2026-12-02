@@ -1,56 +1,186 @@
 import { randomUUID } from "node:crypto";
 import db from "../../../database/conection.ts";
 import { recordAudit } from "../../../shared/audit/auditLogger.ts";
+import { recordAccessDeniedAttempt } from "../../../shared/audit/accessDenied.ts";
+import {
+  hasAdministrativeAuditOrigin,
+  hasPermissionCustody,
+} from "../../../shared/access/custody.ts";
+import type { PermissionKey } from "../../../shared/catalog/permissionCatalog.ts";
 import { AppError } from "../../../shared/errors/AppError.ts";
 import { ValidationError } from "../../../shared/errors/ValidationError.ts";
+import type { CommittedNotification } from "../../../shared/notifications/emitNotification.ts";
+import { publishCommittedNotifications } from "../../../shared/notifications/notificationEmitter.ts";
+import {
+  emitStatusChangedNotification,
+  type StatusTarget,
+} from "../../../shared/notifications/statusChangedNotification.ts";
+import { lockRequestForWrite } from "../requests.repository.ts";
 import type { CreateTriagePayload, TriageAssessment } from "./triage.schema.ts";
+import type { NamedPermissionActor } from "../../../shared/access/permissionActor.ts";
 import * as repository from "./triage.repository.ts";
+import type { RequestContextRow, StatusRow } from "./triage.repository.ts";
 
-interface Actor {
-  id: number;
-  email: string;
-  name: string;
-  role: string;
+/** Custódia de escrita da Triagem: user_id ligado a `requests.professional_id` (§5 RBAC). */
+function hasTriageWriteCustody(
+  actor: NamedPermissionActor,
+  assigneeUserId: number | null,
+): boolean {
+  return hasPermissionCustody(
+    actor.permissions,
+    "triage:write",
+    { userId: actor.id, email: actor.email },
+    [assigneeUserId],
+  );
 }
 
-function isAdminOrAssignee(actor: Actor, assigneeUserId: number | null): boolean {
-  if (actor.role === "Administrador") return true;
-  if (assigneeUserId === null) return false;
-  return assigneeUserId === actor.id;
+/** Leitura da Triagem vale para o Responsável da triagem ou do mapeamento corrente. */
+function hasTriageReadCustody(actor: NamedPermissionActor, request: RequestContextRow): boolean {
+  return hasPermissionCustody(
+    actor.permissions,
+    "triage:read",
+    { userId: actor.id, email: actor.email },
+    [request.assignee_user_id, request.mapping_assignee_user_id],
+  );
 }
 
-async function recordTriageAccessDenied(
+function recordTriageAccessDenied(
   protocol: string,
-  actor: Actor,
+  actor: NamedPermissionActor,
   ipAddress: string | undefined,
   detail: string,
+  deniedPermissionKeys: readonly PermissionKey[],
 ): Promise<void> {
-  await db.transaction(async (trx) => {
-    await recordAudit(trx, {
+  return recordAccessDeniedAttempt({
+    entityType: "request",
+    entityId: protocol,
+    userId: actor.id,
+    note: `Triagem negada: ${detail}`,
+    ipAddress,
+    deniedPermissionKeys,
+  });
+}
+
+interface CommitTriageDecisionInput {
+  protocol: string;
+  request: RequestContextRow;
+  triage: TriageAssessment;
+  categoryId: number | null;
+  exitStatus: StatusRow;
+  actor: NamedPermissionActor;
+  ipAddress?: string;
+}
+
+/**
+ * Persiste o veredito da Triagem, a transição de Status, a auditoria e a
+ * Notificação na mesma transação; devolve as Notificações gravadas para o
+ * aviso pós-commit.
+ */
+async function commitTriageDecision(
+  input: CommitTriageDecisionInput,
+): Promise<CommittedNotification[]> {
+  const { protocol, request, triage, categoryId, exitStatus, actor, ipAddress } = input;
+
+  return db.transaction(async (trx) => {
+    const current = await lockRequestForWrite(trx, request.request_id);
+    if (
+      !current ||
+      current.status_id !== request.status_id ||
+      current.reopen_ref !== request.reopen_ref ||
+      current.professional_id !== request.professional_id
+    ) {
+      throw new AppError("Ciclo ou custódia da solicitação mudou.", 409, "request_triage_conflict");
+    }
+    await repository.insertTriage(request.request_id, triage, trx);
+    await repository.applyRequestOutcome({
+      protocol,
+      categoryId,
+      statusId: exitStatus.status_id,
+      isStatusPublic: exitStatus.isPublic,
+      lastTechnicalMessage: triage.lastTechnicalMessage,
+      expectedStatusId: request.status_id,
+      updatedBy: actor.email,
+      trx,
+    });
+
+    const triageAuditId = await recordAudit(trx, {
       entityType: "request",
-      actionType: "request.access_denied",
       entityId: protocol,
+      actionType: "request.triage",
       userId: actor.id,
-      previousValue: null,
-      newValue: null,
-      note: `Triagem negada: ${detail}`,
+      previousValue: JSON.stringify({
+        status: request.status_name,
+        category: request.category_name,
+      }),
+      newValue: JSON.stringify({
+        triageId: triage.id,
+        exitStatus: triage.exitStatus,
+        status: exitStatus.name,
+      }),
+      // `note` = justificativa interna (conclusão da triagem); o retorno
+      // público só é persistido quando o status de saída é público.
+      note: triage.conclusionJustification,
+      lastTechnicalMessage: exitStatus.isPublic ? triage.lastTechnicalMessage : null,
       ipAddress,
-      changeOrigin: "system",
+      changeOrigin: hasAdministrativeAuditOrigin(actor.permissions) ? "admin" : "internal",
+    });
+
+    // Liberação automática do responsável na conclusão da triagem. Evento só
+    // quando havia vínculo; `previousValue` segue a convenção de
+    // `request.unassign` (user_id do responsável anterior). Origem `system`.
+    if (request.professional_id !== null) {
+      await recordAudit(trx, {
+        entityType: "request",
+        entityId: protocol,
+        actionType: "request.unassign",
+        userId: actor.id,
+        previousValue: request.assignee_user_id === null ? null : String(request.assignee_user_id),
+        newValue: null,
+        ipAddress,
+        changeOrigin: "system",
+      });
+    }
+
+    const statusTarget: StatusTarget = {
+      statusId: exitStatus.status_id,
+      isPublic: exitStatus.isPublic,
+      // A query de `resolveExitStatus` garante `is_restricted=false`; o valor
+      // projetado evita que a regra de audiência dependa de um literal.
+      isRestricted: exitStatus.isRestricted,
+    };
+
+    // A mudança efetiva e a elegibilidade (público e não restrito) são
+    // decididas por `emitStatusChangedNotification`.
+    return emitStatusChangedNotification(trx, {
+      source: "triage_verdict",
+      auditId: triageAuditId,
+      requestId: request.request_id,
+      protocol: request.protocol,
+      title: request.title,
+      newStatus: exitStatus.name,
+      actorUserId: actor.id,
+      requesterUserId: request.requester_user_id,
+      previousStatusId: request.status_id,
+      targetStatus: statusTarget,
     });
   });
 }
 
-export async function getTriage(protocol: string, actor: Actor): Promise<TriageAssessment | null> {
+export async function getTriage(
+  protocol: string,
+  actor: NamedPermissionActor,
+  ipAddress?: string,
+): Promise<TriageAssessment | null> {
   const request = await repository.findRequestContext(protocol);
   if (!request) {
     throw new AppError("Protocolo não encontrado", 404);
   }
 
-  // Leitura: Gestor é read-only e pode consultar qualquer triagem; escrita
-  // (createTriage) segue restrita a Admin ou assignee.
-  const canAccess =
-    actor.role === "Gestor" || isAdminOrAssignee(actor, request.assignee_user_id ?? null);
+  const canAccess = hasTriageReadCustody(actor, request);
   if (!canAccess) {
+    await recordTriageAccessDenied(protocol, actor, ipAddress, "sem Custódia para ler a Triagem", [
+      "triage:read",
+    ]);
     throw new AppError("Acesso negado a esta solicitação", 403);
   }
 
@@ -60,7 +190,7 @@ export async function getTriage(protocol: string, actor: Actor): Promise<TriageA
 export async function createTriage(
   protocol: string,
   payload: CreateTriagePayload,
-  actor: Actor,
+  actor: NamedPermissionActor,
   ipAddress?: string,
 ): Promise<TriageAssessment> {
   const request = await repository.findRequestContext(protocol);
@@ -68,28 +198,31 @@ export async function createTriage(
     throw new AppError("Protocolo não encontrado", 404);
   }
 
-  // Priorizado (isRestricted) bloqueia triagem de não-Admin — inclusive
-  // assignee → movimentação de/r para Priorizado só via `PATCH /status` com
-  // bypass Admin (ver `docs/rules/requests-lifecycle.md`). Fluxo encerrado
-  // (isTerminal) não reabre.
+  // Status terminal não reabre o fluxo.
   if (request.status_is_terminal) {
     throw new AppError("Solicitação encerrada.", 422);
   }
 
-  if (request.status_is_restricted && actor.role !== "Administrador") {
-    await recordTriageAccessDenied(protocol, actor, ipAddress, "solicitação priorizada");
+  // O bypass administrativo vigente exige `request:status_override` global;
+  // a Custódia de `triage:write` ainda é checada separadamente.
+  if (request.status_is_restricted && !hasAdministrativeAuditOrigin(actor.permissions)) {
+    await recordTriageAccessDenied(protocol, actor, ipAddress, "solicitação em Status restrito", [
+      "request:status_override",
+    ]);
     throw new AppError(
-      "Ação restrita ao Administrador ou ao Analista responsável pela demanda.",
+      "A Triagem não pode ser registrada enquanto a solicitação estiver em status restrito.",
       403,
       "INSUFFICIENT_ROLE_PERMISSIONS",
     );
   }
 
-  const canAccess = isAdminOrAssignee(actor, request.assignee_user_id ?? null);
+  const canAccess = hasTriageWriteCustody(actor, request.assignee_user_id ?? null);
   if (!canAccess) {
-    await recordTriageAccessDenied(protocol, actor, ipAddress, "sem custódia da solicitação");
+    await recordTriageAccessDenied(protocol, actor, ipAddress, "sem Custódia da solicitação", [
+      "triage:write",
+    ]);
     throw new AppError(
-      "Ação restrita ao Administrador ou ao Analista responsável pela demanda.",
+      "Você não tem permissão ou Custódia para registrar a Triagem.",
       403,
       "INSUFFICIENT_ROLE_PERMISSIONS",
     );
@@ -158,27 +291,17 @@ export async function createTriage(
         : null,
   };
 
-  await repository.saveTriageDecision(
+  const committedNotifications = await commitTriageDecision({
     protocol,
-    request.request_id,
+    request,
     triage,
     categoryId,
-    exitStatus.status_id,
-    exitStatus.isPublic,
-    triage.lastTechnicalMessage,
-    request.status_id,
-    actor.email,
-    { professionalId: request.professional_id, userId: request.assignee_user_id },
-    {
-      actorId: actor.id,
-      previousStatus: request.status_name,
-      previousCategory: request.category_name,
-      nextStatus: exitStatus.name,
-      justification: triage.conclusionJustification,
-      ipAddress,
-      changeOrigin: actor.role === "Administrador" ? "admin" : "internal",
-    },
-  );
+    exitStatus,
+    actor,
+    ipAddress,
+  });
+
+  publishCommittedNotifications(committedNotifications);
 
   return triage;
 }

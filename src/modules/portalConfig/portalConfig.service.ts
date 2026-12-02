@@ -1,15 +1,20 @@
 import { AppError } from "../../shared/errors/AppError.ts";
 import { recordAudit } from "../../shared/audit/auditLogger.ts";
+import { PORTAL_SECTION_READ_KEY } from "../../shared/access/portalSections.ts";
 import { canonicalJson } from "../../shared/utils/json.ts";
 import db from "../../database/conection.ts";
+import type { Knex } from "knex";
+import type { EffectivePermission } from "../../shared/catalog/permissionCatalog.ts";
 import type {
   AccessSection,
   AssetsSection,
   CategoriesSection,
   IdentitySection,
+  PortalSections,
   PortalAssetsPatch,
   PortalCategory,
   PortalStatus,
+  PortalStatusPatch,
   PrioritizationWeights,
   PrioritizationWeightsSection,
   SolicitationMode,
@@ -22,6 +27,11 @@ import { CORE_STATUS_IDS } from "../../shared/types/portalConfig.ts";
 import type { SystemSettingsRow } from "../../shared/types/systemSettings.ts";
 import { themeFromRow, themeToColumns } from "./portalConfig.mappers.ts";
 import * as repository from "./portalConfig.repository.ts";
+import {
+  getCachedPortalConfig,
+  invalidatePortalAccessCache,
+  invalidatePortalConfigCache,
+} from "./portalConfig.cache.ts";
 import type { PortalConfigResponse } from "../DTOs/portalConfig/PortalConfigResponse.dto.ts";
 
 // ---------------------------------------------------------------------------
@@ -51,6 +61,7 @@ function statusToPortal(st: StatusRow): PortalStatus {
     isCore: st.is_core ?? false,
     isPublic: st.is_public ?? false,
     isTerminal: st.is_terminal ?? false,
+    isPaused: st.is_paused,
     triageMode: st.triage_mode ?? "none",
     mappingMode: st.mapping_mode ?? "none",
     isRestricted: st.is_restricted ?? false,
@@ -60,10 +71,58 @@ function statusToPortal(st: StatusRow): PortalStatus {
 }
 
 // ---------------------------------------------------------------------------
+// R0 — GET /portal-config/sections (seções legíveis, por chave)
+// ---------------------------------------------------------------------------
+
+/**
+ * Projeção consolidada recortada pelas seções que o ator pode ler. Cada seção
+ * exige a própria chave de leitura (RBAC § 3.7); a projeção pública de
+ * `GET /portal-config` permanece sem chave.
+ */
+export async function getReadableSections(
+  permissions: readonly EffectivePermission[],
+): Promise<PortalSections> {
+  const readableKeys = new Set(permissions.map((permission) => permission.key));
+  const config = await getPortalConfig();
+  const response: PortalSections = {};
+
+  if (readableKeys.has(PORTAL_SECTION_READ_KEY.portalSetting)) {
+    response.platformName = config.platformName;
+    response.solicitationMode = config.solicitationMode;
+    response.protocolMask = config.protocolMask;
+  }
+
+  // A chave de tema cobre tema e assets (RBAC § 3.7).
+  if (readableKeys.has(PORTAL_SECTION_READ_KEY.theme)) {
+    response.theme = config.theme;
+    response.assets = config.assets;
+  }
+
+  if (readableKeys.has(PORTAL_SECTION_READ_KEY.category)) {
+    response.categories = config.categories;
+  }
+
+  if (readableKeys.has(PORTAL_SECTION_READ_KEY.status)) {
+    response.statuses = config.statuses;
+  }
+
+  if (readableKeys.has(PORTAL_SECTION_READ_KEY.prioritizationConfig)) {
+    response.prioritizationWeights = config.prioritizationWeights;
+  }
+
+  return response;
+}
+
+// ---------------------------------------------------------------------------
 // R1 — GET /portal-config (público)
 // ---------------------------------------------------------------------------
 
 export async function getPortalConfig(): Promise<PortalConfigResponse> {
+  return getCachedPortalConfig(loadPortalConfig);
+}
+
+/** Composição fresca — só executada quando a chave `portal:config` não está em cache. */
+async function loadPortalConfig(): Promise<PortalConfigResponse> {
   const [settings, themeRow, categories, statuses, criteria] = await Promise.all([
     repository.getSettingsRow(),
     repository.getThemeRow(),
@@ -96,6 +155,20 @@ export async function getPortalConfig(): Promise<PortalConfigResponse> {
   };
 }
 
+/**
+ * Executa a escrita em transação e só invalida o cache depois do commit. A
+ * invalidação nunca roda dentro da transação: um rollback não pode descartar
+ * entradas que continuam válidas.
+ */
+async function runPortalWrite<T>(
+  operation: (trx: Knex.Transaction) => Promise<T>,
+  invalidate: () => void = invalidatePortalConfigCache,
+): Promise<T> {
+  const result = await db.transaction(operation);
+  invalidate();
+  return result;
+}
+
 // ---------------------------------------------------------------------------
 // R2 — PATCH /portal-config/access
 // ---------------------------------------------------------------------------
@@ -104,7 +177,7 @@ export async function updateAccess(
   solicitationMode: SolicitationMode,
   userId: number,
 ): Promise<AccessSection> {
-  return db.transaction(async (trx) => {
+  return runPortalWrite(async (trx) => {
     await repository.lockSettings(trx);
 
     const settings = await repository.getSettingsRow(trx);
@@ -122,7 +195,7 @@ export async function updateAccess(
     });
 
     return { solicitationMode };
-  });
+  }, invalidatePortalAccessCache);
 }
 
 // ---------------------------------------------------------------------------
@@ -133,7 +206,7 @@ export async function updateIdentity(
   fields: { platformName?: string; protocolMask?: string },
   userId: number,
 ): Promise<IdentitySection> {
-  return db.transaction(async (trx) => {
+  return runPortalWrite(async (trx) => {
     await repository.lockSettings(trx);
 
     const settings = await repository.getSettingsRow(trx);
@@ -171,7 +244,7 @@ export async function updateTheme(
   themeSection: ThemeSection,
   userId: number,
 ): Promise<ThemeSection> {
-  return db.transaction(async (trx) => {
+  return runPortalWrite(async (trx) => {
     await repository.lockSettings(trx);
     await repository.lockTheme(trx);
 
@@ -202,7 +275,7 @@ export async function updateAssetsUrl(
   patch: PortalAssetsPatch,
   userId: number,
 ): Promise<AssetsSection> {
-  return db.transaction(async (trx) => {
+  return runPortalWrite(async (trx) => {
     await repository.lockSettings(trx);
 
     const settings = await repository.getSettingsRow(trx);
@@ -234,7 +307,7 @@ export async function updateCategories(
   categories: PortalCategory[],
   userId: number,
 ): Promise<CategoriesSection> {
-  return db.transaction(async (trx) => {
+  return runPortalWrite(async (trx) => {
     await repository.lockSettings(trx);
 
     const prevRows = await repository.listCategories(trx);
@@ -265,10 +338,10 @@ export async function updateCategories(
 // ---------------------------------------------------------------------------
 
 export async function updateStatuses(
-  statuses: PortalStatus[],
+  statuses: PortalStatusPatch[],
   userId: number,
 ): Promise<StatusesSection> {
-  return db.transaction(async (trx) => {
+  return runPortalWrite(async (trx) => {
     await repository.lockSettings(trx);
 
     const prevRows = await repository.listStatuses(trx);
@@ -343,7 +416,12 @@ export async function updateStatuses(
       newValue: canonicalJson(statuses),
     });
 
-    return { statuses };
+    return {
+      statuses: statuses.map((status) => ({
+        ...status,
+        isPaused: prevById.get(status.id)?.is_paused ?? false,
+      })),
+    };
   });
 }
 
@@ -355,7 +433,7 @@ export async function updateCriteriaWeights(
   weights: PrioritizationWeights,
   userId: number,
 ): Promise<PrioritizationWeightsSection> {
-  return db.transaction(async (trx) => {
+  return runPortalWrite(async (trx) => {
     await repository.lockSettings(trx);
 
     const prevRows = await repository.listCriteria(trx);

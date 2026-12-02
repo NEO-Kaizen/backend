@@ -1,4 +1,11 @@
-import { searchParam } from "../components/parameters.ts";
+import {
+  createdFromParam,
+  createdToParam,
+  departmentParam,
+  searchParam,
+  sortByParam,
+  sortOrderParam,
+} from "../components/parameters.ts";
 import { error, json } from "../components/responses.ts";
 
 export default {
@@ -7,7 +14,7 @@ export default {
       tags: ["Relatórios"],
       summary: "Relatório do dashboard",
       description:
-        "Agregados das solicitações para o dashboard gerencial. Gestor e Administrador. " +
+        "Agregados das solicitações para o dashboard gerencial. Exige `reports:read`. " +
         "`open` = status não terminal; `closed` = terminal; `overdue` = aberta com prazo desejado vencido; `unassigned` = aberta sem responsável de triagem.",
       operationId: "getDashboard",
       security: [{ cookieAuth: [] }],
@@ -61,7 +68,7 @@ export default {
         "200": { description: "Dados do dashboard.", ...json("DashboardResponse") },
         "400": error("Filtro inválido ou intervalo invertido."),
         "401": error("Sem sessão ou token inválido."),
-        "403": error("Perfil sem acesso (Gestor ou Administrador)."),
+        "403": error("Sem `reports:read`."),
       },
     },
   },
@@ -71,15 +78,17 @@ export default {
       tags: ["Relatórios"],
       summary: "Exportar solicitações em CSV",
       description:
-        "Exporta todas as solicitações correspondentes aos filtros (sem paginação). Gestor e Administrador.\n\n" +
+        "Exporta todas as solicitações correspondentes aos filtros (sem paginação). Exige `queue:export` + Custódia.\n\n" +
         "**Formato:** `text/csv; charset=utf-8`, UTF-8 com BOM, separador `;`, CRLF, campos entre aspas quando necessário. " +
         "Valores iniciados por `=`, `+`, `-` ou `@` são prefixados com `'` para neutralizar fórmulas de planilha. " +
         "Arquivo `solicitacoes-AAAA-MM-DD.csv` com `Content-Disposition: attachment`, `Cache-Control: no-store` e `X-Content-Type-Options: nosniff`.\n\n" +
         "**Colunas:** Protocolo; Data de Abertura; Área; Processo; Categoria; Status; Prioridade; Responsável; " +
         "Data de Mapeamento; Data da Última Atualização; Resultado da Triagem; Data de Conclusão. " +
-        "Datas no fuso `America/Sao_Paulo`.\n\n" +
+        "Datas nas colunas do CSV no fuso `America/Sao_Paulo`; os filtros `createdFrom`/`createdTo` usam UTC.\n\n" +
         "`status` é o nome exato do Status; `priority=nenhum` filtra prioridade nula; `assigneeId` aceita UUID, `user_id` numérico ou `unassigned`; " +
-        "`unassigned=true` não pode ser combinado com `assigneeId` diferente de `unassigned`.",
+        "`unassigned=true` não pode ser combinado com `assigneeId` diferente de `unassigned`. " +
+        "`createdFrom`/`createdTo` filtram a abertura em UTC (inclusivo nas duas pontas) e `department` filtra o departamento do solicitante; " +
+        "todos são combináveis com `search`. A ordenação é aplicada após os filtros, com o mesmo `sortBy`/`sortOrder` da fila.",
       operationId: "exportRequestsCsv",
       security: [{ cookieAuth: [] }],
       parameters: [
@@ -108,6 +117,11 @@ export default {
           required: false,
           schema: { type: "string", enum: ["true", "1", "false", "0"] },
         },
+        createdFromParam,
+        createdToParam,
+        departmentParam,
+        sortByParam,
+        sortOrderParam,
       ],
       responses: {
         "200": {
@@ -132,7 +146,7 @@ export default {
         },
         "400": error("Filtros inválidos."),
         "401": error("Sem sessão ou token inválido."),
-        "403": error("Perfil sem acesso (Gestor ou Administrador)."),
+        "403": error("Sem `queue:export` ou Custódia da linha."),
       },
     },
   },

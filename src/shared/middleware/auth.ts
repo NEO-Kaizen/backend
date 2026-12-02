@@ -3,8 +3,7 @@ import type { NextFunction, Request, Response } from "express";
 import { AppError } from "../errors/AppError.ts";
 import { verifyToken, type TokenPayload } from "../utils/jwtUtil.ts";
 import Config from "../../configs.ts";
-import { getAuthState } from "../../modules/auth/auth.repository.ts";
-import { resolveRole } from "../utils/roleUtils.ts";
+import { getCachedAuthState } from "../../modules/auth/auth.cache.ts";
 
 const { JsonWebTokenError, NotBeforeError, TokenExpiredError } = jwt;
 const COOKIE_NAME = Config.COOKIE_NAME;
@@ -12,10 +11,14 @@ const COOKIE_NAME = Config.COOKIE_NAME;
 /**
  * Autenticação por cookie JWT (HttpOnly).
  *
- * Além de validar o token, consulta o estado do usuário e do perfil no banco
- * a cada request para que desativação (`users.is_active`, `profiles.is_active`)
- * e redefinição de senha (`must_change_password`) tenham efeito imediato sobre
- * sessões já emitidas — sem distinguir o motivo (anti-enumeração).
+ * Além de validar o token, consulta o estado do usuário e do perfil para que
+ * desativação (`users.is_active`, `profiles.is_active`) e redefinição de senha
+ * (`must_change_password`) tenham efeito sobre sessões já emitidas — sem
+ * distinguir o motivo (anti-enumeração).
+ *
+ * O estado vem de um cache em processo com TTL curto (ADR 0010); as escritas de
+ * conta invalidam a chave explicitamente, então na mesma instância a mudança é
+ * imediata e o TTL cobre apenas caminhos que não invalidaram.
  */
 export async function authMiddleware(
   req: Request,
@@ -32,7 +35,7 @@ export async function authMiddleware(
   try {
     const payload: TokenPayload = verifyToken(token);
 
-    const userState = await getAuthState(Number(payload.id));
+    const userState = await getCachedAuthState(Number(payload.id));
 
     if (!userState) {
       next(new AppError("Token inválido ou expirado", 401));
@@ -71,14 +74,14 @@ export async function authMiddleware(
       return;
     }
 
-    // O papel vem do banco a cada request — nunca do JWT. Assim, uma troca
-    // de perfil passa a valer imediatamente em todas as rotas protegidas por
-    // `requireRole`, mesmo com o cookie antigo ainda válido.
+    // Identidade e nome do Perfil vêm do estado cacheado (fonte: banco, ADR 0010)
+    // — nunca do JWT.
     req.user = {
       id: payload.id,
-      name: payload.name,
-      email: payload.email,
-      role: resolveRole(userState.profile_name),
+      name: userState.full_name,
+      email: userState.email,
+      profileId: String(userState.profile_id),
+      profileName: userState.profile_name,
     };
 
     req.authScope = scope;

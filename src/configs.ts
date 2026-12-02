@@ -11,6 +11,20 @@ function resolveProtocolFpeKey(): string {
   return "neo-kaizen-dev-protocol-key";
 }
 
+function positiveIntegerEnv(name: string, fallback: number): number {
+  const raw = process.env[name]?.trim();
+
+  if (!raw) return fallback;
+
+  const value = Number(raw);
+
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new Error(`A variável de ambiente ${name} deve ser um inteiro positivo.`);
+  }
+
+  return value;
+}
+
 const Config = {
   PORT: process.env.PORT ?? 3000,
   JWT_SECRET: process.env.JWT_SECRET,
@@ -23,7 +37,19 @@ const Config = {
   COOKIE_NAME: process.env.COOKIE_NAME ?? "session_id",
   UPLOAD_DIR: process.env.UPLOAD_DIR ?? "uploads",
   PROTOCOL_FPE_KEY: resolveProtocolFpeKey(),
+  /** Conta Admin Root — criada apenas pelo seed, nunca por rota (contrato RBAC § 4.2). */
+  ADMIN_ROOT_EMAIL: process.env.ADMIN_ROOT_EMAIL,
+  ADMIN_ROOT_PASSWORD: process.env.ADMIN_ROOT_PASSWORD,
+  ADMIN_ROOT_NAME: process.env.ADMIN_ROOT_NAME,
   SWAGGER_ENABLED: process.env.SWAGGER_ENABLED === "true",
+  /** Cache em processo (ADR 0010). `false` desliga sem mudar os call sites. */
+  CACHE_ENABLED: process.env.CACHE_ENABLED !== "false",
+  /** Janela de staleness do estado de autenticação (revogação/desativação). */
+  CACHE_TTL_AUTH_MS: positiveIntegerEnv("CACHE_TTL_AUTH_MS", 15_000),
+  /** Concessões por Perfil — mudam só por edição de Perfil. */
+  CACHE_TTL_RBAC_MS: positiveIntegerEnv("CACHE_TTL_RBAC_MS", 5 * 60_000),
+  /** Configuração pública do portal — invalidada em todo PATCH. */
+  CACHE_TTL_PORTAL_MS: positiveIntegerEnv("CACHE_TTL_PORTAL_MS", 5 * 60_000),
 };
 
 function jwtExpiryToMs(value: string): number {
