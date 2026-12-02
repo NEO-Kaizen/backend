@@ -146,10 +146,10 @@ async function resolveProfileGrants(profileId: number): Promise<readonly Effecti
   return buildEffectivePermissions(grants);
 }
 
-/** Conta do Perfil Admin Root: única, criada só pelo seed e fora de rota (§ 4.2). */
+/** Conta do Perfil Admin Root: única, criada só pelo bootstrap de ambiente e fora de rota (§ 4.2). */
 function throwRootAccountProtected(): never {
   throw new AppError(
-    "A conta Admin Root é criada apenas pelo seed e não pode ser gerenciada pelas rotas administrativas.",
+    "A conta Admin Root é criada apenas na configuração do ambiente e não pode ser gerenciada pelas rotas administrativas.",
     403,
     CODE_ROOT_ACCOUNT_PROTECTED,
   );

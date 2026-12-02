@@ -66,8 +66,9 @@ async function insertAnalystUser(
 beforeEach(async () => {
   await resetTestDb();
 
-  // A suíte `db` não roda o seed de composição dos Perfis base (014); as flags
-  // de Atribuibilidade são o que habilita a Extensão de profissional.
+  // A matriz de perfis base já é aplicada pela migration de dados; o update
+  // explicita as flags de Atribuibilidade que habilitam a Extensão de
+  // profissional neste cenário.
   await testDb("profiles")
     .where({ name: "Analista" })
     .update({ is_assignable_triage: true, is_assignable_mapping: true });

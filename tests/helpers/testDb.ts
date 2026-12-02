@@ -1,6 +1,7 @@
 import knex, { type Knex } from "knex";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
+import { applyBaseProfiles } from "../../src/bootstrap/baseProfiles.ts";
 import { hashPassword } from "../../src/shared/utils/passwordHandler.ts";
 import type { UserRow } from "../../src/shared/types/user.ts";
 
@@ -82,13 +83,13 @@ export const testDb = knex({
 
 /**
  * Sobe todas as migrations pendentes e os dados de referência que não são
- * criados por migration (criteria e priorities vivem nos seeds). Os seeds
- * usados aqui são idempotentes e não criam dados mutáveis.
+ * criados por migration (criteria e priorities vivem nos seeds). A matriz dos
+ * perfis base vem da migration de dados e não depende de seed.
  */
 export async function ensureMigrated(): Promise<void> {
   await testDb.migrate.latest();
 
-  for (const seed of ["002_criteria.js", "003_priorities.js", "014_base_profile_permissions.js"]) {
+  for (const seed of ["002_criteria.js", "003_priorities.js"]) {
     await testDb.seed.run({
       directory: resolve(ROOT_DIR, "seeds/requester_request"),
       specific: seed,
@@ -134,12 +135,9 @@ export async function resetTestDb(): Promise<void> {
   await testDb("profiles").update({ is_active: true });
 
   // Restaura a matriz de Permissões dos perfis base (idempotente) depois de
-  // testes que editem concessões/flags.
-  await testDb.seed.run({
-    directory: resolve(ROOT_DIR, "seeds/requester_request"),
-    specific: "014_base_profile_permissions.js",
-    extension: "js",
-  });
+  // testes que editem concessões/flags. A migration é a fonte do dado; o reset
+  // chama a mesma rotina para não depender de seed.
+  await applyBaseProfiles(testDb);
 }
 
 export async function closeTestDb(): Promise<void> {

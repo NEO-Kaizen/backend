@@ -8,7 +8,8 @@ import {
 
 /**
  * Matriz de referência dos cinco perfis base (§ 4.1 do contrato), consumida
- * pelo seed. Módulo de domínio puro: sem HTTP, sem banco e sem configuração.
+ * pela migration de dados. Módulo de domínio puro: sem HTTP, sem banco e sem
+ * configuração.
  */
 
 export interface BaseProfilePermission {
@@ -19,7 +20,7 @@ export interface BaseProfilePermission {
 export interface BaseProfile {
   /** Rótulo de exibição atual em `profiles.name`. */
   readonly profileName: string;
-  /** Marca de Perfil Admin Root — escrita exclusiva do seed (§ 4.2). */
+  /** Marca de Perfil Admin Root — escrita exclusiva do bootstrap de perfis (§ 4.2). */
   readonly isRoot: boolean;
   readonly isAssignableTriage: boolean;
   readonly isAssignableMapping: boolean;

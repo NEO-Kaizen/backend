@@ -8,9 +8,9 @@ num módulo de domínio puro (`src/shared/catalog/permissionCatalog.ts`), que
 descreve ordem de referência, tipo de custódia, vínculos aceitos, dependências,
 posse fixa e predicados de Atribuibilidade. A composição de cada Perfil —
 quais chaves e em que vínculo — vive no banco, na tabela `profile_permissions`
-(Perfil × chave × vínculo, única por Perfil + chave). O seed dos perfis base e a
-sessão (`GET /auth/me`) consomem o catálogo; não existe cópia paralela das
-chaves.
+(Perfil × chave × vínculo, única por Perfil + chave). A migration de dados dos
+perfis base e a sessão (`GET /auth/me`) consomem o catálogo; não existe cópia
+paralela das chaves.
 
 ## Alternativas consideradas
 
@@ -25,12 +25,11 @@ chaves.
 
 - Chave nova é sempre mudança de código, nunca configuração; a suíte contratual
   futura aponta direto para as funções puras do catálogo.
-- O seed dos perfis base **regrava** marca, flags e vínculos ao estado de
-  referência a cada execução (upsert por Perfil + chave). Quando o G1 (ticket 07)
-  tornar os Perfis base editáveis por `profile:manage`, essa decisão deve ser
-  revisada: re-rodar o seed passaria a reverter edições legítimas de composição.
-  Concessões existentes fora da matriz de referência não são removidas pelo seed
-  (os padrões pedem não apagar dados fora do escopo); a composição exata vale
-  para o que a matriz descreve.
+- A migration de dados dos perfis base **regrava** marca, flags e vínculos ao
+  estado de referência uma única vez por banco (upsert por Perfil + chave).
+  Como migrations não são reexecutadas, edições posteriores de composição não
+  são revertidas por ela. Concessões existentes fora da matriz de referência
+  não são removidas (os padrões pedem não apagar dados fora do escopo); a
+  composição exata vale para o que a matriz descreve.
 - O CHECK do banco cobre apenas o domínio do vínculo (`global`, `own`,
   `assigned`, `all`); a validade das chaves é do catálogo em código.

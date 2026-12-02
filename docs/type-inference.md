@@ -4,11 +4,11 @@
 
 ## Resumo
 
-- Arquivos-fonte analisados: **201**.
-- Tipos nomeados: **395** — 271 interfaces, 122 aliases `type`, 2 classes e 0 enums.
-- Declarações sem anotação explícita: **2371** — 1728 variáveis, 316 parâmetros e 327 retornos de funções/métodos.
+- Arquivos-fonte analisados: **203**.
+- Tipos nomeados: **399** — 275 interfaces, 122 aliases `type`, 2 classes e 0 enums.
+- Declarações sem anotação explícita: **2396** — 1749 variáveis, 318 parâmetros e 329 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **50**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
-- Arquivos com pelo menos uma declaração sem anotação: **153**; arquivos sem ocorrências são omitidos das seções 2 e 3.
+- Arquivos com pelo menos uma declaração sem anotação: **155**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
 ## Como interpretar
@@ -19,6 +19,44 @@
 - **Linhas:** referem-se ao estado do código no momento da geração. Como os números mudam a cada alteração em `src/`, valide com `npm run docs:types:check` antes de publicar mudanças de tipagem.
 
 ## 1. Tipos nomeados e suas definições
+
+### [src/bootstrap/adminRootAccount.ts](../src/bootstrap/adminRootAccount.ts)
+
+#### L9 — interface ProfileIdRow
+
+```ts
+interface ProfileIdRow {
+  profile_id: number;
+}
+```
+
+#### L13 — interface UserIdRow
+
+```ts
+interface UserIdRow {
+  user_id: number;
+}
+```
+
+#### L18 — interface AdminRootBootstrapInput
+
+```ts
+export interface AdminRootBootstrapInput {
+  readonly email?: string;
+  readonly password?: string;
+  readonly name?: string;
+}
+```
+
+### [src/bootstrap/baseProfiles.ts](../src/bootstrap/baseProfiles.ts)
+
+#### L8 — interface ProfileIdRow
+
+```ts
+interface ProfileIdRow {
+  profile_id: number;
+}
+```
 
 ### [src/docs/swagger.ts](../src/docs/swagger.ts)
 
@@ -2868,7 +2906,7 @@ interface ActorProfileRow {
 
 ### [src/shared/catalog/baseProfiles.ts](../src/shared/catalog/baseProfiles.ts)
 
-#### L14 — interface BaseProfilePermission
+#### L15 — interface BaseProfilePermission
 
 ```ts
 export interface BaseProfilePermission {
@@ -2877,13 +2915,13 @@ export interface BaseProfilePermission {
 }
 ```
 
-#### L19 — interface BaseProfile
+#### L20 — interface BaseProfile
 
 ```ts
 export interface BaseProfile {
   /** Rótulo de exibição atual em `profiles.name`. */
   readonly profileName: string;
-  /** Marca de Perfil Admin Root — escrita exclusiva do seed (§ 4.2). */
+  /** Marca de Perfil Admin Root — escrita exclusiva do bootstrap de perfis (§ 4.2). */
   readonly isRoot: boolean;
   readonly isAssignableTriage: boolean;
   readonly isAssignableMapping: boolean;
@@ -2891,7 +2929,7 @@ export interface BaseProfile {
 }
 ```
 
-#### L30 — alias CustodialPolicy
+#### L31 — alias CustodialPolicy
 
 ```ts
 type CustodialPolicy = Extract<Custody, "assigned" | "all">;
@@ -4579,6 +4617,37 @@ interface GroupedIssues {
 ### [src/app.ts](../src/app.ts)
 
 - L10 — variável: `app`
+
+### [src/bootstrap/adminRootAccount.ts](../src/bootstrap/adminRootAccount.ts)
+
+- L6 — variável: `LOG_PREFIX`
+- L7 — variável: `DEFAULT_ROOT_NAME`
+- L61 — variável: `email`
+- L62 — variável: `password`
+- L71 — variável: `rootProfile`
+- L90 — variável: `passwordHash`
+- L102 — variável: `error`
+
+### [src/bootstrap/baseProfiles.ts](../src/bootstrap/baseProfiles.ts)
+
+- L17 — variável: `profileId`
+- L34 — variável: `existing`
+- L47 — variável: `rootProfile`
+- L62 — variável: `inserted`
+- L77 — variável: `existing`
+- L95 — variável: `inserted`
+- L116 — parâmetro: `permission`
+- L116 — retorno da função: `<anônima>()`
+- L131 — variável: `grants`
+- L139 — parâmetro: `grant`
+- L139 — retorno da função: `<anônima>()`
+- L139 — variável: `persisted`
+- L141 — variável: `permission`
+- L168 — variável: `profileIdByName`
+- L170 — variável: `baseProfile`
+- L171 — variável: `profileId`
+- L178 — variável: `baseProfile`
+- L179 — variável: `profileId`
 
 ### [src/configs.ts](../src/configs.ts)
 
@@ -6857,10 +6926,10 @@ interface GroupedIssues {
 
 ### [src/server.ts](../src/server.ts)
 
-- L5 — variável: `PORT`
-- L8 — parâmetro: `e`
-- L8 — retorno da função: `<anônima>()`
-- L10 — retorno da função: `<anônima>()`
+- L6 — variável: `PORT`
+- L13 — parâmetro: `e`
+- L13 — retorno da função: `<anônima>()`
+- L15 — retorno da função: `<anônima>()`
 
 ### [src/shared/access/accountAuthority.ts](../src/shared/access/accountAuthority.ts)
 
@@ -6956,18 +7025,18 @@ interface GroupedIssues {
 
 ### [src/shared/catalog/baseProfiles.ts](../src/shared/catalog/baseProfiles.ts)
 
-- L33 — variável: `entry`
-- L47 — parâmetro: `key`
-- L47 — retorno da função: `<anônima>()`
-- L52 — parâmetro: `entry`
-- L52 — retorno da função: `<anônima>()`
-- L147 — parâmetro: `profile`
-- L147 — retorno da função: `<anônima>()`
-- L147 — variável: `rootProfiles`
-- L153 — variável: `seenNames`
-- L155 — variável: `profile`
-- L161 — variável: `seenKeys`
-- L163 — variável: `grant`
+- L34 — variável: `entry`
+- L48 — parâmetro: `key`
+- L48 — retorno da função: `<anônima>()`
+- L53 — parâmetro: `entry`
+- L53 — retorno da função: `<anônima>()`
+- L148 — parâmetro: `profile`
+- L148 — retorno da função: `<anônima>()`
+- L148 — variável: `rootProfiles`
+- L154 — variável: `seenNames`
+- L156 — variável: `profile`
+- L162 — variável: `seenKeys`
+- L164 — variável: `grant`
 
 ### [src/shared/catalog/fieldCatalog.ts](../src/shared/catalog/fieldCatalog.ts)
 
@@ -7493,7 +7562,7 @@ interface GroupedIssues {
 
 ### [src/server.ts](../src/server.ts)
 
-- L8 — parâmetro: `e`
+- L13 — parâmetro: `e`
 
 ### [src/shared/access/assignability.ts](../src/shared/access/assignability.ts)
 
