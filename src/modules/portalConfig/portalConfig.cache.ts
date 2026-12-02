@@ -2,7 +2,7 @@ import Config from "../../configs.ts";
 import { appCache } from "../../shared/cache/appCache.ts";
 import type { PortalSolicitationMode } from "../../shared/types/systemSettings.ts";
 import type { PortalConfigResponse } from "../DTOs/portalConfig/PortalConfigResponse.dto.ts";
-import * as repository from "./portalConfig.repository.ts";
+import { getSolicitationMode } from "./portalConfig.repository.ts";
 
 const PORTAL_MODE_KEY = "portal:mode";
 const PORTAL_CONFIG_KEY = "portal:config";
@@ -12,9 +12,7 @@ const PORTAL_CONFIG_KEY = "portal:config";
  * solicitação; invalidado em `PATCH /portal-config/access`.
  */
 export async function getCachedSolicitationMode(): Promise<PortalSolicitationMode> {
-  return appCache.getOrLoad(PORTAL_MODE_KEY, Config.CACHE_TTL_PORTAL_MS, () =>
-    repository.getSolicitationMode(),
-  );
+  return appCache.getOrLoad(PORTAL_MODE_KEY, Config.CACHE_TTL_PORTAL_MS, getSolicitationMode);
 }
 
 /**
@@ -27,8 +25,16 @@ export async function getCachedPortalConfig(
   return appCache.getOrLoad(PORTAL_CONFIG_KEY, Config.CACHE_TTL_PORTAL_MS, loader);
 }
 
-/** Invalida a projeção e o modo — chamado depois do commit de todo PATCH. */
+/** Invalida só a projeção — chamado depois do commit dos PATCH que não mudam o modo. */
 export function invalidatePortalConfigCache(): void {
   appCache.invalidate(PORTAL_CONFIG_KEY);
+}
+
+/**
+ * Invalida o modo e a projeção — só `PATCH /portal-config/access` muda a
+ * porta de entrada; as demais seções aparecem apenas na projeção.
+ */
+export function invalidatePortalAccessCache(): void {
+  invalidatePortalConfigCache();
   appCache.invalidate(PORTAL_MODE_KEY);
 }

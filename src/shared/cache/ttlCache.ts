@@ -18,12 +18,26 @@ export interface TtlCacheOptions {
   isEnabled?: () => boolean;
 }
 
+export interface GetOrLoadOptions<T> {
+  /**
+   * Decide se o resultado do loader pode entrar no cache. O default cacheia
+   * qualquer valor resolvido; use para representar ausência sem transformar
+   * um miss em hit (ex.: `auth:user:<id>` inexistente).
+   */
+  shouldCache?: (value: T) => boolean;
+}
+
 export interface TtlCache {
   /**
    * Devolve o valor em cache ou executa `loader` uma única vez para a chave.
    * Chamadas concorrentes para a mesma chave compartilham a mesma promise.
    */
-  getOrLoad<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promise<T>;
+  getOrLoad<T>(
+    key: string,
+    ttlMs: number,
+    loader: () => Promise<T>,
+    options?: GetOrLoadOptions<T>,
+  ): Promise<T>;
   /** Remove uma chave e invalida cargas em andamento que ainda não gravaram. */
   invalidate(key: string): void;
   /** Remove todas as chaves com o prefixo informado. */
@@ -58,7 +72,12 @@ export function createTtlCache(options: TtlCacheOptions = {}): TtlCache {
   }
 
   return {
-    async getOrLoad<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promise<T> {
+    async getOrLoad<T>(
+      key: string,
+      ttlMs: number,
+      loader: () => Promise<T>,
+      options?: GetOrLoadOptions<T>,
+    ): Promise<T> {
       if (!isEnabled() || !Number.isFinite(ttlMs) || ttlMs <= 0) {
         return loader();
       }
@@ -83,7 +102,9 @@ export function createTtlCache(options: TtlCacheOptions = {}): TtlCache {
       const startEpoch = epoch;
       const promise: Promise<T> = loader()
         .then((value) => {
-          if (epoch === startEpoch) {
+          const shouldCache = options?.shouldCache?.(value) ?? true;
+
+          if (epoch === startEpoch && shouldCache) {
             entries.set(key, { value, expiresAt: now() + ttlMs });
           }
 

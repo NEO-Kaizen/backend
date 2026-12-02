@@ -3,6 +3,7 @@ import { recordAudit } from "../../shared/audit/auditLogger.ts";
 import { PORTAL_SECTION_READ_KEY } from "../../shared/access/portalSections.ts";
 import { canonicalJson } from "../../shared/utils/json.ts";
 import db from "../../database/conection.ts";
+import type { Knex } from "knex";
 import type { EffectivePermission } from "../../shared/catalog/permissionCatalog.ts";
 import type {
   AccessSection,
@@ -26,7 +27,11 @@ import { CORE_STATUS_IDS } from "../../shared/types/portalConfig.ts";
 import type { SystemSettingsRow } from "../../shared/types/systemSettings.ts";
 import { themeFromRow, themeToColumns } from "./portalConfig.mappers.ts";
 import * as repository from "./portalConfig.repository.ts";
-import { getCachedPortalConfig, invalidatePortalConfigCache } from "./portalConfig.cache.ts";
+import {
+  getCachedPortalConfig,
+  invalidatePortalAccessCache,
+  invalidatePortalConfigCache,
+} from "./portalConfig.cache.ts";
 import type { PortalConfigResponse } from "../DTOs/portalConfig/PortalConfigResponse.dto.ts";
 
 // ---------------------------------------------------------------------------
@@ -150,6 +155,20 @@ async function loadPortalConfig(): Promise<PortalConfigResponse> {
   };
 }
 
+/**
+ * Executa a escrita em transação e só invalida o cache depois do commit. A
+ * invalidação nunca roda dentro da transação: um rollback não pode descartar
+ * entradas que continuam válidas.
+ */
+async function runPortalWrite<T>(
+  operation: (trx: Knex.Transaction) => Promise<T>,
+  invalidate: () => void = invalidatePortalConfigCache,
+): Promise<T> {
+  const result = await db.transaction(operation);
+  invalidate();
+  return result;
+}
+
 // ---------------------------------------------------------------------------
 // R2 — PATCH /portal-config/access
 // ---------------------------------------------------------------------------
@@ -158,7 +177,7 @@ export async function updateAccess(
   solicitationMode: SolicitationMode,
   userId: number,
 ): Promise<AccessSection> {
-  const result = await db.transaction(async (trx) => {
+  return runPortalWrite(async (trx) => {
     await repository.lockSettings(trx);
 
     const settings = await repository.getSettingsRow(trx);
@@ -176,11 +195,7 @@ export async function updateAccess(
     });
 
     return { solicitationMode };
-  });
-
-  invalidatePortalConfigCache();
-
-  return result;
+  }, invalidatePortalAccessCache);
 }
 
 // ---------------------------------------------------------------------------
@@ -191,7 +206,7 @@ export async function updateIdentity(
   fields: { platformName?: string; protocolMask?: string },
   userId: number,
 ): Promise<IdentitySection> {
-  const result = await db.transaction(async (trx) => {
+  return runPortalWrite(async (trx) => {
     await repository.lockSettings(trx);
 
     const settings = await repository.getSettingsRow(trx);
@@ -219,10 +234,6 @@ export async function updateIdentity(
 
     return newValue;
   });
-
-  invalidatePortalConfigCache();
-
-  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -233,7 +244,7 @@ export async function updateTheme(
   themeSection: ThemeSection,
   userId: number,
 ): Promise<ThemeSection> {
-  const result = await db.transaction(async (trx) => {
+  return runPortalWrite(async (trx) => {
     await repository.lockSettings(trx);
     await repository.lockTheme(trx);
 
@@ -254,10 +265,6 @@ export async function updateTheme(
 
     return themeSection;
   });
-
-  invalidatePortalConfigCache();
-
-  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -268,7 +275,7 @@ export async function updateAssetsUrl(
   patch: PortalAssetsPatch,
   userId: number,
 ): Promise<AssetsSection> {
-  const result = await db.transaction(async (trx) => {
+  return runPortalWrite(async (trx) => {
     await repository.lockSettings(trx);
 
     const settings = await repository.getSettingsRow(trx);
@@ -290,10 +297,6 @@ export async function updateAssetsUrl(
 
     return newValue;
   });
-
-  invalidatePortalConfigCache();
-
-  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -304,7 +307,7 @@ export async function updateCategories(
   categories: PortalCategory[],
   userId: number,
 ): Promise<CategoriesSection> {
-  const result = await db.transaction(async (trx) => {
+  return runPortalWrite(async (trx) => {
     await repository.lockSettings(trx);
 
     const prevRows = await repository.listCategories(trx);
@@ -328,10 +331,6 @@ export async function updateCategories(
 
     return { categories };
   });
-
-  invalidatePortalConfigCache();
-
-  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -342,7 +341,7 @@ export async function updateStatuses(
   statuses: PortalStatusPatch[],
   userId: number,
 ): Promise<StatusesSection> {
-  const result = await db.transaction(async (trx) => {
+  return runPortalWrite(async (trx) => {
     await repository.lockSettings(trx);
 
     const prevRows = await repository.listStatuses(trx);
@@ -424,10 +423,6 @@ export async function updateStatuses(
       })),
     };
   });
-
-  invalidatePortalConfigCache();
-
-  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -438,7 +433,7 @@ export async function updateCriteriaWeights(
   weights: PrioritizationWeights,
   userId: number,
 ): Promise<PrioritizationWeightsSection> {
-  const result = await db.transaction(async (trx) => {
+  return runPortalWrite(async (trx) => {
     await repository.lockSettings(trx);
 
     const prevRows = await repository.listCriteria(trx);
@@ -462,8 +457,4 @@ export async function updateCriteriaWeights(
 
     return { prioritizationWeights: weights };
   });
-
-  invalidatePortalConfigCache();
-
-  return result;
 }

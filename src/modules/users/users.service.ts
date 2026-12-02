@@ -551,9 +551,15 @@ export async function updateMyProfile(
     throw new AppError("Envie 'removeAvatar' ou 'avatar', não ambos.", 400);
   }
 
-  const user = await getCachedAuthState(userId);
+  // Escrita de autoedição lê a conta fresca: um cache frio/stale não pode
+  // deixar uma conta inativa editar o próprio perfil. O cache de auth continua
+  // sendo usado pelas leituras e é invalidado ao final da transação.
+  const user = await repository.findUserById(userId);
   if (!user) {
     throw new AppError("Usuário não encontrado", 404);
+  }
+  if (!user.is_active || !user.profile_is_active) {
+    throw new AppError("Token inválido ou expirado", 401);
   }
 
   // Snapshot anterior para auditoria (nome, requester e avatar).

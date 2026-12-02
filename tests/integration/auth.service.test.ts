@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { hashPassword } from "../../src/shared/utils/passwordHandler.ts";
 import { makeAuthState, makeAuthUser } from "../helpers/factories.ts";
 import { fakeDbState, resetFakeDb } from "../helpers/fakeDb.ts";
+import { getCachedAuthState } from "../../src/modules/auth/auth.cache.ts";
 
 vi.mock("../../src/database/conection.ts", async () => {
   const { createFakeDb } = await import("../helpers/fakeDb.ts");
@@ -153,12 +154,16 @@ describe("auth.service.changePassword", () => {
       makeAuthUser({ password_hash: passwordHash }),
     );
     vi.mocked(authRepository.changePassword).mockResolvedValue({ password_changed_at: changedAt });
+    vi.mocked(authRepository.getAuthState).mockResolvedValue(makeAuthState());
+    await getCachedAuthState(1);
 
     const result = await authService.changePassword(1, body, "127.0.0.1");
 
     expect(result.mustChangePassword).toBe(false);
     expect(result.passwordChangedAt).toBe(changedAt.getTime());
     expect(authRepository.changePassword).toHaveBeenCalledOnce();
+    await getCachedAuthState(1);
+    expect(authRepository.getAuthState).toHaveBeenCalledTimes(2);
 
     // A troca de senha e a auditoria rodam na mesma transação.
     expect(fakeDbState.transactions).toBe(1);

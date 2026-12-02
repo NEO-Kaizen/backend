@@ -5,8 +5,8 @@
 ## Resumo
 
 - Arquivos-fonte analisados: **208**.
-- Tipos nomeados: **407** — 280 interfaces, 124 aliases `type`, 3 classes e 0 enums.
-- Declarações sem anotação explícita: **2485** — 1812 variáveis, 328 parâmetros e 345 retornos de funções/métodos.
+- Tipos nomeados: **408** — 281 interfaces, 124 aliases `type`, 3 classes e 0 enums.
+- Declarações sem anotação explícita: **2481** — 1807 variáveis, 329 parâmetros e 345 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **50**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **161**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -2689,7 +2689,7 @@ export interface FindProfileByIdOptions {
 }
 ```
 
-#### L268 — interface UserProfileRow
+#### L259 — interface UserProfileRow
 
 ```ts
 export interface UserProfileRow {
@@ -2717,7 +2717,7 @@ export interface UserProfileRow {
 }
 ```
 
-#### L614 — interface AssignableProfessionalRow
+#### L605 — interface AssignableProfessionalRow
 
 ```ts
 interface AssignableProfessionalRow {
@@ -2984,7 +2984,20 @@ export interface TtlCacheOptions {
 }
 ```
 
-#### L21 — interface TtlCache
+#### L21 — interface GetOrLoadOptions
+
+```ts
+export interface GetOrLoadOptions<T> {
+  /**
+   * Decide se o resultado do loader pode entrar no cache. O default cacheia
+   * qualquer valor resolvido; use para representar ausência sem transformar
+   * um miss em hit (ex.: `auth:user:<id>` inexistente).
+   */
+  shouldCache?: (value: T) => boolean;
+}
+```
+
+#### L30 — interface TtlCache
 
 ```ts
 export interface TtlCache {
@@ -2992,7 +3005,12 @@ export interface TtlCache {
    * Devolve o valor em cache ou executa `loader` uma única vez para a chave.
    * Chamadas concorrentes para a mesma chave compartilham a mesma promise.
    */
-  getOrLoad<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promise<T>;
+  getOrLoad<T>(
+    key: string,
+    ttlMs: number,
+    loader: () => Promise<T>,
+    options?: GetOrLoadOptions<T>,
+  ): Promise<T>;
   /** Remove uma chave e invalida cargas em andamento que ainda não gravaram. */
   invalidate(key: string): void;
   /** Remove todas as chaves com o prefixo informado. */
@@ -3002,7 +3020,7 @@ export interface TtlCache {
 }
 ```
 
-#### L35 — interface CacheEntry
+#### L49 — interface CacheEntry
 
 ```ts
 interface CacheEntry {
@@ -5190,10 +5208,12 @@ interface GroupedIssues {
 
 ### [src/modules/auth/auth.cache.ts](../src/modules/auth/auth.cache.ts)
 
-- L10 — variável: `AUTH_STATE_PREFIX`
-- L11 — variável: `PROFILE_PERMISSIONS_PREFIX`
-- L27 — retorno da função: `<anônima>()`
-- L40 — retorno da função: `<anônima>()`
+- L9 — variável: `AUTH_STATE_PREFIX`
+- L10 — variável: `PROFILE_PERMISSIONS_PREFIX`
+- L32 — retorno da função: `<anônima>()`
+- L33 — parâmetro: `state`
+- L33 — retorno da função: `<anônima>()`
+- L45 — retorno da função: `<anônima>()`
 
 ### [src/modules/auth/auth.controller.ts](../src/modules/auth/auth.controller.ts)
 
@@ -5762,7 +5782,6 @@ interface GroupedIssues {
 
 - L7 — variável: `PORTAL_MODE_KEY`
 - L8 — variável: `PORTAL_CONFIG_KEY`
-- L15 — retorno da função: `<anônima>()`
 
 ### [src/modules/portalConfig/portalConfig.controller.ts](../src/modules/portalConfig/portalConfig.controller.ts)
 
@@ -5929,74 +5948,68 @@ interface GroupedIssues {
 
 ### [src/modules/portalConfig/portalConfig.service.ts](../src/modules/portalConfig/portalConfig.service.ts)
 
-- L37 — retorno da função: `assetsFromRow()`
-- L80 — parâmetro: `permission`
-- L80 — retorno da função: `<anônima>()`
-- L80 — variável: `readableKeys`
-- L81 — variável: `config`
-- L121 — variável: `[settings, themeRow, categories, statuses, criteria]`
-- L129 — variável: `theme`
-- L137 — parâmetro: `cat`
-- L137 — retorno da função: `<anônima>()`
-- L145 — parâmetro: `c`
-- L145 — retorno da função: `<anônima>()`
-- L146 — variável: `key`
-- L161 — parâmetro: `trx`
-- L161 — retorno da função: `<anônima>()`
-- L161 — variável: `result`
-- L164 — variável: `settings`
-- L165 — variável: `previous`
-- L194 — parâmetro: `trx`
-- L194 — retorno da função: `<anônima>()`
-- L194 — variável: `result`
-- L197 — variável: `settings`
-- L198 — variável: `previous`
-- L205 — variável: `updated`
-- L206 — variável: `newValue`
-- L236 — parâmetro: `trx`
-- L236 — retorno da função: `<anônima>()`
-- L236 — variável: `result`
-- L240 — variável: `themeRow`
-- L241 — variável: `previousTheme`
-- L242 — variável: `columns`
-- L271 — parâmetro: `trx`
-- L271 — retorno da função: `<anônima>()`
-- L271 — variável: `result`
-- L274 — variável: `settings`
-- L275 — variável: `previous`
-- L279 — variável: `updated`
-- L280 — variável: `newValue`
-- L307 — parâmetro: `trx`
-- L307 — retorno da função: `<anônima>()`
-- L307 — variável: `result`
-- L310 — variável: `prevRows`
-- L311 — parâmetro: `cat`
-- L311 — retorno da função: `<anônima>()`
-- L311 — variável: `previous`
-- L345 — parâmetro: `trx`
-- L345 — retorno da função: `<anônima>()`
-- L345 — variável: `result`
-- L348 — variável: `prevRows`
-- L349 — variável: `previous`
-- L350 — parâmetro: `st`
+- L42 — retorno da função: `assetsFromRow()`
+- L85 — parâmetro: `permission`
+- L85 — retorno da função: `<anônima>()`
+- L85 — variável: `readableKeys`
+- L86 — variável: `config`
+- L126 — variável: `[settings, themeRow, categories, statuses, criteria]`
+- L134 — variável: `theme`
+- L142 — parâmetro: `cat`
+- L142 — retorno da função: `<anônima>()`
+- L150 — parâmetro: `c`
+- L150 — retorno da função: `<anônima>()`
+- L151 — variável: `key`
+- L167 — variável: `result`
+- L180 — parâmetro: `trx`
+- L180 — retorno da função: `<anônima>()`
+- L183 — variável: `settings`
+- L184 — variável: `previous`
+- L209 — parâmetro: `trx`
+- L209 — retorno da função: `<anônima>()`
+- L212 — variável: `settings`
+- L213 — variável: `previous`
+- L220 — variável: `updated`
+- L221 — variável: `newValue`
+- L247 — parâmetro: `trx`
+- L247 — retorno da função: `<anônima>()`
+- L251 — variável: `themeRow`
+- L252 — variável: `previousTheme`
+- L253 — variável: `columns`
+- L278 — parâmetro: `trx`
+- L278 — retorno da função: `<anônima>()`
+- L281 — variável: `settings`
+- L282 — variável: `previous`
+- L286 — variável: `updated`
+- L287 — variável: `newValue`
+- L310 — parâmetro: `trx`
+- L310 — retorno da função: `<anônima>()`
+- L313 — variável: `prevRows`
+- L314 — parâmetro: `cat`
+- L314 — retorno da função: `<anônima>()`
+- L314 — variável: `previous`
+- L344 — parâmetro: `trx`
+- L344 — retorno da função: `<anônima>()`
+- L347 — variável: `prevRows`
+- L348 — variável: `previous`
+- L349 — parâmetro: `st`
+- L349 — retorno da função: `<anônima>()`
+- L349 — variável: `prevById`
+- L350 — parâmetro: `s`
 - L350 — retorno da função: `<anônima>()`
-- L350 — variável: `prevById`
-- L351 — parâmetro: `s`
-- L351 — retorno da função: `<anônima>()`
-- L351 — variável: `incomingById`
-- L353 — variável: `coreId`
-- L354 — variável: `existing`
-- L363 — variável: `incoming`
-- L421 — parâmetro: `status`
-- L421 — retorno da função: `<anônima>()`
-- L441 — parâmetro: `trx`
+- L350 — variável: `incomingById`
+- L352 — variável: `coreId`
+- L353 — variável: `existing`
+- L362 — variável: `incoming`
+- L420 — parâmetro: `status`
+- L420 — retorno da função: `<anônima>()`
+- L436 — parâmetro: `trx`
+- L436 — retorno da função: `<anônima>()`
+- L439 — variável: `prevRows`
+- L440 — variável: `previous`
+- L441 — parâmetro: `c`
 - L441 — retorno da função: `<anônima>()`
-- L441 — variável: `result`
-- L444 — variável: `prevRows`
-- L445 — variável: `previous`
-- L446 — parâmetro: `c`
-- L446 — retorno da função: `<anônima>()`
-- L447 — variável: `key`
+- L442 — variável: `key`
 
 ### [src/modules/prioritization/prioritization.controller.ts](../src/modules/prioritization/prioritization.controller.ts)
 
@@ -6952,60 +6965,60 @@ interface GroupedIssues {
 - L115 — parâmetro: `row`
 - L115 — retorno da função: `<anônima>()`
 - L129 — variável: `row`
-- L180 — variável: `inserted`
-- L190 — variável: `row`
-- L224 — variável: `corporateEmail`
-- L228 — variável: `hasRequester`
-- L293 — variável: `user`
-- L310 — variável: `[requester, professional]`
-- L342 — retorno da função: `<anônima>()`
-- L375 — variável: `updated`
-- L386 — variável: `adopted`
-- L423 — variável: `specialties`
-- L424 — variável: `attendedCategoryIds`
-- L427 — variável: `updated`
-- L465 — retorno da função: `baseQuery()`
-- L468 — parâmetro: `builder`
-- L468 — retorno da função: `<anônima>()`
-- L473 — variável: `escapedSearch`
-- L474 — parâmetro: `inner`
-- L474 — retorno da função: `<anônima>()`
-- L484 — variável: `countRows`
-- L487 — variável: `total`
-- L489 — variável: `rows`
-- L507 — parâmetro: `row`
-- L507 — retorno da função: `<anônima>()`
-- L530 — variável: `updated`
-- L551 — variável: `updated`
-- L567 — variável: `rows`
-- L569 — retorno da função: `<anônima>()`
-- L581 — parâmetro: `row`
-- L581 — retorno da função: `<anônima>()`
-- L602 — variável: `updated`
-- L631 — variável: `row`
-- L641 — variável: `assignableProfileIds`
-- L644 — variável: `query`
-- L656 — variável: `rows`
-- L670 — variável: `categoryMap`
-- L671 — variável: `categories`
-- L674 — variável: `cat`
-- L682 — parâmetro: `row`
-- L682 — retorno da função: `<anônima>()`
-- L682 — variável: `professionalIds`
-- L683 — variável: `counts`
-- L688 — variável: `countByProfessional`
-- L689 — variável: `c`
-- L693 — parâmetro: `row`
-- L693 — retorno da função: `<anônima>()`
-- L696 — variável: `part`
-- L697 — variável: `id`
-- L699 — variável: `name`
-- L718 — variável: `fetchUserMetrics`
-- L719 — variável: `result`
-- L753 — variável: `existing`
-- L758 — variável: `next`
-- L776 — variável: `anon`
-- L810 — retorno da função: `findRequesterByUserId()`
+- L171 — variável: `inserted`
+- L181 — variável: `row`
+- L215 — variável: `corporateEmail`
+- L219 — variável: `hasRequester`
+- L284 — variável: `user`
+- L301 — variável: `[requester, professional]`
+- L333 — retorno da função: `<anônima>()`
+- L366 — variável: `updated`
+- L377 — variável: `adopted`
+- L414 — variável: `specialties`
+- L415 — variável: `attendedCategoryIds`
+- L418 — variável: `updated`
+- L456 — retorno da função: `baseQuery()`
+- L459 — parâmetro: `builder`
+- L459 — retorno da função: `<anônima>()`
+- L464 — variável: `escapedSearch`
+- L465 — parâmetro: `inner`
+- L465 — retorno da função: `<anônima>()`
+- L475 — variável: `countRows`
+- L478 — variável: `total`
+- L480 — variável: `rows`
+- L498 — parâmetro: `row`
+- L498 — retorno da função: `<anônima>()`
+- L521 — variável: `updated`
+- L542 — variável: `updated`
+- L558 — variável: `rows`
+- L560 — retorno da função: `<anônima>()`
+- L572 — parâmetro: `row`
+- L572 — retorno da função: `<anônima>()`
+- L593 — variável: `updated`
+- L622 — variável: `row`
+- L632 — variável: `assignableProfileIds`
+- L635 — variável: `query`
+- L647 — variável: `rows`
+- L661 — variável: `categoryMap`
+- L662 — variável: `categories`
+- L665 — variável: `cat`
+- L673 — parâmetro: `row`
+- L673 — retorno da função: `<anônima>()`
+- L673 — variável: `professionalIds`
+- L674 — variável: `counts`
+- L679 — variável: `countByProfessional`
+- L680 — variável: `c`
+- L684 — parâmetro: `row`
+- L684 — retorno da função: `<anônima>()`
+- L687 — variável: `part`
+- L688 — variável: `id`
+- L690 — variável: `name`
+- L709 — variável: `fetchUserMetrics`
+- L710 — variável: `result`
+- L744 — variável: `existing`
+- L749 — variável: `next`
+- L767 — variável: `anon`
+- L801 — retorno da função: `findRequesterByUserId()`
 
 ### [src/modules/users/users.router.ts](../src/modules/users/users.router.ts)
 
@@ -7074,41 +7087,41 @@ interface GroupedIssues {
 - L504 — variável: `row`
 - L509 — variável: `isAssignable`
 - L545 — variável: `userId`
-- L554 — variável: `user`
-- L560 — variável: `snapshot`
-- L561 — variável: `previousValue`
-- L568 — parâmetro: `trx`
-- L568 — retorno da função: `<anônima>()`
-- L580 — variável: `changesAdministrativeFields`
-- L587 — variável: `canManageAccounts`
-- L588 — parâmetro: `permission`
-- L588 — retorno da função: `<anônima>()`
-- L621 — variável: `url`
-- L624 — variável: `url`
-- L654 — variável: `saved`
-- L655 — variável: `attachment`
-- L663 — variável: `key`
-- L664 — variável: `storagePath`
-- L665 — retorno da função: `<anônima>()`
-- L682 — variável: `id`
-- L686 — variável: `target`
-- L691 — variável: `actorAuthority`
-- L698 — variável: `profile`
-- L709 — variável: `before`
-- L712 — parâmetro: `trx`
-- L712 — retorno da função: `<anônima>()`
-- L713 — variável: `sourceProfile`
-- L720 — variável: `destinationProfileId`
-- L721 — variável: `destinationProfile`
-- L734 — variável: `needsProfessionalExtension`
-- L748 — variável: `fullName`
-- L749 — variável: `corporateEmail`
-- L765 — variável: `fullName`
-- L766 — variável: `corporateEmail`
-- L786 — variável: `error`
-- L795 — variável: `updated`
-- L799 — variável: `isUpdatedProfileAssignable`
-- L800 — variável: `professional`
+- L557 — variável: `user`
+- L566 — variável: `snapshot`
+- L567 — variável: `previousValue`
+- L574 — parâmetro: `trx`
+- L574 — retorno da função: `<anônima>()`
+- L586 — variável: `changesAdministrativeFields`
+- L593 — variável: `canManageAccounts`
+- L594 — parâmetro: `permission`
+- L594 — retorno da função: `<anônima>()`
+- L627 — variável: `url`
+- L630 — variável: `url`
+- L660 — variável: `saved`
+- L661 — variável: `attachment`
+- L669 — variável: `key`
+- L670 — variável: `storagePath`
+- L671 — retorno da função: `<anônima>()`
+- L688 — variável: `id`
+- L692 — variável: `target`
+- L697 — variável: `actorAuthority`
+- L704 — variável: `profile`
+- L715 — variável: `before`
+- L718 — parâmetro: `trx`
+- L718 — retorno da função: `<anônima>()`
+- L719 — variável: `sourceProfile`
+- L726 — variável: `destinationProfileId`
+- L727 — variável: `destinationProfile`
+- L740 — variável: `needsProfessionalExtension`
+- L754 — variável: `fullName`
+- L755 — variável: `corporateEmail`
+- L771 — variável: `fullName`
+- L772 — variável: `corporateEmail`
+- L792 — variável: `error`
+- L801 — variável: `updated`
+- L805 — variável: `isUpdatedProfileAssignable`
+- L806 — variável: `professional`
 
 ### [src/router.ts](../src/router.ts)
 
@@ -7227,23 +7240,24 @@ interface GroupedIssues {
 
 ### [src/shared/cache/ttlCache.ts](../src/shared/cache/ttlCache.ts)
 
-- L41 — variável: `now`
-- L42 — retorno da função: `<anônima>()`
-- L42 — variável: `isEnabled`
-- L44 — variável: `entries`
-- L45 — variável: `inFlight`
-- L49 — variável: `epoch`
-- L52 — variável: `removedEntry`
-- L53 — variável: `removedInFlight`
-- L66 — variável: `currentTime`
-- L67 — variável: `entry`
-- L77 — variável: `pending`
-- L83 — variável: `startEpoch`
-- L85 — parâmetro: `value`
-- L85 — retorno da função: `<anônima>()`
-- L92 — retorno da função: `<anônima>()`
-- L108 — variável: `keys`
-- L110 — variável: `key`
+- L55 — variável: `now`
+- L56 — retorno da função: `<anônima>()`
+- L56 — variável: `isEnabled`
+- L58 — variável: `entries`
+- L59 — variável: `inFlight`
+- L63 — variável: `epoch`
+- L66 — variável: `removedEntry`
+- L67 — variável: `removedInFlight`
+- L85 — variável: `currentTime`
+- L86 — variável: `entry`
+- L96 — variável: `pending`
+- L102 — variável: `startEpoch`
+- L104 — parâmetro: `value`
+- L104 — retorno da função: `<anônima>()`
+- L105 — variável: `shouldCache`
+- L113 — retorno da função: `<anônima>()`
+- L129 — variável: `keys`
+- L131 — variável: `key`
 
 ### [src/shared/catalog/baseProfiles.ts](../src/shared/catalog/baseProfiles.ts)
 
@@ -7348,19 +7362,19 @@ interface GroupedIssues {
 
 ### [src/shared/middleware/requirePermission.ts](../src/shared/middleware/requirePermission.ts)
 
-- L20 — variável: `profileId`
-- L34 — variável: `protocol`
-- L35 — variável: `note`
-- L48 — variável: `resource`
-- L51 — variável: `routePath`
-- L79 — retorno da função: `requireAnyPermission()`
-- L80 — variável: `requiredKeys`
-- L97 — variável: `permissions`
-- L100 — parâmetro: `permission`
-- L100 — retorno da função: `<anônima>()`
-- L114 — retorno da função: `requirePermission()`
-- L122 — retorno da função: `requirePermissionIfSession()`
-- L123 — variável: `gate`
+- L23 — variável: `profileId`
+- L37 — variável: `protocol`
+- L38 — variável: `note`
+- L51 — variável: `resource`
+- L54 — variável: `routePath`
+- L82 — retorno da função: `requireAnyPermission()`
+- L83 — variável: `requiredKeys`
+- L100 — variável: `permissions`
+- L103 — parâmetro: `permission`
+- L103 — retorno da função: `<anônima>()`
+- L115 — retorno da função: `requirePermission()`
+- L123 — retorno da função: `requirePermissionIfSession()`
+- L124 — variável: `gate`
 
 ### [src/shared/middleware/upload.ts](../src/shared/middleware/upload.ts)
 
@@ -7776,11 +7790,11 @@ interface GroupedIssues {
 
 ### [src/modules/users/users.repository.ts](../src/modules/users/users.repository.ts)
 
-- L293 — variável: `user`
-- L310 — variável: `[requester, professional]`
-- L719 — variável: `result`
-- L753 — variável: `existing`
-- L776 — variável: `anon`
+- L284 — variável: `user`
+- L301 — variável: `[requester, professional]`
+- L710 — variável: `result`
+- L744 — variável: `existing`
+- L767 — variável: `anon`
 
 ### [src/server.ts](../src/server.ts)
 

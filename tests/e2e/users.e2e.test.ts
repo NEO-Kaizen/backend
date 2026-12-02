@@ -39,7 +39,6 @@ vi.mock("../../src/shared/audit/auditLogger.ts", () => ({
 
 vi.mock("../../src/modules/users/users.repository.ts", () => ({
   findProfileById: vi.fn(),
-  listProfilePermissions: vi.fn(),
   createUser: vi.fn(),
   createProfessionalData: vi.fn(),
   createRequesterData: vi.fn(),
@@ -140,9 +139,6 @@ beforeEach(() => {
         }),
   );
   vi.mocked(repository.findProfileById).mockImplementation(async (id) => profileRow(id));
-  vi.mocked(repository.listProfilePermissions).mockImplementation(async (id) =>
-    permissionRowsFor(PROFILE_LABEL_BY_ID[id] ?? "Solicitante"),
-  );
   vi.mocked(repository.listOpenAssignedProtocolsForUser).mockResolvedValue([]);
 });
 

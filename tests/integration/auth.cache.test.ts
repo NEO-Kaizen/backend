@@ -35,6 +35,18 @@ describe("auth cache", () => {
     expect(repository.getAuthState).toHaveBeenCalledTimes(2);
   });
 
+  it("não transforma conta inexistente em hit do cache", async () => {
+    vi.mocked(repository.getAuthState)
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(makeAuthState());
+
+    await expect(getCachedAuthState(99)).resolves.toBeUndefined();
+    await expect(getCachedAuthState(99)).resolves.toMatchObject({
+      full_name: "Usuário de Teste",
+    });
+    expect(repository.getAuthState).toHaveBeenCalledTimes(2);
+  });
+
   it("cacheia as Permissões por Perfil, não por usuário", async () => {
     vi.mocked(repository.listProfilePermissions).mockResolvedValue([
       { permission_key: "queue:read", custody: "assigned" },

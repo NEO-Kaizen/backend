@@ -4,8 +4,7 @@ import {
   buildEffectivePermissions,
   type EffectivePermission,
 } from "../../shared/catalog/permissionCatalog.ts";
-import type { AuthState } from "./auth.repository.ts";
-import * as repository from "./auth.repository.ts";
+import { getAuthState, listProfilePermissions, type AuthState } from "./auth.repository.ts";
 
 const AUTH_STATE_PREFIX = "auth:user:";
 const PROFILE_PERMISSIONS_PREFIX = "rbac:profile:";
@@ -22,10 +21,16 @@ function profilePermissionsKey(profileId: number): string {
  * Estado de autenticação do usuário. TTL curto porque `is_active`,
  * `must_change_password` e `password_changed_at` são controles de revogação;
  * toda escrita de conta invalida a chave explicitamente.
+ *
+ * Conta inexistente não entra no cache: um token antigo com id removido (ou
+ * uma conta criada logo depois do 401) não fica preso ao miss durante o TTL.
  */
 export async function getCachedAuthState(userId: number): Promise<AuthState | undefined> {
-  return appCache.getOrLoad(authStateKey(userId), Config.CACHE_TTL_AUTH_MS, () =>
-    repository.getAuthState(userId),
+  return appCache.getOrLoad(
+    authStateKey(userId),
+    Config.CACHE_TTL_AUTH_MS,
+    () => getAuthState(userId),
+    { shouldCache: (state) => state !== undefined },
   );
 }
 
@@ -38,7 +43,7 @@ export async function getCachedProfilePermissions(
   profileId: number,
 ): Promise<EffectivePermission[]> {
   return appCache.getOrLoad(profilePermissionsKey(profileId), Config.CACHE_TTL_RBAC_MS, async () =>
-    buildEffectivePermissions(await repository.listProfilePermissions(profileId)),
+    buildEffectivePermissions(await listProfilePermissions(profileId)),
   );
 }
 

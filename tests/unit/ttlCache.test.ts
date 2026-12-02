@@ -2,14 +2,20 @@ import { describe, expect, it, vi } from "vitest";
 import { createTtlCache } from "../../src/shared/cache/ttlCache.ts";
 
 function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
+  let settle: ((value: T) => void) | undefined;
+  const promise = new Promise<T>((resolve) => {
+    settle = resolve;
   });
 
-  return { promise, resolve, reject };
+  return {
+    promise,
+    resolve(value: T): void {
+      if (!settle) {
+        throw new Error("deferred usado antes da promise ser criada");
+      }
+      settle(value);
+    },
+  };
 }
 
 describe("createTtlCache", () => {
@@ -119,6 +125,21 @@ describe("createTtlCache", () => {
     await expect(cache.getOrLoad("chave", 1_000, async () => "valor novo")).resolves.toBe(
       "valor novo",
     );
+  });
+
+  it("respeita shouldCache e não grava valores recusados", async () => {
+    const cache = createTtlCache();
+    let attempt = 0;
+    const loader = vi.fn(async (): Promise<string | undefined> => {
+      attempt += 1;
+      return attempt === 1 ? undefined : "valor";
+    });
+    const options = { shouldCache: (value: string | undefined) => value !== undefined };
+
+    await expect(cache.getOrLoad("chave", 1_000, loader, options)).resolves.toBeUndefined();
+    await expect(cache.getOrLoad("chave", 1_000, loader, options)).resolves.toBe("valor");
+
+    expect(loader).toHaveBeenCalledTimes(2);
   });
 
   it("TTL não positivo ignora o cache", async () => {

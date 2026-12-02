@@ -10,9 +10,12 @@ import { listUserPermissions } from "../../modules/auth/auth.repository.ts";
 import { recordAccessDeniedAttempt } from "../audit/accessDenied.ts";
 
 /**
- * Resolve as Permissões do ator. O caminho normal usa o `profile_id` já
- * publicado pelo `authMiddleware` e o cache por Perfil; o fallback por usuário
- * cobre requests legadas ou sem `profileId`.
+ * Exceção consciente ao grafo `shared → modules` (CODING_STANDARDS §2): o gate
+ * é compartilhado, mas a composição e o fallback de Permissões pertencem ao
+ * domínio de autenticação. O caminho normal usa o `profile_id` publicado pelo
+ * `authMiddleware` e o cache por Perfil; o fallback por usuário cobre apenas
+ * requests sem `profileId`. Mantê-lo aqui é menos custoso do que duplicar a
+ * leitura de `profile_permissions` em `shared/`.
  */
 async function resolvePermissions(
   user: NonNullable<Request["user"]>,
@@ -104,8 +107,6 @@ export function requireAnyPermission(keys: readonly PermissionKey[]) {
       );
       return;
     }
-
-    req.permissions = permissions;
 
     next();
   };

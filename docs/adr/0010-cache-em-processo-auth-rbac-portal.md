@@ -28,14 +28,23 @@ depois do commit, sem Redis e sem tabela de blacklist.
 - `auth:user:<id>` guarda o estado de autenticação por **15s**. Toda escrita de
   conta (`changeUserStatus`, `updateUser`, `updateMyProfile`, `changePassword`,
   `resetPassword`) invalida a chave; o login também invalida para não comparar o
-  token novo com um `password_changed_at` velho.
+  token novo com um `password_changed_at` velho. Conta inexistente **não** é
+  cacheada: o miss (401) não vira hit durante o TTL.
 - `rbac:profile:<id>` guarda a lista efetiva de Permissões por **5min**. É a
   chave certa porque a composição pertence ao Perfil: editar um Perfil invalida
   uma entrada e vale para todos os usuários dele. A custódia da linha não é
   cacheada.
 - `portal:mode` e `portal:config` guardam o modo de abertura e a projeção
-  pública por **5min**; todo `PATCH /portal-config/*` invalida as duas chaves.
-- Invalidação acontece **depois** do commit da transação, nunca dentro dela.
+  pública por **5min**. `PATCH /portal-config/access` invalida as duas; os
+  demais `PATCH /portal-config/*` invalidam apenas `portal:config`, que é a
+  única chave que depende deles.
+- Invalidação acontece **depois** do commit da transação, nunca dentro dela. O
+  helper `runPortalWrite` concentra transação + invalidação para não repetir a
+  ordem em cada seção.
+- O fallback de `requireAnyPermission` para `listUserPermissions` mantém uma
+  dependência `shared → modules/auth`. É uma exceção consciente ao grafo de
+  imports: o fallback só cobre requests sem `profileId`, enquanto o caminho
+  normal usa o cache por Perfil e não lê o banco.
 - `GET /auth/me` passa a usar as mesmas entradas cacheadas de auth e RBAC.
 - Os call sites continuam atrás de uma interface pequena: trocar por Redis é
   substituir a instância de `TtlCache`, não reescrever os módulos.
@@ -58,6 +67,10 @@ depois do commit, sem Redis e sem tabela de blacklist.
   Permissões valem na requisição seguinte.
 - Mudanças feitas fora do processo (SQL manual, outro serviço) ficam limitadas
   pelo TTL: até 15s para autenticação e até 5min para Permissões/portal.
+- Uma carga já em voo quando a chave é invalidada não grava o resultado, mas
+  ainda resolve com o valor lido para quem já aguardava aquela promise. É a
+  janela residual da concorrência; chamadas iniciadas depois da invalidação
+  fazem nova leitura.
 - Reiniciar o processo esvazia o cache; a primeira request por chave paga a
   leitura original.
 - `CACHE_ENABLED=false` desliga o cache sem mudar os call sites. Os testes

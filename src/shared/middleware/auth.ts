@@ -16,7 +16,7 @@ const COOKIE_NAME = Config.COOKIE_NAME;
  * (`must_change_password`) tenham efeito sobre sessões já emitidas — sem
  * distinguir o motivo (anti-enumeração).
  *
- * O estado vem de um cache em processo com TTL curto (ADR 0006); as escritas de
+ * O estado vem de um cache em processo com TTL curto (ADR 0010); as escritas de
  * conta invalidam a chave explicitamente, então na mesma instância a mudança é
  * imediata e o TTL cobre apenas caminhos que não invalidaram.
  */
