@@ -33,7 +33,7 @@ são imutáveis.
 - O Administrador tem bypass de perfil/restrição, mas não de campos
   obrigatórios. O evento do bypass é `request.override_status_admin`,
   normalizado para `request.status_change` na timeline interna.
-- Visualizador é somente leitura no ciclo.
+- Gestor é somente leitura no ciclo (hoje Visualizador).
 
 ## Alternativas consideradas
 

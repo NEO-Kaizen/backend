@@ -8,12 +8,12 @@ export interface FindQueueParams extends QueueFilterQuery, QueueSortQuery {
   /**
    * Escopo de visibilidade por usuário (issue #102). Quando definido, restringe
    * o resultado às solicitações em que o usuário é responsável — de triagem ou
-   * de mapeamento. `undefined` = sem restrição (`queue:read` em `all`).
+   * de mapeamento. `undefined` = sem restrição (Visualizador/Administrador).
    */
   scopedUserId?: number;
   /**
    * Custódia de `internal_note:read` aplicada somente à correspondência em
-   * notas. `undefined` = sem restrição (`queue:read` em `all`).
+   * notas. `undefined` = sem restrição (`internal_note:read` em `all`).
    */
   noteCustodianUserId?: number;
   limit: number;
