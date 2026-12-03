@@ -3,6 +3,9 @@
 A sessão autenticada tem uma janela de inatividade imposta pelo servidor. O
 frontend antecipa o aviso, mas a decisão de expirar é sempre do backend.
 
+A decisão arquitetural do store em processo está no
+[ADR 0013](../adr/0013-sessao-por-inatividade.md).
+
 O formato do fio — campos, códigos e status — vive na especificação OpenAPI
 (`src/docs/`). Este documento registra o comportamento que a OpenAPI não
 expressa.
