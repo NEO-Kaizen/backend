@@ -615,7 +615,8 @@
           "priority",
           "status",
           "assignee",
-          "requesterName"
+          "requesterName",
+          "requesterAvatarUrl"
         ],
         "properties": {
           "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
@@ -629,7 +630,13 @@
           },
           "status": { "$ref": "#/components/schemas/RequestStatus" },
           "assignee": { "type": "string", "nullable": true, "example": "Analista Teste" },
-          "requesterName": { "type": "string", "example": "Maria Silva" }
+          "requesterName": { "type": "string", "example": "Maria Silva" },
+          "requesterAvatarUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Foto de perfil da conta vinculada ao solicitante. Sempre `null` na consulta anônima por e-mail.",
+            "example": "/uploads/avatars/101-foto.jpg"
+          }
         }
       },
       "PaginatedRequestSummary": {
@@ -1263,6 +1270,7 @@
           "assignee",
           "assigneeId",
           "requesterName",
+          "requesterAvatarUrl",
           "requesterEmail"
         ],
         "properties": {
@@ -1284,6 +1292,12 @@
             "example": "20"
           },
           "requesterName": { "type": "string", "example": "Fabio Solicitante" },
+          "requesterAvatarUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Foto de perfil da conta vinculada ao solicitante. `null` sem conta vinculada ou sem foto.",
+            "example": "/uploads/avatars/101-foto.jpg"
+          },
           "requesterEmail": {
             "type": "string",
             "format": "email",

@@ -151,6 +151,31 @@ describe("requests.service (Postgres real)", () => {
     });
   });
 
+  it("expõe a foto do solicitante só na listagem autenticada", async () => {
+    const user = await insertUser({
+      fullName: "Maria do Cadastro",
+      email: "cadastro@neo.com",
+      profileName: "solicitante",
+    });
+    await testDb("users")
+      .where({ user_id: user.user_id })
+      .update({ avatar_url: "/uploads/avatars/1-foto.jpg" });
+    await requestsService.registerRequest(makeRequestPayload(), [], user.user_id);
+
+    const authenticatedPage = await requestsService.listRequestsByEmail(
+      { page: 1, pageSize: 10 },
+      user.user_id,
+    );
+    const anonymousPage = await requestsService.listRequestsByEmail({
+      email: "cadastro@neo.com",
+      page: 1,
+      pageSize: 10,
+    });
+
+    expect(authenticatedPage.data[0]?.requesterAvatarUrl).toBe("/uploads/avatars/1-foto.jpg");
+    expect(anonymousPage.data[0]?.requesterAvatarUrl).toBeNull();
+  });
+
   it("não grava solicitação quando a categoria não existe", async () => {
     const payload = makeRequestPayload();
     payload.demand.category = "Categoria inexistente";

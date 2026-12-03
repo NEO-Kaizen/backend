@@ -107,7 +107,7 @@ async function seedQueue(): Promise<void> {
 }
 
 interface QueueResponse {
-  data: Array<{ protocol: string }>;
+  data: Array<{ protocol: string; requesterAvatarUrl: string | null }>;
   page: number;
   total: number;
   totalPages: number;
@@ -224,6 +224,28 @@ describe("HTTP real — filtros de data e departamento na fila", () => {
       "/reports/requests.csv?createdFrom=2026-11-02&createdTo=2026-11-01",
     );
     expect(csv.status).toBe(400);
+  });
+
+  it("expõe a foto do solicitante com conta vinculada e null sem conta", async () => {
+    const requesterUser = await insertUser({
+      fullName: "Solicitante Com Conta",
+      email: "com.conta@neo.com",
+      profileName: "solicitante",
+    });
+    await testDb("users")
+      .where({ user_id: requesterUser.user_id })
+      .update({ avatar_url: "/uploads/avatars/2-foto.jpg" });
+    await testDb("requesters")
+      .where({ corporate_email: "solicitante1@neo.com" })
+      .update({ user_id: requesterUser.user_id });
+
+    const queue = await listQueue("sortBy=protocol&sortOrder=asc");
+    const avatars = Object.fromEntries(
+      queue.data.map((item) => [item.protocol, item.requesterAvatarUrl]),
+    );
+
+    expect(avatars["TESTE-0001"]).toBe("/uploads/avatars/2-foto.jpg");
+    expect(avatars["TESTE-0002"]).toBeNull();
   });
 
   it("departments é global, distinto e ordenado, independente dos filtros", async () => {

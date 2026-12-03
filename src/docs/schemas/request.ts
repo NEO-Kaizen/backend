@@ -169,6 +169,7 @@ export const RequestSummary = {
     "status",
     "assignee",
     "requesterName",
+    "requesterAvatarUrl",
   ],
   properties: {
     protocol: { type: "string", example: "MAAT-8K3P-9X2M" },
@@ -183,6 +184,12 @@ export const RequestSummary = {
     status: { $ref: "#/components/schemas/RequestStatus" },
     assignee: { ...nullableString, example: "Analista Teste" },
     requesterName: { type: "string", example: "Maria Silva" },
+    requesterAvatarUrl: {
+      ...nullableString,
+      description:
+        "Foto de perfil da conta vinculada ao solicitante. Sempre `null` na consulta anônima por e-mail.",
+      example: "/uploads/avatars/101-foto.jpg",
+    },
   },
 };
 

@@ -232,6 +232,7 @@ export async function listRequestsByEmail(
     status: input.status,
     page: input.page,
     pageSize: input.pageSize,
+    includeRequesterAvatar: authenticatedUserId !== undefined,
   });
 }
 

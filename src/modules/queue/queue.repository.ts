@@ -79,7 +79,8 @@ export const findQueueRequests = async (
       "assignee.professional_id",
       "requests.professional_id",
     )
-    .leftJoin("users as assignee_user", "assignee_user.user_id", "assignee.user_id");
+    .leftJoin("users as assignee_user", "assignee_user.user_id", "assignee.user_id")
+    .leftJoin("users as requester_user", "requester_user.user_id", "requester.user_id");
 
   applyQueueFilters(baseQuery, params);
 
@@ -95,6 +96,7 @@ export const findQueueRequests = async (
     db.raw('assignee_user.user_id::text as "assigneeId"'),
     "assignee_user.full_name as assignee",
     "requester.full_name as requesterName",
+    "requester_user.avatar_url as requesterAvatarUrl",
     "requester.corporate_email as requesterEmail",
   );
 

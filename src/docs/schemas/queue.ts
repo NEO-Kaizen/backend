@@ -29,6 +29,7 @@ export const QueueItem = {
     "assignee",
     "assigneeId",
     "requesterName",
+    "requesterAvatarUrl",
     "requesterEmail",
   ],
   properties: {
@@ -50,6 +51,13 @@ export const QueueItem = {
       example: "20",
     },
     requesterName: { type: "string", example: "Fabio Solicitante" },
+    requesterAvatarUrl: {
+      type: "string",
+      nullable: true,
+      description:
+        "Foto de perfil da conta vinculada ao solicitante. `null` sem conta vinculada ou sem foto.",
+      example: "/uploads/avatars/101-foto.jpg",
+    },
     requesterEmail: { type: "string", format: "email", example: "fabio.solicitante@email.com" },
   },
 };

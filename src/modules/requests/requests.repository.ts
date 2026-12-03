@@ -427,6 +427,7 @@ interface RequestSummaryRow {
   status: RequestStatus;
   assignee: string | null;
   requester_name: string;
+  requester_avatar_url: string | null;
   created_at: Date;
 }
 
@@ -449,6 +450,7 @@ function baseSummaryQuery(query: ListRequestsQuery) {
       "requests.professional_id",
     )
     .leftJoin("users as assignee_user", "assignee_user.user_id", "details_professional.user_id")
+    .leftJoin("users as requester_user", "requester_user.user_id", "requesters.user_id")
     .where("requesters.corporate_email", query.email)
     .modify((builder) => {
       if (query.status) {
@@ -476,6 +478,7 @@ export async function findRequestsByRequesterEmail(
       status: db.raw(PUBLIC_STATUS_SUMMARY_SQL),
       assignee: "assignee_user.full_name",
       requester_name: "requesters.full_name",
+      requester_avatar_url: "requester_user.avatar_url",
       created_at: "requests.created_at",
     })
     .orderBy("requests.created_at", "desc")
@@ -491,6 +494,7 @@ export async function findRequestsByRequesterEmail(
       status: row.status,
       assignee: row.assignee,
       requesterName: row.requester_name,
+      requesterAvatarUrl: query.includeRequesterAvatar ? row.requester_avatar_url : null,
     })),
     page: query.page,
     pageSize: query.pageSize,

@@ -9,6 +9,11 @@ export interface RequestSummary {
   status: RequestStatus;
   assignee: string | null;
   requesterName: string;
+  /**
+   * Foto de perfil (`users.avatar_url`) da conta vinculada ao solicitante.
+   * `null` sem conta vinculada, sem foto ou na consulta anônima por e-mail.
+   */
+  requesterAvatarUrl: string | null;
 }
 
 export interface QueueMetricsResponse {
