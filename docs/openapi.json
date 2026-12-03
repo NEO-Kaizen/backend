@@ -974,6 +974,7 @@
           "demand",
           "operational",
           "canCancel",
+          "canEdit",
           "canReopen",
           "schedulePreferences",
           "mappingDate",
@@ -1000,6 +1001,10 @@
           "cancelCycleRef": {
             "type": "string",
             "description": "Referência opaca do ciclo atual (`initial` ou o UUID da reabertura). Presente somente quando canCancel é verdadeiro."
+          },
+          "canEdit": {
+            "type": "boolean",
+            "description": "Indica se o titular autenticado pode editar: Solicitação enviada sem triagem."
           },
           "canReopen": {
             "type": "boolean",
@@ -1185,6 +1190,17 @@
         "type": "object",
         "required": ["status"],
         "properties": { "status": { "type": "string", "enum": ["Cancelado"] } }
+      },
+      "RequesterUpdateResponse": {
+        "type": "object",
+        "required": ["protocol", "updated"],
+        "properties": {
+          "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
+          "updated": {
+            "type": "boolean",
+            "description": "`false` quando o payload não alterou nenhum campo: nesse caso não houve UPDATE nem auditoria."
+          }
+        }
       },
       "UpdateStatusPayload": {
         "type": "object",
@@ -3615,6 +3631,70 @@
             }
           }
         }
+      },
+      "patch": {
+        "tags": ["Solicitações"],
+        "summary": "Editar a própria solicitação enviada",
+        "description": "Edição do Solicitante titular (Posse por `requester_user_id`), separada da edição interna. Somente com Status `Solicitação enviada` e sem avaliação registrada em `triages`; a elegibilidade é revalidada na gravação, sob lock, no padrão do cancelamento (RF07). Analista atribuído não bloqueia a edição. `fullName`/`corporateEmail` enviados são ignorados. Quando o payload é idêntico ao estado atual, não há gravação nem auditoria.",
+        "operationId": "patchRequesterRequest",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo da solicitação do titular autenticado.",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M", "pattern": "\\S" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpdateInternalRequestPayload" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Edição aplicada, ou `updated: false` quando nada mudou.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RequesterUpdateResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Protocolo vazio ou composto apenas por espaços em branco.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `request:track`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Protocolo inexistente, de terceiro ou sem vínculo com a conta (anti-enumeração).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Payload inválido ou solicitação inelegível (Status diferente de `Solicitação enviada` ou triagem registrada) — `rf27_not_eligible`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
       }
     },
     "/requests/{protocol}/internal": {
@@ -3854,7 +3934,7 @@
       "get": {
         "tags": ["Solicitações"],
         "summary": "Acompanhamento do solicitante",
-        "description": "Acompanhamento bimodal. Cookie de sessão do Solicitante → `mode: authenticated`; identidade pública (protocolo + nome + e-mail) via `X-Requester-Identity` → `mode: public`. O recorte exclui triagem, priorização e notas internas. Apenas o modo autenticado informa canReopen e, para titular direto elegível, closureRef.",
+        "description": "Acompanhamento bimodal. Cookie de sessão do Solicitante → `mode: authenticated`; identidade pública (protocolo + nome + e-mail) via `X-Requester-Identity` → `mode: public`. O recorte exclui triagem, priorização e notas internas. Apenas o modo autenticado informa canEdit/canReopen e, para titular direto elegível, closureRef.",
         "operationId": "getTracking",
         "security": [{ "cookieAuth": [] }, { "requesterIdentity": [] }],
         "parameters": [

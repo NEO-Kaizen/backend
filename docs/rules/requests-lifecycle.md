@@ -53,6 +53,27 @@ clientes precisam atualizar o acompanhamento e enviar a referência recebida
 para cancelar. Referências ausentes nesse ciclo ou de um ciclo anterior geram
 conflito e nenhuma auditoria de cancelamento.
 
+## Edição pelo titular antes da triagem
+
+O solicitante autenticado com vínculo direto (`requester_user_id`) pode editar
+a própria solicitação enquanto o Status for `Solicitação enviada` (id 1) e não
+houver avaliação registrada em `triages`. A presença de analista atribuído não
+bloqueia a edição: apenas o Status e a triagem decidem. Solicitações anônimas
+ou legadas sem vínculo com a conta não são editáveis e recebem a mesma resposta
+de "não encontrada" (anti-enumeração).
+
+A gravação segue o padrão do cancelamento (RF07): a linha é bloqueada por
+protocolo e titular e, depois do lock, Status e `triages` são revalidados na
+mesma transação. Se a triagem vencer a disputa, a edição é recusada. Quando o
+payload não altera nenhum campo, não há `UPDATE` nem auditoria.
+
+Os blocos editáveis são os mesmos da edição interna (`requester` sem
+`fullName`/`corporateEmail`, `demand`, `operational`, `complementary`): nome e
+e-mail enviados são ignorados. A auditoria `request.update` registra, na mesma
+transação, somente os campos alterados, com valor anterior e novo e origem
+`requester`. A rota é exclusiva do titular; a edição interna do Analista e do
+Administrador não é alterada.
+
 ## Triagem
 
 - Cada triagem é um registro novo; nunca há duas simultâneas. A vigente é a
