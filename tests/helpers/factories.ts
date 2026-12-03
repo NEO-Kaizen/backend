@@ -250,6 +250,7 @@ export function makeTrackingResponse(
         perceivedCriticality: "Alta",
         desiredDeadline: "2099-12-31",
       },
+      attachments: [],
       ...overrides,
     },
   };

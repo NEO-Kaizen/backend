@@ -1,4 +1,7 @@
+import path from "node:path";
+
 const NODE_ENV = process.env.NODE_ENV ?? "development";
+const UPLOAD_DIR = process.env.UPLOAD_DIR ?? "uploads";
 
 function resolveProtocolFpeKey(): string {
   const key = process.env.PROTOCOL_FPE_KEY;
@@ -35,7 +38,13 @@ const Config = {
   ],
   COOKIE_MAX_AGE: jwtExpiryToMs(process.env.JWT_EXPIRES_IN ?? "1d"),
   COOKIE_NAME: process.env.COOKIE_NAME ?? "session_id",
-  UPLOAD_DIR: process.env.UPLOAD_DIR ?? "uploads",
+  UPLOAD_DIR,
+  /**
+   * Diretório privado dos anexos de solicitação, Pendência e Conversa.
+   * Fica fora das subpastas públicas servidas por `/uploads` e é preservado
+   * pelo diretório `UPLOAD_DIR` no deploy.
+   */
+  ATTACHMENT_DIR: process.env.ATTACHMENT_DIR ?? path.join(UPLOAD_DIR, "private"),
   PROTOCOL_FPE_KEY: resolveProtocolFpeKey(),
   /** Conta Admin Root — criada apenas pelo seed, nunca por rota (contrato RBAC § 4.2). */
   ADMIN_ROOT_EMAIL: process.env.ADMIN_ROOT_EMAIL,

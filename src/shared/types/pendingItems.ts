@@ -18,10 +18,15 @@ export interface PendingFieldRef {
   currentValue: PendingFieldValue;
 }
 
+export type AttachmentOrigin = "request" | "pending_item";
+
 export interface InternalAttachment {
+  id: string;
   fileName: string;
   mimeType: string;
   sizeBytes: number;
+  /** Origem do anexo na solicitação. */
+  origin: AttachmentOrigin;
   /** `null` quando o download não é disponibilizado ao chamador. */
   downloadUrl: string | null;
   canDownload: boolean;

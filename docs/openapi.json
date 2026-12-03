@@ -761,15 +761,29 @@
       },
       "InternalAttachment": {
         "type": "object",
-        "required": ["fileName", "mimeType", "sizeBytes", "downloadUrl", "canDownload"],
+        "required": [
+          "id",
+          "fileName",
+          "mimeType",
+          "sizeBytes",
+          "origin",
+          "downloadUrl",
+          "canDownload"
+        ],
         "properties": {
+          "id": { "type": "string", "format": "uuid" },
           "fileName": { "type": "string", "example": "comprovante.pdf" },
           "mimeType": { "type": "string", "example": "application/pdf" },
           "sizeBytes": { "type": "integer", "example": 1024 },
+          "origin": {
+            "type": "string",
+            "enum": ["request", "pending_item"],
+            "description": "Origem do anexo na solicitação."
+          },
           "downloadUrl": {
             "type": "string",
             "nullable": true,
-            "example": "/uploads/requests/abc.pdf"
+            "example": "/requests/MAAT-8K3P-9X2M/attachments/9b2c1d8e-7f6a-4c5b-8a90-123456789abc"
           },
           "canDownload": { "type": "boolean", "example": true }
         }
@@ -922,13 +936,29 @@
       },
       "RequesterAttachment": {
         "type": "object",
-        "required": ["id", "fileName", "mimeType", "sizeBytes", "downloadUrl", "canDownload"],
+        "required": [
+          "id",
+          "fileName",
+          "mimeType",
+          "sizeBytes",
+          "origin",
+          "downloadUrl",
+          "canDownload"
+        ],
         "properties": {
-          "id": { "type": "string" },
+          "id": { "type": "string", "format": "uuid" },
           "fileName": { "type": "string" },
           "mimeType": { "type": "string" },
           "sizeBytes": { "type": "integer" },
-          "downloadUrl": { "type": "string" },
+          "origin": {
+            "type": "string",
+            "enum": ["request", "pending_item"],
+            "description": "Origem do anexo no acompanhamento."
+          },
+          "downloadUrl": {
+            "type": "string",
+            "example": "/requests/MAAT-8K3P-9X2M/attachments/9b2c1d8e-7f6a-4c5b-8a90-123456789abc"
+          },
           "canDownload": { "type": "boolean" }
         }
       },
@@ -943,7 +973,8 @@
           "meeting",
           "requester",
           "demand",
-          "impacts"
+          "impacts",
+          "attachments"
         ],
         "properties": {
           "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
@@ -958,7 +989,12 @@
           },
           "requester": { "$ref": "#/components/schemas/RequesterBlock" },
           "demand": { "$ref": "#/components/schemas/DemandBlock" },
-          "impacts": { "$ref": "#/components/schemas/PublicOperationalImpacts" }
+          "impacts": { "$ref": "#/components/schemas/PublicOperationalImpacts" },
+          "attachments": {
+            "type": "array",
+            "description": "Anexos originais da solicitação e das Pendências.",
+            "items": { "$ref": "#/components/schemas/RequesterAttachment" }
+          }
         }
       },
       "RequesterRequestDetails": {
@@ -1620,13 +1656,31 @@
       },
       "PendingAttachment": {
         "type": "object",
-        "required": ["fileName", "mimeType", "sizeBytes", "downloadUrl", "canDownload"],
+        "required": [
+          "id",
+          "fileName",
+          "mimeType",
+          "sizeBytes",
+          "origin",
+          "downloadUrl",
+          "canDownload"
+        ],
         "properties": {
+          "id": { "type": "string", "format": "uuid" },
           "fileName": { "type": "string", "example": "comprovante.pdf" },
           "mimeType": { "type": "string", "example": "application/pdf" },
           "sizeBytes": { "type": "integer", "example": 1024 },
-          "downloadUrl": { "type": "string", "nullable": true },
-          "canDownload": { "type": "boolean", "example": false }
+          "origin": {
+            "type": "string",
+            "enum": ["request", "pending_item"],
+            "description": "Origem do anexo na solicitação."
+          },
+          "downloadUrl": {
+            "type": "string",
+            "nullable": true,
+            "example": "/requests/MAAT-8K3P-9X2M/attachments/9b2c1d8e-7f6a-4c5b-8a90-123456789abc"
+          },
+          "canDownload": { "type": "boolean", "example": true }
         }
       },
       "PendingItem": {
@@ -3898,6 +3952,71 @@
           },
           "404": {
             "description": "Protocolo não encontrado ou de terceiro (anti-enumeração).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/attachments/{attachmentId}": {
+      "get": {
+        "tags": ["Solicitações"],
+        "summary": "Baixar anexo da solicitação",
+        "description": "Download autorizado de anexo de solicitação ou Pendência. Sessão interna exige `request:read` + Custódia do Responsável da triagem ou do mapeamento corrente; o Solicitante autenticado baixa os anexos da própria solicitação com `request:track` em `own`. Sem sessão, usa a mesma prova de identidade do acompanhamento (protocolo + nome + e-mail) no modo `PUBLIC`. O binário nunca é servido pela rota estática `/uploads`.",
+        "operationId": "downloadRequestAttachment",
+        "security": [{ "cookieAuth": [] }, { "requesterIdentity": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          },
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "required": true,
+            "description": "Identificador do anexo vinculado à solicitação.",
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conteúdo binário do anexo. O `Content-Type` reflete o MIME persistido e `Content-Disposition` usa o nome original.",
+            "headers": {
+              "Content-Disposition": {
+                "description": "Sempre `attachment; filename=\"...\"`.",
+                "schema": { "type": "string" }
+              },
+              "Cache-Control": { "schema": { "type": "string", "example": "private, no-store" } },
+              "X-Content-Type-Options": { "schema": { "type": "string", "example": "nosniff" } }
+            },
+            "content": {
+              "application/octet-stream": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "400": {
+            "description": "Protocolo ou `attachmentId` inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou identidade pública ausente/divergente.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sessão sem `request:read`/`request:track` ou verificação indisponível no modo AUTHENTICATED.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Solicitação ou anexo não encontrado (anti-enumeração).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

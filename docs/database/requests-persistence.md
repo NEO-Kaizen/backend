@@ -384,20 +384,27 @@ Armazena pendências por campo/observação. As regras de ciclo de vida estão e
 
 Metadados dos anexos derivados no servidor.
 
-| Campo             | Tipo          | Obrigatório | Restrição / Default           | Finalidade               |
-| ----------------- | ------------- | ----------- | ----------------------------- | ------------------------ |
-| `attachment_id`   | UUID          | Sim         | PK, `gen_random_uuid()`       | Identificador do anexo   |
-| `request_id`      | BIGINT        | Sim         | FK `requests` (CASCADE)       | Solicitação associada    |
-| `pending_item_id` | UUID          | Não         | FK `pending_items` (SET NULL) | Pendência associada      |
-| `file_name`       | VARCHAR(255)  | Sim         | NOT NULL                      | Nome original            |
-| `file_path`       | VARCHAR(1000) | Sim         | NOT NULL                      | Caminho de armazenamento |
-| `content_type`    | VARCHAR(100)  | Sim         | CHECK de formato              | MIME do anexo            |
-| `size_bytes`      | BIGINT        | Sim         | CHECK 1..10MB                 | Tamanho em bytes         |
-| `uploaded_by`     | VARCHAR(254)  | Não         | NULL permitido                | Usuário/e-mail do envio  |
-| `uploaded_at`     | TIMESTAMPTZ   | Sim         | DEFAULT `CURRENT_TIMESTAMP`   | Data e hora do envio     |
+| Campo             | Tipo          | Obrigatório | Restrição / Default           | Finalidade                 |
+| ----------------- | ------------- | ----------- | ----------------------------- | -------------------------- |
+| `attachment_id`   | UUID          | Sim         | PK, `gen_random_uuid()`       | Identificador do anexo     |
+| `request_id`      | BIGINT        | Sim         | FK `requests` (CASCADE)       | Solicitação associada      |
+| `pending_item_id` | UUID          | Não         | FK `pending_items` (SET NULL) | Pendência associada        |
+| `file_name`       | VARCHAR(255)  | Sim         | NOT NULL                      | Nome original              |
+| `file_path`       | VARCHAR(1000) | Sim         | NOT NULL                      | Chave no diretório privado |
+| `content_type`    | VARCHAR(100)  | Sim         | CHECK de formato              | MIME do anexo              |
+| `size_bytes`      | BIGINT        | Sim         | CHECK 1..10MB                 | Tamanho em bytes           |
+| `uploaded_by`     | VARCHAR(254)  | Não         | NULL permitido                | Usuário/e-mail do envio    |
+| `uploaded_at`     | TIMESTAMPTZ   | Sim         | DEFAULT `CURRENT_TIMESTAMP`   | Data e hora do envio       |
 
 - `content_type` restrito a PDF, DOCX, XLSX, PNG e JPG
   (`ck_attachments_content_type`).
+- `file_path` é uma chave relativa a `ATTACHMENT_DIR` (default
+  `UPLOAD_DIR/private`), nunca uma URL pública. A rota estática `/uploads`
+  serve apenas `portal/` e `avatars/`; o binário só sai pela rota autorizada
+  `GET /requests/:protocol/attachments/:attachmentId`.
+- A migration `20261203120000_private_attachment_storage` move os arquivos
+  existentes para o diretório privado e normaliza `file_path`; o `down` move os
+  arquivos de volta.
 - Índices: `_pending_item`, `_uploaded_at` e `_request_uploaded` (novo, para a
   listagem ordenada por envio). O antigo `idx_attachments_request` foi removido
   por ser redundante com `_request_uploaded`. A coluna `is_restricted` e seu

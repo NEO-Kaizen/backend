@@ -87,8 +87,10 @@ informações`; se tudo for validado, o Status não muda.
 Devolve **todas as pendências da solicitação**, em ordem cronológica de criação —
 não apenas o lote aberto. A lista é curta e não é paginada.
 
-O download público de anexos de Pendência segue a porta do acompanhamento
-(RF21); a Pendência não define uma porta própria.
+O download de anexos de Pendência usa a mesma rota autorizada dos demais anexos
+da solicitação (`GET /requests/:protocol/attachments/:attachmentId`); a
+Pendência não define uma porta própria. A listagem devolve `id`, `origin`,
+`downloadUrl` e `canDownload` em cada anexo.
 
 ## Fora de escopo
 

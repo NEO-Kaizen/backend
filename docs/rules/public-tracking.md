@@ -41,20 +41,23 @@ sessão e sem receber JWT ou cookie novo.
 ## Recorte do acompanhamento
 
 O acompanhamento nunca inclui triagem, priorização, notas internas ou dados de
-outros solicitantes. Alvo do RF21: o recorte público passa a mostrar o estado
-externo, os anexos originais da solicitação, os anexos de pendências e a
-Conversa; o recorte autenticado do Solicitante acrescenta os blocos do
-formulário e as preferências de agendamento.
+outros solicitantes. O recorte público mostra o estado externo, os anexos
+originais da solicitação e os anexos de Pendências; o recorte autenticado do
+Solicitante acrescenta os blocos do formulário e as preferências de
+agendamento. A Conversa entra no acompanhamento no RF21 (#253).
 
 ## Anexos
 
-Alvo do RF21: o acompanhamento público passa a listar os anexos originais da
-solicitação e os anexos de pendências, com nome, tipo, tamanho e origem. Até a
-implementação, o recorte público continua sem anexos.
+O acompanhamento lista os anexos originais da solicitação e os anexos de
+Pendências, com identificador, nome, tipo, tamanho, origem e `downloadUrl`.
 
 - O download usa a mesma prova de identidade do acompanhamento: protocolo +
-  nome + e-mail, no modo `PUBLIC`. Sem identidade válida, a resposta é o mesmo
-  erro genérico do acompanhamento.
+  nome + e-mail, no modo `PUBLIC`, em
+  `GET /requests/:protocol/attachments/:attachmentId`. Sem identidade válida, a
+  resposta é o mesmo erro genérico do acompanhamento.
+- A sessão interna usa `request:read` + Custódia do Responsável corrente; o
+  Solicitante autenticado usa `request:track` em `own` sobre a própria
+  solicitação.
 - Os anexos da Conversa ficam na própria Conversa; não são duplicados no bloco
   de anexos da solicitação.
 - Anexos de Mensagem removida desaparecem do acompanhamento e da Conversa, mas

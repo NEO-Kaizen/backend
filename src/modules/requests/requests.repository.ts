@@ -577,6 +577,7 @@ export async function findRequestByProtocolWithOwner(
 /** Anexo de solicitação — projeção de `attachments` usada no detalhe. */
 export interface RequestAttachmentRow {
   attachment_id: string;
+  pending_item_id: string | null;
   file_name: string;
   content_type: string;
   size_bytes: string; // bigint do pg
@@ -715,9 +716,11 @@ export async function findInternalRequestByProtocol(
 export async function findAttachmentsByRequestId(
   requestId: string,
 ): Promise<RequestAttachmentRow[]> {
+  // Origens `request` e `pending_item`. A Conversa (#249) deve excluir daqui os
+  // anexos de Mensagem e os removidos antes de reutilizar esta listagem.
   const rows: RequestAttachmentRow[] = await db("attachments")
     .where({ request_id: requestId })
-    .select("attachment_id", "file_name", "content_type", "size_bytes")
+    .select("attachment_id", "pending_item_id", "file_name", "content_type", "size_bytes")
     .orderBy("uploaded_at", "asc");
   return rows;
 }
