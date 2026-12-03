@@ -16,11 +16,11 @@ const notificationsRoutes = express.Router();
 // deslocar a janela de inatividade (RF23).
 notificationsRoutes.get("/stream", nonRenewingAuthMiddleware, streamNotifications);
 notificationsRoutes.get("/unread-count", nonRenewingAuthMiddleware, getUnreadCount);
+notificationsRoutes.get("/", nonRenewingAuthMiddleware, listNotifications);
 
 notificationsRoutes.use(authMiddleware);
 
 notificationsRoutes.patch("/read-all", markAllNotificationsRead);
-notificationsRoutes.get("/", listNotifications);
 notificationsRoutes.patch("/:notificationId/read", markNotificationRead);
 
 export default notificationsRoutes;

@@ -20,7 +20,7 @@ export interface AuthMiddlewareOptions {
 
 export type AuthMiddleware = (req: Request, res: Response, next: NextFunction) => Promise<void>;
 
-function unauthenticated(message: string): AppError {
+function buildUnauthenticatedError(message: string): AppError {
   return new AppError(message, 401, "unauthenticated");
 }
 
@@ -51,7 +51,7 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions = {}): AuthM
     const token = req.cookies?.[COOKIE_NAME];
 
     if (!token) {
-      next(unauthenticated("Token não fornecido"));
+      next(buildUnauthenticatedError("Token não fornecido"));
       return;
     }
 
@@ -61,12 +61,12 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions = {}): AuthM
       const userState = await getCachedAuthState(Number(payload.id));
 
       if (!userState) {
-        next(unauthenticated("Token inválido ou expirado"));
+        next(buildUnauthenticatedError("Token inválido ou expirado"));
         return;
       }
 
       if (!userState.is_active || !userState.profile_is_active) {
-        next(unauthenticated("Token inválido ou expirado"));
+        next(buildUnauthenticatedError("Token inválido ou expirado"));
         return;
       }
 
@@ -93,7 +93,7 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions = {}): AuthM
       const currentPasswordChangedAt = userState.password_changed_at.getTime();
 
       if (tokenPasswordChangedAt !== currentPasswordChangedAt) {
-        next(unauthenticated("Sua sessão foi revogada. Faça login novamente."));
+        next(buildUnauthenticatedError("Sua sessão foi revogada. Faça login novamente."));
         return;
       }
 
@@ -127,6 +127,7 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions = {}): AuthM
       };
 
       req.authScope = scope;
+      req.sessionId = payload.sid;
       req.sessionInfo = sessionInfo;
 
       next();
@@ -136,7 +137,7 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions = {}): AuthM
         error instanceof JsonWebTokenError ||
         error instanceof NotBeforeError
       ) {
-        next(unauthenticated("Token inválido ou expirado"));
+        next(buildUnauthenticatedError("Token inválido ou expirado"));
         return;
       }
       next(error);

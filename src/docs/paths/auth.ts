@@ -71,6 +71,7 @@ export default {
         },
         "401": error(
           "Sem cookie (`unauthenticated`) ou sessão expirada por inatividade (`session_expired`).",
+          "AuthenticationErrorResponse",
         ),
       },
     },
@@ -95,7 +96,9 @@ export default {
         },
         "401": error(
           "Sessão ausente (`unauthenticated`) ou expirada por inatividade (`session_expired`).",
+          "AuthenticationErrorResponse",
         ),
+        "403": error("Troca de senha obrigatória antes de continuar."),
       },
     },
   },
@@ -132,7 +135,7 @@ export default {
             },
           },
         },
-        "401": error("Sem cookie ou sessão inválida/expirada."),
+        "401": error("Sem cookie ou sessão inválida/expirada.", "AuthenticationErrorResponse"),
       },
     },
   },

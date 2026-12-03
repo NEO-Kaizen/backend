@@ -6,7 +6,7 @@ export default {
       tags: ["Notificações"],
       summary: "Listar notificações",
       description:
-        "Lista as notificações do usuário autenticado, da mais recente para a mais antiga. Paginação por cursor opaco.",
+        "Lista as notificações do usuário autenticado, da mais recente para a mais antiga. Paginação por cursor opaco. Leitura passiva: não renova a janela de inatividade da sessão.",
       operationId: "listNotifications",
       security: [{ cookieAuth: [] }],
       parameters: [
@@ -26,7 +26,7 @@ export default {
       responses: {
         "200": { description: "Página de notificações.", ...json("NotificationListResponse") },
         "400": error("Cursor ou limite inválido."),
-        "401": error("Sessão ausente ou inválida."),
+        "401": error("Sessão ausente ou inválida.", "AuthenticationErrorResponse"),
       },
     },
   },
@@ -44,7 +44,7 @@ export default {
           description: "Contador de não lidas.",
           ...json("NotificationUnreadCountResponse"),
         },
-        "401": error("Sessão ausente ou inválida."),
+        "401": error("Sessão ausente ou inválida.", "AuthenticationErrorResponse"),
       },
     },
   },
@@ -68,7 +68,7 @@ export default {
       responses: {
         "200": { description: "Notificação marcada.", ...json("NotificationMarkReadResponse") },
         "400": error("Identificador inválido."),
-        "401": error("Sessão ausente ou inválida."),
+        "401": error("Sessão ausente ou inválida.", "AuthenticationErrorResponse"),
         "404": error("Notificação não encontrada para o usuário."),
       },
     },
@@ -86,7 +86,7 @@ export default {
           description: "Quantidade marcada.",
           ...json("NotificationMarkAllReadResponse"),
         },
-        "401": error("Sessão ausente ou inválida."),
+        "401": error("Sessão ausente ou inválida.", "AuthenticationErrorResponse"),
       },
     },
   },
@@ -97,7 +97,7 @@ export default {
       summary: "Stream SSE de notificações",
       description:
         "Server-Sent Events autenticado pelo cookie. Formato: `retry: 3000`, comentário `: connected`, eventos `event: notification` com o mesmo item da lista em `data`, `id` da notificação e `: keep-alive` a cada 25 segundos. " +
-        "A conexão não renova a janela de inatividade da sessão. " +
+        "A conexão não renova a janela de inatividade da sessão. Se a janela vencer durante a conexão, o stream é encerrado no próximo keep-alive e a reconexão recebe `401 session_expired`. " +
         "Ao reconectar, reenvia notificações posteriores à âncora (`Last-Event-ID` ou query `lastEventId`) em ordem cronológica; a âncora precisa pertencer ao usuário. Eventos ao vivo são enfileirados durante o replay para não se perderem entre a consulta e a assinatura; o cliente deduplica por `id`.",
       operationId: "streamNotifications",
       security: [{ cookieAuth: [] }],
@@ -124,7 +124,7 @@ export default {
             },
           },
         },
-        "401": error("Sessão ausente ou inválida."),
+        "401": error("Sessão ausente ou inválida.", "AuthenticationErrorResponse"),
       },
     },
   },

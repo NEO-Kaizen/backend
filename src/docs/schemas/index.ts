@@ -1,4 +1,4 @@
-import { ErrorResponse, ValidationErrorResponse } from "./common.ts";
+import { ErrorResponse, ValidationErrorResponse, AuthenticationErrorResponse } from "./common.ts";
 
 import {
   SessionProfileReference,
@@ -196,6 +196,7 @@ import {
 export const schemas = {
   ErrorResponse,
   ValidationErrorResponse,
+  AuthenticationErrorResponse,
 
   // Auth
   SessionProfileReference,

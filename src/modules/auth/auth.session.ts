@@ -35,7 +35,7 @@ export function createSessionId(): string {
   return randomUUID();
 }
 
-function expiresAt(lastActivityAt: number): number {
+function computeExpiresAt(lastActivityAt: number): number {
   return lastActivityAt + IDLE_TIMEOUT_MS;
 }
 
@@ -43,7 +43,7 @@ function toSessionInfo(lastActivityAt: number, now: number): SessionInfoDTO {
   return {
     idleTimeoutSeconds: Config.SESSION_IDLE_TIMEOUT_SECONDS,
     warningBeforeSeconds: Config.SESSION_WARNING_BEFORE_SECONDS,
-    expiresAt: new Date(expiresAt(lastActivityAt)).toISOString(),
+    expiresAt: new Date(computeExpiresAt(lastActivityAt)).toISOString(),
     serverTime: new Date(now).toISOString(),
   };
 }

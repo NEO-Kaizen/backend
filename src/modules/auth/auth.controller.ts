@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import * as authService from "./auth.service.ts";
-import { generateToken, verifyToken } from "../../shared/utils/jwtUtil.ts";
+import { generateToken, verifyToken, type TokenScope } from "../../shared/utils/jwtUtil.ts";
 import Config from "../../configs.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { formatZodIssues } from "../../shared/validation/zodErrors.ts";
@@ -26,6 +26,29 @@ function requireSessionInfo(req: Request): SessionInfoDTO {
   return req.sessionInfo;
 }
 
+interface SessionSubject {
+  id: string;
+  name: string;
+  email: string;
+  passwordChangedAt: number;
+}
+
+/** Emite o JWT, define o cookie e registra a janela de inatividade. */
+function issueSession(res: Response, subject: SessionSubject, scope: TokenScope): void {
+  const sessionId = createSessionId();
+  const token = generateToken({
+    id: subject.id,
+    name: subject.name,
+    email: subject.email,
+    password_changed_at: subject.passwordChangedAt,
+    sid: sessionId,
+    scope,
+  });
+
+  res.cookie(Config.COOKIE_NAME, token, SESSION_COOKIE_OPTIONS);
+  registerSession(sessionId);
+}
+
 export const logout = (req: Request, res: Response) => {
   const token = req.cookies?.[Config.COOKIE_NAME];
 
@@ -49,20 +72,9 @@ export const authenticate = async (req: Request, res: Response) => {
   }
 
   const foundUser = await authService.authenticate(parsed.data);
-  const sessionId = createSessionId();
 
   if (foundUser.mustChangePassword) {
-    const changeToken = generateToken({
-      id: foundUser.id,
-      name: foundUser.name,
-      email: foundUser.email,
-      password_changed_at: foundUser.passwordChangedAt,
-      sid: sessionId,
-      scope: "change_password",
-    });
-
-    res.cookie(Config.COOKIE_NAME, changeToken, SESSION_COOKIE_OPTIONS);
-    registerSession(sessionId);
+    issueSession(res, foundUser, "change_password");
 
     const response: LoginResponseDTO = {
       id: foundUser.id,
@@ -76,17 +88,7 @@ export const authenticate = async (req: Request, res: Response) => {
     return res.status(200).json(response);
   }
 
-  const sessionToken = generateToken({
-    id: foundUser.id,
-    name: foundUser.name,
-    email: foundUser.email,
-    password_changed_at: foundUser.passwordChangedAt,
-    sid: sessionId,
-    scope: "session",
-  });
-
-  res.cookie(Config.COOKIE_NAME, sessionToken, SESSION_COOKIE_OPTIONS);
-  registerSession(sessionId);
+  issueSession(res, foundUser, "session");
 
   const response: LoginResponseDTO = {
     id: foundUser.id,
@@ -119,7 +121,7 @@ export const me = async (req: Request, res: Response) => {
 };
 
 /** `POST /auth/session/touch` — renova a janela e devolve o bloco `session`. */
-export const touchSession = (req: Request, res: Response) => {
+export const touchSession = (req: Request, res: Response): Response => {
   return res.status(200).json(requireSessionInfo(req));
 };
 
@@ -133,19 +135,7 @@ export const changePassword = async (req: Request, res: Response) => {
   const userId = authedUserId(req);
   const updated = await authService.changePassword(userId, parsed.data, req.ip);
 
-  const sessionId = createSessionId();
-
-  const sessionToken = generateToken({
-    id: updated.id,
-    name: updated.name,
-    email: updated.email,
-    password_changed_at: updated.passwordChangedAt,
-    sid: sessionId,
-    scope: "session",
-  });
-
-  res.cookie(Config.COOKIE_NAME, sessionToken, SESSION_COOKIE_OPTIONS);
-  registerSession(sessionId);
+  issueSession(res, updated, "session");
 
   const response: ChangePasswordResponseDTO = {
     id: updated.id,

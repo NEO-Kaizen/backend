@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { withFakeDate } from "../helpers/clock.ts";
 import { makeAuthState, makeAuthUser, makeToken } from "../helpers/factories.ts";
 import {
   expectErrorEnvelope,
@@ -169,36 +170,32 @@ describe("HTTP — /notifications (self-service)", () => {
 
   it("polling de não lidas não renova a sessão", async () => {
     const T0 = new Date("2026-12-03T12:00:00.000Z");
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(T0);
 
-    try {
+    await withFakeDate(T0, async () => {
       const client = new TestClient(server.baseUrl);
       const token = mockSession(7);
       const headers = { cookie: `session_id=${token}` };
       vi.mocked(notificationsRepository.countUnread).mockResolvedValue(0);
+      vi.mocked(notificationsRepository.listByRecipient).mockResolvedValue([]);
 
       expect((await client.post("/auth/session/touch", undefined, headers)).status).toBe(200);
 
       vi.setSystemTime(new Date(T0.getTime() + 20 * 60_000));
       expect((await client.get("/notifications/unread-count", headers)).status).toBe(200);
+      expect((await client.get("/notifications", headers)).status).toBe(200);
 
-      // 31 minutos após o login, mas apenas 11 após o polling: se o polling
-      // tivesse renovado, o touch continuaria válido.
+      // 31 minutos após o login, mas apenas 11 após o polling: se qualquer
+      // leitura tivesse renovado, o touch continuaria válido.
       vi.setSystemTime(new Date(T0.getTime() + 31 * 60_000));
       const expired = await client.post("/auth/session/touch", undefined, headers);
       expectErrorEnvelope(expired, { statusCode: 401, code: "session_expired" });
-    } finally {
-      vi.useRealTimers();
-    }
+    });
   });
 
   it("SSE não renova a sessão", async () => {
     const T0 = new Date("2026-12-03T12:00:00.000Z");
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(T0);
 
-    try {
+    await withFakeDate(T0, async () => {
       const token = mockSession(7);
       const cookie = `session_id=${token}`;
       const client = new TestClient(server.baseUrl);
@@ -221,8 +218,6 @@ describe("HTTP — /notifications (self-service)", () => {
       vi.setSystemTime(new Date(T0.getTime() + 31 * 60_000));
       const expired = await client.post("/auth/session/touch", undefined, { cookie });
       expectErrorEnvelope(expired, { statusCode: 401, code: "session_expired" });
-    } finally {
-      vi.useRealTimers();
-    }
+    });
   });
 });

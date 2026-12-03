@@ -5,8 +5,8 @@
 ## Resumo
 
 - Arquivos-fonte analisados: **211**.
-- Tipos nomeados: **413** — 285 interfaces, 125 aliases `type`, 3 classes e 0 enums.
-- Declarações sem anotação explícita: **2508** — 1830 variáveis, 332 parâmetros e 346 retornos de funções/métodos.
+- Tipos nomeados: **414** — 286 interfaces, 125 aliases `type`, 3 classes e 0 enums.
+- Declarações sem anotação explícita: **2505** — 1828 variáveis, 332 parâmetros e 345 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **51**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **163**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -185,6 +185,19 @@ export class StatusTimeHistoryDivergenceError extends Error {
     super("A auditoria não corresponde ao Status atual da solicitação.");
     this.name = "StatusTimeHistoryDivergenceError";
   }
+}
+```
+
+### [src/modules/auth/auth.controller.ts](../src/modules/auth/auth.controller.ts)
+
+#### L29 — interface SessionSubject
+
+```ts
+interface SessionSubject {
+  id: string;
+  name: string;
+  email: string;
+  passwordChangedAt: number;
 }
 ```
 
@@ -4927,6 +4940,7 @@ interface GroupedIssues {
 
 - L1 — variável: `ErrorResponse`
 - L22 — variável: `ValidationErrorResponse`
+- L47 — variável: `AuthenticationErrorResponse`
 
 ### [src/docs/schemas/index.ts](../src/docs/schemas/index.ts)
 
@@ -5281,34 +5295,30 @@ interface GroupedIssues {
 
 ### [src/modules/auth/auth.controller.ts](../src/modules/auth/auth.controller.ts)
 
-- L29 — retorno da função: `<anônima>()`
-- L29 — variável: `logout`
-- L30 — variável: `token`
-- L44 — retorno da função: `<anônima>()`
-- L44 — variável: `authenticate`
-- L45 — variável: `parsed`
-- L51 — variável: `foundUser`
-- L52 — variável: `sessionId`
-- L55 — variável: `changeToken`
-- L79 — variável: `sessionToken`
-- L103 — retorno da função: `<anônima>()`
-- L103 — variável: `me`
-- L104 — variável: `userId`
-- L105 — variável: `sessionUser`
-- L122 — retorno da função: `<anônima>()`
-- L122 — variável: `touchSession`
-- L126 — retorno da função: `<anônima>()`
-- L126 — variável: `changePassword`
-- L127 — variável: `parsed`
-- L133 — variável: `userId`
-- L134 — variável: `updated`
-- L136 — variável: `sessionId`
-- L138 — variável: `sessionToken`
+- L38 — variável: `sessionId`
+- L39 — variável: `token`
+- L52 — retorno da função: `<anônima>()`
+- L52 — variável: `logout`
+- L53 — variável: `token`
+- L67 — retorno da função: `<anônima>()`
+- L67 — variável: `authenticate`
+- L68 — variável: `parsed`
+- L74 — variável: `foundUser`
+- L105 — retorno da função: `<anônima>()`
+- L105 — variável: `me`
+- L106 — variável: `userId`
+- L107 — variável: `sessionUser`
+- L124 — variável: `touchSession`
+- L128 — retorno da função: `<anônima>()`
+- L128 — variável: `changePassword`
+- L129 — variável: `parsed`
+- L135 — variável: `userId`
+- L136 — variável: `updated`
 
 ### [src/modules/auth/auth.cookie.ts](../src/modules/auth/auth.cookie.ts)
 
-- L5 — variável: `SESSION_COOKIE_OPTIONS`
-- L12 — variável: `CLEAR_SESSION_COOKIE_OPTIONS`
+- L4 — variável: `BASE_SESSION_COOKIE_OPTIONS`
+- L11 — variável: `SESSION_COOKIE_OPTIONS`
 
 ### [src/modules/auth/auth.repository.ts](../src/modules/auth/auth.repository.ts)
 
@@ -5506,36 +5516,36 @@ interface GroupedIssues {
 
 ### [src/modules/notifications/notifications.controller.ts](../src/modules/notifications/notifications.controller.ts)
 
-- L16 — variável: `HEARTBEAT_INTERVAL_MS`
-- L17 — variável: `SSE_RETRY_MS`
-- L24 — variável: `userId`
-- L34 — variável: `parsed`
-- L40 — variável: `result`
-- L45 — variável: `result`
-- L50 — variável: `parsed`
-- L56 — variável: `result`
-- L61 — variável: `result`
-- L66 — variável: `header`
-- L67 — variável: `raw`
-- L83 — variável: `userId`
-- L95 — variável: `sentIds`
-- L97 — variável: `writeNotification`
-- L104 — variável: `deliver`
-- L105 — variável: `items`
-- L106 — variável: `item`
-- L111 — variável: `isReplaying`
-- L112 — variável: `isClosed`
-- L115 — parâmetro: `payload`
-- L115 — retorno da função: `<anônima>()`
-- L115 — variável: `unsubscribe`
-- L123 — retorno da função: `<anônima>()`
-- L129 — retorno da função: `<anônima>()`
-- L129 — variável: `heartbeat`
-- L151 — variável: `lastEventId`
-- L154 — variável: `missed`
-- L155 — variável: `item`
-- L162 — variável: `payload`
-- L165 — variável: `error`
+- L17 — variável: `HEARTBEAT_INTERVAL_MS`
+- L18 — variável: `SSE_RETRY_MS`
+- L25 — variável: `userId`
+- L35 — variável: `parsed`
+- L41 — variável: `result`
+- L46 — variável: `result`
+- L51 — variável: `parsed`
+- L57 — variável: `result`
+- L62 — variável: `result`
+- L67 — variável: `header`
+- L68 — variável: `raw`
+- L84 — variável: `userId`
+- L96 — variável: `sentIds`
+- L98 — variável: `writeNotification`
+- L105 — variável: `deliver`
+- L106 — variável: `items`
+- L107 — variável: `item`
+- L112 — variável: `isReplaying`
+- L113 — variável: `isClosed`
+- L116 — parâmetro: `payload`
+- L116 — retorno da função: `<anônima>()`
+- L116 — variável: `unsubscribe`
+- L124 — retorno da função: `<anônima>()`
+- L130 — retorno da função: `<anônima>()`
+- L130 — variável: `heartbeat`
+- L160 — variável: `lastEventId`
+- L163 — variável: `missed`
+- L164 — variável: `item`
+- L171 — variável: `payload`
+- L174 — variável: `error`
 
 ### [src/modules/notifications/notifications.repository.ts](../src/modules/notifications/notifications.repository.ts)
 
@@ -7425,9 +7435,9 @@ interface GroupedIssues {
 - L92 — variável: `tokenPasswordChangedAt`
 - L93 — variável: `currentPasswordChangedAt`
 - L103 — variável: `sessionInfo`
-- L133 — variável: `error`
-- L147 — variável: `authMiddleware`
-- L150 — variável: `nonRenewingAuthMiddleware`
+- L134 — variável: `error`
+- L148 — variável: `authMiddleware`
+- L151 — variável: `nonRenewingAuthMiddleware`
 
 ### [src/shared/middleware/dualAuth.ts](../src/shared/middleware/dualAuth.ts)
 
@@ -7807,7 +7817,7 @@ interface GroupedIssues {
 
 ### [src/modules/auth/auth.controller.ts](../src/modules/auth/auth.controller.ts)
 
-- L30 — variável: `token`
+- L53 — variável: `token`
 
 ### [src/modules/auth/auth.repository.ts](../src/modules/auth/auth.repository.ts)
 

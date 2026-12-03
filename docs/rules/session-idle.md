@@ -25,13 +25,15 @@ expressa.
   o mesmo cookie e, portanto, a mesma janela; logins em dispositivos ou
   navegadores diferentes têm `sid` e janelas independentes.
 - O `sid` não é exposto ao cliente fora do JWT assinado.
+- Tokens emitidos antes desta entrega não têm `sid` e passam a responder
+  `unauthenticated`; o deploy exige um novo login.
 
 ## O que renova
 
 - Toda requisição autenticada renova por padrão.
-- **Não renovam**: o stream SSE de notificações e o polling de notificações não
-  lidas. Eles continuam validando a sessão e respondem `401 session_expired`
-  quando a janela já venceu, mas não deslocam o prazo.
+- **Não renovam**: as leituras de notificações — listagem, contador de não
+  lidas e stream SSE. Elas continuam validando a sessão e respondem
+  `401 session_expired` quando a janela já venceu, mas não deslocam o prazo.
 - Requisições recusadas (conta inativa, token revogado, troca de senha
   pendente) não renovam.
 - `POST /auth/session/touch` existe para o frontend registrar atividade do
@@ -47,6 +49,10 @@ expressa.
   por inatividade e mantém o fluxo de login para `unauthenticated`.
 - Depois de expirada, a sessão continua expirada para o mesmo `sid`; reenviar o
   cookie antigo não abre uma janela nova.
+- Uma conexão SSE já aberta é encerrada no próximo heartbeat (até 25 segundos)
+  depois de a janela vencer; a reconexão recebe `401 session_expired`.
+- `POST /auth/session/touch` devolve o bloco `session` na raiz; `GET /auth/me`
+  devolve os dados do usuário com o mesmo bloco aninhado em `session`.
 
 ## Store em processo
 
@@ -57,4 +63,6 @@ expressa.
   JWT, mas com a janela recalculada a partir da primeira requisição.
 - Sessões expiradas permanecem como tombstone até um sweep de retenção
   (`idleTimeout + validade do JWT`) para impedir replay.
-- Logout remove o `sid` do store e limpa o cookie.
+- Logout remove o `sid` do store e limpa o cookie. O JWT é stateless: um replay
+  do token antigo continua limitado pela expiração natural e pela revogação por
+  senha, como antes desta entrega.

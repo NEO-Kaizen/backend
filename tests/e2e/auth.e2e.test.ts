@@ -4,6 +4,7 @@ import { hashPassword } from "../../src/shared/utils/passwordHandler.ts";
 import { clearAllCaches } from "../../src/shared/cache/appCache.ts";
 import { makeAuthState, makeAuthUser, makeSessionResponse } from "../helpers/factories.ts";
 import { resetFakeDb } from "../helpers/fakeDb.ts";
+import { withFakeDate } from "../helpers/clock.ts";
 import {
   expectErrorEnvelope,
   startTestServer,
@@ -207,10 +208,8 @@ describe("E2E — fluxo de autenticação", () => {
   it("expira por inatividade, limpa o cookie e distingue session_expired", async () => {
     await mockCurrentUser();
     const T0 = new Date("2026-12-03T12:00:00.000Z");
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(T0);
 
-    try {
+    await withFakeDate(T0, async () => {
       const client = new TestClient(server.baseUrl);
       const login = await client.post("/auth/login", {
         email: "maria@neo.com",
@@ -229,6 +228,13 @@ describe("E2E — fluxo de autenticação", () => {
         },
       });
 
+      // Desvio de relógio: o cliente mede o offset por `serverTime`; o prazo
+      // restante no relógio do servidor é sempre a janela configurada.
+      const session = (me.body as { session: { expiresAt: string; serverTime: string } }).session;
+      expect(Date.parse(session.expiresAt) - Date.parse(session.serverTime)).toBe(
+        Config.SESSION_IDLE_TIMEOUT_MS,
+      );
+
       vi.setSystemTime(new Date(T0.getTime() + Config.SESSION_IDLE_TIMEOUT_MS));
 
       const expired = await client.get("/auth/me");
@@ -245,18 +251,14 @@ describe("E2E — fluxo de autenticação", () => {
         message: "Token não fornecido",
         code: "unauthenticated",
       });
-    } finally {
-      vi.useRealTimers();
-    }
+    });
   });
 
   it("touch renova a janela e mantém a sessão viva além do timeout original", async () => {
     await mockCurrentUser();
     const T0 = new Date("2026-12-03T12:00:00.000Z");
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(T0);
 
-    try {
+    await withFakeDate(T0, async () => {
       const client = new TestClient(server.baseUrl);
       await client.post("/auth/login", { email: "maria@neo.com", password: PASSWORD });
 
@@ -282,18 +284,14 @@ describe("E2E — fluxo de autenticação", () => {
         statusCode: 401,
         code: "session_expired",
       });
-    } finally {
-      vi.useRealTimers();
-    }
+    });
   });
 
   it("touch após a expiração responde session_expired e limpa o cookie", async () => {
     await mockCurrentUser();
     const T0 = new Date("2026-12-03T12:00:00.000Z");
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(T0);
 
-    try {
+    await withFakeDate(T0, async () => {
       const client = new TestClient(server.baseUrl);
       await client.post("/auth/login", { email: "maria@neo.com", password: PASSWORD });
       vi.setSystemTime(new Date(T0.getTime() + Config.SESSION_IDLE_TIMEOUT_MS));
@@ -301,8 +299,6 @@ describe("E2E — fluxo de autenticação", () => {
       const touch = await client.post("/auth/session/touch");
       expectErrorEnvelope(touch, { statusCode: 401, code: "session_expired" });
       expect(client.getCookie("session_id")).toBeUndefined();
-    } finally {
-      vi.useRealTimers();
-    }
+    });
   });
 });

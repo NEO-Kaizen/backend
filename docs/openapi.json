@@ -88,6 +88,17 @@
           }
         }
       },
+      "AuthenticationErrorResponse": {
+        "allOf": [{ "$ref": "#/components/schemas/ErrorResponse" }],
+        "required": ["code"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": ["unauthenticated", "session_expired"],
+            "example": "session_expired"
+          }
+        }
+      },
       "SessionProfileReference": {
         "description": "Perfil da sessão, com a marca estável do Admin Root.",
         "allOf": [{ "$ref": "#/components/schemas/ProfileReference" }],
@@ -3411,7 +3422,9 @@
           "401": {
             "description": "Sem cookie (`unauthenticated`) ou sessão expirada por inatividade (`session_expired`).",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthenticationErrorResponse" }
+              }
             }
           }
         }
@@ -3432,6 +3445,14 @@
           },
           "401": {
             "description": "Sessão ausente (`unauthenticated`) ou expirada por inatividade (`session_expired`).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthenticationErrorResponse" }
+              }
+            }
+          },
+          "403": {
+            "description": "Troca de senha obrigatória antes de continuar.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -3473,7 +3494,9 @@
           "401": {
             "description": "Sem cookie ou sessão inválida/expirada.",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthenticationErrorResponse" }
+              }
             }
           }
         }
@@ -7212,7 +7235,7 @@
       "get": {
         "tags": ["Notificações"],
         "summary": "Listar notificações",
-        "description": "Lista as notificações do usuário autenticado, da mais recente para a mais antiga. Paginação por cursor opaco.",
+        "description": "Lista as notificações do usuário autenticado, da mais recente para a mais antiga. Paginação por cursor opaco. Leitura passiva: não renova a janela de inatividade da sessão.",
         "operationId": "listNotifications",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -7247,7 +7270,9 @@
           "401": {
             "description": "Sessão ausente ou inválida.",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthenticationErrorResponse" }
+              }
             }
           }
         }
@@ -7272,7 +7297,9 @@
           "401": {
             "description": "Sessão ausente ou inválida.",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthenticationErrorResponse" }
+              }
             }
           }
         }
@@ -7311,7 +7338,9 @@
           "401": {
             "description": "Sessão ausente ou inválida.",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthenticationErrorResponse" }
+              }
             }
           },
           "404": {
@@ -7342,7 +7371,9 @@
           "401": {
             "description": "Sessão ausente ou inválida.",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthenticationErrorResponse" }
+              }
             }
           }
         }
@@ -7352,7 +7383,7 @@
       "get": {
         "tags": ["Notificações"],
         "summary": "Stream SSE de notificações",
-        "description": "Server-Sent Events autenticado pelo cookie. Formato: `retry: 3000`, comentário `: connected`, eventos `event: notification` com o mesmo item da lista em `data`, `id` da notificação e `: keep-alive` a cada 25 segundos. A conexão não renova a janela de inatividade da sessão. Ao reconectar, reenvia notificações posteriores à âncora (`Last-Event-ID` ou query `lastEventId`) em ordem cronológica; a âncora precisa pertencer ao usuário. Eventos ao vivo são enfileirados durante o replay para não se perderem entre a consulta e a assinatura; o cliente deduplica por `id`.",
+        "description": "Server-Sent Events autenticado pelo cookie. Formato: `retry: 3000`, comentário `: connected`, eventos `event: notification` com o mesmo item da lista em `data`, `id` da notificação e `: keep-alive` a cada 25 segundos. A conexão não renova a janela de inatividade da sessão. Se a janela vencer durante a conexão, o stream é encerrado no próximo keep-alive e a reconexão recebe `401 session_expired`. Ao reconectar, reenvia notificações posteriores à âncora (`Last-Event-ID` ou query `lastEventId`) em ordem cronológica; a âncora precisa pertencer ao usuário. Eventos ao vivo são enfileirados durante o replay para não se perderem entre a consulta e a assinatura; o cliente deduplica por `id`.",
         "operationId": "streamNotifications",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -7377,7 +7408,9 @@
           "401": {
             "description": "Sessão ausente ou inválida.",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthenticationErrorResponse" }
+              }
             }
           }
         }
