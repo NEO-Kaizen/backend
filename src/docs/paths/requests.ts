@@ -305,7 +305,7 @@ export default {
       summary: "Criar triagem da solicitação",
       description:
         "Cria uma nova triagem (append — cada chamada gera um novo registro). A troca de categoria e a transição de status acontecem na mesma transação. " +
-        "Perfis: Administrador ou Analista responsável; Gestor é somente leitura.",
+        "Perfis: Administrador ou Analista responsável; Visualizador é somente leitura.",
       operationId: "saveTriage",
       security: [{ cookieAuth: [] }],
       parameters: [protocolParam],
@@ -441,7 +441,7 @@ export default {
       summary: "Trocar status da solicitação",
       description:
         "Troca única de status (Motor de Status v4). Administrador tem bypass de perfil/restrição; o responsável com custódia só transita para status com `triageMode = free` ou `mappingMode = free` e nunca restrito. " +
-        "Toda transição exige `justification`; destino público exige `lastTechnicalMessage`. Status igual ao atual → 422; status inativo → 409; Gestor é somente leitura.",
+        "Toda transição exige `justification`; destino público exige `lastTechnicalMessage`. Status igual ao atual → 422; status inativo → 409; Visualizador é somente leitura.",
       operationId: "patchRequestStatus",
       security: [{ cookieAuth: [] }],
       parameters: [protocolParam],

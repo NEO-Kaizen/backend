@@ -120,40 +120,27 @@ Tabela de referência administrável pelo módulo de configurações.
 Armazena o catálogo de Status do Motor v4. Apenas parte dos Status é pública
 (`is_public = true`); os 17 valores semeados são a referência base, não uma
 lista fechada. A semântica das flags e modos (`is_core`, `is_public`,
-`is_terminal`, `is_restricted`, `triage_mode`, `mapping_mode`) está em
-[`docs/rules/requests-lifecycle.md`](../rules/requests-lifecycle.md); esta
-seção descreve apenas o schema. O default de `is_active` passou a `true` na
-revisão #130 (`20260929000000_database_review_integrity_tuning.js`).
+`is_terminal`, `is_restricted`, `is_paused`, `triage_mode`, `mapping_mode`)
+está em [`Pausa de Status`](../rules/requests-lifecycle.md#pausa-de-status) e
+nas regras de [ciclo de vida](../rules/requests-lifecycle.md);
+esta seção descreve apenas o schema. O default de `is_active` passou a `true`
+na revisão #130 (`20260929000000_database_review_integrity_tuning.js`).
 
-| Campo           | Tipo         | Obrigatório | Restrição / Default                   | Finalidade                           |
-| --------------- | ------------ | ----------- | ------------------------------------- | ------------------------------------ |
-| `status_id`     | INTEGER      | Sim         | PK, auto increment                    | Identificador                        |
-| `order_number`  | INTEGER      | Sim         | UK `uk_statuses_order` (DEFERRABLE)   | Ordem de exibição                    |
-| `name`          | VARCHAR(100) | Sim         | UK `uk_statuses_name`                 | Nome                                 |
-| `description`   | TEXT         | Não         | NULL permitido                        | Descrição                            |
-| `tone`          | ENUM         | Sim         | `status_tone`; DEFAULT `info`         | Tom visual                           |
-| `is_active`     | BOOLEAN      | Sim         | DEFAULT TRUE (revisão #130)           | Status disponível para uso           |
-| `is_core`       | BOOLEAN      | Sim         | DEFAULT FALSE                         | Status central do fluxo              |
-| `is_restricted` | BOOLEAN      | Sim         | DEFAULT FALSE                         | Exige administrador para transição   |
-| `is_terminal`   | BOOLEAN      | Sim         | DEFAULT FALSE                         | Encerra a solicitação                |
-| `triage_mode`   | ENUM         | Sim         | `status_triage_mode`; DEFAULT `none`  | Como o status se relaciona à triagem |
-| `mapping_mode`  | ENUM         | Sim         | `status_mapping_mode`; DEFAULT `none` | Como se relaciona ao mapeamento      |
-| `is_public`     | BOOLEAN      | Sim         | DEFAULT FALSE                         | Visível ao solicitante               |
-
-| Campo           | Tipo         | Obrigatório | Restrição / Default                          | Finalidade                    |
-| --------------- | ------------ | ----------- | -------------------------------------------- | ----------------------------- |
-| `status_id`     | INTEGER      | Sim         | Primary Key, auto increment                  | Identificador estável (1..50) |
-| `order_number`  | INTEGER      | Sim         | UNIQUE (`uk_statuses_order`)                 | Ordem de exibição             |
-| `name`          | VARCHAR(100) | Sim         | UNIQUE (`uk_statuses_name`)                  | Nome do Status                |
-| `description`   | TEXT         | Não         | NULL permitido                               | Descrição do Status           |
-| `is_core`       | BOOLEAN      | Sim         | DEFAULT FALSE                                | Núcleo imutável               |
-| `is_public`     | BOOLEAN      | Sim         | DEFAULT FALSE                                | Nome visível ao solicitante   |
-| `is_terminal`   | BOOLEAN      | Sim         | DEFAULT FALSE                                | Encerra a solicitação         |
-| `is_restricted` | BOOLEAN      | Sim         | DEFAULT FALSE                                | Só Administrador define       |
-| `triage_mode`   | ENUM         | Sim         | `none`/`free`/`conclusion_only`              | Alvo da fase de triagem       |
-| `mapping_mode`  | ENUM         | Sim         | `none`/`free`/`conclusion_only`              | Alvo da fase de mapeamento    |
-| `tone`          | ENUM         | Sim         | `error`/`success`/`info`/`warning`/`neutral` | Tom visual                    |
-| `is_active`     | BOOLEAN      | Sim         | DEFAULT TRUE                                 | Participa de novos fluxos     |
+| Campo           | Tipo         | Obrigatório | Restrição / Default                   | Finalidade                                |
+| --------------- | ------------ | ----------- | ------------------------------------- | ----------------------------------------- |
+| `status_id`     | INTEGER      | Sim         | PK, auto increment                    | Identificador                             |
+| `order_number`  | INTEGER      | Sim         | UK `uk_statuses_order` (DEFERRABLE)   | Ordem de exibição                         |
+| `name`          | VARCHAR(100) | Sim         | UK `uk_statuses_name`                 | Nome                                      |
+| `description`   | TEXT         | Não         | NULL permitido                        | Descrição                                 |
+| `tone`          | ENUM         | Sim         | `status_tone`; DEFAULT `info`         | Tom visual                                |
+| `is_active`     | BOOLEAN      | Sim         | DEFAULT TRUE (revisão #130)           | Status disponível para uso                |
+| `is_core`       | BOOLEAN      | Sim         | DEFAULT FALSE                         | Status central do fluxo                   |
+| `is_restricted` | BOOLEAN      | Sim         | DEFAULT FALSE                         | Exige administrador para transição        |
+| `is_terminal`   | BOOLEAN      | Sim         | DEFAULT FALSE                         | Encerra a solicitação                     |
+| `triage_mode`   | ENUM         | Sim         | `status_triage_mode`; DEFAULT `none`  | Como o status se relaciona à triagem      |
+| `mapping_mode`  | ENUM         | Sim         | `status_mapping_mode`; DEFAULT `none` | Como se relaciona ao mapeamento           |
+| `is_public`     | BOOLEAN      | Sim         | DEFAULT FALSE                         | Visível ao solicitante                    |
+| `is_paused`     | BOOLEAN      | Sim         | DEFAULT FALSE                         | Indica se o Status pausa a contagem ativa |
 
 ### Restrições
 
@@ -526,14 +513,15 @@ colunas; a proveniência (`occurred_at`/ator/origem) vem do `audit_history`
 
 Observações internas imutáveis, uma linha por nota.
 
-| Campo                     | Tipo        | Obrigatório | Restrição / Default                       | Finalidade                   |
-| ------------------------- | ----------- | ----------- | ----------------------------------------- | ---------------------------- |
-| `internal_note_id`        | BIGSERIAL   | Sim         | PK                                        | Identificador                |
-| `request_id`              | BIGINT      | Sim         | FK `requests` (RESTRICT)                  | Solicitação                  |
-| `author_user_id`          | INTEGER     | Sim         | FK `users` (RESTRICT); indexado           | Autor                        |
-| `author_role_at_creation` | VARCHAR(30) | Sim         | CHECK `Analista`/`Gestor`/`Administrador` | Perfil no momento da criação |
-| `content`                 | TEXT        | Sim         | CHECK 1..4000 (após `btrim`)              | Conteúdo                     |
-| `created_at`              | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`               | Criação                      |
+| Campo                             | Tipo        | Obrigatório | Restrição / Default                                | Finalidade                        |
+| --------------------------------- | ----------- | ----------- | -------------------------------------------------- | --------------------------------- |
+| `internal_note_id`                | BIGSERIAL   | Sim         | PK                                                 | Identificador                     |
+| `request_id`                      | BIGINT      | Sim         | FK `requests` (RESTRICT)                           | Solicitação                       |
+| `author_user_id`                  | INTEGER     | Sim         | FK `users` (RESTRICT); indexado                    | Autor                             |
+| `author_profile_id_at_creation`   | INTEGER     | Não         | FK `profiles` (RESTRICT); NULL em notas históricas | Perfil do autor na criação (id)   |
+| `author_profile_name_at_creation` | VARCHAR(60) | Sim         | congelado                                          | Perfil do autor na criação (nome) |
+| `content`                         | TEXT        | Sim         | CHECK 1..4000 (após `btrim`)                       | Conteúdo                          |
+| `created_at`                      | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`                        | Criação                           |
 
 - UK `uk_request_internal_notes_request_note` (`request_id`,
   `internal_note_id`) — alvo da FK composta do checkpoint.
@@ -585,7 +573,7 @@ conforme as regras em [`docs/rules/requests-lifecycle.md`](../rules/requests-lif
   por usuário autenticado referencia `users.user_id` (coluna anulável, issue #53).
   O snapshot público dos dados continua em `requesters`; a conta é a propriedade
   verificável. Qualquer Perfil autenticado pode solicitar (`Solicitante`,
-  `Analista`, `Gestor`, `Administrador`) — não há restrição de Perfil no banco. A
+  `Analista`, `Visualizador`, `Administrador`) — não há restrição de Perfil no banco. A
   coincidência de e-mail entre conta e snapshot é invariante da aplicação, não do
   banco. Não há `UNIQUE`: um usuário pode possuir múltiplas solicitações.
 - **Exclusão de usuário:** `requester_user_id` usa `ON DELETE SET NULL` — apagar
@@ -615,7 +603,10 @@ conforme as regras em [`docs/rules/requests-lifecycle.md`](../rules/requests-lif
 - **Observações internas imutáveis:** `request_internal_notes` não é editada;
   correções viram novas notas. O checkpoint de leitura é por usuário.
 - **Auditoria append-only:** `audit_history` tem trigger que impede UPDATE/DELETE
-  (`20260923000001_add_audit_history_append_only_guard.js`).
+  (`20260923000001_add_audit_history_append_only_guard.js`). As FKs dos snapshots
+  de Status usam `ON DELETE SET NULL`; a trigger permite somente essa nulificação
+  automática dos IDs quando um Status é removido. Os valores textuais do evento
+  permanecem no histórico (`20261201150000_fix_status_audit_constraints.js`).
 - **Exclusão de anexos:** `attachments.request_id` usa `ON DELETE CASCADE`
   (anexo não existe sem o pedido), enquanto a referência a `pending_items` usa
   `ON DELETE SET NULL`.

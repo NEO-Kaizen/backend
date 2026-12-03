@@ -23,7 +23,7 @@ Perfis customizados nascem por rota e são compostos a partir das mesmas chaves 
 
 O _Admin Root_ é identificado pela marca `is_root`, nunca pelo nome: a conta é única, nasce só do seed e fica fora de rota.
 
-O perfil `Solicitante` é a composição mínima de autoatendimento: `request:create` global, `request:track` em `own` e `pending_item:respond` em `own`. Ele não tem nenhuma chave interna. Um perfil customizado com as três chaves de autoatendimento e nenhuma chave interna é um Solicitante autenticado.
+O perfil `Solicitante` é a composição mínima de autoatendimento: `request:create` global, `request:track` em `own`, `pending_item:respond` em `own` e `conversation:reply` em `own`. Ele não tem nenhuma chave interna. Um perfil customizado com as quatro chaves de autoatendimento e nenhuma chave interna é um Solicitante autenticado.
 
 ## 2. `profile:read` e `profile:manage`
 
@@ -73,19 +73,19 @@ Não há exclusão física: desativar é a operação de saída. Um perfil com u
 
 Cada item da composição é um par chave + vínculo. O valor aceito depende do tipo da chave:
 
-| Chave                                           | Valores aceitos           |
-| ----------------------------------------------- | ------------------------- |
-| `global`                                        | `global`                  |
-| posse (`request:track`, `pending_item:respond`) | `own` — fixo, sem seletor |
-| demais `custodial`                              | `assigned` ou `all`       |
+| Chave                                                                 | Valores aceitos           |
+| --------------------------------------------------------------------- | ------------------------- |
+| `global`                                                              | `global`                  |
+| posse (`request:track`, `pending_item:respond`, `conversation:reply`) | `own` — fixo, sem seletor |
+| demais `custodial`                                                    | `assigned` ou `all`       |
 
 `own` vale apenas sobre a solicitação em que o ator é o Solicitante (posse); `assigned`, sobre as linhas em que o ator é o Responsável; `all`, sobre qualquer linha. Chave `global` não tem vínculo de linha.
 
-O editor mostra o seletor apenas para as demais custodiais: `assigned` ou `all`. Chave `global` não aceita vínculo; as chaves de posse são fixas em `own`, e o servidor recusa qualquer outro valor para elas.
+O editor mostra o seletor apenas para as demais custodiais: `assigned` ou `all`. Chave `global` não aceita vínculo; as chaves de posse (`request:track`, `pending_item:respond` e `conversation:reply`) são fixas em `own`, e o servidor recusa qualquer outro valor para elas.
 
 `own` é sempre um grant explícito. Um perfil que não recebeu `request:track` não vê as próprias solicitações, mesmo sendo o autor: a autoria cria a posse, mas não cria a chave.
 
-As dependências de chave estão na § 1.7 do `rbac.md` e são validadas no servidor: a composição que concede `pending_item:respond` sem `request:track`, por exemplo, é recusada.
+As dependências de chave estão na § 1.7 do `rbac.md` e são validadas no servidor: a composição que concede `pending_item:respond` ou `conversation:reply` sem `request:track`, por exemplo, é recusada.
 
 Exemplo de criação:
 
@@ -118,7 +118,7 @@ Toda edição de perfil passa pelo servidor. As guardas abaixo não são sugest�
 2. **Perfil Admin Root protegido.** O perfil Admin Root é identificado por `is_root`, nunca pelo nome. Só o Admin Root o edita; ele não perde `profile:manage` nem é desativado. A conta é única, nasce só do seed e fica fora de rota.
 3. **Exclusão física não existe.** Nenhum perfil — base ou customizado — é excluído fisicamente; a desativação segue a guarda 4 para todos, salvo o Admin Root (guarda 2).
 4. **Perfil com usuários.** Não é desativado sem a realocação dos usuários para outro perfil.
-5. **Dependências de chave.** As dependências estão na § 1.7 do `rbac.md`: `*:manage` exige `*:read`; `request:create` exige `request:track`; `request:assign` exige `assignee_directory:read`; `request:status_override` exige `request:status_change`; `user:manage` exige `profile:read`; `pending_item:respond` exige `request:track`. `request:track` e `pending_item:respond` só aceitam `own`. As flags `is_assignable_triage` e `is_assignable_mapping` exigem o predicado de chaves de trabalho da § 1.4 do `rbac.md`.
+5. **Dependências de chave.** As dependências estão na § 1.7 do `rbac.md`: `*:manage` exige `*:read`; `request:create` exige `request:track`; `request:assign` exige `assignee_directory:read`; `request:status_override` exige `request:status_change`; `user:manage` exige `profile:read`; `pending_item:respond` e `conversation:reply` exigem `request:track`. `request:track`, `pending_item:respond` e `conversation:reply` só aceitam `own`. As flags `is_assignable_triage` e `is_assignable_mapping` exigem o predicado de chaves de trabalho da § 1.4 do `rbac.md`.
 6. **Edição atômica da chave de trabalho.** Remover a chave de escrita de uma etapa com a flag ligada — e a flag ausente no corpo — é `400`. Desligar a flag e remover as chaves na mesma chamada é aceito, exceto quando existem solicitações abertas atribuídas a usuários do perfil: a resposta é `409 profile_work_key_open_requests` com os protocolos, até a realocação.
 7. **Escopo `assigned` exige atribuibilidade.** Composição com pelo menos uma chave em `assigned` exige `is_assignable_triage` ou `is_assignable_mapping`; sem a flag é `400 profile_assigned_scope_without_assignability`. A guarda vale em criação, edição e duplicação.
 8. **Auditoria.** Toda alteração de perfil grava o antes e o depois, o ator e o momento na trilha de auditoria.
@@ -135,20 +135,20 @@ As composições seguem a ordem do catálogo; o exemplo de criação está na §
 | **Coordenador**      | `request:read` all, `request:assign` all, `request:status_change` all, `request:status_override` global, `queue:read` all, `triage:read` all, `triage:write` all, `assignee_directory:read` global | Tria e redistribui qualquer solicitação; `is_assignable_triage` pode ser `true` |
 | **Despachante**      | `request:read` all, `request:assign` all, `queue:read` all, `assignee_directory:read` global                                                                                                       | Distribui, não tria; não é atribuível                                           |
 | **Auditor**          | `request:read` all, `queue:read` all, `reports:read` global, `audit:read` all                                                                                                                      | Lê tudo, não escreve                                                            |
-| **Cliente Externo**  | `request:create` global, `request:track` own, `pending_item:respond` own                                                                                                                           | Composição do Solicitante; nenhuma chave interna                                |
+| **Cliente Externo**  | `request:create` global, `request:track` own, `pending_item:respond` own, `conversation:reply` own                                                                                                 | Composição do Solicitante; nenhuma chave interna                                |
 
-`own` aparece no Cliente Externo e em todo perfil que receba `request:track` ou `pending_item:respond`: é a posse, não a custódia interna. O _Solicitante_ base usa exatamente essa composição.
+`own` aparece no Cliente Externo e em todo perfil que receba `request:track`, `pending_item:respond` ou `conversation:reply`: é a posse, não a custódia interna. O _Solicitante_ base usa exatamente essa composição.
 
-Os exemplos acima destacam as chaves internas que distinguem cada perfil. O autoatendimento é uma escolha do editor: um perfil que também abre e acompanha solicitações recebe `request:create` global e `request:track` em `own`; para responder às próprias pendências, acrescenta `pending_item:respond` em `own` (dependência na § 1.7 do `rbac.md`). Sem essas chaves, o usuário não abre nem acompanha as próprias solicitações, mesmo sendo autor.
+Os exemplos acima destacam as chaves internas que distinguem cada perfil. O autoatendimento é uma escolha do editor: um perfil que também abre e acompanha solicitações recebe `request:create` global e `request:track` em `own`; para responder às próprias pendências, acrescenta `pending_item:respond` em `own`; para responder na própria Conversa, acrescenta `conversation:reply` em `own` (dependência na § 1.7 do `rbac.md`). Sem essas chaves, o usuário não abre nem acompanha as próprias solicitações, mesmo sendo autor.
 
 ## 6. Efeito no frontend
 
 - `GET /auth/me` e o login devolvem `profile: { id, name, isRoot }` e `permissions: [{ key, custody }]`. A tela usa `has(key)` e o vínculo, e a identidade do Admin Root vem de `profile.isRoot` — nunca do nome.
 - O editor lê as dependências em `GET /profiles/keys` e inclui automaticamente a dependência ao marcar a chave principal (por exemplo, `request:create` traz `request:track`).
-- A abertura de solicitação usa `has("request:create")`; “minhas solicitações” usa `has("request:track")`; a resposta a pendências usa `has("pending_item:respond")`.
+- A abertura de solicitação usa `has("request:create")`; “minhas solicitações” usa `has("request:track")`; a resposta a pendências usa `has("pending_item:respond")`; a resposta na Conversa usa `has("conversation:reply")`.
 - O cadastro de usuário lê os perfis com `profile:read` e mostra os ativos, inclusive customizados.
 - Abas, botões e guardas de rota derivam da chave. Uma tela nova não pergunta “é Administrador?”; pergunta “tem `theme:manage`?”.
 - A única porta sem chave é a pública anônima, no modo `PUBLIC`: sem sessão, não há ator nem perfil para avaliar.
-- Remover `request:create`, `request:track` ou `pending_item:respond` de um perfil exige confirmação explícita (ConfirmDialog) que diga a consequência — sem a chave, o autor perde a operação correspondente. A auditoria antes/depois permanece no servidor.
+- Remover `request:create`, `request:track`, `pending_item:respond` ou `conversation:reply` de um perfil exige confirmação explícita (ConfirmDialog) que diga a consequência — sem a chave, o autor perde a operação correspondente. A auditoria antes/depois permanece no servidor.
 - O rótulo do perfil vem do nome real do perfil; `getRoleDisplayLabel` se aposenta.
 - O nome do Perfil é só rótulo de exibição; a identidade estável é `profile.id` (e `profileId` nas escritas). Nenhum dos dois é a fonte da decisão de acesso.

@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { comparePassword } from "../../src/shared/utils/passwordHandler.ts";
+import { clearAllCaches } from "../../src/shared/cache/appCache.ts";
 import {
   closeTestDb,
   failAuditWrites,
@@ -153,6 +154,9 @@ describe("auth.service (Postgres real)", () => {
     });
 
     await testDb("users").where({ user_id: user.user_id }).update({ is_active: false });
+    // Escrita direta no banco não passa pela invalidação do service; limpa o
+    // cache para exercitar a releitura (a app real invalidaria na escrita).
+    clearAllCaches();
     await expect(authService.getSessionUser(user.user_id)).rejects.toMatchObject({
       statusCode: 401,
     });

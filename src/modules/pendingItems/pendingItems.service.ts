@@ -24,7 +24,7 @@ import type { InternalRequestRow } from "../../shared/types/requests.ts";
 import { findInternalRequestByProtocol } from "../requests/requests.repository.ts";
 import type { RequestStatus } from "../../shared/types/requests.ts";
 import { normalizeEmail, normalizeName } from "../../shared/utils/normalizeIdentity.ts";
-import { getSolicitationMode } from "../portalConfig/portalConfig.repository.ts";
+import { getCachedSolicitationMode } from "../portalConfig/portalConfig.cache.ts";
 import { removeFiles, saveFiles } from "../../shared/storage/fileStorage.ts";
 import type { AuthenticatedUser } from "../../shared/types/user.ts";
 import { ALLOWED_MIMES, MAX_FILE_SIZE_BYTES } from "../../shared/middleware/upload.ts";
@@ -486,6 +486,7 @@ export async function respondPendingItem(
       pendingItemId,
       batchId: row["batch_id"] as string,
       patch: patch as repo.PendingItemResponsePatch,
+      actorId: caller.user?.id !== undefined ? Number(caller.user.id) : null,
       actorEmail,
       changeOrigin: responseChangeOrigin(caller),
       ip,
@@ -738,7 +739,7 @@ export async function verifyPublicAccess(
   email: string,
   providedProtocol: string,
 ): Promise<void> {
-  const mode = await getSolicitationMode();
+  const mode = await getCachedSolicitationMode();
   if (mode !== "PUBLIC") throw new AppError("Verificação indisponível no modo atual", 403);
   if (providedProtocol.trim() !== protocol) {
     throw new AppError("Valide seus dados para acompanhar esta solicitação.", 401);

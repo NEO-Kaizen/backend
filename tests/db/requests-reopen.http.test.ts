@@ -17,6 +17,7 @@ import {
   resetTestDb,
   restoreAuditWrites,
   testDb,
+  updateRequestStatusForTest,
 } from "../helpers/testDb.ts";
 
 vi.mock("../../src/database/conection.ts", async () => {
@@ -50,10 +51,8 @@ async function fixture() {
   payload.requester.fullName = user.full_name;
   payload.requester.corporateEmail = user.email;
   const { protocol } = await registerRequest(payload, [], user.user_id);
-  await requestRow(protocol).update({
-    status_id: STATUS_IDS.completed,
-    last_public_status_id: STATUS_IDS.completed,
-  });
+  await updateRequestStatusForTest(protocol, STATUS_IDS.completed);
+  await requestRow(protocol).update({ last_public_status_id: STATUS_IDS.completed });
   return { user, protocol, client: await login(user.email) };
 }
 
@@ -222,7 +221,7 @@ it("E02: aplica validação estrita e os limites após trim com o envelope ofici
   const shortest = await client.post(reopenPath(protocol), { justification: " a ", closureRef });
   expect(shortest.status).toBe(200);
   expect(shortest.body).toEqual({ protocol, statusId: 1, status: "Solicitação enviada" });
-  await requestRow(protocol).update({ status_id: STATUS_IDS.completed });
+  await updateRequestStatusForTest(protocol, STATUS_IDS.completed);
   const longest = await client.post(reopenPath(protocol), {
     justification: ` ${"a".repeat(4000)} `,
     closureRef: (await getClosureRef(protocol)).toUpperCase(),

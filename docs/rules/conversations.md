@@ -1,0 +1,225 @@
+# Conversa da solicitação (RF21)
+
+> **Status:** regra funcional fechada em 01/12/2026. Contrato HTTP, persistência
+> e UI entram em PR próprio; este documento é o alvo do comportamento.
+
+A **Conversa** é a thread livre por solicitação entre o Solicitante e o
+Responsável. Ela é separada da **Pendência** — pedido estruturado de complemento
+— e da **Nota interna** — comunicação só do time. O “canal de conversa” do DLR
+não se confunde com **Canal**, que é entrega de Notificação.
+
+## Modelo
+
+- Uma Conversa por solicitação; o histórico é vinculado à solicitação.
+- Participantes: Solicitante (autenticado ou anônimo) e o Responsável corrente.
+  Outros perfis internos com `conversation:read` leem; não escrevem.
+- Administrador e Admin Root com `conversation:write` em `all` podem intervir
+  mesmo sem serem o Responsável; a Mensagem mostra o autor real.
+- O Solicitante vê nome de exibição e avatar do autor; nunca e-mail, perfil ou
+  outros dados internos.
+- A Conversa é auditada, mas não entra na Linha do tempo. O conteúdo original de
+  Mensagens editadas ou removidas fica na Auditoria. Ver
+  [`../adr/0011-conversa-auditavel.md`](../adr/0011-conversa-auditavel.md).
+- A Conversa não substitui a Pendência: a Pendência continua sendo o pedido
+  estruturado, por item, com revisão do Responsável.
+
+## Estados
+
+O estado canônico é **Resposta do solicitante bloqueada/liberada**. Não é a
+Conversa inteira que fica invisível: o histórico e o envio do Responsável
+continuam disponíveis; o que muda é a capacidade de o Solicitante escrever.
+
+| Estado             | Solicitante                                                  | Responsável                                  | Observações                                        |
+| ------------------ | ------------------------------------------------------------ | -------------------------------------------- | -------------------------------------------------- |
+| Resposta bloqueada | Lê o histórico e baixa anexos; não envia, edita ou exclui    | Envia, libera/bloqueia e modera              | Estado inicial; antes da designação, ninguém envia |
+| Resposta liberada  | Envia, edita e exclui as próprias Mensagens dentro da janela | Envia, bloqueia e modera                     | A liberação é ato do Responsável                   |
+| Status terminal    | Lê e baixa                                                   | Modera; não envia, edita, libera ou bloqueia | Exceção de moderação; ver abaixo                   |
+
+- A Conversa nasce bloqueada e vazia.
+- Antes da designação do Responsável, ninguém envia — inclusive o
+  Administrador. O Administrador só designa; a Conversa mostra “Aguardando
+  designação do Responsável”.
+- A liberação e o bloqueio são atos do Responsável corrente (ou do
+  Administrador/Admin Root com `conversation:write` `all`) e deixam marcador de
+  sistema com autor e momento.
+- Reatribuição preserva o estado; o novo Responsável assume o controle.
+- O Responsável da fase ativa controla a Conversa: triagem durante a triagem;
+  mapeamento durante o mapeamento/atendimento. Se o mapeamento não tiver
+  responsável próprio, o de triagem continua.
+- Status terminal (Concluída, Cancelada, Duplicada) deixa a Conversa somente
+  leitura para envio, edição e liberação/bloqueio.
+- Exceção: no Status terminal, o Responsável corrente (ou Administrador/Admin
+  Root com `conversation:write` `all`) ainda pode remover Mensagens por
+  moderação, com o marcador de Mensagem removida. O Solicitante não escreve.
+- Reabertura restaura o estado anterior (bloqueada/liberada) e volta a permitir
+  Mensagens.
+
+## Permissões
+
+As chaves e a matriz estão em [`../rbac.md`](../rbac.md). Em resumo:
+
+| Chave                | Custódia                                                                                   | O que permite                                           |
+| -------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
+| `conversation:read`  | Responsável da fase ativa em `assigned`; Visualizador, Administrador e Admin Root em `all` | Ler a Conversa e baixar anexos                          |
+| `conversation:write` | Responsável da fase ativa em `assigned`; Administrador e Admin Root em `all`               | Enviar, liberar/bloquear a resposta e moderar Mensagens |
+| `conversation:reply` | `own`, exige `request:track`                                                               | O Solicitante envia quando a resposta está liberada     |
+
+- O anônimo usa a porta pública, sem chave e sem perfil.
+- O `#` usa a leitura da Conversa/tracking; não cria chave nova.
+- Edição e exclusão do autor são regras da Mensagem, não uma chave.
+- `conversation:write` inclui moderação; não inclui editar o conteúdo alheio.
+- A chave `conversation:reply` não vence o bloqueio da resposta: o estado é
+  avaliado na operação.
+- O Solicitante autenticado lê pela projeção de `request:track` e responde por
+  `conversation:reply`.
+
+## Mensagens
+
+- Texto de até 2.000 caracteres, com quebras de linha; texto simples, sem
+  Markdown.
+- A Mensagem pode ter só texto, só anexo ou ambos; não pode ser vazia.
+- Cada Mensagem exibe autor, nome de exibição, avatar, momento e os marcadores
+  de editada/removida.
+- O autor edita ou exclui as próprias Mensagens em até 15 minutos.
+- Edição mostra o marcador “editada” e passa a exibir o texto atual; a versão
+  anterior fica na Auditoria.
+- Exclusão é lógica: a Mensagem vira **Mensagem removida**, com autor, momento e
+  quem removeu. Texto, anexos e Referências originais ficam na Auditoria; a
+  Conversa não devolve esse conteúdo.
+- O Responsável corrente (ou Administrador/Admin Root com `conversation:write`)
+  pode remover qualquer Mensagem por moderação, a qualquer tempo, inclusive no
+  Status terminal.
+- Enquanto a resposta está bloqueada, o Solicitante não envia, edita ou exclui.
+- Não existe `@`; a referência a detalhes usa `#` (ver abaixo).
+- Não existe Mensagem interna na Conversa; comunicação só do time continua na
+  Nota interna.
+- A Conversa mostra apenas marcadores de sistema da própria Conversa (liberação,
+  bloqueio, edição, exclusão). Mudanças de Status, Pendências e Agendamentos
+  continuam nas suas seções próprias.
+
+## Anexos
+
+- Formatos: PDF, DOC, DOCX, ODT, RTF, XLS, XLSX, CSV, ODS, PPT, PPTX, PNG,
+  JPG/JPEG, WEBP e GIF.
+- Limites: 5 anexos por Mensagem; documento até 10MB; imagem até 30MB; total de
+  50MB por Mensagem; 50 anexos por solicitação, somando solicitação, Pendências
+  e Conversa.
+- O limite de 30MB para imagem vale só na Conversa; solicitação e Pendências
+  continuam em 10MB.
+- Anexos de Mensagem removida desaparecem da Conversa e do acompanhamento
+  público, e deixam de contar no limite global. Os bytes permanecem no
+  armazenamento privado e só são acessíveis pela Auditoria, com `audit:read`.
+- O acompanhamento público lista e baixa os anexos originais da solicitação e os
+  anexos de Pendências; os anexos da Conversa ficam na Conversa. O `#` lista
+  todos, com o rótulo da origem.
+- O anônimo baixa com a mesma prova de identidade do acompanhamento: protocolo +
+  nome + e-mail, no modo `PUBLIC`.
+- Formatos legados podem conter macro; o sistema não executa o arquivo.
+
+## Referências
+
+- O `#` referencia apenas detalhes visíveis ao Solicitante no acompanhamento:
+  protocolo, status público, categoria, demanda, descrição, problema, resultado
+  esperado, justificativa, impactos, agendamento, anexos e Pendências.
+- O catálogo exato acompanha o DTO de tracking; o Responsável usa o mesmo
+  conjunto. Dados internos (triagem, priorização, Notas internas) ficam fora.
+- O compositor mostra o placeholder “Use # para referenciar detalhes da
+  solicitação”; ao digitar `#`, abre o seletor. Só referências válidas viram
+  chip; `#` digitado fora do seletor continua texto.
+- O chip mostra o nome do detalhe; valores curtos (protocolo, status, categoria)
+  mostram o valor atual; textos longos mostram só o nome.
+- Clicar rola/realça a seção; anexo abre/baixa; Pendência rola até o item.
+- A Conversa renderiza o valor atual; não há snapshot histórico na Conversa. A
+  Auditoria guarda a Referência como parte do conteúdo original da Mensagem, mas
+  não congela o valor do detalhe. Se o detalhe sumir, o chip vira
+  “indisponível”.
+- `#` não notifica.
+
+## Notificações
+
+A matriz de eventos e audiência está em [`notifications.md`](notifications.md).
+Em resumo:
+
+| Evento                        | Destinatário                                                  |
+| ----------------------------- | ------------------------------------------------------------- |
+| Resposta liberada / bloqueada | Solicitante autenticado                                       |
+| Mensagem do Responsável       | Solicitante autenticado, inclusive com resposta bloqueada     |
+| Mensagem do Solicitante       | Responsável corrente; sem Responsável, Administradores ativos |
+
+- A Notificação é criada na mesma transação da Mensagem ou da liberação/bloqueio.
+- O ator nunca recebe a própria ação.
+- O anônimo não recebe Notificação in-app; vê ao abrir. E-mail é RF31.
+- O Payload é um ponteiro: protocolo, título, tipo do evento e autor; nunca o
+  texto da Mensagem.
+- Ao abrir a Conversa, as Notificações correspondentes são marcadas como lidas.
+  Se a Conversa está aberta e visível, não há toast, mas a Notificação é criada.
+- Não há Notificação para edição, exclusão, `#`, leitura ou auditoria.
+
+## Tempo real e leitura
+
+Ver [`../adr/0012-tempo-real-da-conversa.md`](../adr/0012-tempo-real-da-conversa.md)
+para a decisão de transporte.
+
+- Autenticado: WebSocket da Conversa para nova Mensagem, digitando, entrega,
+  leitura, liberação/bloqueio e edição/exclusão; envio por HTTP; o Stream SSE do
+  RF20 continua sendo o transporte das Notificações.
+- Anônimo: polling a cada 2s enquanto a Conversa está aberta e a aba visível;
+  pausa quando oculta. Sem digitando, entrega ou leitura.
+- Confirmações no autenticado: o remetente vê enviada, entregue e lida por
+  Mensagem. A leitura é do destinatário atual — Responsável corrente ou
+  Solicitante; outros leitores internos não geram confirmação. O anônimo não tem
+  entrega nem leitura.
+- Não lidas: checkpoint por participante; Solicitante autenticado e Responsável
+  corrente têm marcador e badge. Abrir a Conversa marca como lida e compartilha
+  o estado com a Confirmação de leitura. O anônimo não tem estado persistente.
+- “Digitando” é efêmero, não persistido, expira em poucos segundos; presença
+  online fica fora.
+- Múltiplas abas/dispositivos do mesmo usuário recebem a Mensagem; a leitura é
+  por usuário, não por conexão.
+- Garantias: a Mensagem é persistida antes do broadcast; a reconexão busca o que
+  perdeu; a ordem é por id; o cliente deduplica por id.
+
+## Métricas e auditoria
+
+- Liberação, bloqueio e Mensagens contam como interação para o RF01 (“tempo sem
+  movimentação”).
+- Não alteram o RF13 (“tempo por status”), o SLA nem a “Última atualização”
+  pública do acompanhamento; a Conversa tem timestamps próprios.
+- A Conversa é auditada: criação, edição, exclusão/moderação de Mensagem e
+  liberação/bloqueio geram evento em `audit_history` na mesma transação, com
+  snapshot do texto, dos anexos e das Referências. O original de uma Mensagem
+  editada ou removida é recuperável na Auditoria; a Conversa mostra o estado
+  atual ou o marcador. Ver
+  [`../adr/0011-conversa-auditavel.md`](../adr/0011-conversa-auditavel.md).
+- Leitura, entrega, “digitando” e Notificações não entram na Auditoria.
+- A Auditoria da Conversa é lida pela trilha existente, filtrada por solicitação,
+  com `audit:read` + custódia. O Solicitante não lê a Auditoria; não há aba
+  dedicada nesta RF.
+- A Conversa não entra na busca da fila (RF04), no PDF (RF08) nem no dataset de
+  BI (RF32).
+
+## Fora de escopo
+
+- Aba/tela dedicada de auditoria da Conversa; a consulta usa a trilha existente.
+- Apagamento definitivo de conteúdo por solicitação LGPD; o fluxo separado é
+  jurídico/operacional.
+- `@` menções e diretório interno no compositor.
+- Busca da Conversa na fila, PDF e BI.
+- Presença online, indicador de digitando e confirmações para o anônimo.
+- Pedido de liberação pelo Solicitante.
+- Mensagens antes da designação do Responsável.
+- Mensagens internas na Conversa; elas continuam na Nota interna.
+- Mais de uma Conversa por solicitação.
+- Contrato HTTP, persistência e UI: entram em PR próprio.
+
+## Dependências
+
+- **RF09** — o acompanhamento público passa a listar/baixar anexos originais e
+  de Pendências.
+- **RF20** — novos eventos de Conversa no catálogo de Notificações; o SSE
+  permanece.
+- **RF22** — chaves `conversation:*` e custódia da fase ativa.
+- **RF01** — Mensagens entram no “tempo sem movimentação”.
+- **WebSocket** — novo transporte; múltiplas instâncias exigem sticky
+  sessions/backplane. O polling de 2s do anônimo precisa ser medido e pausar com
+  a aba oculta.
