@@ -426,6 +426,7 @@ interface RequestSummaryRow {
   priority: RequestPriority | null;
   status: RequestStatus;
   assignee: string | null;
+  mapping_assignee: string | null;
   requester_name: string;
   requester_avatar_url: string | null;
   created_at: Date;
@@ -451,6 +452,16 @@ function baseSummaryQuery(query: ListRequestsQuery) {
     )
     .leftJoin("users as assignee_user", "assignee_user.user_id", "details_professional.user_id")
     .leftJoin("users as requester_user", "requester_user.user_id", "requesters.user_id")
+    .leftJoin(
+      "details_professional as mapping_custodian",
+      "mapping_custodian.professional_id",
+      "requests.mapping_professional_id",
+    )
+    .leftJoin(
+      "users as mapping_custodian_user",
+      "mapping_custodian_user.user_id",
+      "mapping_custodian.user_id",
+    )
     .where("requesters.corporate_email", query.email)
     .modify((builder) => {
       if (query.status) {
@@ -477,6 +488,7 @@ export async function findRequestsByRequesterEmail(
       priority: "priorities.level",
       status: db.raw(PUBLIC_STATUS_SUMMARY_SQL),
       assignee: "assignee_user.full_name",
+      mapping_assignee: "mapping_custodian_user.full_name",
       requester_name: "requesters.full_name",
       requester_avatar_url: "requester_user.avatar_url",
       created_at: "requests.created_at",
@@ -493,6 +505,7 @@ export async function findRequestsByRequesterEmail(
       priority: row.priority,
       status: row.status,
       assignee: row.assignee,
+      mappingAssignee: row.mapping_assignee,
       requesterName: row.requester_name,
       requesterAvatarUrl: query.includeRequesterAvatar ? row.requester_avatar_url : null,
     })),

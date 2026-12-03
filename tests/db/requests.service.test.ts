@@ -176,6 +176,27 @@ describe("requests.service (Postgres real)", () => {
     expect(anonymousPage.data[0]?.requesterAvatarUrl).toBeNull();
   });
 
+  it("lista o Designado do mapeamento da solicitação", async () => {
+    const { protocol } = await requestsService.registerRequest(makeRequestPayload(), []);
+    const mappingUser = await insertUser({
+      fullName: "Mapeador Custódia",
+      email: "mapeador.custodia@neo.com",
+    });
+    const [professional] = (await testDb("details_professional")
+      .insert({ user_id: mappingUser.user_id, job_title: "Analista" })
+      .returning("professional_id")) as Array<{ professional_id: string }>;
+
+    const query = { email: "maria@neo.com", page: 1, pageSize: 10 };
+    const before = await requestsService.listRequestsByEmail(query);
+    await testDb("requests")
+      .where({ protocol })
+      .update({ mapping_professional_id: professional?.professional_id });
+    const after = await requestsService.listRequestsByEmail(query);
+
+    expect(before.data[0]?.mappingAssignee).toBeNull();
+    expect(after.data[0]?.mappingAssignee).toBe("Mapeador Custódia");
+  });
+
   it("não grava solicitação quando a categoria não existe", async () => {
     const payload = makeRequestPayload();
     payload.demand.category = "Categoria inexistente";

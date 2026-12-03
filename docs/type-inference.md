@@ -2344,13 +2344,14 @@ interface RequestSummaryRow {
   priority: RequestPriority | null;
   status: RequestStatus;
   assignee: string | null;
+  mapping_assignee: string | null;
   requester_name: string;
   requester_avatar_url: string | null;
   created_at: Date;
 }
 ```
 
-#### L507 — interface RequestWithOwner
+#### L520 — interface RequestWithOwner
 
 ```ts
 export interface RequestWithOwner {
@@ -2360,7 +2361,7 @@ export interface RequestWithOwner {
 }
 ```
 
-#### L582 — interface RequestAttachmentRow
+#### L595 — interface RequestAttachmentRow
 
 ```ts
 export interface RequestAttachmentRow {
@@ -2371,7 +2372,7 @@ export interface RequestAttachmentRow {
 }
 ```
 
-#### L590 — interface SchedulePreferenceRow
+#### L603 — interface SchedulePreferenceRow
 
 ```ts
 export interface SchedulePreferenceRow {
@@ -2379,7 +2380,7 @@ export interface SchedulePreferenceRow {
 }
 ```
 
-#### L942 — interface CancellationContext
+#### L955 — interface CancellationContext
 
 ```ts
 interface CancellationContext {
@@ -2392,7 +2393,7 @@ interface CancellationContext {
 }
 ```
 
-#### L988 — interface RequestStatusContext
+#### L1001 — interface RequestStatusContext
 
 ```ts
 export interface RequestStatusContext {
@@ -2414,7 +2415,7 @@ export interface RequestStatusContext {
 }
 ```
 
-#### L1007 — interface RequestStatusTarget
+#### L1020 — interface RequestStatusTarget
 
 ```ts
 export interface RequestStatusTarget {
@@ -4159,6 +4160,11 @@ export interface RequestSummary {
   priority: RequestPriority | null;
   status: RequestStatus;
   assignee: string | null;
+  /**
+   * Designado do mapeamento: custódia em `requests.mapping_professional_id`
+   * (não o executor `mappings.professional_id` — `docs/rules/assignment.md`).
+   */
+  mappingAssignee: string | null;
   requesterName: string;
   /**
    * Foto de perfil (`users.avatar_url`) da conta vinculada ao solicitante.
@@ -4168,7 +4174,7 @@ export interface RequestSummary {
 }
 ```
 
-#### L19 — interface QueueMetricsResponse
+#### L24 — interface QueueMetricsResponse
 
 ```ts
 export interface QueueMetricsResponse {
@@ -4179,25 +4185,25 @@ export interface QueueMetricsResponse {
 }
 ```
 
-#### L26 — alias QueuePriorityFilter
+#### L31 — alias QueuePriorityFilter
 
 ```ts
 export type QueuePriorityFilter = RequestPriority | "nenhum";
 ```
 
-#### L30 — alias QueueSortBy
+#### L35 — alias QueueSortBy
 
 ```ts
 export type QueueSortBy = (typeof QUEUE_SORT_BY)[number];
 ```
 
-#### L34 — alias QueueSortOrder
+#### L39 — alias QueueSortOrder
 
 ```ts
 export type QueueSortOrder = (typeof QUEUE_SORT_ORDER)[number];
 ```
 
-#### L37 — interface QueueFilterQuery
+#### L42 — interface QueueFilterQuery
 
 ```ts
 export interface QueueFilterQuery {
@@ -4215,7 +4221,7 @@ export interface QueueFilterQuery {
 }
 ```
 
-#### L52 — interface QueueSortQuery
+#### L57 — interface QueueSortQuery
 
 ```ts
 export interface QueueSortQuery {
@@ -4224,13 +4230,13 @@ export interface QueueSortQuery {
 }
 ```
 
-#### L58 — alias QueueExportQuery
+#### L63 — alias QueueExportQuery
 
 ```ts
 export type QueueExportQuery = QueueFilterQuery & QueueSortQuery;
 ```
 
-#### L61 — interface QueueQuery
+#### L66 — interface QueueQuery
 
 ```ts
 export interface QueueQuery extends QueueFilterQuery, QueueSortQuery {
@@ -4239,7 +4245,7 @@ export interface QueueQuery extends QueueFilterQuery, QueueSortQuery {
 }
 ```
 
-#### L66 — interface QueueAssignee
+#### L71 — interface QueueAssignee
 
 ```ts
 export interface QueueAssignee {
@@ -4248,7 +4254,7 @@ export interface QueueAssignee {
 }
 ```
 
-#### L71 — interface QueueItem
+#### L76 — interface QueueItem
 
 ```ts
 export interface QueueItem extends RequestSummary {
@@ -4257,7 +4263,7 @@ export interface QueueItem extends RequestSummary {
 }
 ```
 
-#### L76 — interface QueueResponse
+#### L81 — interface QueueResponse
 
 ```ts
 export interface QueueResponse extends PaginatedResponse<QueueItem> {
@@ -4987,13 +4993,13 @@ interface GroupedIssues {
 - L1 — variável: `QueueMetrics`
 - L12 — variável: `QueueAssignee`
 - L21 — variável: `QueueItem`
-- L65 — variável: `QueueResponse`
-- L89 — variável: `MappingParticipant`
-- L103 — variável: `MappingParticipantInput`
-- L117 — variável: `MappingAssignee`
-- L133 — variável: `MappingResponse`
-- L179 — variável: `MappingHistoryResponse`
-- L200 — variável: `MappingPayload`
+- L73 — variável: `QueueResponse`
+- L97 — variável: `MappingParticipant`
+- L111 — variável: `MappingParticipantInput`
+- L125 — variável: `MappingAssignee`
+- L141 — variável: `MappingResponse`
+- L187 — variável: `MappingHistoryResponse`
+- L208 — variável: `MappingPayload`
 
 ### [src/docs/schemas/reports.ts](../src/docs/schemas/reports.ts)
 
@@ -5021,36 +5027,36 @@ interface GroupedIssues {
 - L135 — variável: `CreateRequestPayload`
 - L152 — variável: `CreateRequestResponse`
 - L162 — variável: `RequestSummary`
-- L196 — variável: `PaginatedRequestSummary`
-- L208 — variável: `PublicMeeting`
-- L217 — variável: `PublicRequestDetail`
-- L268 — variável: `Assignee`
-- L282 — variável: `PrioritizationBlock`
-- L300 — variável: `PendingSummary`
-- L311 — variável: `UnreadState`
-- L321 — variável: `CorrectionAlert`
-- L330 — variável: `InternalAttachment`
-- L347 — variável: `InternalRequestDetail`
-- L420 — variável: `UpdateRequesterBlock`
-- L431 — variável: `UpdateInternalRequestPayload`
-- L444 — variável: `PublicOperationalImpacts`
-- L465 — variável: `RequesterOperational`
-- L498 — variável: `RequesterAttachment`
-- L516 — variável: `PublicRequestDetails`
-- L546 — variável: `ReopenRequestPayload`
-- L566 — variável: `ReopenRequestResponse`
-- L576 — variável: `CancelRequestPayload`
-- L598 — variável: `CancelRequestResponse`
-- L604 — variável: `RequesterRequestDetails`
-- L689 — variável: `PublicTrackingResponse`
-- L698 — variável: `AuthenticatedTrackingResponse`
-- L707 — variável: `TrackingResponse`
-- L715 — variável: `AssigneeSummary`
-- L727 — variável: `AssignRequestPayload`
-- L741 — variável: `AssignRequestResponse`
-- L760 — variável: `AssignAnalystPayload`
-- L783 — variável: `UpdateStatusPayload`
-- L811 — variável: `UpdateStatusResponse`
+- L203 — variável: `PaginatedRequestSummary`
+- L215 — variável: `PublicMeeting`
+- L224 — variável: `PublicRequestDetail`
+- L275 — variável: `Assignee`
+- L289 — variável: `PrioritizationBlock`
+- L307 — variável: `PendingSummary`
+- L318 — variável: `UnreadState`
+- L328 — variável: `CorrectionAlert`
+- L337 — variável: `InternalAttachment`
+- L354 — variável: `InternalRequestDetail`
+- L427 — variável: `UpdateRequesterBlock`
+- L438 — variável: `UpdateInternalRequestPayload`
+- L451 — variável: `PublicOperationalImpacts`
+- L472 — variável: `RequesterOperational`
+- L505 — variável: `RequesterAttachment`
+- L523 — variável: `PublicRequestDetails`
+- L553 — variável: `ReopenRequestPayload`
+- L573 — variável: `ReopenRequestResponse`
+- L583 — variável: `CancelRequestPayload`
+- L605 — variável: `CancelRequestResponse`
+- L611 — variável: `RequesterRequestDetails`
+- L696 — variável: `PublicTrackingResponse`
+- L705 — variável: `AuthenticatedTrackingResponse`
+- L714 — variável: `TrackingResponse`
+- L722 — variável: `AssigneeSummary`
+- L734 — variável: `AssignRequestPayload`
+- L748 — variável: `AssignRequestResponse`
+- L767 — variável: `AssignAnalystPayload`
+- L790 — variável: `UpdateStatusPayload`
+- L818 — variável: `UpdateStatusResponse`
 
 ### [src/docs/schemas/requestsInternal.ts](../src/docs/schemas/requestsInternal.ts)
 
@@ -6493,20 +6499,20 @@ interface GroupedIssues {
 - L68 — variável: `findQueueRequests`
 - L71 — variável: `{ limit, offset }`
 - L73 — variável: `baseQuery`
-- L87 — variável: `countQuery`
-- L89 — variável: `itemsQuery`
-- L106 — variável: `[countResult, items]`
-- L107 — variável: `total`
-- L118 — variável: `fetchAllDepartments`
-- L119 — variável: `rows`
-- L127 — variável: `seen`
-- L129 — parâmetro: `row`
-- L129 — retorno da função: `<anônima>()`
-- L130 — parâmetro: `department`
-- L130 — retorno da função: `<anônima>()`
-- L131 — variável: `key`
-- L138 — variável: `fetchAllAssignees`
-- L139 — variável: `profileIds`
+- L97 — variável: `countQuery`
+- L99 — variável: `itemsQuery`
+- L117 — variável: `[countResult, items]`
+- L118 — variável: `total`
+- L129 — variável: `fetchAllDepartments`
+- L130 — variável: `rows`
+- L138 — variável: `seen`
+- L140 — parâmetro: `row`
+- L140 — retorno da função: `<anônima>()`
+- L141 — parâmetro: `department`
+- L141 — retorno da função: `<anônima>()`
+- L142 — variável: `key`
+- L149 — variável: `fetchAllAssignees`
+- L150 — variável: `profileIds`
 
 ### [src/modules/queue/queue.router.ts](../src/modules/queue/queue.router.ts)
 
@@ -6706,43 +6712,43 @@ interface GroupedIssues {
 - L394 — variável: `saved`
 - L403 — variável: `email`
 - L418 — variável: `row`
-- L434 — variável: `PUBLIC_STATUS_SUMMARY_SQL`
-- L437 — retorno da função: `baseSummaryQuery()`
-- L455 — parâmetro: `builder`
-- L455 — retorno da função: `<anônima>()`
-- L465 — variável: `countRows`
-- L471 — variável: `total`
-- L473 — variável: `rows`
-- L489 — parâmetro: `row`
-- L489 — retorno da função: `<anônima>()`
-- L516 — variável: `response`
-- L549 — variável: `meetingScheduledFor`
-- L551 — variável: `meeting`
-- L555 — variável: `openedAt`
-- L597 — variável: `hasMapping`
-- L599 — variável: `query`
-- L627 — variável: `baseSelect`
-- L698 — variável: `mappingSelect`
-- L742 — variável: `row`
-- L745 — parâmetro: `query`
-- L745 — retorno da função: `<anônima>()`
-- L770 — variável: `profileIds`
-- L796 — variável: `numericId`
-- L848 — variável: `hasMapping`
-- L870 — variável: `query`
-- L882 — variável: `row`
-- L930 — variável: `statusId`
-- L931 — variável: `expectedStatusId`
-- L963 — variável: `triages`
-- L1022 — variável: `hasMappingColumn`
-- L1041 — variável: `query`
-- L1053 — variável: `row`
-- L1081 — retorno da função: `<anônima>()`
-- L1140 — variável: `manualControls`
-- L1141 — variável: `processDocumentation`
-- L1142 — variável: `similarSolution`
-- L1143 — variável: `otherAreas`
-- L1144 — variável: `restrictedInfo`
+- L435 — variável: `PUBLIC_STATUS_SUMMARY_SQL`
+- L438 — retorno da função: `baseSummaryQuery()`
+- L466 — parâmetro: `builder`
+- L466 — retorno da função: `<anônima>()`
+- L476 — variável: `countRows`
+- L482 — variável: `total`
+- L484 — variável: `rows`
+- L501 — parâmetro: `row`
+- L501 — retorno da função: `<anônima>()`
+- L529 — variável: `response`
+- L562 — variável: `meetingScheduledFor`
+- L564 — variável: `meeting`
+- L568 — variável: `openedAt`
+- L610 — variável: `hasMapping`
+- L612 — variável: `query`
+- L640 — variável: `baseSelect`
+- L711 — variável: `mappingSelect`
+- L755 — variável: `row`
+- L758 — parâmetro: `query`
+- L758 — retorno da função: `<anônima>()`
+- L783 — variável: `profileIds`
+- L809 — variável: `numericId`
+- L861 — variável: `hasMapping`
+- L883 — variável: `query`
+- L895 — variável: `row`
+- L943 — variável: `statusId`
+- L944 — variável: `expectedStatusId`
+- L976 — variável: `triages`
+- L1035 — variável: `hasMappingColumn`
+- L1054 — variável: `query`
+- L1066 — variável: `row`
+- L1094 — retorno da função: `<anônima>()`
+- L1153 — variável: `manualControls`
+- L1154 — variável: `processDocumentation`
+- L1155 — variável: `similarSolution`
+- L1156 — variável: `otherAreas`
+- L1157 — variável: `restrictedInfo`
 
 ### [src/modules/requests/requests.router.ts](../src/modules/requests/requests.router.ts)
 
@@ -7666,8 +7672,8 @@ interface GroupedIssues {
 
 ### [src/shared/types/queue.types.ts](../src/shared/types/queue.types.ts)
 
-- L29 — variável: `QUEUE_SORT_BY`
-- L33 — variável: `QUEUE_SORT_ORDER`
+- L34 — variável: `QUEUE_SORT_BY`
+- L38 — variável: `QUEUE_SORT_ORDER`
 
 ### [src/shared/types/requests.ts](../src/shared/types/requests.ts)
 
@@ -7887,10 +7893,10 @@ interface GroupedIssues {
 - L92 — variável: `mapping`
 - L204 — variável: `row`
 - L418 — variável: `row`
-- L516 — variável: `response`
-- L742 — variável: `row`
-- L882 — variável: `row`
-- L1053 — variável: `row`
+- L529 — variável: `response`
+- L755 — variável: `row`
+- L895 — variável: `row`
+- L1066 — variável: `row`
 
 ### [src/modules/requests/requests.service.ts](../src/modules/requests/requests.service.ts)
 

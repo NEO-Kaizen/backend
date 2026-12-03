@@ -168,6 +168,7 @@ export const RequestSummary = {
     "priority",
     "status",
     "assignee",
+    "mappingAssignee",
     "requesterName",
     "requesterAvatarUrl",
   ],
@@ -183,6 +184,12 @@ export const RequestSummary = {
     },
     status: { $ref: "#/components/schemas/RequestStatus" },
     assignee: { ...nullableString, example: "Analista Teste" },
+    mappingAssignee: {
+      ...nullableString,
+      description:
+        "Nome do Designado do mapeamento (`requests.mapping_professional_id`). `null` sem designação.",
+      example: "Analista Mapeamento",
+    },
     requesterName: { type: "string", example: "Maria Silva" },
     requesterAvatarUrl: {
       ...nullableString,

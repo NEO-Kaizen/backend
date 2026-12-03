@@ -96,6 +96,7 @@ export const listQueueService = async (
     priority: item.priority,
     status: item.status,
     assignee: item.assignee ?? null,
+    mappingAssignee: item.mappingAssignee ?? null,
     requesterName: item.requesterName,
     requesterAvatarUrl: item.requesterAvatarUrl ?? null,
     requesterEmail: item.requesterEmail,

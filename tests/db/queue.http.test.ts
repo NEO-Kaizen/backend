@@ -107,7 +107,11 @@ async function seedQueue(): Promise<void> {
 }
 
 interface QueueResponse {
-  data: Array<{ protocol: string; requesterAvatarUrl: string | null }>;
+  data: Array<{
+    protocol: string;
+    requesterAvatarUrl: string | null;
+    mappingAssignee: string | null;
+  }>;
   page: number;
   total: number;
   totalPages: number;
@@ -246,6 +250,27 @@ describe("HTTP real — filtros de data e departamento na fila", () => {
 
     expect(avatars["TESTE-0001"]).toBe("/uploads/avatars/2-foto.jpg");
     expect(avatars["TESTE-0002"]).toBeNull();
+  });
+
+  it("expõe o Designado do mapeamento (custódia) e null sem designação", async () => {
+    const mappingUser = await insertUser({
+      fullName: "Mapeador Custódia",
+      email: "mapeador.custodia@neo.com",
+    });
+    const [professional] = (await testDb("details_professional")
+      .insert({ user_id: mappingUser.user_id, job_title: "Analista" })
+      .returning("professional_id")) as Array<{ professional_id: string }>;
+    await testDb("requests")
+      .where({ protocol: "TESTE-0001" })
+      .update({ mapping_professional_id: professional?.professional_id });
+
+    const queue = await listQueue("sortBy=protocol&sortOrder=asc");
+    const mappers = Object.fromEntries(
+      queue.data.map((item) => [item.protocol, item.mappingAssignee]),
+    );
+
+    expect(mappers["TESTE-0001"]).toBe("Mapeador Custódia");
+    expect(mappers["TESTE-0002"]).toBeNull();
   });
 
   it("departments é global, distinto e ordenado, independente dos filtros", async () => {

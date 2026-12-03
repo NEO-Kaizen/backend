@@ -615,6 +615,7 @@
           "priority",
           "status",
           "assignee",
+          "mappingAssignee",
           "requesterName",
           "requesterAvatarUrl"
         ],
@@ -630,6 +631,12 @@
           },
           "status": { "$ref": "#/components/schemas/RequestStatus" },
           "assignee": { "type": "string", "nullable": true, "example": "Analista Teste" },
+          "mappingAssignee": {
+            "type": "string",
+            "nullable": true,
+            "description": "Nome do Designado do mapeamento (`requests.mapping_professional_id`). `null` sem designação.",
+            "example": "Analista Mapeamento"
+          },
           "requesterName": { "type": "string", "example": "Maria Silva" },
           "requesterAvatarUrl": {
             "type": "string",
@@ -1269,6 +1276,7 @@
           "status",
           "assignee",
           "assigneeId",
+          "mappingAssignee",
           "requesterName",
           "requesterAvatarUrl",
           "requesterEmail"
@@ -1290,6 +1298,12 @@
             "nullable": true,
             "description": "`users.user_id` do responsável de triagem, como string.",
             "example": "20"
+          },
+          "mappingAssignee": {
+            "type": "string",
+            "nullable": true,
+            "description": "Nome do Designado do mapeamento (`requests.mapping_professional_id`). `null` sem designação.",
+            "example": "Analista Mapeamento"
           },
           "requesterName": { "type": "string", "example": "Fabio Solicitante" },
           "requesterAvatarUrl": {
