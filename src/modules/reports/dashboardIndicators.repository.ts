@@ -137,7 +137,7 @@ export async function fetchDashboardIndicatorRows(
         GROUP BY protocol, occurred_at
       )
       SELECT
-        r.request_id AS "requestId",
+        r.protocol AS "requestId",
         r.created_at AS "createdAt",
         current_status.status_id AS "currentStatusId",
         current_status.name AS "currentStatusName",
