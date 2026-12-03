@@ -14,8 +14,9 @@ export default {
       tags: ["Relatórios"],
       summary: "Relatório do dashboard",
       description:
-        "Agregados das solicitações para o dashboard gerencial. Exige `reports:read`. " +
-        "`open` = status não terminal; `closed` = terminal; `overdue` = aberta com prazo desejado vencido; `unassigned` = aberta sem responsável de triagem.",
+        "Indicadores e agregados legados das solicitações para o dashboard gerencial. Exige `reports:read`. " +
+        "Datas e agrupamentos usam UTC; `summary` ignora todos os filtros. `overdue` e métricas dependentes de SLA retornam null enquanto não houver suporte de SLA. " +
+        "Status históricos sem trilha reconstruível são informados em `operational.unreconstructableStatusAtStart` e `operational.unreconstructableStatusAtEnd`.",
       operationId: "getDashboard",
       security: [{ cookieAuth: [] }],
       parameters: [
@@ -70,21 +71,14 @@ export default {
             "Cache-Control": {
               schema: { type: "string", example: "private, no-store" },
             },
-            "400": {
-              description: "Filtro inválido, data inicial futura ou intervalo invertido.",
-              content: {
-                "application/json": {
-                  schema: { $ref: "#/components/schemas/ErrorResponse" },
-                },
-              },
-            },
           },
           content: {
             "application/json": {
-              schema: { type: "object" },
+              schema: { $ref: "#/components/schemas/DashboardResponse" },
             },
           },
         },
+        "400": error("Filtro inválido, data inicial futura ou intervalo invertido."),
         "401": {
           description: "Sem sessão ou token inválido.",
           content: {

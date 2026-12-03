@@ -8,12 +8,11 @@ import type {
   DashboardStrategic,
 } from "../DTOs/reports/Dashboard.dto.ts";
 import type { RequestPriority } from "../../shared/types/requests.ts";
+import { STATUS_IDS } from "../../shared/types/status.ts";
 import type { StatusTone } from "../../shared/types/systemTheme.ts";
 import * as repository from "./dashboardIndicators.repository.ts";
 
 const DAY_MS = 86_400_000;
-const CANCELLED_STATUS_ID = 17;
-
 export interface DashboardIndicators {
   period: DashboardPeriod;
   settings: DashboardSettings;
@@ -60,15 +59,16 @@ function isWithinPeriod(value: Date | string | null, startAt: Date, endAt: Date)
 }
 
 function isCompletedAtPeriodEnd(
-  statusId: number | string,
-  closesRequest: boolean,
+  statusId: number | string | null,
+  closesRequest: boolean | null,
   completedAt: Date | string | null,
   startAt: Date,
   endAt: Date,
 ): boolean {
   return (
-    Number(statusId) !== CANCELLED_STATUS_ID &&
-    closesRequest &&
+    statusId !== null &&
+    closesRequest === true &&
+    Number(statusId) !== STATUS_IDS.canceled &&
     isWithinPeriod(completedAt, startAt, endAt)
   );
 }
@@ -194,7 +194,13 @@ export async function getDashboardIndicators(
       endAt,
     ),
   );
-  const openAtEndRows = matchingRows.filter((row) => !row.statusAtEndClosesRequest);
+  const openAtEndRows = matchingRows.filter((row) => row.statusAtEndClosesRequest === false);
+  const unreconstructableStatusAtStart = matchingRows.filter(
+    (row) => toDate(row.createdAt).getTime() < startAt.getTime() && row.statusAtStartId === null,
+  ).length;
+  const unreconstructableStatusAtEnd = matchingRows.filter(
+    (row) => row.statusAtEndId === null,
+  ).length;
   const backlogAtStartRows = matchingRows.filter(
     (row) =>
       toDate(row.createdAt).getTime() < startAt.getTime() &&
@@ -248,6 +254,15 @@ export async function getDashboardIndicators(
     }
   >();
   for (const row of matchingRows) {
+    if (
+      row.statusAtEndId === null ||
+      row.statusAtEndName === null ||
+      row.statusAtEndTone === null ||
+      row.statusAtEndClosesRequest === null ||
+      row.statusAtEndOrder === null
+    ) {
+      continue;
+    }
     const id = Number(row.statusAtEndId);
     const existing = statusCounts.get(id);
     if (existing) {
@@ -352,6 +367,8 @@ export async function getDashboardIndicators(
       unassigned: openAtEndRows.filter((row) => !row.assignedAtEnd).length,
       stale: openAtEndRows.filter((row) => toDate(row.lastActivityAt).getTime() < inactivityCutoff)
         .length,
+      unreconstructableStatusAtStart,
+      unreconstructableStatusAtEnd,
     },
     strategic: {
       inflowVsCompletion: timeSeries,

@@ -6,7 +6,7 @@
 
 - Arquivos-fonte analisados: **210**.
 - Tipos nomeados: **418** — 291 interfaces, 124 aliases `type`, 3 classes e 0 enums.
-- Declarações sem anotação explícita: **2602** — 1872 variáveis, 361 parâmetros e 369 retornos de funções/métodos.
+- Declarações sem anotação explícita: **2610** — 1874 variáveis, 364 parâmetros e 372 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **51**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **163**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -1073,10 +1073,12 @@ export interface DashboardOperational {
   resolutionRate: number | null;
   unassigned: number;
   stale: number;
+  unreconstructableStatusAtStart: number;
+  unreconstructableStatusAtEnd: number;
 }
 ```
 
-#### L61 — interface DashboardStrategic
+#### L63 — interface DashboardStrategic
 
 ```ts
 export interface DashboardStrategic {
@@ -1103,7 +1105,7 @@ export interface DashboardStrategic {
 }
 ```
 
-#### L84 — interface DashboardStatusMetric
+#### L86 — interface DashboardStatusMetric
 
 ```ts
 export interface DashboardStatusMetric {
@@ -1120,7 +1122,7 @@ export interface DashboardStatusMetric {
 }
 ```
 
-#### L97 — interface DashboardPriorityMetric
+#### L99 — interface DashboardPriorityMetric
 
 ```ts
 export interface DashboardPriorityMetric {
@@ -1130,7 +1132,7 @@ export interface DashboardPriorityMetric {
 }
 ```
 
-#### L103 — interface DashboardFilterOptions
+#### L105 — interface DashboardFilterOptions
 
 ```ts
 export interface DashboardFilterOptions {
@@ -1140,7 +1142,7 @@ export interface DashboardFilterOptions {
 }
 ```
 
-#### L109 — interface DashboardCategoryMetric
+#### L111 — interface DashboardCategoryMetric
 
 ```ts
 export interface DashboardCategoryMetric {
@@ -1150,7 +1152,7 @@ export interface DashboardCategoryMetric {
 }
 ```
 
-#### L115 — interface DashboardTrendPoint
+#### L117 — interface DashboardTrendPoint
 
 ```ts
 export interface DashboardTrendPoint {
@@ -1159,7 +1161,7 @@ export interface DashboardTrendPoint {
 }
 ```
 
-#### L120 — interface DashboardResponse
+#### L122 — interface DashboardResponse
 
 ```ts
 export interface DashboardResponse {
@@ -2205,7 +2207,7 @@ type MappingAssigneeSelector = {
 
 ### [src/modules/reports/dashboardIndicators.repository.ts](../src/modules/reports/dashboardIndicators.repository.ts)
 
-#### L3 — interface DashboardIndicatorRow
+#### L4 — interface DashboardIndicatorRow
 
 ```ts
 export interface DashboardIndicatorRow {
@@ -2229,11 +2231,11 @@ export interface DashboardIndicatorRow {
   statusAtStartTone: string | null;
   statusAtStartClosesRequest: boolean | null;
   statusAtStartOrder: number | string | null;
-  statusAtEndId: number | string;
-  statusAtEndName: string;
-  statusAtEndTone: string;
-  statusAtEndClosesRequest: boolean;
-  statusAtEndOrder: number | string;
+  statusAtEndId: number | string | null;
+  statusAtEndName: string | null;
+  statusAtEndTone: string | null;
+  statusAtEndClosesRequest: boolean | null;
+  statusAtEndOrder: number | string | null;
   statusAtEndEventAt: Date | string | null;
   firstAssignedAt: Date | string | null;
   firstResponseAt: Date | string | null;
@@ -2241,7 +2243,7 @@ export interface DashboardIndicatorRow {
 }
 ```
 
-#### L35 — interface DashboardBoundsRow
+#### L36 — interface DashboardBoundsRow
 
 ```ts
 interface DashboardBoundsRow {
@@ -2249,7 +2251,7 @@ interface DashboardBoundsRow {
 }
 ```
 
-#### L39 — interface InactivityThresholdRow
+#### L40 — interface InactivityThresholdRow
 
 ```ts
 interface InactivityThresholdRow {
@@ -2259,7 +2261,7 @@ interface InactivityThresholdRow {
 
 ### [src/modules/reports/dashboardIndicators.service.ts](../src/modules/reports/dashboardIndicators.service.ts)
 
-#### L17 — interface DashboardIndicators
+#### L16 — interface DashboardIndicators
 
 ```ts
 export interface DashboardIndicators {
@@ -5022,7 +5024,7 @@ interface GroupedIssues {
 
 ### [src/docs/schemas/index.ts](../src/docs/schemas/index.ts)
 
-- L194 — variável: `schemas`
+- L193 — variável: `schemas`
 
 ### [src/docs/schemas/internalNotes.ts](../src/docs/schemas/internalNotes.ts)
 
@@ -6640,20 +6642,19 @@ interface GroupedIssues {
 
 ### [src/modules/reports/dashboardIndicators.repository.ts](../src/modules/reports/dashboardIndicators.repository.ts)
 
-- L44 — variável: `row`
-- L49 — variável: `row`
-- L57 — variável: `threshold`
-- L71 — variável: `result`
+- L45 — variável: `row`
+- L50 — variável: `row`
+- L58 — variável: `threshold`
+- L72 — variável: `result`
 
 ### [src/modules/reports/dashboardIndicators.service.ts](../src/modules/reports/dashboardIndicators.service.ts)
 
-- L14 — variável: `DAY_MS`
-- L15 — variável: `CANCELLED_STATUS_ID`
-- L36 — variável: `nextDay`
-- L47 — variável: `startDay`
-- L48 — variável: `endDay`
-- L49 — variável: `numberOfDays`
-- L58 — variável: `timestamp`
+- L15 — variável: `DAY_MS`
+- L35 — variável: `nextDay`
+- L46 — variável: `startDay`
+- L47 — variável: `endDay`
+- L48 — variável: `numberOfDays`
+- L57 — variável: `timestamp`
 - L78 — parâmetro: `total`
 - L78 — parâmetro: `value`
 - L78 — retorno da função: `<anônima>()`
@@ -6679,86 +6680,95 @@ interface GroupedIssues {
 - L197 — parâmetro: `row`
 - L197 — retorno da função: `<anônima>()`
 - L197 — variável: `openAtEndRows`
-- L198 — variável: `backlogAtStartRows`
+- L198 — variável: `unreconstructableStatusAtStart`
 - L199 — parâmetro: `row`
 - L199 — retorno da função: `<anônima>()`
-- L203 — variável: `inactivityCutoff`
+- L201 — variável: `unreconstructableStatusAtEnd`
+- L202 — parâmetro: `row`
+- L202 — retorno da função: `<anônima>()`
+- L204 — variável: `backlogAtStartRows`
 - L205 — parâmetro: `row`
 - L205 — retorno da função: `<anônima>()`
-- L205 — variável: `firstResponseDurations`
-- L209 — variável: `duration`
-- L212 — parâmetro: `row`
-- L212 — retorno da função: `<anônima>()`
-- L212 — variável: `completedDurations`
-- L214 — variável: `duration`
-- L217 — parâmetro: `row`
-- L217 — retorno da função: `<anônima>()`
-- L217 — variável: `handlingDurations`
-- L219 — variável: `duration`
-- L223 — variável: `granularity`
-- L224 — variável: `timeSeries`
-- L225 — parâmetro: `item`
-- L225 — retorno da função: `<anônima>()`
-- L225 — variável: `timeSeriesByPeriod`
-- L226 — variável: `row`
-- L228 — variável: `period`
+- L209 — variável: `inactivityCutoff`
+- L211 — parâmetro: `row`
+- L211 — retorno da função: `<anônima>()`
+- L211 — variável: `firstResponseDurations`
+- L215 — variável: `duration`
+- L218 — parâmetro: `row`
+- L218 — retorno da função: `<anônima>()`
+- L218 — variável: `completedDurations`
+- L220 — variável: `duration`
+- L223 — parâmetro: `row`
+- L223 — retorno da função: `<anônima>()`
+- L223 — variável: `handlingDurations`
+- L225 — variável: `duration`
+- L229 — variável: `granularity`
+- L230 — variável: `timeSeries`
+- L231 — parâmetro: `item`
+- L231 — retorno da função: `<anônima>()`
+- L231 — variável: `timeSeriesByPeriod`
 - L232 — variável: `row`
 - L234 — variável: `period`
-- L239 — variável: `statusCounts`
-- L250 — variável: `row`
-- L251 — variável: `id`
-- L252 — variável: `existing`
-- L267 — variável: `priorityCounts`
-- L276 — variável: `row`
-- L277 — parâmetro: `item`
-- L277 — retorno da função: `<anônima>()`
-- L282 — variável: `id`
-- L283 — variável: `key`
-- L284 — variável: `existing`
-- L297 — variável: `categoryCounts`
-- L298 — variável: `row`
-- L299 — parâmetro: `item`
-- L299 — retorno da função: `<anônima>()`
-- L304 — variável: `id`
-- L305 — variável: `existing`
-- L310 — variável: `categoriesByCount`
-- L311 — parâmetro: `left`
-- L311 — parâmetro: `right`
-- L311 — retorno da função: `<anônima>()`
-- L313 — parâmetro: `item`
-- L313 — parâmetro: `total`
-- L313 — retorno da função: `<anônima>()`
-- L313 — variável: `categoryTotal`
-- L314 — variável: `cumulativeShare`
-- L315 — parâmetro: `index`
-- L315 — parâmetro: `item`
-- L315 — retorno da função: `<anônima>()`
-- L315 — variável: `categoryPareto`
-- L316 — variável: `share`
-- L352 — parâmetro: `row`
-- L352 — retorno da função: `<anônima>()`
-- L353 — parâmetro: `row`
-- L353 — retorno da função: `<anônima>()`
-- L359 — parâmetro: `left`
-- L359 — parâmetro: `right`
-- L359 — retorno da função: `<anônima>()`
-- L360 — parâmetro: `{ order: _order, ...item }`
-- L360 — retorno da função: `<anônima>()`
-- L363 — parâmetro: `left`
-- L363 — parâmetro: `right`
-- L363 — retorno da função: `<anônima>()`
-- L366 — parâmetro: `{ order: _order, ...item }`
-- L366 — retorno da função: `<anônima>()`
+- L238 — variável: `row`
+- L240 — variável: `period`
+- L245 — variável: `statusCounts`
+- L256 — variável: `row`
+- L266 — variável: `id`
+- L267 — variável: `existing`
+- L282 — variável: `priorityCounts`
+- L291 — variável: `row`
+- L292 — parâmetro: `item`
+- L292 — retorno da função: `<anônima>()`
+- L297 — variável: `id`
+- L298 — variável: `key`
+- L299 — variável: `existing`
+- L312 — variável: `categoryCounts`
+- L313 — variável: `row`
+- L314 — parâmetro: `item`
+- L314 — retorno da função: `<anônima>()`
+- L319 — variável: `id`
+- L320 — variável: `existing`
+- L325 — variável: `categoriesByCount`
+- L326 — parâmetro: `left`
+- L326 — parâmetro: `right`
+- L326 — retorno da função: `<anônima>()`
+- L328 — parâmetro: `item`
+- L328 — parâmetro: `total`
+- L328 — retorno da função: `<anônima>()`
+- L328 — variável: `categoryTotal`
+- L329 — variável: `cumulativeShare`
+- L330 — parâmetro: `index`
+- L330 — parâmetro: `item`
+- L330 — retorno da função: `<anônima>()`
+- L330 — variável: `categoryPareto`
+- L331 — variável: `share`
+- L367 — parâmetro: `row`
+- L367 — retorno da função: `<anônima>()`
+- L368 — parâmetro: `row`
+- L368 — retorno da função: `<anônima>()`
+- L376 — parâmetro: `left`
+- L376 — parâmetro: `right`
+- L376 — retorno da função: `<anônima>()`
+- L377 — parâmetro: `{ order: _order, ...item }`
+- L377 — retorno da função: `<anônima>()`
+- L380 — parâmetro: `left`
+- L380 — parâmetro: `right`
+- L380 — retorno da função: `<anônima>()`
+- L383 — parâmetro: `{ order: _order, ...item }`
+- L383 — retorno da função: `<anônima>()`
 
 ### [src/modules/reports/reports.controller.ts](../src/modules/reports/reports.controller.ts)
 
 - L10 — variável: `parsed`
-- L20 — variável: `parsed`
-- L26 — variável: `file`
+- L13 — variável: `dateIssue`
+- L14 — parâmetro: `issue`
+- L14 — retorno da função: `<anônima>()`
+- L23 — variável: `parsed`
+- L29 — variável: `file`
 
 ### [src/modules/reports/reports.repository.ts](../src/modules/reports/reports.repository.ts)
 
-- L10 — variável: `BUSINESS_TIME_ZONE`
+- L10 — variável: `DASHBOARD_TIME_ZONE`
 - L11 — variável: `OPENED_MONTH_SQL`
 - L102 — variável: `query`
 - L125 — variável: `query`
@@ -8055,7 +8065,7 @@ interface GroupedIssues {
 
 ### [src/modules/reports/dashboardIndicators.repository.ts](../src/modules/reports/dashboardIndicators.repository.ts)
 
-- L71 — variável: `result`
+- L72 — variável: `result`
 
 ### [src/modules/requests/requests.repository.ts](../src/modules/requests/requests.repository.ts)
 

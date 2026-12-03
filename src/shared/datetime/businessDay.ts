@@ -1,6 +1,6 @@
 import type { Knex } from "knex";
 
-/** Fuso comercial usado pelo dashboard. */
+/** Fuso comercial usado para exibição de datas operacionais. */
 export const BUSINESS_TIME_ZONE = "America/Sao_Paulo";
 
 const UTC_TIME_ZONE = "UTC";
@@ -45,7 +45,7 @@ function whereDayRange(
   }
 }
 
-/** Recorte comercial usado pelo dashboard (issue #215). */
+/** Recorte inclusivo no fuso comercial, quando exigido pelo domínio da rota. */
 export function whereBusinessDayRange(
   query: Knex.QueryBuilder,
   column: string,
@@ -54,7 +54,7 @@ export function whereBusinessDayRange(
   whereDayRange(query, column, range, BUSINESS_TIME_ZONE);
 }
 
-/** Recorte em UTC usado pela fila e pela exportação CSV (contrato RF04). */
+/** Recorte em UTC usado pela fila, exportação CSV e agregados do dashboard. */
 export function whereUtcDayRange(query: Knex.QueryBuilder, column: string, range: DayRange): void {
   whereDayRange(query, column, range, UTC_TIME_ZONE);
 }

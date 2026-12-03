@@ -1392,26 +1392,6 @@
           }
         }
       },
-      "MappingHistoryResponse": {
-        "allOf": [
-          { "$ref": "#/components/schemas/MappingResponse" },
-          {
-            "type": "object",
-            "properties": {
-              "justification": {
-                "type": "string",
-                "nullable": true,
-                "description": "Justificativa interna da conclusão (somente registro)."
-              },
-              "lastTechnicalMessage": {
-                "type": "string",
-                "nullable": true,
-                "description": "Snapshot do retorno público da conclusão (somente registro)."
-              }
-            }
-          }
-        ]
-      },
       "MappingPayload": {
         "type": "object",
         "required": ["completeMapping"],
@@ -2168,8 +2148,8 @@
           },
           "overdue": {
             "type": "integer",
-            "description": "Abertas com `desired_deadline` anterior ao dia atual.",
-            "example": 0
+            "nullable": true,
+            "description": "Sem suporte de SLA, o valor é null."
           },
           "unassigned": {
             "type": "integer",
@@ -2230,7 +2210,14 @@
           "byStatus",
           "byPriority",
           "byCategory",
-          "openedOverTime"
+          "openedOverTime",
+          "period",
+          "settings",
+          "overview",
+          "sla",
+          "serviceTimes",
+          "operational",
+          "strategic"
         ],
         "properties": {
           "filters": {
@@ -2304,6 +2291,118 @@
           "openedOverTime": {
             "type": "array",
             "items": { "$ref": "#/components/schemas/DashboardTrendPoint" }
+          },
+          "period": {
+            "type": "object",
+            "required": ["startAt", "endAt", "granularity"],
+            "properties": {
+              "startAt": { "type": "string", "format": "date-time" },
+              "endAt": { "type": "string", "format": "date-time" },
+              "granularity": { "type": "string", "enum": ["day", "week", "month"] }
+            }
+          },
+          "settings": {
+            "type": "object",
+            "required": ["slaAlertWindowMs", "inactivityThresholdMs"],
+            "properties": {
+              "slaAlertWindowMs": { "type": "integer", "nullable": true },
+              "inactivityThresholdMs": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "overview": {
+            "type": "object",
+            "required": ["created", "completed", "overdue"],
+            "properties": {
+              "created": { "type": "integer" },
+              "completed": { "type": "integer" },
+              "overdue": { "type": "integer", "nullable": true }
+            }
+          },
+          "sla": {
+            "type": "object",
+            "nullable": true,
+            "description": "null enquanto os dados de SLA não estiverem disponíveis."
+          },
+          "serviceTimes": {
+            "type": "object",
+            "required": ["averageHandlingMs", "averageFirstResponseMs", "averageResolutionMs"],
+            "properties": {
+              "averageHandlingMs": { "type": "integer", "nullable": true },
+              "averageFirstResponseMs": { "type": "integer", "nullable": true },
+              "averageResolutionMs": { "type": "integer", "nullable": true }
+            }
+          },
+          "operational": {
+            "type": "object",
+            "required": [
+              "backlog",
+              "backlogAtStart",
+              "resolutionRate",
+              "unassigned",
+              "stale",
+              "unreconstructableStatusAtStart",
+              "unreconstructableStatusAtEnd"
+            ],
+            "properties": {
+              "backlog": { "type": "integer" },
+              "backlogAtStart": { "type": "integer" },
+              "resolutionRate": { "type": "number", "nullable": true },
+              "unassigned": { "type": "integer" },
+              "stale": { "type": "integer" },
+              "unreconstructableStatusAtStart": {
+                "type": "integer",
+                "description": "Solicitações anteriores ao período sem status inicial reconstruível."
+              },
+              "unreconstructableStatusAtEnd": {
+                "type": "integer",
+                "description": "Solicitações sem status reconstruível no fim do período."
+              }
+            }
+          },
+          "strategic": {
+            "type": "object",
+            "required": [
+              "inflowVsCompletion",
+              "statusAtPeriodEnd",
+              "priorityCreated",
+              "categoryPareto"
+            ],
+            "properties": {
+              "inflowVsCompletion": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["period", "created", "completed"],
+                  "properties": {
+                    "period": { "type": "string" },
+                    "created": { "type": "integer" },
+                    "completed": { "type": "integer" }
+                  }
+                }
+              },
+              "statusAtPeriodEnd": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/DashboardStatusMetric" }
+              },
+              "priorityCreated": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/DashboardPriorityMetric" }
+              },
+              "categoryPareto": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["id", "name", "count", "share", "cumulativeShare"],
+                  "properties": {
+                    "id": { "type": "integer" },
+                    "name": { "type": "string" },
+                    "count": { "type": "integer" },
+                    "share": { "type": "number", "minimum": 0, "maximum": 1 },
+                    "cumulativeShare": { "type": "number", "minimum": 0, "maximum": 1 }
+                  }
+                }
+              }
+            }
           }
         }
       },
@@ -6195,7 +6294,7 @@
       "get": {
         "tags": ["Relatórios"],
         "summary": "Relatório do dashboard",
-        "description": "Agregados das solicitações para o dashboard gerencial. Exige `reports:read`. `open` = status não terminal; `closed` = terminal; `overdue` = aberta com prazo desejado vencido; `unassigned` = aberta sem responsável de triagem.",
+        "description": "Indicadores e agregados legados das solicitações para o dashboard gerencial. Exige `reports:read`. Datas e agrupamentos usam UTC; `summary` ignora todos os filtros. `overdue` e métricas dependentes de SLA retornam null enquanto não houver suporte de SLA. Status históricos sem trilha reconstruível são informados em `operational.unreconstructableStatusAtStart` e `operational.unreconstructableStatusAtEnd`.",
         "operationId": "getDashboard",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -6247,15 +6346,17 @@
           "200": {
             "description": "Dados do dashboard.",
             "headers": {
-              "400": {
-                "description": "Filtro inválido, data inicial futura ou intervalo invertido.",
-                "content": {
-                  "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
-                }
-              },
               "Cache-Control": { "schema": { "type": "string", "example": "private, no-store" } }
             },
-            "content": { "application/json": { "schema": { "type": "object" } } }
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/DashboardResponse" } }
+            }
+          },
+          "400": {
+            "description": "Filtro inválido, data inicial futura ou intervalo invertido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
           },
           "401": {
             "description": "Sem sessão ou token inválido.",

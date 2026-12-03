@@ -1,16 +1,16 @@
 import type { Knex } from "knex";
 import db from "../../database/conection.ts";
-import { whereBusinessDayRange } from "../../shared/datetime/businessDay.ts";
+import { whereUtcDayRange } from "../../shared/datetime/businessDay.ts";
 import type { QueueExportQuery } from "../../shared/types/queue.types.ts";
 import type { DashboardQuery } from "../DTOs/reports/Dashboard.dto.ts";
 import type { QueueExportRow } from "../DTOs/reports/QueueExport.dto.ts";
 import { applyQueueFilters } from "../queue/queue.filters.ts";
 import { applyQueueSort } from "../queue/queue.sort.ts";
 
-const BUSINESS_TIME_ZONE = "UTC";
+const DASHBOARD_TIME_ZONE = "UTC";
 const OPENED_MONTH_SQL = `DATE_TRUNC(
   'month',
-  r.created_at AT TIME ZONE '${BUSINESS_TIME_ZONE}'
+  r.created_at AT TIME ZONE '${DASHBOARD_TIME_ZONE}'
 )`;
 
 interface DashboardSummaryRow {
@@ -68,7 +68,7 @@ export interface DashboardFilterOptionRows {
 }
 
 function applyDashboardFilters(query: Knex.QueryBuilder, filters: DashboardQuery): void {
-  whereBusinessDayRange(query, "r.created_at", { from: filters.from, to: filters.to });
+  whereUtcDayRange(query, "r.created_at", { from: filters.from, to: filters.to });
 
   if (filters.situation === "open") {
     query.where("s.is_terminal", false);

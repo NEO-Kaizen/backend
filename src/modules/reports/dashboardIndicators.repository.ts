@@ -1,4 +1,5 @@
 import db from "../../database/conection.ts";
+import { STATUS_IDS } from "../../shared/types/status.ts";
 
 export interface DashboardIndicatorRow {
   requestId: string | number;
@@ -21,11 +22,11 @@ export interface DashboardIndicatorRow {
   statusAtStartTone: string | null;
   statusAtStartClosesRequest: boolean | null;
   statusAtStartOrder: number | string | null;
-  statusAtEndId: number | string;
-  statusAtEndName: string;
-  statusAtEndTone: string;
-  statusAtEndClosesRequest: boolean;
-  statusAtEndOrder: number | string;
+  statusAtEndId: number | string | null;
+  statusAtEndName: string | null;
+  statusAtEndTone: string | null;
+  statusAtEndClosesRequest: boolean | null;
+  statusAtEndOrder: number | string | null;
   statusAtEndEventAt: Date | string | null;
   firstAssignedAt: Date | string | null;
   firstResponseAt: Date | string | null;
@@ -78,20 +79,26 @@ export async function fetchDashboardIndicatorRows(
           a.entity_id AS protocol,
           a.audit_id,
           a.occurred_at,
-          CASE
+          COALESCE(a.previous_status_id, previous_status.status_id) AS previous_status_id,
+          COALESCE(a.status_id, new_status.status_id) AS new_status_id
+        FROM audit_history AS a
+        LEFT JOIN statuses AS previous_status
+          ON previous_status.name = CASE
             WHEN a.action_type = 'request.triage' THEN a.previous_value::jsonb ->> 'status'
             ELSE a.previous_value
-          END AS previous_status,
-          CASE
+          END
+        LEFT JOIN statuses AS new_status
+          ON new_status.name = CASE
             WHEN a.action_type = 'request.triage' THEN a.new_value::jsonb ->> 'status'
             ELSE a.new_value
-          END AS new_status
-        FROM audit_history AS a
+          END
         WHERE a.entity_type = 'request'
           AND a.action_type IN (
             'request.status_change',
             'request.override_status_admin',
-            'request.triage'
+            'request.triage',
+            'request.status_override',
+            'request.reopen'
           )
       ),
       assignment_events AS (
@@ -146,37 +153,37 @@ export async function fetchDashboardIndicatorRows(
         r.mapping_professional_id AS "mappingProfessionalId",
         CASE
           WHEN r.created_at < parameters.start_at
-          THEN COALESCE(start_status.status_id, current_status.status_id)
+          THEN start_status.status_id
           ELSE NULL
         END AS "statusAtStartId",
         CASE
           WHEN r.created_at < parameters.start_at
-          THEN COALESCE(start_status.name, current_status.name)
+          THEN start_status.name
           ELSE NULL
         END AS "statusAtStartName",
         CASE
           WHEN r.created_at < parameters.start_at
-          THEN COALESCE(start_status.tone, current_status.tone)
+          THEN start_status.tone
           ELSE NULL
         END AS "statusAtStartTone",
         CASE
           WHEN r.created_at < parameters.start_at
-          THEN COALESCE(start_status.is_terminal, current_status.is_terminal)
+          THEN start_status.is_terminal
           ELSE NULL
         END AS "statusAtStartClosesRequest",
         CASE
           WHEN r.created_at < parameters.start_at
-          THEN COALESCE(start_status.order_number, current_status.order_number)
+          THEN start_status.order_number
           ELSE NULL
         END AS "statusAtStartOrder",
-        COALESCE(end_status.status_id, current_status.status_id) AS "statusAtEndId",
-        COALESCE(end_status.name, current_status.name) AS "statusAtEndName",
-        COALESCE(end_status.tone, current_status.tone) AS "statusAtEndTone",
-        COALESCE(end_status.is_terminal, current_status.is_terminal) AS "statusAtEndClosesRequest",
-        COALESCE(end_status.order_number, current_status.order_number) AS "statusAtEndOrder",
+        end_status.status_id AS "statusAtEndId",
+        end_status.name AS "statusAtEndName",
+        end_status.tone AS "statusAtEndTone",
+        end_status.is_terminal AS "statusAtEndClosesRequest",
+        end_status.order_number AS "statusAtEndOrder",
         CASE
-          WHEN COALESCE(end_status.status_id, current_status.status_id) <> 17
-            AND COALESCE(end_status.is_terminal, current_status.is_terminal)
+          WHEN end_status.status_id <> ?
+            AND end_status.is_terminal
           THEN end_event.occurred_at
           ELSE NULL
         END AS "statusAtEndEventAt",
@@ -197,7 +204,7 @@ export async function fetchDashboardIndicatorRows(
       LEFT JOIN priorities AS priority ON priority.priority_id = r.priority_id
       CROSS JOIN parameters
       LEFT JOIN LATERAL (
-        SELECT e.new_status, e.occurred_at
+        SELECT e.new_status_id, e.occurred_at
         FROM status_events AS e
         WHERE e.protocol = r.protocol
           AND e.occurred_at <= parameters.start_at
@@ -205,7 +212,7 @@ export async function fetchDashboardIndicatorRows(
         LIMIT 1
       ) AS start_before ON TRUE
       LEFT JOIN LATERAL (
-        SELECT e.previous_status
+        SELECT e.previous_status_id
         FROM status_events AS e
         WHERE e.protocol = r.protocol
           AND e.occurred_at > parameters.start_at
@@ -213,12 +220,12 @@ export async function fetchDashboardIndicatorRows(
         LIMIT 1
       ) AS start_after ON TRUE
       LEFT JOIN statuses AS start_status
-        ON start_status.name = COALESCE(
-          start_before.new_status,
-          start_after.previous_status
+        ON start_status.status_id = COALESCE(
+          start_before.new_status_id,
+          start_after.previous_status_id
         )
       LEFT JOIN LATERAL (
-        SELECT e.new_status, e.occurred_at
+        SELECT e.audit_id, e.new_status_id, e.occurred_at
         FROM status_events AS e
         WHERE e.protocol = r.protocol
           AND e.occurred_at <= parameters.end_at
@@ -226,7 +233,7 @@ export async function fetchDashboardIndicatorRows(
         LIMIT 1
       ) AS end_event ON TRUE
       LEFT JOIN LATERAL (
-        SELECT e.previous_status
+        SELECT e.audit_id, e.previous_status_id
         FROM status_events AS e
         WHERE e.protocol = r.protocol
           AND e.occurred_at > parameters.end_at
@@ -234,7 +241,18 @@ export async function fetchDashboardIndicatorRows(
         LIMIT 1
       ) AS end_after ON TRUE
       LEFT JOIN statuses AS end_status
-        ON end_status.name = COALESCE(end_event.new_status, end_after.previous_status)
+        ON end_status.status_id = COALESCE(
+          end_event.new_status_id,
+          end_after.previous_status_id,
+          CASE
+            WHEN end_event.audit_id IS NULL
+              AND end_after.audit_id IS NULL
+              AND r.created_at >= parameters.start_at
+              AND current_status.status_id = ?
+            THEN current_status.status_id
+            ELSE NULL
+          END
+        )
       LEFT JOIN LATERAL (
         SELECT e.assigned_after
         FROM assignment_groups AS e
@@ -306,7 +324,7 @@ export async function fetchDashboardIndicatorRows(
       ) AS last_activity ON TRUE
       WHERE r.created_at <= parameters.end_at
     `,
-    [startAt, endAt],
+    [startAt, endAt, STATUS_IDS.canceled, STATUS_IDS.requestSent],
   );
 
   return result.rows as DashboardIndicatorRow[];

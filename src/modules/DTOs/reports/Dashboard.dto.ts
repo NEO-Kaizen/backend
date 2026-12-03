@@ -56,6 +56,8 @@ export interface DashboardOperational {
   resolutionRate: number | null;
   unassigned: number;
   stale: number;
+  unreconstructableStatusAtStart: number;
+  unreconstructableStatusAtEnd: number;
 }
 
 export interface DashboardStrategic {
