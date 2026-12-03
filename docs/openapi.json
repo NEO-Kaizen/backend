@@ -5725,7 +5725,7 @@
       "patch": {
         "tags": ["Configuração do portal"],
         "summary": "Alterar limite de inatividade do dashboard",
-        "description": "Atualiza o limite de inatividade em milissegundos. Exige perfil `Administrador`.",
+        "description": "Atualiza o limite de inatividade em milissegundos. Exige `portal_setting:manage`.",
         "operationId": "updateDashboardInactivityThreshold",
         "security": [{ "cookieAuth": [] }],
         "requestBody": {
@@ -5770,7 +5770,7 @@
             }
           },
           "403": {
-            "description": "Perfil sem acesso (apenas Administrador).",
+            "description": "Sessão sem a permissão `portal_setting:manage`.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -6365,7 +6365,7 @@
             }
           },
           "403": {
-            "description": "Perfil sem acesso (apenas Gestor ou Administrador).",
+            "description": "Sessão sem a permissão `reports:read`.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

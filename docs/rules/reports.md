@@ -36,11 +36,13 @@ Responsável (triagem ou mapeamento); com `all`, vê tudo.
   a trilha estiver incompleta, o estado é tratado como irreconstruível, não
   substituído pelo status atual. Esses casos são
   contabilizados em `operational.unreconstructableStatusAtStart` e
-  `operational.unreconstructableStatusAtEnd`.
-- Para uma solicitação criada dentro do período, sem transições auditadas e
-  ainda no Status core inicial, o fim do período é reconstruído a partir desse
-  Status inicial estável. Isso não se aplica a solicitações anteriores ao
-  período nem a solicitações cujo status atual diverge do Status inicial.
+  `operational.unreconstructableStatusAtEnd`. Eventos antigos parcialmente sem
+  `status_id` que ainda possam ser inferidos pelo nome não incrementam esses
+  contadores.
+- Para uma solicitação sem transições auditadas e ainda no Status core inicial
+  (`Solicitação enviada`), o fim do período é reconstruído pelo status atual; o
+  início também é reconstruído quando ela já existia antes do período. Isso
+  não se aplica a solicitações cujo status atual diverge do Status inicial.
 
 ## Métricas de usuários
 

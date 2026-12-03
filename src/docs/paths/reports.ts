@@ -88,7 +88,7 @@ export default {
           },
         },
         "403": {
-          description: "Perfil sem acesso (apenas Gestor ou Administrador).",
+          description: "Sessão sem a permissão `reports:read`.",
           content: {
             "application/json": {
               schema: { $ref: "#/components/schemas/ErrorResponse" },

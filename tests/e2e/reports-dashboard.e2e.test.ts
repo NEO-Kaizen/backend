@@ -24,6 +24,10 @@ vi.mock("../../src/modules/reports/reports.service.ts", () => ({
   exportQueueCsv: vi.fn(),
 }));
 
+vi.mock("../../src/shared/audit/accessDenied.ts", () => ({
+  recordAccessDeniedAttempt: vi.fn(),
+}));
+
 const authRepository = await import("../../src/modules/auth/auth.repository.ts");
 const reportsService = await import("../../src/modules/reports/reports.service.ts");
 
@@ -56,6 +60,16 @@ function visualizerSession() {
   return { cookie: `session_id=${makeToken()}` };
 }
 
+function sessionWithoutReportsPermission() {
+  vi.mocked(authRepository.getAuthState).mockResolvedValue(
+    makeAuthState({ profile_id: PROFILE_IDS.Solicitante, profile_name: "solicitante" }),
+  );
+  vi.mocked(authRepository.listProfilePermissions).mockResolvedValue([
+    { permission_key: "request:track", custody: "own" },
+  ]);
+  return { cookie: `session_id=${makeToken()}` };
+}
+
 describe("E2E — GET /reports/dashboard", () => {
   it("aplica Cache-Control também para erros de autenticação", async () => {
     const response = await new TestClient(server.baseUrl).get("/reports/dashboard");
@@ -75,6 +89,32 @@ describe("E2E — GET /reports/dashboard", () => {
       message: "A data inicial não pode ser posterior à data final.",
     });
     expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(reportsService.getDashboard).not.toHaveBeenCalled();
+  });
+
+  it("rejeita datas em formato inválido separadamente do intervalo invertido", async () => {
+    const response = await new TestClient(server.baseUrl).get(
+      "/reports/dashboard?from=data-invalida",
+      visualizerSession(),
+    );
+
+    expectErrorEnvelope(response, {
+      statusCode: 400,
+      message: "Data inválida — use o formato AAAA-MM-DD.",
+    });
+    expect(reportsService.getDashboard).not.toHaveBeenCalled();
+  });
+
+  it("retorna 403 para sessão autenticada sem reports:read", async () => {
+    const response = await new TestClient(server.baseUrl).get(
+      "/reports/dashboard",
+      sessionWithoutReportsPermission(),
+    );
+
+    expectErrorEnvelope(response, {
+      statusCode: 403,
+      message: "Acesso restrito à permissão reports:read",
+    });
     expect(reportsService.getDashboard).not.toHaveBeenCalled();
   });
 

@@ -35,6 +35,7 @@ describe("dashboard indicator status history query", () => {
       new Date("2026-01-31T23:59:59.999Z"),
       STATUS_IDS.canceled,
       STATUS_IDS.requestSent,
+      STATUS_IDS.requestSent,
     ]);
   });
 });

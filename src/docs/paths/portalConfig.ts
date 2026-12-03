@@ -131,7 +131,7 @@ export default {
       tags: ["Configuração do portal"],
       summary: "Alterar limite de inatividade do dashboard",
       description:
-        "Atualiza o limite de inatividade em milissegundos. Exige perfil `Administrador`.",
+        "Atualiza o limite de inatividade em milissegundos. Exige `portal_setting:manage`.",
       operationId: "updateDashboardInactivityThreshold",
       security: [{ cookieAuth: [] }],
       requestBody: {
@@ -184,7 +184,7 @@ export default {
           },
         },
         "403": {
-          description: "Perfil sem acesso (apenas Administrador).",
+          description: "Sessão sem a permissão `portal_setting:manage`.",
           content: {
             "application/json": {
               schema: { $ref: "#/components/schemas/ErrorResponse" },

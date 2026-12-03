@@ -43,14 +43,16 @@ it("reconstructs overrides, cancellations, reopens, renamed IDs, and incomplete 
   const cancelled = await createRequest("dashboard-cancelled@example.invalid");
   const reopened = await createRequest("dashboard-reopened@example.invalid");
   await createRequest("dashboard-unknown@example.invalid");
-  const olderUnknown = await createRequest("dashboard-old-unknown@example.invalid");
+  const olderUnchanged = await createRequest("dashboard-old-unchanged@example.invalid");
 
-  const utcToday = new Date().toISOString().slice(0, 10);
-  const yesterday = new Date(`${utcToday}T00:00:00.000Z`);
-  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  const databaseTimeResult = await testDb.raw("SELECT now() AS now");
+  const databaseNow = new Date(databaseTimeResult.rows[0].now);
+  const utcToday = databaseNow.toISOString().slice(0, 10);
+  const thirtyDaysAgo = new Date(databaseNow);
+  thirtyDaysAgo.setUTCDate(thirtyDaysAgo.getUTCDate() - 30);
   await testDb("requests")
-    .where({ protocol: olderUnknown.protocol })
-    .update({ created_at: yesterday });
+    .where({ protocol: olderUnchanged.protocol })
+    .update({ created_at: thirtyDaysAgo });
 
   await setStatus(completed.protocol, STATUS_IDS.completed);
   await setStatus(cancelled.protocol, STATUS_IDS.canceled);
@@ -87,7 +89,8 @@ it("reconstructs overrides, cancellations, reopens, renamed IDs, and incomplete 
       .where({ status_id: currentNonCoreStatus.status_id })
       .update({ name: renamedStatusName });
 
-    const endAt = new Date(Date.now() + 60_000);
+    const endTimeResult = await testDb.raw("SELECT now() + INTERVAL '1 minute' AS now");
+    const endAt = new Date(endTimeResult.rows[0].now);
     const startAt = new Date(`${utcToday}T00:00:00.000Z`);
     const rows = await fetchDashboardIndicatorRows(startAt, endAt);
     const renamed = rows.find((row) => row.requestId === renamedRequest.protocol);
@@ -96,11 +99,30 @@ it("reconstructs overrides, cancellations, reopens, renamed IDs, and incomplete 
       statusAtEndName: renamedStatusName,
     });
 
-    const dashboard = await getDashboardIndicators({ from: utcToday, to: utcToday });
+    const olderUnchangedRow = rows.find((row) => row.requestId === olderUnchanged.protocol);
+    expect(olderUnchangedRow).toMatchObject({
+      statusAtStartId: STATUS_IDS.requestSent,
+      statusAtEndId: STATUS_IDS.requestSent,
+    });
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(endAt);
+    let dashboard: Awaited<ReturnType<typeof getDashboardIndicators>>;
+    try {
+      dashboard = await getDashboardIndicators({ from: utcToday, to: utcToday });
+    } finally {
+      vi.useRealTimers();
+    }
     expect(dashboard.overview.completed).toBe(1);
-    expect(dashboard.operational.backlog).toBe(3);
-    expect(dashboard.operational.unreconstructableStatusAtStart).toBe(1);
-    expect(dashboard.operational.unreconstructableStatusAtEnd).toBe(1);
+    expect(dashboard.operational.backlog).toBe(4);
+    expect(dashboard.operational.backlogAtStart).toBe(1);
+    expect(dashboard.operational.unassigned).toBe(4);
+    expect(dashboard.operational.stale).toBe(1);
+    expect(dashboard.operational.unreconstructableStatusAtStart).toBe(0);
+    expect(dashboard.operational.unreconstructableStatusAtEnd).toBe(0);
+    expect(dashboard.strategic.statusAtPeriodEnd).toContainEqual(
+      expect.objectContaining({ id: STATUS_IDS.requestSent, count: 3 }),
+    );
     expect(dashboard.strategic.statusAtPeriodEnd).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: currentNonCoreStatus.status_id })]),
     );

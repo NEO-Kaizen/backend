@@ -204,7 +204,7 @@ export async function fetchDashboardIndicatorRows(
       LEFT JOIN priorities AS priority ON priority.priority_id = r.priority_id
       CROSS JOIN parameters
       LEFT JOIN LATERAL (
-        SELECT e.new_status_id, e.occurred_at
+        SELECT e.audit_id, e.new_status_id, e.occurred_at
         FROM status_events AS e
         WHERE e.protocol = r.protocol
           AND e.occurred_at <= parameters.start_at
@@ -212,7 +212,7 @@ export async function fetchDashboardIndicatorRows(
         LIMIT 1
       ) AS start_before ON TRUE
       LEFT JOIN LATERAL (
-        SELECT e.previous_status_id
+        SELECT e.audit_id, e.previous_status_id
         FROM status_events AS e
         WHERE e.protocol = r.protocol
           AND e.occurred_at > parameters.start_at
@@ -222,7 +222,15 @@ export async function fetchDashboardIndicatorRows(
       LEFT JOIN statuses AS start_status
         ON start_status.status_id = COALESCE(
           start_before.new_status_id,
-          start_after.previous_status_id
+          start_after.previous_status_id,
+          CASE
+            WHEN start_before.audit_id IS NULL
+              AND start_after.audit_id IS NULL
+              AND r.created_at < parameters.start_at
+              AND current_status.status_id = ?
+            THEN current_status.status_id
+            ELSE NULL
+          END
         )
       LEFT JOIN LATERAL (
         SELECT e.audit_id, e.new_status_id, e.occurred_at
@@ -247,7 +255,6 @@ export async function fetchDashboardIndicatorRows(
           CASE
             WHEN end_event.audit_id IS NULL
               AND end_after.audit_id IS NULL
-              AND r.created_at >= parameters.start_at
               AND current_status.status_id = ?
             THEN current_status.status_id
             ELSE NULL
@@ -324,7 +331,7 @@ export async function fetchDashboardIndicatorRows(
       ) AS last_activity ON TRUE
       WHERE r.created_at <= parameters.end_at
     `,
-    [startAt, endAt, STATUS_IDS.canceled, STATUS_IDS.requestSent],
+    [startAt, endAt, STATUS_IDS.canceled, STATUS_IDS.requestSent, STATUS_IDS.requestSent],
   );
 
   return result.rows as DashboardIndicatorRow[];
