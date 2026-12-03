@@ -5099,15 +5099,15 @@ interface GroupedIssues {
 - L581 — variável: `CancelRequestResponse`
 - L588 — variável: `RequesterUpdateResponse`
 - L601 — variável: `RequesterRequestDetails`
-- L692 — variável: `PublicTrackingResponse`
-- L701 — variável: `AuthenticatedTrackingResponse`
-- L710 — variável: `TrackingResponse`
-- L718 — variável: `AssigneeSummary`
-- L730 — variável: `AssignRequestPayload`
-- L744 — variável: `AssignRequestResponse`
-- L763 — variável: `AssignAnalystPayload`
-- L786 — variável: `UpdateStatusPayload`
-- L814 — variável: `UpdateStatusResponse`
+- L691 — variável: `PublicTrackingResponse`
+- L700 — variável: `AuthenticatedTrackingResponse`
+- L709 — variável: `TrackingResponse`
+- L717 — variável: `AssigneeSummary`
+- L729 — variável: `AssignRequestPayload`
+- L743 — variável: `AssignRequestResponse`
+- L762 — variável: `AssignAnalystPayload`
+- L785 — variável: `UpdateStatusPayload`
+- L813 — variável: `UpdateStatusResponse`
 
 ### [src/docs/schemas/requestsInternal.ts](../src/docs/schemas/requestsInternal.ts)
 
