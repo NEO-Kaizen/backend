@@ -54,6 +54,7 @@ function settingsRow(overrides: Partial<SystemSettingsRow> = {}): SystemSettings
     login_image_dark_url: null,
     favicon_light_url: null,
     favicon_dark_url: null,
+    inactivity_threshold_ms: 432000000,
     updated_by: null,
     created_at: new Date("2026-01-01T00:00:00.000Z"),
     updated_at: null,

@@ -4,11 +4,11 @@
 
 ## Resumo
 
-- Arquivos-fonte analisados: **208**.
-- Tipos nomeados: **408** — 281 interfaces, 124 aliases `type`, 3 classes e 0 enums.
-- Declarações sem anotação explícita: **2481** — 1807 variáveis, 329 parâmetros e 345 retornos de funções/métodos.
-- Declarações com tipo efetivo `any` detectado pelo checker: **50**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
-- Arquivos com pelo menos uma declaração sem anotação: **161**; arquivos sem ocorrências são omitidos das seções 2 e 3.
+- Arquivos-fonte analisados: **210**.
+- Tipos nomeados: **418** — 291 interfaces, 124 aliases `type`, 3 classes e 0 enums.
+- Declarações sem anotação explícita: **2602** — 1872 variáveis, 361 parâmetros e 369 retornos de funções/métodos.
+- Declarações com tipo efetivo `any` detectado pelo checker: **51**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
+- Arquivos com pelo menos uma declaração sem anotação: **163**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
 ## Como interpretar
@@ -6125,51 +6125,55 @@ interface GroupedIssues {
 - L180 — retorno da função: `<anônima>()`
 - L183 — variável: `settings`
 - L184 — variável: `previous`
-- L209 — parâmetro: `trx`
-- L209 — retorno da função: `<anônima>()`
-- L212 — variável: `settings`
-- L213 — variável: `previous`
-- L220 — variável: `updated`
-- L221 — variável: `newValue`
-- L247 — parâmetro: `trx`
-- L247 — retorno da função: `<anônima>()`
-- L251 — variável: `themeRow`
-- L252 — variável: `previousTheme`
-- L253 — variável: `columns`
-- L278 — parâmetro: `trx`
-- L278 — retorno da função: `<anônima>()`
-- L281 — variável: `settings`
-- L282 — variável: `previous`
-- L286 — variável: `updated`
-- L287 — variável: `newValue`
-- L310 — parâmetro: `trx`
-- L310 — retorno da função: `<anônima>()`
-- L313 — variável: `prevRows`
-- L314 — parâmetro: `cat`
-- L314 — retorno da função: `<anônima>()`
-- L314 — variável: `previous`
-- L344 — parâmetro: `trx`
-- L344 — retorno da função: `<anônima>()`
-- L347 — variável: `prevRows`
-- L348 — variável: `previous`
-- L349 — parâmetro: `st`
-- L349 — retorno da função: `<anônima>()`
-- L349 — variável: `prevById`
-- L350 — parâmetro: `s`
-- L350 — retorno da função: `<anônima>()`
-- L350 — variável: `incomingById`
-- L352 — variável: `coreId`
-- L353 — variável: `existing`
-- L362 — variável: `incoming`
-- L420 — parâmetro: `status`
-- L420 — retorno da função: `<anônima>()`
-- L436 — parâmetro: `trx`
-- L436 — retorno da função: `<anônima>()`
-- L439 — variável: `prevRows`
-- L440 — variável: `previous`
-- L441 — parâmetro: `c`
-- L441 — retorno da função: `<anônima>()`
-- L442 — variável: `key`
+- L205 — parâmetro: `trx`
+- L205 — retorno da função: `<anônima>()`
+- L208 — variável: `settings`
+- L209 — variável: `previous`
+- L234 — parâmetro: `trx`
+- L234 — retorno da função: `<anônima>()`
+- L237 — variável: `settings`
+- L238 — variável: `previous`
+- L245 — variável: `updated`
+- L246 — variável: `newValue`
+- L272 — parâmetro: `trx`
+- L272 — retorno da função: `<anônima>()`
+- L276 — variável: `themeRow`
+- L277 — variável: `previousTheme`
+- L278 — variável: `columns`
+- L303 — parâmetro: `trx`
+- L303 — retorno da função: `<anônima>()`
+- L306 — variável: `settings`
+- L307 — variável: `previous`
+- L311 — variável: `updated`
+- L312 — variável: `newValue`
+- L335 — parâmetro: `trx`
+- L335 — retorno da função: `<anônima>()`
+- L338 — variável: `prevRows`
+- L339 — parâmetro: `cat`
+- L339 — retorno da função: `<anônima>()`
+- L339 — variável: `previous`
+- L369 — parâmetro: `trx`
+- L369 — retorno da função: `<anônima>()`
+- L372 — variável: `prevRows`
+- L373 — variável: `previous`
+- L374 — parâmetro: `st`
+- L374 — retorno da função: `<anônima>()`
+- L374 — variável: `prevById`
+- L375 — parâmetro: `s`
+- L375 — retorno da função: `<anônima>()`
+- L375 — variável: `incomingById`
+- L377 — variável: `coreId`
+- L378 — variável: `existing`
+- L387 — variável: `incoming`
+- L445 — parâmetro: `status`
+- L445 — retorno da função: `<anônima>()`
+- L461 — parâmetro: `trx`
+- L461 — retorno da função: `<anônima>()`
+- L464 — variável: `prevRows`
+- L465 — variável: `previous`
+- L466 — parâmetro: `c`
+- L466 — retorno da função: `<anônima>()`
+- L467 — variável: `key`
 
 ### [src/modules/prioritization/prioritization.controller.ts](../src/modules/prioritization/prioritization.controller.ts)
 
