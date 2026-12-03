@@ -62,14 +62,40 @@ export default {
       operationId: "authMe",
       responses: {
         "200": {
-          description: "Dados da sessão atual.",
+          description: "Dados da sessão atual, permissões efetivas e janela de inatividade.",
           content: {
             "application/json": {
-              schema: { $ref: "#/components/schemas/AuthenticatedUser" },
+              schema: { $ref: "#/components/schemas/MeResponse" },
             },
           },
         },
-        "401": error("Sem cookie ou sessão inválida/expirada/inativa."),
+        "401": error(
+          "Sem cookie (`unauthenticated`) ou sessão expirada por inatividade (`session_expired`).",
+        ),
+      },
+    },
+  },
+  "/auth/session/touch": {
+    post: {
+      tags: ["Autenticação"],
+      summary: "Renovar a janela de inatividade",
+      description:
+        "Registra atividade do usuário e desloca a janela para `agora + idleTimeoutSeconds`. " +
+        "Retorna o bloco `session` atualizado. Se a janela já venceu, responde " +
+        "`401 session_expired` e invalida o cookie.",
+      operationId: "authSessionTouch",
+      responses: {
+        "200": {
+          description: "Janela renovada.",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/SessionInfo" },
+            },
+          },
+        },
+        "401": error(
+          "Sessão ausente (`unauthenticated`) ou expirada por inatividade (`session_expired`).",
+        ),
       },
     },
   },

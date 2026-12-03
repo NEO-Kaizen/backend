@@ -117,6 +117,41 @@
           "mustChangePassword": { "type": "boolean", "example": false }
         }
       },
+      "SessionInfo": {
+        "type": "object",
+        "required": ["idleTimeoutSeconds", "warningBeforeSeconds", "expiresAt", "serverTime"],
+        "properties": {
+          "idleTimeoutSeconds": { "type": "integer", "example": 1800 },
+          "warningBeforeSeconds": { "type": "integer", "example": 60 },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-03T12:30:00.000Z"
+          },
+          "serverTime": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-03T12:00:00.000Z"
+          }
+        }
+      },
+      "MeResponse": {
+        "type": "object",
+        "allOf": [
+          { "$ref": "#/components/schemas/AuthenticatedUser" },
+          {
+            "type": "object",
+            "required": ["permissions", "session"],
+            "properties": {
+              "permissions": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/ProfilePermission" }
+              },
+              "session": { "$ref": "#/components/schemas/SessionInfo" }
+            }
+          }
+        ]
+      },
       "LoginRequest": {
         "type": "object",
         "required": ["email", "password"],
@@ -3368,13 +3403,35 @@
         "operationId": "authMe",
         "responses": {
           "200": {
-            "description": "Dados da sessão atual.",
+            "description": "Dados da sessão atual, permissões efetivas e janela de inatividade.",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/AuthenticatedUser" } }
+              "application/json": { "schema": { "$ref": "#/components/schemas/MeResponse" } }
             }
           },
           "401": {
-            "description": "Sem cookie ou sessão inválida/expirada/inativa.",
+            "description": "Sem cookie (`unauthenticated`) ou sessão expirada por inatividade (`session_expired`).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/auth/session/touch": {
+      "post": {
+        "tags": ["Autenticação"],
+        "summary": "Renovar a janela de inatividade",
+        "description": "Registra atividade do usuário e desloca a janela para `agora + idleTimeoutSeconds`. Retorna o bloco `session` atualizado. Se a janela já venceu, responde `401 session_expired` e invalida o cookie.",
+        "operationId": "authSessionTouch",
+        "responses": {
+          "200": {
+            "description": "Janela renovada.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/SessionInfo" } }
+            }
+          },
+          "401": {
+            "description": "Sessão ausente (`unauthenticated`) ou expirada por inatividade (`session_expired`).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -7200,7 +7257,7 @@
       "get": {
         "tags": ["Notificações"],
         "summary": "Contar notificações não lidas",
-        "description": "Retorna o contador de notificações não lidas do usuário autenticado.",
+        "description": "Retorna o contador de notificações não lidas do usuário autenticado. Polling não renova a janela de inatividade da sessão.",
         "operationId": "getNotificationUnreadCount",
         "security": [{ "cookieAuth": [] }],
         "responses": {
@@ -7295,7 +7352,7 @@
       "get": {
         "tags": ["Notificações"],
         "summary": "Stream SSE de notificações",
-        "description": "Server-Sent Events autenticado pelo cookie. Formato: `retry: 3000`, comentário `: connected`, eventos `event: notification` com o mesmo item da lista em `data`, `id` da notificação e `: keep-alive` a cada 25 segundos. Ao reconectar, reenvia notificações posteriores à âncora (`Last-Event-ID` ou query `lastEventId`) em ordem cronológica; a âncora precisa pertencer ao usuário. Eventos ao vivo são enfileirados durante o replay para não se perderem entre a consulta e a assinatura; o cliente deduplica por `id`.",
+        "description": "Server-Sent Events autenticado pelo cookie. Formato: `retry: 3000`, comentário `: connected`, eventos `event: notification` com o mesmo item da lista em `data`, `id` da notificação e `: keep-alive` a cada 25 segundos. A conexão não renova a janela de inatividade da sessão. Ao reconectar, reenvia notificações posteriores à âncora (`Last-Event-ID` ou query `lastEventId`) em ordem cronológica; a âncora precisa pertencer ao usuário. Eventos ao vivo são enfileirados durante o replay para não se perderem entre a consulta e a assinatura; o cliente deduplica por `id`.",
         "operationId": "streamNotifications",
         "security": [{ "cookieAuth": [] }],
         "parameters": [

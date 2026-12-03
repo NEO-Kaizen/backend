@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import Config from "../../src/configs.ts";
 import { hashPassword } from "../../src/shared/utils/passwordHandler.ts";
 import { clearAllCaches } from "../../src/shared/cache/appCache.ts";
 import { makeAuthState, makeAuthUser, makeSessionResponse } from "../helpers/factories.ts";
@@ -49,6 +50,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.resetAllMocks();
   resetFakeDb();
 });
@@ -101,12 +103,18 @@ describe("E2E — fluxo de autenticação", () => {
 
     const me = await client.get("/auth/me");
     expect(me.status).toBe(200);
-    expect(me.body).toEqual({
+    expect(me.body).toMatchObject({
       ...makeSessionResponse({ email: "maria@neo.com" }),
       permissions: [
         { key: "request:create", custody: "global" },
         { key: "request:track", custody: "own" },
       ],
+    });
+    expect(me.body).toMatchObject({
+      session: {
+        idleTimeoutSeconds: Config.SESSION_IDLE_TIMEOUT_SECONDS,
+        warningBeforeSeconds: Config.SESSION_WARNING_BEFORE_SECONDS,
+      },
     });
 
     const logout = await client.post("/auth/logout");
@@ -194,5 +202,107 @@ describe("E2E — fluxo de autenticação", () => {
       password: NEW_PASSWORD,
     });
     expect(newPassword.status).toBe(200);
+  });
+
+  it("expira por inatividade, limpa o cookie e distingue session_expired", async () => {
+    await mockCurrentUser();
+    const T0 = new Date("2026-12-03T12:00:00.000Z");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(T0);
+
+    try {
+      const client = new TestClient(server.baseUrl);
+      const login = await client.post("/auth/login", {
+        email: "maria@neo.com",
+        password: PASSWORD,
+      });
+      expect(login.status).toBe(200);
+
+      const me = await client.get("/auth/me");
+      expect(me.status).toBe(200);
+      expect(me.body).toMatchObject({
+        session: {
+          idleTimeoutSeconds: Config.SESSION_IDLE_TIMEOUT_SECONDS,
+          warningBeforeSeconds: Config.SESSION_WARNING_BEFORE_SECONDS,
+          serverTime: T0.toISOString(),
+          expiresAt: new Date(T0.getTime() + Config.SESSION_IDLE_TIMEOUT_MS).toISOString(),
+        },
+      });
+
+      vi.setSystemTime(new Date(T0.getTime() + Config.SESSION_IDLE_TIMEOUT_MS));
+
+      const expired = await client.get("/auth/me");
+      expectErrorEnvelope(expired, {
+        statusCode: 401,
+        message: /inatividade/,
+        code: "session_expired",
+      });
+      expect(client.getCookie("session_id")).toBeUndefined();
+
+      const withoutCookie = await new TestClient(server.baseUrl).get("/auth/me");
+      expectErrorEnvelope(withoutCookie, {
+        statusCode: 401,
+        message: "Token não fornecido",
+        code: "unauthenticated",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("touch renova a janela e mantém a sessão viva além do timeout original", async () => {
+    await mockCurrentUser();
+    const T0 = new Date("2026-12-03T12:00:00.000Z");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(T0);
+
+    try {
+      const client = new TestClient(server.baseUrl);
+      await client.post("/auth/login", { email: "maria@neo.com", password: PASSWORD });
+
+      const touchedAt = new Date(T0.getTime() + 20 * 60_000);
+      vi.setSystemTime(touchedAt);
+
+      const touch = await client.post("/auth/session/touch");
+      expect(touch.status).toBe(200);
+      expect(touch.body).toEqual({
+        idleTimeoutSeconds: Config.SESSION_IDLE_TIMEOUT_SECONDS,
+        warningBeforeSeconds: Config.SESSION_WARNING_BEFORE_SECONDS,
+        serverTime: touchedAt.toISOString(),
+        expiresAt: new Date(touchedAt.getTime() + Config.SESSION_IDLE_TIMEOUT_MS).toISOString(),
+      });
+
+      // 31 minutos após o login, mas 11 após o touch: a sessão continua viva.
+      vi.setSystemTime(new Date(T0.getTime() + 31 * 60_000));
+      expect((await client.get("/auth/me")).status).toBe(200);
+
+      // O /auth/me acima renovou a janela; 30 minutos depois ela vence.
+      vi.setSystemTime(new Date(T0.getTime() + 61 * 60_000));
+      expectErrorEnvelope(await client.get("/auth/me"), {
+        statusCode: 401,
+        code: "session_expired",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("touch após a expiração responde session_expired e limpa o cookie", async () => {
+    await mockCurrentUser();
+    const T0 = new Date("2026-12-03T12:00:00.000Z");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(T0);
+
+    try {
+      const client = new TestClient(server.baseUrl);
+      await client.post("/auth/login", { email: "maria@neo.com", password: PASSWORD });
+      vi.setSystemTime(new Date(T0.getTime() + Config.SESSION_IDLE_TIMEOUT_MS));
+
+      const touch = await client.post("/auth/session/touch");
+      expectErrorEnvelope(touch, { statusCode: 401, code: "session_expired" });
+      expect(client.getCookie("session_id")).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

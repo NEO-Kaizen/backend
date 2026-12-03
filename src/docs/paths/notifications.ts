@@ -35,7 +35,8 @@ export default {
     get: {
       tags: ["Notificações"],
       summary: "Contar notificações não lidas",
-      description: "Retorna o contador de notificações não lidas do usuário autenticado.",
+      description:
+        "Retorna o contador de notificações não lidas do usuário autenticado. Polling não renova a janela de inatividade da sessão.",
       operationId: "getNotificationUnreadCount",
       security: [{ cookieAuth: [] }],
       responses: {
@@ -96,6 +97,7 @@ export default {
       summary: "Stream SSE de notificações",
       description:
         "Server-Sent Events autenticado pelo cookie. Formato: `retry: 3000`, comentário `: connected`, eventos `event: notification` com o mesmo item da lista em `data`, `id` da notificação e `: keep-alive` a cada 25 segundos. " +
+        "A conexão não renova a janela de inatividade da sessão. " +
         "Ao reconectar, reenvia notificações posteriores à âncora (`Last-Event-ID` ou query `lastEventId`) em ordem cronológica; a âncora precisa pertencer ao usuário. Eventos ao vivo são enfileirados durante o replay para não se perderem entre a consulta e a assinatura; o cliente deduplica por `id`.",
       operationId: "streamNotifications",
       security: [{ cookieAuth: [] }],

@@ -87,11 +87,13 @@ describe("passwordHandler", () => {
 
 describe("jwtUtil", () => {
   it("gera e verifica um token com o payload íntegro (sem papel no JWT)", () => {
-    const token = generateToken(makeTokenPayload({ id: "42", name: "Usuário Fictício" }));
+    const payload = makeTokenPayload({ id: "42", name: "Usuário Fictício" });
+    const token = generateToken(payload);
     const decoded = verifyToken(token);
     expect(decoded.id).toBe("42");
     expect(decoded.name).toBe("Usuário Fictício");
     expect(decoded.scope).toBe("session");
+    expect(decoded.sid).toBe(payload.sid);
     expect(decoded).not.toHaveProperty("role");
   });
 
@@ -111,6 +113,9 @@ describe("jwtUtil", () => {
       { ...valid, id: 1 },
       { ...valid, email: 42 },
       { ...valid, name: undefined },
+      { ...valid, sid: undefined },
+      { ...valid, sid: "" },
+      { ...valid, sid: 1 },
     ];
 
     for (const payload of invalidPayloads) {

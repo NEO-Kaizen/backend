@@ -222,13 +222,19 @@ export interface ErrorEnvelope {
   status: "error";
   statusCode: number;
   message: string;
+  code?: string;
   fields?: Record<string, string>;
 }
 
 /** Valida o envelope padrão de erro (`errorHandler`) e o content-type JSON. */
 export function expectErrorEnvelope<T>(
   result: HttpResult<T>,
-  expected: { statusCode: number; message?: string | RegExp; fields?: Record<string, string> },
+  expected: {
+    statusCode: number;
+    message?: string | RegExp;
+    code?: string;
+    fields?: Record<string, string>;
+  },
 ): void {
   expect(result.headers.get("content-type")).toContain("application/json");
   expect(result.body).toMatchObject({
@@ -244,6 +250,10 @@ export function expectErrorEnvelope<T>(
     } else {
       expect(body.message).toMatch(expected.message);
     }
+  }
+
+  if (expected.code !== undefined) {
+    expect(body.code).toBe(expected.code);
   }
 
   if (expected.fields !== undefined) {

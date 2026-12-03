@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken";
+import { randomUUID } from "node:crypto";
 import type { AuthUserRow, UserRow } from "../../src/shared/types/user.ts";
 import type { AuthState } from "../../src/modules/auth/auth.repository.ts";
 import { generateToken, type TokenPayload } from "../../src/shared/utils/jwtUtil.ts";
@@ -129,6 +130,7 @@ export function makeTokenPayload(overrides: Partial<TokenPayload> = {}): TokenPa
     name: "Usuário de Teste",
     email: "teste@neo.com",
     password_changed_at: new Date("2026-01-01T00:00:00.000Z").getTime(),
+    sid: randomUUID(),
     scope: "session",
     ...overrides,
   };
