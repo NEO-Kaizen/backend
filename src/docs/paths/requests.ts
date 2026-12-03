@@ -335,7 +335,7 @@ export default {
       summary: "Acompanhamento do solicitante",
       description:
         "Acompanhamento bimodal. Cookie de sessão do Solicitante → `mode: authenticated`; identidade pública (protocolo + nome + e-mail) via `X-Requester-Identity` → `mode: public`. " +
-        "O recorte exclui triagem, priorização e notas internas. Apenas o modo autenticado informa canReopen e, para titular direto elegível, closureRef.",
+        "O recorte exclui triagem, priorização e notas internas. Apenas o modo autenticado informa canEdit/canReopen e, para titular direto elegível, closureRef.",
       operationId: "getTracking",
       security: [{ cookieAuth: [] }, { requesterIdentity: [] }],
       parameters: [

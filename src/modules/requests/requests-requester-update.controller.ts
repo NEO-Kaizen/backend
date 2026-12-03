@@ -2,13 +2,14 @@ import type { Request, Response } from "express";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { ValidationError } from "../../shared/errors/ValidationError.ts";
 import { buildZodFieldErrors } from "../../shared/validation/zodErrors.ts";
-import { updateRequestPayloadSchema } from "./requests.schema.ts";
+import { requesterUpdatePayloadSchema } from "./requests.schema.ts";
 import { updateRequesterRequest } from "./requests-requester-update.service.ts";
 
 /**
  * Controller novo da RF27 (issue #261). O controller de edição interna
  * permanece intocado: a rota do titular tem handler, service e repository
- * próprios, com as mesmas regras de payload da edição do analista.
+ * próprios, com as mesmas regras de payload da edição do analista — exceto
+ * o prazo, comparado ao valor salvo no service.
  */
 export const patchRequesterRequest = async (req: Request, res: Response): Promise<Response> => {
   const protocol = req.params.protocol;
@@ -16,7 +17,7 @@ export const patchRequesterRequest = async (req: Request, res: Response): Promis
     throw new AppError("Protocolo é obrigatório", 400);
   }
 
-  const parsed = updateRequestPayloadSchema.safeParse(req.body);
+  const parsed = requesterUpdatePayloadSchema.safeParse(req.body);
   if (!parsed.success) {
     const { message, fields } = buildZodFieldErrors(parsed.error);
     throw new ValidationError(fields, message);

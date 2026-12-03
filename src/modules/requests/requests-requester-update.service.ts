@@ -8,7 +8,7 @@ import type {
   YesNoDetail,
 } from "../DTOs/requests/RequestInternalDetail.dto.ts";
 import type { UpdateInternalRequestPayload } from "../DTOs/requests/RequestRequests.dto.ts";
-import type { UpdateRequestPayload } from "./requests.schema.ts";
+import { assertRequesterUpdateDeadline, type UpdateRequestPayload } from "./requests.schema.ts";
 import {
   lockRequestByDirectOwner,
   updateRequestBlocks,
@@ -28,6 +28,14 @@ export interface RequesterUpdateAck {
 type Leaf = string | number | boolean;
 type Change = { previous: Leaf | null; next: Leaf | null };
 type Changes = Record<string, Change>;
+
+/** Elegibilidade da edição pelo titular: Status inicial e nenhuma triagem. */
+export function isRequesterUpdateEligible(request: {
+  status_id: number;
+  has_triage: boolean;
+}): boolean {
+  return request.status_id === STATUS_IDS.requestSent && !request.has_triage;
+}
 
 function toYesNoDetail(hasFlag: boolean | null, detail: string | null): YesNoDetail | undefined {
   if (hasFlag === null || hasFlag === undefined) return undefined;
@@ -169,9 +177,10 @@ export async function updateRequesterRequest(
     if (!request || request.requester_user_id !== actor.id) {
       throw new AppError("Protocolo não encontrado", 404);
     }
-    if (request.status_id !== STATUS_IDS.requestSent || request.has_triage) {
+    if (!isRequesterUpdateEligible(request)) {
       throw new AppError("Esta solicitação não pode mais ser editada.", 422, "rf27_not_eligible");
     }
+    assertRequesterUpdateDeadline(payload, toDateOnly(request.desired_deadline));
 
     const changes: Changes = {};
     collectChanges(previousEditableBlocks(request), payload, "", changes);

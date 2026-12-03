@@ -611,6 +611,7 @@ export const RequesterRequestDetails = {
     "demand",
     "operational",
     "canCancel",
+    "canEdit",
     "canReopen",
     "schedulePreferences",
     "mappingDate",
@@ -638,6 +639,11 @@ export const RequesterRequestDetails = {
       type: "string",
       description:
         "Referência opaca do ciclo atual (`initial` ou o UUID da reabertura). Presente somente quando canCancel é verdadeiro.",
+    },
+    canEdit: {
+      type: "boolean",
+      description:
+        "Indica se o titular autenticado pode editar: Solicitação enviada sem triagem.",
     },
     canReopen: {
       type: "boolean",

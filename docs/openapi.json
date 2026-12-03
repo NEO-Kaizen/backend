@@ -974,6 +974,7 @@
           "demand",
           "operational",
           "canCancel",
+          "canEdit",
           "canReopen",
           "schedulePreferences",
           "mappingDate",
@@ -1000,6 +1001,10 @@
           "cancelCycleRef": {
             "type": "string",
             "description": "Referência opaca do ciclo atual (`initial` ou o UUID da reabertura). Presente somente quando canCancel é verdadeiro."
+          },
+          "canEdit": {
+            "type": "boolean",
+            "description": "Indica se o titular autenticado pode editar: Solicitação enviada sem triagem."
           },
           "canReopen": {
             "type": "boolean",
@@ -3929,7 +3934,7 @@
       "get": {
         "tags": ["Solicitações"],
         "summary": "Acompanhamento do solicitante",
-        "description": "Acompanhamento bimodal. Cookie de sessão do Solicitante → `mode: authenticated`; identidade pública (protocolo + nome + e-mail) via `X-Requester-Identity` → `mode: public`. O recorte exclui triagem, priorização e notas internas. Apenas o modo autenticado informa canReopen e, para titular direto elegível, closureRef.",
+        "description": "Acompanhamento bimodal. Cookie de sessão do Solicitante → `mode: authenticated`; identidade pública (protocolo + nome + e-mail) via `X-Requester-Identity` → `mode: public`. O recorte exclui triagem, priorização e notas internas. Apenas o modo autenticado informa canEdit/canReopen e, para titular direto elegível, closureRef.",
         "operationId": "getTracking",
         "security": [{ "cookieAuth": [] }, { "requesterIdentity": [] }],
         "parameters": [
