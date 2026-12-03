@@ -23,12 +23,10 @@ vi.mock("../../src/modules/requests/requests-requester-update.repository.ts", ()
 }));
 
 const repository = await import("../../src/modules/requests/requests.repository.ts");
-const updateRepository = await import(
-  "../../src/modules/requests/requests-requester-update.repository.ts"
-);
-const { updateRequesterRequest } = await import(
-  "../../src/modules/requests/requests-requester-update.service.ts"
-);
+const updateRepository =
+  await import("../../src/modules/requests/requests-requester-update.repository.ts");
+const { updateRequesterRequest } =
+  await import("../../src/modules/requests/requests-requester-update.service.ts");
 
 const PROTOCOL = "MAAT-ABCD-EFGH";
 const SAVED_DEADLINE = "2000-01-01";

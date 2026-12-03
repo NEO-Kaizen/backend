@@ -642,8 +642,7 @@ export const RequesterRequestDetails = {
     },
     canEdit: {
       type: "boolean",
-      description:
-        "Indica se o titular autenticado pode editar: Solicitação enviada sem triagem.",
+      description: "Indica se o titular autenticado pode editar: Solicitação enviada sem triagem.",
     },
     canReopen: {
       type: "boolean",
