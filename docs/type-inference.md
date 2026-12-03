@@ -4,11 +4,11 @@
 
 ## Resumo
 
-- Arquivos-fonte analisados: **201**.
-- Tipos nomeados: **395** — 271 interfaces, 122 aliases `type`, 2 classes e 0 enums.
-- Declarações sem anotação explícita: **2371** — 1728 variáveis, 316 parâmetros e 327 retornos de funções/métodos.
-- Declarações com tipo efetivo `any` detectado pelo checker: **50**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
-- Arquivos com pelo menos uma declaração sem anotação: **153**; arquivos sem ocorrências são omitidos das seções 2 e 3.
+- Arquivos-fonte analisados: **204**.
+- Tipos nomeados: **400** — 273 interfaces, 125 aliases `type`, 2 classes e 0 enums.
+- Declarações sem anotação explícita: **2394** — 1747 variáveis, 318 parâmetros e 329 retornos de funções/métodos.
+- Declarações com tipo efetivo `any` detectado pelo checker: **52**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
+- Arquivos com pelo menos uma declaração sem anotação: **156**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
 ## Como interpretar
@@ -2128,6 +2128,90 @@ interface ReopenRequestResult {
   statusId: typeof REOPEN_TARGET.status_id;
   status: typeof REOPEN_TARGET.name;
 }
+```
+
+### [src/modules/requests/requests-requester-update.repository.ts](../src/modules/requests/requests-requester-update.repository.ts)
+
+#### L13 — interface RequesterUpdateContext
+
+```ts
+export interface RequesterUpdateContext {
+  request_id: string;
+  protocol: string;
+  requester_id: string;
+  requester_user_id: number | null;
+  status_id: number;
+  has_triage: boolean;
+
+  title: string;
+  request_type: string;
+  category: string;
+  process_name: string;
+  need_description: string;
+  problem_opportunity: string;
+  expected_result: string;
+  justification: string;
+
+  process_description: string;
+  process_steps: string;
+  systems_used: string;
+  execution_frequency: string;
+  approximate_volume: string;
+  people_involved: number;
+  average_duration: string;
+  estimated_monthly_effort: string | number;
+  has_manual_controls: boolean;
+  manual_controls_detail: string | null;
+  main_risks: string;
+  client_impact: string;
+  operational_impact: OperationalImpact;
+  desired_deadline: Date | string;
+  perceived_criticality: RequestPriority;
+
+  has_process_documentation: boolean | null;
+  process_documentation_detail: string | null;
+  has_similar_solution: boolean | null;
+  similar_solution_detail: string | null;
+  depends_on_other_areas: boolean | null;
+  other_areas_detail: string | null;
+  handles_restricted_info: boolean | null;
+  restricted_info_detail: string | null;
+  additional_notes: string | null;
+
+  requester_area: string | null;
+  requester_department: string | null;
+  requester_manager: string | null;
+  requester_additional_contact: string | null;
+}
+```
+
+### [src/modules/requests/requests-requester-update.service.ts](../src/modules/requests/requests-requester-update.service.ts)
+
+#### L23 — interface RequesterUpdateAck
+
+```ts
+export interface RequesterUpdateAck {
+  protocol: string;
+  updated: boolean;
+}
+```
+
+#### L28 — alias Leaf
+
+```ts
+type Leaf = string | number | boolean;
+```
+
+#### L29 — alias Change
+
+```ts
+type Change = { previous: Leaf | null; next: Leaf | null };
+```
+
+#### L30 — alias Changes
+
+```ts
+type Changes = Record<string, Change>;
 ```
 
 ### [src/modules/requests/requests.repository.ts](../src/modules/requests/requests.repository.ts)
@@ -4673,7 +4757,7 @@ interface GroupedIssues {
 
 ### [src/docs/schemas/index.ts](../src/docs/schemas/index.ts)
 
-- L191 — variável: `schemas`
+- L192 — variável: `schemas`
 
 ### [src/docs/schemas/internalNotes.ts](../src/docs/schemas/internalNotes.ts)
 
@@ -4816,16 +4900,17 @@ interface GroupedIssues {
 - L549 — variável: `ReopenRequestResponse`
 - L559 — variável: `CancelRequestPayload`
 - L581 — variável: `CancelRequestResponse`
-- L587 — variável: `RequesterRequestDetails`
-- L672 — variável: `PublicTrackingResponse`
-- L681 — variável: `AuthenticatedTrackingResponse`
-- L690 — variável: `TrackingResponse`
-- L698 — variável: `AssigneeSummary`
-- L710 — variável: `AssignRequestPayload`
-- L724 — variável: `AssignRequestResponse`
-- L743 — variável: `AssignAnalystPayload`
-- L766 — variável: `UpdateStatusPayload`
-- L794 — variável: `UpdateStatusResponse`
+- L588 — variável: `RequesterUpdateResponse`
+- L601 — variável: `RequesterRequestDetails`
+- L686 — variável: `PublicTrackingResponse`
+- L695 — variável: `AuthenticatedTrackingResponse`
+- L704 — variável: `TrackingResponse`
+- L712 — variável: `AssigneeSummary`
+- L724 — variável: `AssignRequestPayload`
+- L738 — variável: `AssignRequestResponse`
+- L757 — variável: `AssignAnalystPayload`
+- L780 — variável: `UpdateStatusPayload`
+- L808 — variável: `UpdateStatusResponse`
 
 ### [src/docs/schemas/requestsInternal.ts](../src/docs/schemas/requestsInternal.ts)
 
@@ -6270,6 +6355,37 @@ interface GroupedIssues {
 - L63 — variável: `previousStatusId`
 - L83 — variável: `previousMeeting`
 
+### [src/modules/requests/requests-requester-update.controller.ts](../src/modules/requests/requests-requester-update.controller.ts)
+
+- L13 — variável: `patchRequesterRequest`
+- L14 — variável: `protocol`
+- L19 — variável: `parsed`
+- L21 — variável: `{ message, fields }`
+- L32 — variável: `actor`
+- L41 — variável: `response`
+
+### [src/modules/requests/requests-requester-update.repository.ts](../src/modules/requests/requests-requester-update.repository.ts)
+
+- L63 — variável: `triages`
+- L79 — variável: `row`
+
+### [src/modules/requests/requests-requester-update.service.ts](../src/modules/requests/requests-requester-update.service.ts)
+
+- L44 — parâmetro: `value`
+- L44 — retorno da função: `<anônima>()`
+- L121 — variável: `before`
+- L122 — variável: `after`
+- L129 — variável: `before`
+- L130 — variável: `after`
+- L131 — variável: `keys`
+- L132 — variável: `key`
+- L140 — variável: `[path, change]`
+- L163 — parâmetro: `trx`
+- L163 — retorno da função: `<anônima>()`
+- L164 — variável: `locked`
+- L167 — variável: `request`
+- L187 — variável: `values`
+
 ### [src/modules/requests/requests.controller.ts](../src/modules/requests/requests.controller.ts)
 
 - L30 — variável: `userId`
@@ -6396,7 +6512,7 @@ interface GroupedIssues {
 
 ### [src/modules/requests/requests.router.ts](../src/modules/requests/requests.router.ts)
 
-- L25 — variável: `requestsRoutes`
+- L26 — variável: `requestsRoutes`
 
 ### [src/modules/requests/requests.schema.ts](../src/modules/requests/requests.schema.ts)
 
@@ -7464,6 +7580,14 @@ interface GroupedIssues {
 ### [src/modules/queue/queue.repository.ts](../src/modules/queue/queue.repository.ts)
 
 - L42 — variável: `result`
+
+### [src/modules/requests/requests-requester-update.repository.ts](../src/modules/requests/requests-requester-update.repository.ts)
+
+- L79 — variável: `row`
+
+### [src/modules/requests/requests-requester-update.service.ts](../src/modules/requests/requests-requester-update.service.ts)
+
+- L44 — parâmetro: `value`
 
 ### [src/modules/requests/requests.repository.ts](../src/modules/requests/requests.repository.ts)
 

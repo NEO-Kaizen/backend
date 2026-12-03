@@ -584,6 +584,20 @@ export const CancelRequestResponse = {
   properties: { status: { type: "string", enum: ["Cancelado"] } },
 };
 
+/** Resposta da edição do titular (RF27, issue #261). */
+export const RequesterUpdateResponse = {
+  type: "object",
+  required: ["protocol", "updated"],
+  properties: {
+    protocol: { type: "string", example: "MAAT-8K3P-9X2M" },
+    updated: {
+      type: "boolean",
+      description:
+        "`false` quando o payload não alterou nenhum campo: nesse caso não houve UPDATE nem auditoria.",
+    },
+  },
+};
+
 export const RequesterRequestDetails = {
   type: "object",
   required: [

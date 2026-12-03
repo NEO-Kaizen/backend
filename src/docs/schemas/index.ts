@@ -69,6 +69,7 @@ import {
   AssignAnalystPayload,
   CancelRequestPayload,
   CancelRequestResponse,
+  RequesterUpdateResponse,
   UpdateStatusPayload,
   UpdateStatusResponse,
 } from "./request.ts";
@@ -259,6 +260,7 @@ export const schemas = {
   AssignAnalystPayload,
   CancelRequestPayload,
   CancelRequestResponse,
+  RequesterUpdateResponse,
   UpdateStatusPayload,
   UpdateStatusResponse,
 

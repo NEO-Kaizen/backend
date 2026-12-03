@@ -21,6 +21,7 @@ import {
   patchAssignee,
   patchInternalRequestByProtocol,
 } from "./requests.controller.ts";
+import { patchRequesterRequest } from "./requests-requester-update.controller.ts";
 
 const requestsRoutes = express.Router();
 
@@ -96,6 +97,17 @@ requestsRoutes.post(
   authMiddleware,
   requirePermission("request:track"),
   postCancelRequest,
+);
+
+// Edição pelo titular (RF27, issue #261): rota nova, separada da edição
+// interna. A chave `request:track` é o gate grosso; a Posse da linha
+// (`requester_user_id`) e a elegibilidade são resolvidas no service (404
+// anti-enumeração e 422 para Status/triagem). Nada muda na edição interna.
+requestsRoutes.patch(
+  "/:protocol",
+  authMiddleware,
+  requirePermission("request:track"),
+  patchRequesterRequest,
 );
 
 requestsRoutes.get(
