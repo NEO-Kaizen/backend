@@ -9,6 +9,7 @@ import {
   resetTestDb,
   restoreAuditWrites,
   testDb,
+  updateRequestStatusForTest,
 } from "../helpers/testDb.ts";
 
 vi.mock("../../src/database/conection.ts", async () => {
@@ -43,6 +44,19 @@ function requestRow(protocol: string) {
   return testDb("requests").where({ protocol });
 }
 
+async function updateStatus(
+  protocol: string,
+  statusId: number,
+  extra: Record<string, unknown> = {},
+): Promise<void> {
+  await testDb.transaction(async (trx) => {
+    await updateRequestStatusForTest(protocol, statusId, { source: trx });
+    if (Object.keys(extra).length > 0) {
+      await trx("requests").where({ protocol }).update(extra);
+    }
+  });
+}
+
 function reopenEvents(protocol: string) {
   return testDb("audit_history").where({
     entity_type: "request",
@@ -65,7 +79,7 @@ it("B02: reverte a migration e refaz o backfill sem alterar os dados legados", a
   try {
     expect(await testDb.schema.hasColumn("requests", "closure_ref")).toBe(false);
     const request = await makeOwnedRequest();
-    await requestRow(request.protocol).update({ status_id: STATUS_IDS.completed });
+    await updateStatus(request.protocol, STATUS_IDS.completed);
     const existing = await requestRow(request.protocol).first();
     const previousAudit = await testDb("audit_history")
       .where({ entity_id: request.protocol })
@@ -82,16 +96,16 @@ it("B02: reverte a migration e refaz o backfill sem alterar os dados legados", a
     ).toEqual(previousAudit);
 
     await requestRow(request.protocol).update({ title: "Edição da fixture" });
-    await requestRow(request.protocol).update({ status_id: STATUS_IDS.completed });
+    await updateStatus(request.protocol, STATUS_IDS.completed);
     expect(await readClosureRef(request.protocol)).toBe(firstClosure);
 
-    await requestRow(request.protocol).update({ status_id: STATUS_IDS.canceled });
+    await updateStatus(request.protocol, STATUS_IDS.canceled);
     const reclassifiedClosure = await readClosureRef(request.protocol);
     expect(reclassifiedClosure).not.toBe(firstClosure);
     await reopenRequest({ ...request, closureRef: reclassifiedClosure });
     expect(await requestRow(request.protocol).first("closure_ref")).toEqual({ closure_ref: null });
 
-    await requestRow(request.protocol).update({ status_id: STATUS_IDS.canceled });
+    await updateStatus(request.protocol, STATUS_IDS.canceled);
     const nextClosure = await readClosureRef(request.protocol);
     expect(nextClosure).not.toBe(reclassifiedClosure);
     await expect(
@@ -116,7 +130,7 @@ it("B02: reverte a migration e refaz o backfill sem alterar os dados legados", a
 
 it("C01: apenas uma das duas transações simultâneas reabre o mesmo encerramento", async () => {
   const request = await makeOwnedRequest();
-  await requestRow(request.protocol).update({ status_id: STATUS_IDS.completed });
+  await updateStatus(request.protocol, STATUS_IDS.completed);
   const closureRef = await readClosureRef(request.protocol);
   const gate = await testDb.transaction();
   await gate("requests").where({ protocol: request.protocol }).forNoKeyUpdate().first("request_id");
@@ -171,8 +185,7 @@ it("C01: apenas uma das duas transações simultâneas reabre o mesmo encerramen
 
 it("C03: falha na auditoria reverte a linha inteira e a referência ainda serve", async () => {
   const request = await makeOwnedRequest();
-  await requestRow(request.protocol).update({
-    status_id: STATUS_IDS.canceled,
+  await updateStatus(request.protocol, STATUS_IDS.canceled, {
     last_public_status_id: STATUS_IDS.canceled,
     last_technical_message: "Cancelamento anterior.",
     meeting_scheduled_for: "2030-01-01T12:00:00Z",
@@ -213,13 +226,13 @@ it("identidade do ciclo é um UUID imutável, independente do relógio", async (
   expect(await requestRow(request.protocol).first("reopen_ref")).toEqual({ reopen_ref: null });
 
   // Ciclo 1: a reabertura grava a identidade.
-  await requestRow(request.protocol).update({ status_id: STATUS_IDS.canceled });
+  await updateStatus(request.protocol, STATUS_IDS.canceled);
   await reopenRequest({ ...request, closureRef: await readClosureRef(request.protocol) });
   const first = await requestRow(request.protocol).first("reopen_ref", "last_reopened_at");
   expect(first?.reopen_ref).toMatch(UUID_V4);
 
   // Ciclo 2: outra reabertura produz outra identidade.
-  await requestRow(request.protocol).update({ status_id: STATUS_IDS.canceled });
+  await updateStatus(request.protocol, STATUS_IDS.canceled);
   await reopenRequest({ ...request, closureRef: await readClosureRef(request.protocol) });
   const second = await requestRow(request.protocol).first("reopen_ref", "last_reopened_at");
   expect(second?.reopen_ref).toMatch(UUID_V4);
@@ -274,7 +287,7 @@ it("aplica permissão, titularidade direta, estado elegível e justificativa no 
     statusCode: 409,
   });
 
-  await requestRow(request.protocol).update({ status_id: STATUS_IDS.canceled });
+  await updateStatus(request.protocol, STATUS_IDS.canceled);
   const closureRef = await readClosureRef(request.protocol);
   const other = await insertUser({ profileName: "solicitante", email: "outro@example.invalid" });
   await expect(

@@ -10,6 +10,7 @@ import {
 
 vi.mock("../../src/modules/auth/auth.repository.ts", () => ({
   getAuthState: vi.fn(),
+  listProfilePermissions: vi.fn(),
   listUserPermissions: vi.fn(),
 }));
 
@@ -98,6 +99,16 @@ describe("authMiddleware", () => {
     });
     expect(req.user).not.toHaveProperty("role");
     expect(req.authScope).toBe("session");
+  });
+
+  it("reaproveita o estado de autenticação cacheado entre requests", async () => {
+    vi.mocked(authRepository.getAuthState).mockResolvedValue(makeAuthState());
+    const token = makeToken();
+
+    await authMiddleware(makeReq({ cookies: { session_id: token } }), makeRes(), makeNext());
+    await authMiddleware(makeReq({ cookies: { session_id: token } }), makeRes(), makeNext());
+
+    expect(authRepository.getAuthState).toHaveBeenCalledTimes(1);
   });
 
   it("bloqueia rotas fora de /auth/me e /auth/change-password quando must_change_password", async () => {
@@ -236,7 +247,7 @@ describe("requirePermission", () => {
   };
 
   it("libera quando o Perfil tem a chave e publica as Permissões efetivas", async () => {
-    vi.mocked(authRepository.listUserPermissions).mockResolvedValue([
+    vi.mocked(authRepository.listProfilePermissions).mockResolvedValue([
       { permission_key: "queue:read", custody: "assigned" },
     ]);
     const next = makeNext();
@@ -249,8 +260,24 @@ describe("requirePermission", () => {
     expect(req.permissions).toEqual([{ key: "queue:read", custody: "assigned" }]);
   });
 
+  it("reaproveita as Permissões do mesmo Perfil no cache", async () => {
+    vi.mocked(authRepository.listProfilePermissions).mockResolvedValue([
+      { permission_key: "queue:read", custody: "assigned" },
+    ]);
+    const firstReq = makeReq({ user: sessionUser, authScope: "session" });
+    const secondReq = makeReq({ user: sessionUser, authScope: "session" });
+
+    await requirePermission("queue:read")(firstReq, makeRes(), makeNext());
+    await requirePermission("queue:read")(secondReq, makeRes(), makeNext());
+
+    expect(authRepository.listProfilePermissions).toHaveBeenCalledTimes(1);
+    expect(authRepository.listProfilePermissions).toHaveBeenCalledWith(
+      Number(sessionUser.profileId),
+    );
+  });
+
   it("nega chave ausente, responde 403 e registra a tentativa", async () => {
-    vi.mocked(authRepository.listUserPermissions).mockResolvedValue([
+    vi.mocked(authRepository.listProfilePermissions).mockResolvedValue([
       { permission_key: "reports:read", custody: "global" },
     ]);
     const next = makeNext();
@@ -272,7 +299,7 @@ describe("requirePermission", () => {
     await requirePermission("queue:read")(req, makeRes(), next);
 
     expectNextError(next, { statusCode: 403 });
-    expect(authRepository.listUserPermissions).not.toHaveBeenCalled();
+    expect(authRepository.listProfilePermissions).not.toHaveBeenCalled();
   });
 
   it("requirePermissionIfSession libera a porta pública sem sessão", async () => {
@@ -282,7 +309,7 @@ describe("requirePermission", () => {
 
     expect(next).toHaveBeenCalledOnce();
     expect(next).toHaveBeenCalledWith();
-    expect(authRepository.listUserPermissions).not.toHaveBeenCalled();
+    expect(authRepository.listProfilePermissions).not.toHaveBeenCalled();
   });
 });
 

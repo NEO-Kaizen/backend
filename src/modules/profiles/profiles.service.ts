@@ -23,6 +23,7 @@ import type {
 } from "../DTOs/profiles/Profiles.dto.ts";
 import * as repository from "./profiles.repository.ts";
 import { recordProfileAudit } from "./profiles.audit.ts";
+import { invalidateAllAuthStates, invalidateProfilePermissions } from "../auth/auth.cache.ts";
 import {
   assertNoEscalation,
   effectivePermissionsFromGrants,
@@ -372,6 +373,9 @@ export async function updateProfile(
     }),
   );
 
+  invalidateProfilePermissions(id);
+  invalidateAllAuthStates();
+
   return getProfile(rawId);
 }
 
@@ -431,6 +435,9 @@ export async function changeProfileStatus(
       }),
     "Já existe um perfil ativo com esse nome. Renomeie-o antes de reativar.",
   );
+
+  invalidateProfilePermissions(id);
+  invalidateAllAuthStates();
 
   return { id: String(id), isActive: payload.isActive };
 }

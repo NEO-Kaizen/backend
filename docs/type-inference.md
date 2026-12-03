@@ -4,11 +4,11 @@
 
 ## Resumo
 
-- Arquivos-fonte analisados: **203**.
-- Tipos nomeados: **405** — 281 interfaces, 122 aliases `type`, 2 classes e 0 enums.
-- Declarações sem anotação explícita: **2492** — 1793 variáveis, 348 parâmetros e 351 retornos de funções/métodos.
-- Declarações com tipo efetivo `any` detectado pelo checker: **51**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
-- Arquivos com pelo menos uma declaração sem anotação: **155**; arquivos sem ocorrências são omitidos das seções 2 e 3.
+- Arquivos-fonte analisados: **208**.
+- Tipos nomeados: **408** — 281 interfaces, 124 aliases `type`, 3 classes e 0 enums.
+- Declarações sem anotação explícita: **2481** — 1807 variáveis, 329 parâmetros e 345 retornos de funções/métodos.
+- Declarações com tipo efetivo `any` detectado pelo checker: **50**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
+- Arquivos com pelo menos uma declaração sem anotação: **161**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
 ## Como interpretar
@@ -65,7 +65,18 @@ interface AuditCountRow {
 }
 ```
 
-#### L25 — interface AuditHistoryDetailRow
+#### L25 — interface StatusRow
+
+```ts
+export interface StatusRow {
+  status_id: number;
+  name: string;
+  is_paused: boolean;
+  is_terminal: boolean;
+}
+```
+
+#### L32 — interface AuditHistoryDetailRow
 
 ```ts
 interface AuditHistoryDetailRow {
@@ -86,6 +97,83 @@ interface AuditHistoryDetailRow {
   change_origin: string | null;
   denied_permission_keys: string[] | null;
   occurred_at: Date | string;
+  status_id: number | string | null;
+  previous_status_id: number | string | null;
+}
+```
+
+### [src/modules/auditHistory/statusTime.ts](../src/modules/auditHistory/statusTime.ts)
+
+#### L1 — interface StatusTimeTransition
+
+```ts
+export interface StatusTimeTransition {
+  status: string;
+  statusId?: number;
+  occurredAt: Date;
+}
+```
+
+#### L7 — interface StatusTimeInterval
+
+```ts
+export interface StatusTimeInterval {
+  status: string;
+  enteredAt: string;
+  exitedAt: string | null;
+  activeMilliseconds: number;
+  pausedMilliseconds: number;
+  isPaused: boolean;
+}
+```
+
+#### L16 — interface StatusTimeSummary
+
+```ts
+export interface StatusTimeSummary {
+  intervals: StatusTimeInterval[];
+  totalsByStatus: StatusTimeByStatus[];
+  totalActiveMilliseconds: number;
+  totalPausedMilliseconds: number;
+}
+```
+
+#### L23 — interface StatusTimeByStatus
+
+```ts
+export interface StatusTimeByStatus {
+  status: string;
+  activeMilliseconds: number;
+  pausedMilliseconds: number;
+  isPaused: boolean;
+}
+```
+
+#### L30 — interface StatusTimeCalculationInput
+
+```ts
+export interface StatusTimeCalculationInput {
+  openedAt: Date;
+  initialStatus: string;
+  initialStatusId?: number;
+  currentStatus: string;
+  currentStatusId?: number;
+  currentIsTerminal: boolean;
+  pausedStatusIds: readonly number[];
+  terminalStatusIds: readonly number[];
+  transitions: readonly StatusTimeTransition[];
+  now: Date;
+}
+```
+
+#### L43 — class StatusTimeHistoryDivergenceError
+
+```ts
+export class StatusTimeHistoryDivergenceError extends Error {
+  constructor() {
+    super("A auditoria não corresponde ao Status atual da solicitação.");
+    this.name = "StatusTimeHistoryDivergenceError";
+  }
 }
 ```
 
@@ -98,15 +186,17 @@ export interface AuthState {
   is_active: boolean;
   full_name: string;
   email: string;
+  avatar_url: string | null;
   profile_id: number;
   profile_is_active: boolean;
   profile_name: string;
+  profile_is_root: boolean;
   must_change_password: boolean;
   password_changed_at: Date;
 }
 ```
 
-#### L80 — interface UserPermissionRow
+#### L84 — interface UserPermissionRow
 
 ```ts
 export interface UserPermissionRow {
@@ -117,7 +207,7 @@ export interface UserPermissionRow {
 
 ### [src/modules/auth/auth.service.ts](../src/modules/auth/auth.service.ts)
 
-#### L14 — interface SessionUserResult
+#### L16 — interface SessionUserResult
 
 ```ts
 export interface SessionUserResult {
@@ -132,7 +222,7 @@ export interface SessionUserResult {
 }
 ```
 
-#### L26 — interface SessionUserWithPermissions
+#### L28 — interface SessionUserWithPermissions
 
 ```ts
 export interface SessionUserWithPermissions extends SessionUserResult {
@@ -142,7 +232,7 @@ export interface SessionUserWithPermissions extends SessionUserResult {
 
 ### [src/modules/DTOs/auditHistory/AuditHistory.dto.ts](../src/modules/DTOs/auditHistory/AuditHistory.dto.ts)
 
-#### L4 — interface AuditHistoryQuery
+#### L5 — interface AuditHistoryQuery
 
 ```ts
 export interface AuditHistoryQuery {
@@ -152,7 +242,7 @@ export interface AuditHistoryQuery {
 }
 ```
 
-#### L10 — interface AuditActor
+#### L11 — interface AuditActor
 
 ```ts
 export interface AuditActor {
@@ -167,7 +257,7 @@ export interface AuditActor {
 }
 ```
 
-#### L21 — interface AuditHistorySummary
+#### L22 — interface AuditHistorySummary
 
 ```ts
 export interface AuditHistorySummary {
@@ -181,7 +271,7 @@ export interface AuditHistorySummary {
 }
 ```
 
-#### L31 — interface AuditHistoryDetail
+#### L32 — interface AuditHistoryDetail
 
 ```ts
 export interface AuditHistoryDetail {
@@ -208,7 +298,7 @@ export interface AuditHistoryDetail {
 }
 ```
 
-#### L54 — interface AuditHistoryListResponse
+#### L55 — interface AuditHistoryListResponse
 
 ```ts
 export interface AuditHistoryListResponse {
@@ -217,6 +307,19 @@ export interface AuditHistoryListResponse {
   page: number;
   limit: number;
 }
+```
+
+#### L62 — alias StatusTimeResponse
+
+```ts
+export type StatusTimeResponse = {
+  protocol: string;
+  calculatedAt: string;
+  intervals: StatusTimeInterval[];
+  totalsByStatus: StatusTimeByStatus[];
+  totalActiveMilliseconds: number;
+  totalPausedMilliseconds: number;
+};
 ```
 
 ### [src/modules/DTOs/auth/ChangePasswordRequest.dto.ts](../src/modules/DTOs/auth/ChangePasswordRequest.dto.ts)
@@ -870,12 +973,12 @@ export interface FindQueueParams extends QueueFilterQuery, QueueSortQuery {
   /**
    * Escopo de visibilidade por usuário (issue #102). Quando definido, restringe
    * o resultado às solicitações em que o usuário é responsável — de triagem ou
-   * de mapeamento. `undefined` = sem restrição (perfis Gestor/Administrador).
+   * de mapeamento. `undefined` = sem restrição (`queue:read` em `all`).
    */
   scopedUserId?: number;
   /**
    * Custódia de `internal_note:read` aplicada somente à correspondência em
-   * notas. `undefined` = sem restrição (Gestor/Administrador e exportação CSV).
+   * notas. `undefined` = sem restrição (`internal_note:read` em `all`).
    */
   noteCustodianUserId?: number;
   limit: number;
@@ -1804,6 +1907,7 @@ export interface PendingItemResponseInput {
   pendingItemId: string;
   batchId: string;
   patch: PendingItemResponsePatch;
+  actorId: number | null;
   actorEmail: string | undefined;
   changeOrigin: "admin" | "requester";
   ip: string | undefined;
@@ -1811,7 +1915,7 @@ export interface PendingItemResponseInput {
 }
 ```
 
-#### L605 — interface PendingItemResponseResult
+#### L606 — interface PendingItemResponseResult
 
 ```ts
 export interface PendingItemResponseResult {
@@ -1978,7 +2082,7 @@ interface ProfileWithCountRow extends Omit<ProfileWithUserCountRow, "user_count"
 
 ### [src/modules/profiles/profiles.service.ts](../src/modules/profiles/profiles.service.ts)
 
-#### L38 — interface ProfileActor
+#### L39 — interface ProfileActor
 
 ```ts
 export interface ProfileActor {
@@ -2287,7 +2391,7 @@ interface ReopenRequestResult {
 
 ### [src/modules/requests/requests.repository.ts](../src/modules/requests/requests.repository.ts)
 
-#### L46 — interface LockedRequestClosure
+#### L45 — interface LockedRequestClosure
 
 ```ts
 interface LockedRequestClosure {
@@ -2299,7 +2403,7 @@ interface LockedRequestClosure {
 }
 ```
 
-#### L67 — interface RequestWriteState
+#### L66 — interface RequestWriteState
 
 ```ts
 interface RequestWriteState {
@@ -2311,7 +2415,7 @@ interface RequestWriteState {
 }
 ```
 
-#### L120 — interface YesNoDetailColumns
+#### L119 — interface YesNoDetailColumns
 
 ```ts
 interface YesNoDetailColumns {
@@ -2320,7 +2424,7 @@ interface YesNoDetailColumns {
 }
 ```
 
-#### L235 — interface RequestInsertReturning
+#### L234 — interface RequestInsertReturning
 
 ```ts
 interface RequestInsertReturning {
@@ -2330,7 +2434,7 @@ interface RequestInsertReturning {
 }
 ```
 
-#### L424 — interface RequestSummaryRow
+#### L423 — interface RequestSummaryRow
 
 ```ts
 interface RequestSummaryRow {
@@ -2344,7 +2448,7 @@ interface RequestSummaryRow {
 }
 ```
 
-#### L504 — interface RequestWithOwner
+#### L503 — interface RequestWithOwner
 
 ```ts
 export interface RequestWithOwner {
@@ -2354,7 +2458,7 @@ export interface RequestWithOwner {
 }
 ```
 
-#### L579 — interface RequestAttachmentRow
+#### L578 — interface RequestAttachmentRow
 
 ```ts
 export interface RequestAttachmentRow {
@@ -2365,7 +2469,7 @@ export interface RequestAttachmentRow {
 }
 ```
 
-#### L587 — interface SchedulePreferenceRow
+#### L586 — interface SchedulePreferenceRow
 
 ```ts
 export interface SchedulePreferenceRow {
@@ -2392,6 +2496,7 @@ interface CancellationContext {
 export interface RequestStatusContext {
   request_id: string;
   protocol: string;
+  created_at: Date | string;
   title: string;
   requester_user_id: number | null;
   current_status_id: number | null;
@@ -2407,7 +2512,7 @@ export interface RequestStatusContext {
 }
 ```
 
-#### L1002 — interface RequestStatusTarget
+#### L1003 — interface RequestStatusTarget
 
 ```ts
 export interface RequestStatusTarget {
@@ -2480,7 +2585,7 @@ interface RequestMutationAcknowledgement {
 }
 ```
 
-#### L523 — interface TrackingCaller
+#### L524 — interface TrackingCaller
 
 ```ts
 export interface TrackingCaller {
@@ -2489,7 +2594,7 @@ export interface TrackingCaller {
 }
 ```
 
-#### L831 — interface InternalRequestRow
+#### L832 — interface InternalRequestRow
 
 ```ts
 interface InternalRequestRow {
@@ -2739,7 +2844,7 @@ export interface FindProfileByIdOptions {
 }
 ```
 
-#### L268 — interface UserProfileRow
+#### L259 — interface UserProfileRow
 
 ```ts
 export interface UserProfileRow {
@@ -2767,7 +2872,7 @@ export interface UserProfileRow {
 }
 ```
 
-#### L614 — interface AssignableProfessionalRow
+#### L605 — interface AssignableProfessionalRow
 
 ```ts
 interface AssignableProfessionalRow {
@@ -2783,13 +2888,13 @@ interface AssignableProfessionalRow {
 
 ### [src/modules/users/users.service.ts](../src/modules/users/users.service.ts)
 
-#### L91 — alias AccountActor
+#### L93 — alias AccountActor
 
 ```ts
 export type AccountActor = Pick<PermissionActor, "id" | "permissions">;
 ```
 
-#### L93 — interface ActorAuthority
+#### L95 — interface ActorAuthority
 
 ```ts
 interface ActorAuthority {
@@ -2975,7 +3080,7 @@ export type ComposedAuditAction<E extends AuditEntityType> = `${E}.${AuditAction
 
 ### [src/shared/audit/auditLogger.ts](../src/shared/audit/auditLogger.ts)
 
-#### L13 — interface AuditEntryBase
+#### L14 — interface AuditEntryBase
 
 ```ts
 export interface AuditEntryBase {
@@ -3003,7 +3108,7 @@ export interface AuditEntryBase {
 }
 ```
 
-#### L41 — alias AuditEntry
+#### L53 — alias AuditEntry
 
 ```ts
 export type AuditEntry<
@@ -3012,12 +3117,70 @@ export type AuditEntry<
 > = AuditEntryBase & { entityType: E; actionType: A };
 ```
 
-#### L46 — interface ActorProfileRow
+#### L58 — interface ActorProfileRow
 
 ```ts
 interface ActorProfileRow {
   profile_id: number;
   name: string;
+}
+```
+
+### [src/shared/cache/ttlCache.ts](../src/shared/cache/ttlCache.ts)
+
+#### L14 — interface TtlCacheOptions
+
+```ts
+export interface TtlCacheOptions {
+  /** Relógio injetável para testes; default `Date.now`. */
+  now?: () => number;
+  /** Liga/desliga o cache sem mudar os call sites. Default: sempre ligado. */
+  isEnabled?: () => boolean;
+}
+```
+
+#### L21 — interface GetOrLoadOptions
+
+```ts
+export interface GetOrLoadOptions<T> {
+  /**
+   * Decide se o resultado do loader pode entrar no cache. O default cacheia
+   * qualquer valor resolvido; use para representar ausência sem transformar
+   * um miss em hit (ex.: `auth:user:<id>` inexistente).
+   */
+  shouldCache?: (value: T) => boolean;
+}
+```
+
+#### L30 — interface TtlCache
+
+```ts
+export interface TtlCache {
+  /**
+   * Devolve o valor em cache ou executa `loader` uma única vez para a chave.
+   * Chamadas concorrentes para a mesma chave compartilham a mesma promise.
+   */
+  getOrLoad<T>(
+    key: string,
+    ttlMs: number,
+    loader: () => Promise<T>,
+    options?: GetOrLoadOptions<T>,
+  ): Promise<T>;
+  /** Remove uma chave e invalida cargas em andamento que ainda não gravaram. */
+  invalidate(key: string): void;
+  /** Remove todas as chaves com o prefixo informado. */
+  invalidatePrefix(prefix: string): void;
+  /** Remove todas as entradas — usado no reset entre testes. */
+  clear(): void;
+}
+```
+
+#### L49 — interface CacheEntry
+
+```ts
+interface CacheEntry {
+  readonly value: unknown;
+  readonly expiresAt: number;
 }
 ```
 
@@ -3900,6 +4063,7 @@ export interface PortalStatus {
   isCore: boolean;
   isPublic: boolean;
   isTerminal: boolean;
+  readonly isPaused: boolean;
   triageMode: StatusMode;
   mappingMode: StatusMode;
   isRestricted: boolean;
@@ -3908,19 +4072,25 @@ export interface PortalStatus {
 }
 ```
 
-#### L166 — alias PrioritizationCriterion
+#### L153 — alias PortalStatusPatch
+
+```ts
+export type PortalStatusPatch = Omit<PortalStatus, "isPaused">;
+```
+
+#### L169 — alias PrioritizationCriterion
 
 ```ts
 export type PrioritizationCriterion = (typeof PRIORITIZATION_CRITERIA)[number];
 ```
 
-#### L171 — alias PrioritizationWeights
+#### L174 — alias PrioritizationWeights
 
 ```ts
 export type PrioritizationWeights = Record<PrioritizationCriterion, number>;
 ```
 
-#### L174 — interface PortalConfig
+#### L177 — interface PortalConfig
 
 ```ts
 export interface PortalConfig {
@@ -3935,55 +4105,55 @@ export interface PortalConfig {
 }
 ```
 
-#### L190 — alias PortalSections
+#### L193 — alias PortalSections
 
 ```ts
 export type PortalSections = Partial<PortalConfig>;
 ```
 
-#### L192 — alias AccessSection
+#### L195 — alias AccessSection
 
 ```ts
 export type AccessSection = Pick<PortalConfig, "solicitationMode">;
 ```
 
-#### L193 — alias IdentitySection
+#### L196 — alias IdentitySection
 
 ```ts
 export type IdentitySection = Pick<PortalConfig, "platformName" | "protocolMask">;
 ```
 
-#### L194 — alias ThemeSection
+#### L197 — alias ThemeSection
 
 ```ts
 export type ThemeSection = Pick<PortalConfig, "theme">;
 ```
 
-#### L195 — alias AssetsSection
+#### L198 — alias AssetsSection
 
 ```ts
 export type AssetsSection = Pick<PortalConfig, "assets">;
 ```
 
-#### L196 — alias CategoriesSection
+#### L199 — alias CategoriesSection
 
 ```ts
 export type CategoriesSection = Pick<PortalConfig, "categories">;
 ```
 
-#### L197 — alias StatusesSection
+#### L200 — alias StatusesSection
 
 ```ts
 export type StatusesSection = Pick<PortalConfig, "statuses">;
 ```
 
-#### L198 — alias PrioritizationWeightsSection
+#### L201 — alias PrioritizationWeightsSection
 
 ```ts
 export type PrioritizationWeightsSection = Pick<PortalConfig, "prioritizationWeights">;
 ```
 
-#### L201 — interface CategoryRow
+#### L204 — interface CategoryRow
 
 ```ts
 export interface CategoryRow {
@@ -3995,7 +4165,7 @@ export interface CategoryRow {
 }
 ```
 
-#### L210 — interface StatusRow
+#### L213 — interface StatusRow
 
 ```ts
 export interface StatusRow {
@@ -4005,6 +4175,7 @@ export interface StatusRow {
   is_core: boolean;
   is_restricted: boolean;
   is_terminal: boolean;
+  is_paused: boolean;
   triage_mode: StatusMode;
   mapping_mode: StatusMode;
   tone: StatusTone;
@@ -4740,11 +4911,13 @@ interface GroupedIssues {
 
 - L1 — variável: `NODE_ENV`
 - L4 — variável: `key`
-- L14 — variável: `Config`
-- L19 — parâmetro: `s`
-- L19 — retorno da função: `<anônima>()`
-- L34 — variável: `num`
-- L35 — variável: `unit`
+- L15 — variável: `raw`
+- L19 — variável: `value`
+- L28 — variável: `Config`
+- L33 — parâmetro: `s`
+- L33 — retorno da função: `<anônima>()`
+- L56 — variável: `num`
+- L57 — variável: `unit`
 
 ### [src/database/conection.ts](../src/database/conection.ts)
 
@@ -4776,6 +4949,10 @@ interface GroupedIssues {
 
 - L1 — variável: `openapiBase`
 
+### [src/docs/paths/auditHistory.ts](../src/docs/paths/auditHistory.ts)
+
+- L5 — variável: `auditEntityTypes`
+
 ### [src/docs/paths/index.ts](../src/docs/paths/index.ts)
 
 - L14 — variável: `paths`
@@ -4805,12 +4982,28 @@ interface GroupedIssues {
 
 - L3 — variável: `idParam`
 
+### [src/docs/schemas/audit.ts](../src/docs/schemas/audit.ts)
+
+- L3 — variável: `auditEntityTypes`
+- L4 — parâmetro: `[entity, definition]`
+- L4 — retorno da função: `<anônima>()`
+- L4 — variável: `auditActionTypes`
+- L5 — parâmetro: `action`
+- L5 — retorno da função: `<anônima>()`
+- L8 — variável: `AuditActor`
+- L18 — variável: `AuditHistorySummary`
+- L35 — variável: `AuditHistoryListResponse`
+- L49 — variável: `AuditHistoryDetail`
+- L98 — variável: `StatusTimeInterval`
+- L148 — variável: `StatusTimeByStatus`
+- L177 — variável: `StatusTimeResponse`
+
 ### [src/docs/schemas/auditHistory.ts](../src/docs/schemas/auditHistory.ts)
 
-- L5 — variável: `AuditActor`
-- L21 — variável: `AuditHistorySummary`
-- L34 — variável: `AuditHistoryDetail`
-- L84 — variável: `AuditHistoryListResponse`
+- L7 — variável: `AuditActor`
+- L23 — variável: `AuditHistorySummary`
+- L45 — variável: `AuditHistoryDetail`
+- L99 — variável: `AuditHistoryListResponse`
 
 ### [src/docs/schemas/auth.ts](../src/docs/schemas/auth.ts)
 
@@ -4829,7 +5022,7 @@ interface GroupedIssues {
 
 ### [src/docs/schemas/index.ts](../src/docs/schemas/index.ts)
 
-- L191 — variável: `schemas`
+- L194 — variável: `schemas`
 
 ### [src/docs/schemas/internalNotes.ts](../src/docs/schemas/internalNotes.ts)
 
@@ -4880,16 +5073,19 @@ interface GroupedIssues {
 - L136 — variável: `PortalTheme`
 - L149 — variável: `PortalAssets`
 - L179 — variável: `PortalCategory`
-- L194 — variável: `PortalStatus`
-- L230 — variável: `PrioritizationWeights`
-- L262 — variável: `PortalConfig`
-- L296 — variável: `PortalSections`
-- L324 — variável: `PortalAccessPatchBody`
-- L337 — variável: `PortalIdentityPatchBody`
-- L351 — variável: `PortalThemePatchBody`
-- L360 — variável: `PortalCategoriesPatchBody`
-- L374 — variável: `PortalStatusesPatchBody`
-- L388 — variável: `PortalPrioritizationWeightsPatchBody`
+- L194 — variável: `portalStatusPatchRequired`
+- L207 — variável: `portalStatusPatchProperties`
+- L224 — variável: `PortalStatus`
+- L254 — variável: `PortalStatusPatch`
+- L265 — variável: `PrioritizationWeights`
+- L297 — variável: `PortalConfig`
+- L331 — variável: `PortalSections`
+- L359 — variável: `PortalAccessPatchBody`
+- L372 — variável: `PortalIdentityPatchBody`
+- L386 — variável: `PortalThemePatchBody`
+- L395 — variável: `PortalCategoriesPatchBody`
+- L409 — variável: `PortalStatusesPatchBody`
+- L423 — variável: `PortalPrioritizationWeightsPatchBody`
 
 ### [src/docs/schemas/prioritization.ts](../src/docs/schemas/prioritization.ts)
 
@@ -5028,47 +5224,53 @@ interface GroupedIssues {
 
 ### [src/modules/auditHistory/auditHistory.controller.ts](../src/modules/auditHistory/auditHistory.controller.ts)
 
-- L13 — variável: `parsed`
-- L28 — variável: `id`
-- L34 — variável: `detail`
-- L42 — variável: `protocol`
-- L47 — variável: `logs`
+- L14 — variável: `parsed`
+- L29 — variável: `id`
+- L35 — variável: `detail`
+- L47 — variável: `parsedParams`
+- L51 — variável: `protocol`
+- L53 — variável: `logs`
+- L66 — variável: `parsedParams`
+- L70 — variável: `protocol`
+- L72 — variável: `result`
 
 ### [src/modules/auditHistory/auditHistory.repository.ts](../src/modules/auditHistory/auditHistory.repository.ts)
 
-- L46 — retorno da função: `responsibleProtocols()`
-- L54 — retorno da função: `responsibleMappingIds()`
-- L63 — retorno da função: `responsiblePendingItemIds()`
-- L80 — variável: `userId`
-- L82 — parâmetro: `where`
-- L82 — retorno da função: `<anônima>()`
-- L84 — parâmetro: `requestScope`
-- L84 — retorno da função: `<anônima>()`
-- L89 — parâmetro: `mappingScope`
-- L89 — retorno da função: `<anônima>()`
-- L94 — parâmetro: `pendingScope`
-- L94 — retorno da função: `<anônima>()`
-- L95 — parâmetro: `pendingTarget`
-- L95 — retorno da função: `<anônima>()`
-- L108 — variável: `query`
-- L127 — variável: `countQuery`
-- L133 — variável: `totalRow`
-- L134 — variável: `total`
-- L136 — variável: `page`
-- L137 — variável: `limit`
-- L138 — variável: `offset`
-- L139 — variável: `items`
-- L186 — variável: `row`
-- L194 — variável: `byProtocol`
-- L199 — variável: `byItem`
-- L244 — parâmetro: `rows`
-- L244 — retorno da função: `<anônima>()`
+- L55 — retorno da função: `responsibleProtocols()`
+- L63 — retorno da função: `responsibleMappingIds()`
+- L72 — retorno da função: `responsiblePendingItemIds()`
+- L89 — variável: `userId`
+- L91 — parâmetro: `where`
+- L91 — retorno da função: `<anônima>()`
+- L93 — parâmetro: `requestScope`
+- L93 — retorno da função: `<anônima>()`
+- L98 — parâmetro: `mappingScope`
+- L98 — retorno da função: `<anônima>()`
+- L103 — parâmetro: `pendingScope`
+- L103 — retorno da função: `<anônima>()`
+- L104 — parâmetro: `pendingTarget`
+- L104 — retorno da função: `<anônima>()`
+- L117 — variável: `query`
+- L136 — variável: `countQuery`
+- L142 — variável: `totalRow`
+- L143 — variável: `total`
+- L145 — variável: `page`
+- L146 — variável: `limit`
+- L147 — variável: `offset`
+- L148 — variável: `items`
+- L197 — variável: `row`
+- L205 — variável: `byProtocol`
+- L210 — variável: `byItem`
+- L257 — parâmetro: `rows`
+- L257 — retorno da função: `<anônima>()`
+- L263 — parâmetro: `rows`
+- L263 — retorno da função: `<anônima>()`
 
 ### [src/modules/auditHistory/auditHistory.router.ts](../src/modules/auditHistory/auditHistory.router.ts)
 
-- L10 — variável: `noStore`
-- L19 — variável: `auditHistoryRoutes`
-- L46 — variável: `auditLogsRouter`
+- L11 — variável: `noStore`
+- L20 — variável: `auditHistoryRoutes`
+- L47 — variável: `auditLogsRouter`
 
 ### [src/modules/auditHistory/auditHistory.schema.ts](../src/modules/auditHistory/auditHistory.schema.ts)
 
@@ -5083,27 +5285,91 @@ interface GroupedIssues {
 - L26 — retorno da função: `<anônima>()`
 - L30 — parâmetro: `query`
 - L30 — retorno da função: `<anônima>()`
+- L36 — variável: `auditProtocolParamsSchema`
 
 ### [src/modules/auditHistory/auditHistory.service.ts](../src/modules/auditHistory/auditHistory.service.ts)
 
-- L29 — variável: `custody`
-- L45 — variável: `{ items, total }`
-- L47 — parâmetro: `row`
-- L47 — retorno da função: `<anônima>()`
-- L71 — variável: `previousMeetingSchema`
-- L79 — variável: `occurredAt`
-- L81 — variável: `userId`
-- L82 — variável: `previousMeeting`
-- L118 — variável: `row`
-- L129 — variável: `scope`
-- L131 — variável: `protocol`
-- L132 — variável: `request`
-- L133 — variável: `isVisible`
-- L165 — variável: `normalized`
-- L167 — variável: `request`
-- L180 — variável: `rows`
-- L181 — parâmetro: `row`
-- L181 — retorno da função: `<anônima>()`
+- L44 — variável: `custody`
+- L60 — variável: `{ items, total }`
+- L62 — parâmetro: `row`
+- L62 — retorno da função: `<anônima>()`
+- L86 — variável: `previousMeetingSchema`
+- L94 — variável: `occurredAt`
+- L96 — variável: `userId`
+- L97 — variável: `previousMeeting`
+- L133 — variável: `row`
+- L144 — variável: `scope`
+- L146 — variável: `protocol`
+- L147 — variável: `request`
+- L148 — variável: `isVisible`
+- L176 — variável: `parsedStatusName`
+- L179 — variável: `statusId`
+- L199 — variável: `[statuses, auditRows]`
+- L203 — parâmetro: `status`
+- L203 — retorno da função: `<anônima>()`
+- L203 — variável: `statusIdByName`
+- L204 — parâmetro: `status`
+- L204 — retorno da função: `<anônima>()`
+- L204 — variável: `statusNameById`
+- L205 — variável: `pausedStatusIds`
+- L206 — parâmetro: `status`
+- L206 — retorno da função: `<anônima>()`
+- L207 — parâmetro: `status`
+- L207 — retorno da função: `<anônima>()`
+- L208 — variável: `terminalStatusIds`
+- L209 — parâmetro: `status`
+- L209 — retorno da função: `<anônima>()`
+- L210 — parâmetro: `status`
+- L210 — retorno da função: `<anônima>()`
+- L212 — variável: `chronologicalRows`
+- L215 — variável: `row`
+- L218 — variável: `statusTransition`
+- L232 — variável: `occurredAt`
+- L249 — variável: `openedAt`
+- L255 — parâmetro: `row`
+- L255 — retorno da função: `<anônima>()`
+- L255 — variável: `earliestAuditRow`
+- L258 — variável: `previousStatus`
+- L264 — variável: `currentStatus`
+- L268 — variável: `initialStatus`
+- L290 — variável: `error`
+- L346 — variável: `request`
+- L348 — variável: `calculatedAt`
+- L349 — variável: `summary`
+- L371 — variável: `request`
+- L373 — variável: `rows`
+- L374 — parâmetro: `row`
+- L374 — retorno da função: `<anônima>()`
+
+### [src/modules/auditHistory/statusTime.ts](../src/modules/auditHistory/statusTime.ts)
+
+- L55 — variável: `pausedStatusIds`
+- L56 — variável: `terminalStatusIds`
+- L58 — variável: `status`
+- L59 — variável: `statusId`
+- L60 — variável: `enteredAt`
+- L62 — variável: `transition`
+- L65 — variável: `isTerminal`
+- L66 — variável: `duration`
+- L67 — variável: `isPaused`
+- L93 — variável: `currentIsTerminal`
+- L95 — variável: `currentEnd`
+- L100 — variável: `currentDuration`
+- L101 — variável: `currentIsPaused`
+- L112 — variável: `totalActiveMilliseconds`
+- L113 — variável: `totalPausedMilliseconds`
+- L114 — variável: `totalsByStatus`
+- L119 — variável: `interval`
+- L122 — variável: `total`
+
+### [src/modules/auth/auth.cache.ts](../src/modules/auth/auth.cache.ts)
+
+- L9 — variável: `AUTH_STATE_PREFIX`
+- L10 — variável: `PROFILE_PERMISSIONS_PREFIX`
+- L32 — retorno da função: `<anônima>()`
+- L33 — parâmetro: `state`
+- L33 — retorno da função: `<anônima>()`
+- L45 — retorno da função: `<anônima>()`
 
 ### [src/modules/auth/auth.controller.ts](../src/modules/auth/auth.controller.ts)
 
@@ -5130,8 +5396,8 @@ interface GroupedIssues {
 ### [src/modules/auth/auth.repository.ts](../src/modules/auth/auth.repository.ts)
 
 - L6 — retorno da função: `authUserQuery()`
-- L102 — variável: `updated`
-- L112 — variável: `passwordChangedAt`
+- L116 — variável: `updated`
+- L126 — variável: `passwordChangedAt`
 
 ### [src/modules/auth/auth.router.ts](../src/modules/auth/auth.router.ts)
 
@@ -5151,20 +5417,20 @@ interface GroupedIssues {
 
 ### [src/modules/auth/auth.service.ts](../src/modules/auth/auth.service.ts)
 
-- L32 — variável: `DUMMY_PASSWORD_HASH`
-- L35 — variável: `email`
-- L37 — variável: `user`
-- L53 — variável: `isPasswordValid`
-- L73 — variável: `user`
-- L79 — variável: `grants`
-- L98 — variável: `user`
-- L108 — variável: `isCurrentPasswordValid`
-- L114 — variável: `isSamePassword`
-- L120 — variável: `newPasswordHash`
-- L124 — parâmetro: `trx`
-- L124 — retorno da função: `<anônima>()`
-- L124 — variável: `{ password_changed_at }`
-- L125 — variável: `result`
+- L34 — variável: `DUMMY_PASSWORD_HASH`
+- L37 — variável: `email`
+- L39 — variável: `user`
+- L55 — variável: `isPasswordValid`
+- L80 — variável: `user`
+- L86 — variável: `permissions`
+- L105 — variável: `user`
+- L115 — variável: `isCurrentPasswordValid`
+- L121 — variável: `isSamePassword`
+- L127 — variável: `newPasswordHash`
+- L131 — parâmetro: `trx`
+- L131 — retorno da função: `<anônima>()`
+- L131 — variável: `{ password_changed_at }`
+- L132 — variável: `result`
 
 ### [src/modules/DTOs/users/UpdateProfileRequest.dto.ts](../src/modules/DTOs/users/UpdateProfileRequest.dto.ts)
 
@@ -5486,47 +5752,47 @@ interface GroupedIssues {
 - L531 — variável: `toInsert`
 - L547 — variável: `pendingStatusId`
 - L582 — variável: `rows`
-- L619 — variável: `current`
-- L620 — variável: `row`
-- L621 — variável: `currentItem`
-- L634 — variável: `auditId`
-- L645 — variável: `requestedCount`
-- L649 — variável: `requestedRemaining`
-- L651 — variável: `requiresAttachment`
-- L654 — variável: `attachmentSatisfied`
-- L658 — variável: `nextStatusName`
-- L665 — variável: `statusId`
-- L679 — variável: `updated`
-- L692 — parâmetro: `trx`
-- L692 — retorno da função: `<anônima>()`
-- L735 — variável: `current`
-- L737 — variável: `currentBatch`
-- L742 — parâmetro: `{ id }`
-- L742 — retorno da função: `<anônima>()`
-- L745 — variável: `currentStatuses`
-- L746 — parâmetro: `{ pending_item_id, status }`
-- L746 — retorno da função: `<anônima>()`
-- L748 — parâmetro: `{ id }`
-- L748 — retorno da função: `<anônima>()`
-- L754 — variável: `hasReopen`
-- L756 — variável: `actionAuditIds`
-- L757 — variável: `rememberFirstAudit`
-- L761 — variável: `dec`
-- L762 — variável: `currentStatus`
-- L774 — variável: `validateAuditId`
-- L800 — variável: `reopenAuditId`
-- L815 — variável: `nextStatusName`
-- L817 — variável: `statusId`
-- L829 — variável: `rows`
-- L832 — parâmetro: `d`
-- L832 — retorno da função: `<anônima>()`
-- L855 — variável: `col`
-- L857 — variável: `v`
-- L861 — variável: `requesterRow`
-- L883 — variável: `col`
-- L886 — variável: `category`
-- L929 — variável: `col`
-- L956 — variável: `entry`
+- L620 — variável: `current`
+- L621 — variável: `row`
+- L622 — variável: `currentItem`
+- L635 — variável: `auditId`
+- L646 — variável: `requestedCount`
+- L650 — variável: `requestedRemaining`
+- L652 — variável: `requiresAttachment`
+- L655 — variável: `attachmentSatisfied`
+- L659 — variável: `nextStatusName`
+- L666 — variável: `statusId`
+- L680 — variável: `updated`
+- L693 — parâmetro: `trx`
+- L693 — retorno da função: `<anônima>()`
+- L736 — variável: `current`
+- L738 — variável: `currentBatch`
+- L743 — parâmetro: `{ id }`
+- L743 — retorno da função: `<anônima>()`
+- L746 — variável: `currentStatuses`
+- L747 — parâmetro: `{ pending_item_id, status }`
+- L747 — retorno da função: `<anônima>()`
+- L749 — parâmetro: `{ id }`
+- L749 — retorno da função: `<anônima>()`
+- L755 — variável: `hasReopen`
+- L757 — variável: `actionAuditIds`
+- L758 — variável: `rememberFirstAudit`
+- L762 — variável: `dec`
+- L763 — variável: `currentStatus`
+- L775 — variável: `validateAuditId`
+- L801 — variável: `reopenAuditId`
+- L816 — variável: `nextStatusName`
+- L818 — variável: `statusId`
+- L830 — variável: `rows`
+- L833 — parâmetro: `d`
+- L833 — retorno da função: `<anônima>()`
+- L856 — variável: `col`
+- L858 — variável: `v`
+- L862 — variável: `requesterRow`
+- L884 — variável: `col`
+- L887 — variável: `category`
+- L930 — variável: `col`
+- L957 — variável: `entry`
 
 ### [src/modules/pendingItems/pendingItems.router.ts](../src/modules/pendingItems/pendingItems.router.ts)
 
@@ -5628,45 +5894,50 @@ interface GroupedIssues {
 - L482 — retorno da função: `<anônima>()`
 - L482 — variável: `updated`
 - L483 — variável: `result`
-- L492 — parâmetro: `facts`
-- L492 — retorno da função: `<anônima>()`
-- L500 — variável: `actorUserId`
-- L501 — variável: `audience`
-- L507 — variável: `committedNotifications`
-- L521 — variável: `list`
-- L538 — variável: `{ request }`
-- L544 — variável: `row`
-- L560 — variável: `[saved]`
-- L570 — variável: `err`
-- L610 — variável: `date`
-- L632 — variável: `nullableComplement`
-- L662 — variável: `request`
-- L672 — variável: `batchId`
-- L673 — variável: `batchRows`
-- L676 — parâmetro: `row`
-- L676 — retorno da função: `<anônima>()`
-- L676 — variável: `byId`
-- L678 — variável: `decision`
-- L679 — variável: `row`
-- L681 — variável: `status`
-- L693 — parâmetro: `decision`
-- L693 — retorno da função: `<anônima>()`
-- L697 — variável: `row`
-- L698 — variável: `fieldKey`
-- L707 — parâmetro: `trx`
-- L707 — retorno da função: `<anônima>()`
-- L707 — variável: `decidedRows`
-- L708 — variável: `{ rows: reviewedRows, actionAuditIds }`
-- L718 — parâmetro: `facts`
-- L718 — retorno da função: `<anônima>()`
-- L722 — variável: `notifications`
-- L725 — parâmetro: `[action, auditId]`
-- L725 — retorno da função: `<anônima>()`
-- L731 — variável: `mapped`
-- L741 — variável: `mode`
-- L746 — variável: `found`
-- L748 — variável: `nameOk`
-- L749 — variável: `emailOk`
+- L493 — parâmetro: `facts`
+- L493 — retorno da função: `<anônima>()`
+- L501 — variável: `actorUserId`
+- L502 — variável: `audience`
+- L508 — variável: `committedNotifications`
+- L522 — variável: `list`
+- L539 — variável: `{ request }`
+- L545 — variável: `row`
+- L561 — variável: `[saved]`
+- L571 — variável: `err`
+- L611 — variável: `date`
+- L633 — variável: `nullableComplement`
+- L663 — variável: `request`
+- L673 — variável: `batchId`
+- L674 — variável: `batchRows`
+- L677 — parâmetro: `row`
+- L677 — retorno da função: `<anônima>()`
+- L677 — variável: `byId`
+- L679 — variável: `decision`
+- L680 — variável: `row`
+- L682 — variável: `status`
+- L694 — parâmetro: `decision`
+- L694 — retorno da função: `<anônima>()`
+- L698 — variável: `row`
+- L699 — variável: `fieldKey`
+- L708 — parâmetro: `trx`
+- L708 — retorno da função: `<anônima>()`
+- L708 — variável: `decidedRows`
+- L709 — variável: `{ rows: reviewedRows, actionAuditIds }`
+- L719 — parâmetro: `facts`
+- L719 — retorno da função: `<anônima>()`
+- L723 — variável: `notifications`
+- L726 — parâmetro: `[action, auditId]`
+- L726 — retorno da função: `<anônima>()`
+- L732 — variável: `mapped`
+- L742 — variável: `mode`
+- L747 — variável: `found`
+- L749 — variável: `nameOk`
+- L750 — variável: `emailOk`
+
+### [src/modules/portalConfig/portalConfig.cache.ts](../src/modules/portalConfig/portalConfig.cache.ts)
+
+- L7 — variável: `PORTAL_MODE_KEY`
+- L8 — variável: `PORTAL_CONFIG_KEY`
 
 ### [src/modules/portalConfig/portalConfig.controller.ts](../src/modules/portalConfig/portalConfig.controller.ts)
 
@@ -5837,69 +6108,68 @@ interface GroupedIssues {
 
 ### [src/modules/portalConfig/portalConfig.service.ts](../src/modules/portalConfig/portalConfig.service.ts)
 
-- L35 — retorno da função: `assetsFromRow()`
-- L77 — parâmetro: `permission`
-- L77 — retorno da função: `<anônima>()`
-- L77 — variável: `readableKeys`
-- L78 — variável: `config`
-- L113 — variável: `[settings, themeRow, categories, statuses, criteria]`
-- L121 — variável: `theme`
-- L129 — parâmetro: `cat`
-- L129 — retorno da função: `<anônima>()`
-- L137 — parâmetro: `c`
-- L137 — retorno da função: `<anônima>()`
-- L138 — variável: `key`
-- L153 — parâmetro: `trx`
-- L153 — retorno da função: `<anônima>()`
-- L156 — variável: `settings`
-- L157 — variável: `previous`
-- L178 — parâmetro: `trx`
-- L178 — retorno da função: `<anônima>()`
-- L181 — variável: `settings`
-- L182 — variável: `previous`
-- L207 — parâmetro: `trx`
-- L207 — retorno da função: `<anônima>()`
-- L210 — variável: `settings`
-- L211 — variável: `previous`
-- L218 — variável: `updated`
-- L219 — variável: `newValue`
-- L245 — parâmetro: `trx`
-- L245 — retorno da função: `<anônima>()`
-- L249 — variável: `themeRow`
-- L250 — variável: `previousTheme`
-- L251 — variável: `columns`
-- L276 — parâmetro: `trx`
-- L276 — retorno da função: `<anônima>()`
-- L279 — variável: `settings`
-- L280 — variável: `previous`
-- L284 — variável: `updated`
-- L285 — variável: `newValue`
-- L308 — parâmetro: `trx`
-- L308 — retorno da função: `<anônima>()`
-- L311 — variável: `prevRows`
-- L312 — parâmetro: `cat`
-- L312 — retorno da função: `<anônima>()`
-- L312 — variável: `previous`
-- L342 — parâmetro: `trx`
-- L342 — retorno da função: `<anônima>()`
-- L345 — variável: `prevRows`
-- L346 — variável: `previous`
-- L347 — parâmetro: `st`
-- L347 — retorno da função: `<anônima>()`
-- L347 — variável: `prevById`
-- L348 — parâmetro: `s`
-- L348 — retorno da função: `<anônima>()`
-- L348 — variável: `incomingById`
-- L350 — variável: `coreId`
-- L351 — variável: `existing`
-- L360 — variável: `incoming`
-- L429 — parâmetro: `trx`
-- L429 — retorno da função: `<anônima>()`
-- L432 — variável: `prevRows`
-- L433 — variável: `previous`
-- L434 — parâmetro: `c`
-- L434 — retorno da função: `<anônima>()`
-- L435 — variável: `key`
+- L42 — retorno da função: `assetsFromRow()`
+- L85 — parâmetro: `permission`
+- L85 — retorno da função: `<anônima>()`
+- L85 — variável: `readableKeys`
+- L86 — variável: `config`
+- L126 — variável: `[settings, themeRow, categories, statuses, criteria]`
+- L134 — variável: `theme`
+- L142 — parâmetro: `cat`
+- L142 — retorno da função: `<anônima>()`
+- L150 — parâmetro: `c`
+- L150 — retorno da função: `<anônima>()`
+- L151 — variável: `key`
+- L167 — variável: `result`
+- L180 — parâmetro: `trx`
+- L180 — retorno da função: `<anônima>()`
+- L183 — variável: `settings`
+- L184 — variável: `previous`
+- L209 — parâmetro: `trx`
+- L209 — retorno da função: `<anônima>()`
+- L212 — variável: `settings`
+- L213 — variável: `previous`
+- L220 — variável: `updated`
+- L221 — variável: `newValue`
+- L247 — parâmetro: `trx`
+- L247 — retorno da função: `<anônima>()`
+- L251 — variável: `themeRow`
+- L252 — variável: `previousTheme`
+- L253 — variável: `columns`
+- L278 — parâmetro: `trx`
+- L278 — retorno da função: `<anônima>()`
+- L281 — variável: `settings`
+- L282 — variável: `previous`
+- L286 — variável: `updated`
+- L287 — variável: `newValue`
+- L310 — parâmetro: `trx`
+- L310 — retorno da função: `<anônima>()`
+- L313 — variável: `prevRows`
+- L314 — parâmetro: `cat`
+- L314 — retorno da função: `<anônima>()`
+- L314 — variável: `previous`
+- L344 — parâmetro: `trx`
+- L344 — retorno da função: `<anônima>()`
+- L347 — variável: `prevRows`
+- L348 — variável: `previous`
+- L349 — parâmetro: `st`
+- L349 — retorno da função: `<anônima>()`
+- L349 — variável: `prevById`
+- L350 — parâmetro: `s`
+- L350 — retorno da função: `<anônima>()`
+- L350 — variável: `incomingById`
+- L352 — variável: `coreId`
+- L353 — variável: `existing`
+- L362 — variável: `incoming`
+- L420 — parâmetro: `status`
+- L420 — retorno da função: `<anônima>()`
+- L436 — parâmetro: `trx`
+- L436 — retorno da função: `<anônima>()`
+- L439 — variável: `prevRows`
+- L440 — variável: `previous`
+- L441 — parâmetro: `c`
+- L441 — retorno da função: `<anônima>()`
+- L442 — variável: `key`
 
 ### [src/modules/prioritization/prioritization.controller.ts](../src/modules/prioritization/prioritization.controller.ts)
 
@@ -6089,63 +6359,63 @@ interface GroupedIssues {
 
 ### [src/modules/profiles/profiles.service.ts](../src/modules/profiles/profiles.service.ts)
 
-- L44 — variável: `id`
-- L59 — variável: `PROFILE_NAME_CONSTRAINTS`
-- L67 — parâmetro: `conflictMessage`
-- L71 — variável: `error`
-- L72 — variável: `hasNameConflict`
-- L117 — variável: `existing`
-- L141 — variável: `loss`
-- L160 — variável: `loss`
-- L165 — variável: `protocols`
-- L180 — variável: `rows`
-- L181 — parâmetro: `row`
-- L181 — retorno da função: `<anônima>()`
-- L181 — variável: `grants`
-- L182 — variável: `grantsByProfile`
-- L184 — variável: `grant`
-- L185 — variável: `list`
-- L190 — parâmetro: `row`
-- L190 — retorno da função: `<anônima>()`
-- L197 — variável: `id`
-- L198 — variável: `row`
-- L210 — parâmetro: `entry`
-- L210 — retorno da função: `<anônima>()`
-- L229 — variável: `permissions`
-- L230 — variável: `flags`
-- L240 — retorno da função: `<anônima>()`
-- L240 — variável: `created`
-- L241 — parâmetro: `trx`
+- L45 — variável: `id`
+- L60 — variável: `PROFILE_NAME_CONSTRAINTS`
+- L68 — parâmetro: `conflictMessage`
+- L72 — variável: `error`
+- L73 — variável: `hasNameConflict`
+- L118 — variável: `existing`
+- L142 — variável: `loss`
+- L161 — variável: `loss`
+- L166 — variável: `protocols`
+- L181 — variável: `rows`
+- L182 — parâmetro: `row`
+- L182 — retorno da função: `<anônima>()`
+- L182 — variável: `grants`
+- L183 — variável: `grantsByProfile`
+- L185 — variável: `grant`
+- L186 — variável: `list`
+- L191 — parâmetro: `row`
+- L191 — retorno da função: `<anônima>()`
+- L198 — variável: `id`
+- L199 — variável: `row`
+- L211 — parâmetro: `entry`
+- L211 — retorno da função: `<anônima>()`
+- L230 — variável: `permissions`
+- L231 — variável: `flags`
 - L241 — retorno da função: `<anônima>()`
-- L242 — variável: `row`
-- L272 — variável: `id`
-- L273 — variável: `current`
-- L279 — variável: `currentPermissions`
-- L290 — variável: `nextPermissions`
-- L294 — variável: `nextFlags`
-- L301 — parâmetro: `permission`
-- L301 — retorno da função: `<anônima>()`
-- L322 — variável: `currentState`
-- L323 — variável: `nextState`
-- L342 — retorno da função: `<anônima>()`
-- L343 — parâmetro: `trx`
+- L241 — variável: `created`
+- L242 — parâmetro: `trx`
+- L242 — retorno da função: `<anônima>()`
+- L243 — variável: `row`
+- L273 — variável: `id`
+- L274 — variável: `current`
+- L280 — variável: `currentPermissions`
+- L291 — variável: `nextPermissions`
+- L295 — variável: `nextFlags`
+- L302 — parâmetro: `permission`
+- L302 — retorno da função: `<anônima>()`
+- L323 — variável: `currentState`
+- L324 — variável: `nextState`
 - L343 — retorno da função: `<anônima>()`
-- L385 — variável: `id`
-- L386 — variável: `current`
-- L413 — variável: `currentPermissions`
-- L416 — retorno da função: `<anônima>()`
-- L417 — parâmetro: `trx`
-- L417 — retorno da função: `<anônima>()`
-- L450 — variável: `id`
-- L451 — variável: `source`
-- L457 — variável: `sourcePermissions`
-- L458 — variável: `flags`
-- L468 — variável: `description`
-- L470 — retorno da função: `<anônima>()`
-- L470 — variável: `created`
-- L471 — parâmetro: `trx`
-- L471 — retorno da função: `<anônima>()`
-- L472 — variável: `row`
+- L344 — parâmetro: `trx`
+- L344 — retorno da função: `<anônima>()`
+- L389 — variável: `id`
+- L390 — variável: `current`
+- L417 — variável: `currentPermissions`
+- L420 — retorno da função: `<anônima>()`
+- L421 — parâmetro: `trx`
+- L421 — retorno da função: `<anônima>()`
+- L457 — variável: `id`
+- L458 — variável: `source`
+- L464 — variável: `sourcePermissions`
+- L465 — variável: `flags`
+- L475 — variável: `description`
+- L477 — retorno da função: `<anônima>()`
+- L477 — variável: `created`
+- L478 — parâmetro: `trx`
+- L478 — retorno da função: `<anônima>()`
+- L479 — variável: `row`
 
 ### [src/modules/queue/mapping.controller.ts](../src/modules/queue/mapping.controller.ts)
 
@@ -6609,73 +6879,73 @@ interface GroupedIssues {
 
 ### [src/modules/requests/requests.repository.ts](../src/modules/requests/requests.repository.ts)
 
-- L44 — variável: `INITIAL_STATUS`
-- L90 — variável: `{ request_id, meeting_scheduled_for, meeting_link }`
-- L93 — variável: `mapping`
-- L101 — variável: `reopenedAt`
-- L158 — variável: `email`
-- L205 — variável: `row`
-- L219 — variável: `requesterId`
-- L242 — variável: `result`
-- L246 — variável: `row`
-- L263 — variável: `email`
-- L264 — variável: `requestId`
-- L266 — variável: `manualControls`
-- L267 — variável: `processDocumentation`
-- L268 — variável: `similarSolution`
-- L269 — variável: `otherAreas`
-- L270 — variável: `restrictedInfo`
-- L272 — variável: `insertedRows`
-- L331 — variável: `row`
-- L350 — parâmetro: `scheduledFor`
-- L350 — retorno da função: `<anônima>()`
-- L369 — parâmetro: `attachment`
-- L369 — retorno da função: `<anônima>()`
-- L386 — parâmetro: `trx`
-- L386 — retorno da função: `<anônima>()`
-- L387 — variável: `categoryId`
-- L393 — variável: `statusId`
-- L394 — variável: `requesterId`
-- L395 — variável: `saved`
-- L404 — variável: `email`
-- L419 — variável: `row`
-- L434 — variável: `PUBLIC_STATUS_SUMMARY_SQL`
-- L437 — retorno da função: `baseSummaryQuery()`
-- L454 — parâmetro: `builder`
-- L454 — retorno da função: `<anônima>()`
-- L464 — variável: `countRows`
-- L470 — variável: `total`
-- L472 — variável: `rows`
-- L487 — parâmetro: `row`
-- L487 — retorno da função: `<anônima>()`
-- L513 — variável: `response`
-- L546 — variável: `meetingScheduledFor`
-- L548 — variável: `meeting`
-- L552 — variável: `openedAt`
-- L594 — variável: `hasMapping`
-- L596 — variável: `query`
-- L624 — variável: `baseSelect`
-- L695 — variável: `mappingSelect`
-- L739 — variável: `row`
-- L742 — parâmetro: `query`
-- L742 — retorno da função: `<anônima>()`
-- L767 — variável: `profileIds`
-- L793 — variável: `numericId`
-- L845 — variável: `hasMapping`
+- L42 — variável: `INITIAL_REQUEST_STATUS`
+- L89 — variável: `{ request_id, meeting_scheduled_for, meeting_link }`
+- L92 — variável: `mapping`
+- L100 — variável: `reopenedAt`
+- L157 — variável: `email`
+- L204 — variável: `row`
+- L218 — variável: `requesterId`
+- L241 — variável: `result`
+- L245 — variável: `row`
+- L262 — variável: `email`
+- L263 — variável: `requestId`
+- L265 — variável: `manualControls`
+- L266 — variável: `processDocumentation`
+- L267 — variável: `similarSolution`
+- L268 — variável: `otherAreas`
+- L269 — variável: `restrictedInfo`
+- L271 — variável: `insertedRows`
+- L330 — variável: `row`
+- L349 — parâmetro: `scheduledFor`
+- L349 — retorno da função: `<anônima>()`
+- L368 — parâmetro: `attachment`
+- L368 — retorno da função: `<anônima>()`
+- L385 — parâmetro: `trx`
+- L385 — retorno da função: `<anônima>()`
+- L386 — variável: `categoryId`
+- L392 — variável: `statusId`
+- L393 — variável: `requesterId`
+- L394 — variável: `saved`
+- L403 — variável: `email`
+- L418 — variável: `row`
+- L433 — variável: `PUBLIC_STATUS_SUMMARY_SQL`
+- L436 — retorno da função: `baseSummaryQuery()`
+- L453 — parâmetro: `builder`
+- L453 — retorno da função: `<anônima>()`
+- L463 — variável: `countRows`
+- L469 — variável: `total`
+- L471 — variável: `rows`
+- L486 — parâmetro: `row`
+- L486 — retorno da função: `<anônima>()`
+- L512 — variável: `response`
+- L545 — variável: `meetingScheduledFor`
+- L547 — variável: `meeting`
+- L551 — variável: `openedAt`
+- L593 — variável: `hasMapping`
+- L595 — variável: `query`
+- L623 — variável: `baseSelect`
+- L694 — variável: `mappingSelect`
+- L738 — variável: `row`
+- L741 — parâmetro: `query`
+- L741 — retorno da função: `<anônima>()`
+- L766 — variável: `profileIds`
+- L792 — variável: `numericId`
+- L844 — variável: `hasMapping`
 - L866 — variável: `query`
 - L878 — variável: `row`
 - L926 — variável: `statusId`
 - L927 — variável: `expectedStatusId`
 - L959 — variável: `triages`
-- L1017 — variável: `hasMappingColumn`
-- L1035 — variável: `query`
-- L1047 — variável: `row`
-- L1075 — retorno da função: `<anônima>()`
-- L1134 — variável: `manualControls`
-- L1135 — variável: `processDocumentation`
-- L1136 — variável: `similarSolution`
-- L1137 — variável: `otherAreas`
-- L1138 — variável: `restrictedInfo`
+- L1018 — variável: `hasMappingColumn`
+- L1037 — variável: `query`
+- L1049 — variável: `row`
+- L1077 — retorno da função: `<anônima>()`
+- L1136 — variável: `manualControls`
+- L1137 — variável: `processDocumentation`
+- L1138 — variável: `similarSolution`
+- L1139 — variável: `otherAreas`
+- L1140 — variável: `restrictedInfo`
 
 ### [src/modules/requests/requests.router.ts](../src/modules/requests/requests.router.ts)
 
@@ -6720,152 +6990,152 @@ interface GroupedIssues {
 
 ### [src/modules/requests/requests.service.ts](../src/modules/requests/requests.service.ts)
 
-- L131 — variável: `user`
-- L144 — variável: `normalizedProtocol`
-- L146 — variável: `found`
-- L156 — variável: `identity`
-- L157 — variável: `isOwner`
-- L173 — retorno da função: `registerRequest()`
-- L181 — variável: `payload`
-- L187 — variável: `err`
-- L197 — variável: `identity`
-- L214 — variável: `email`
-- L223 — variável: `normalizedEmail`
-- L259 — parâmetro: `value`
-- L259 — retorno da função: `<anônima>()`
-- L267 — variável: `request`
-- L279 — parâmetro: `row`
-- L279 — retorno da função: `<anônima>()`
-- L289 — variável: `canReadInternalNotes`
-- L293 — variável: `canReadPendingItems`
-- L299 — variável: `requestId`
-- L300 — variável: `[attachments, schedulePreferences, evaluation]`
-- L309 — variável: `meeting`
-- L319 — retorno da função: `<anônima>()`
-- L319 — variável: `pendingSummary`
-- L329 — variável: `summary`
-- L330 — variável: `correctionAlert`
-- L331 — variável: `unreadRaw`
-- L370 — variável: `openedAt`
-- L371 — variável: `lastUpdate`
-- L373 — variável: `assigneeUserId`
-- L374 — variável: `mappingUserId`
-- L376 — variável: `assignee`
-- L385 — variável: `mappingAssignee`
-- L449 — parâmetro: `row`
-- L449 — retorno da função: `<anônima>()`
-- L453 — parâmetro: `attachment`
-- L453 — retorno da função: `<anônima>()`
-- L492 — variável: `trimmed`
-- L499 — variável: `record`
-- L503 — variável: `{ __triage: _triage, observations: _obs, ...rest }`
-- L528 — variável: `TRACKING_INVALID_IDENTITY`
-- L531 — variável: `scheduledFor`
-- L597 — variável: `openedAt`
-- L615 — variável: `INITIAL_CANCEL_CYCLE`
-- L627 — parâmetro: `trx`
-- L627 — retorno da função: `<anônima>()`
-- L628 — variável: `locked`
-- L630 — variável: `request`
-- L649 — variável: `lastTechnicalMessage`
-- L678 — variável: `requestId`
-- L679 — variável: `[attachments, schedulePreferences]`
-- L684 — variável: `meeting`
-- L685 — variável: `complementary`
-- L688 — variável: `{ impacts, ...base }`
-- L689 — variável: `closureRef`
-- L694 — variável: `canCancel`
-- L719 — parâmetro: `preference`
-- L719 — retorno da função: `<anônima>()`
-- L724 — parâmetro: `attachment`
-- L724 — retorno da função: `<anônima>()`
-- L756 — variável: `row`
-- L773 — variável: `mode`
-- L784 — variável: `row`
-- L786 — variável: `nameOk`
-- L789 — variável: `emailOk`
-- L811 — variável: `normalizedProtocol`
-- L938 — variável: `request`
-- L944 — parâmetro: `row`
-- L944 — retorno da função: `<anônima>()`
-- L949 — parâmetro: `trx`
-- L949 — retorno da função: `<anônima>()`
-- L968 — variável: `updatedRequest`
-- L990 — variável: `RN010_ELIGIBLE_SCREENING`
-- L1027 — variável: `candidate`
-- L1028 — variável: `assignable`
-- L1042 — variável: `candidate`
-- L1043 — variável: `assignable`
-- L1060 — variável: `error`
-- L1084 — variável: `request`
-- L1090 — parâmetro: `row`
-- L1090 — retorno da função: `<anônima>()`
-- L1100 — variável: `assignee`
-- L1103 — retorno da função: `<anônima>()`
-- L1107 — variável: `previousId`
-- L1108 — variável: `nextId`
-- L1110 — variável: `auditNext`
-- L1111 — variável: `auditPrev`
-- L1114 — variável: `action`
-- L1116 — variável: `shouldAdvanceStatus`
-- L1124 — variável: `previousMapping`
-- L1125 — variável: `auditPrevMapping`
-- L1131 — parâmetro: `trx`
-- L1131 — retorno da função: `<anônima>()`
-- L1135 — variável: `auditId`
-- L1219 — variável: `request`
-- L1225 — parâmetro: `row`
-- L1225 — retorno da função: `<anônima>()`
-- L1235 — variável: `hasAssignee`
-- L1236 — variável: `hasMapping`
-- L1241 — variável: `raw`
-- L1243 — variável: `previous`
-- L1244 — variável: `auditPrev`
-- L1247 — parâmetro: `trx`
-- L1247 — retorno da função: `<anônima>()`
-- L1265 — retorno da função: `<anônima>()`
-- L1265 — variável: `resolved`
-- L1268 — variável: `previous`
-- L1269 — variável: `auditPrev`
-- L1272 — variável: `previousMapping`
-- L1273 — variável: `auditPrevMapping`
-- L1276 — variável: `action`
-- L1277 — variável: `shouldAdvance`
-- L1280 — parâmetro: `trx`
-- L1280 — retorno da função: `<anônima>()`
-- L1288 — variável: `auditId`
-- L1351 — variável: `raw`
-- L1353 — variável: `previous`
-- L1354 — variável: `auditPrev`
-- L1357 — parâmetro: `trx`
-- L1357 — retorno da função: `<anônima>()`
-- L1375 — retorno da função: `<anônima>()`
-- L1375 — variável: `resolved`
-- L1378 — variável: `previous`
-- L1379 — variável: `auditPrev`
-- L1382 — variável: `previousAssignee`
-- L1383 — variável: `auditPrevAssignee`
-- L1386 — variável: `action`
-- L1387 — parâmetro: `trx`
-- L1387 — retorno da função: `<anônima>()`
-- L1395 — variável: `auditId`
-- L1443 — variável: `updatedRequest`
-- L1513 — variável: `current`
-- L1547 — variável: `request`
-- L1553 — parâmetro: `row`
-- L1553 — retorno da função: `<anônima>()`
-- L1561 — variável: `target`
-- L1589 — variável: `requiresOverride`
-- L1591 — variável: `hasStatusOverride`
-- L1614 — variável: `changeOrigin`
-- L1616 — parâmetro: `trx`
-- L1616 — retorno da função: `<anônima>()`
-- L1616 — variável: `{ lastUpdate, committed }`
-- L1617 — variável: `locked`
-- L1631 — variável: `current`
-- L1644 — variável: `persistedAt`
-- L1656 — variável: `auditId`
-- L1681 — variável: `committedNotifications`
+- L132 — variável: `user`
+- L145 — variável: `normalizedProtocol`
+- L147 — variável: `found`
+- L157 — variável: `identity`
+- L158 — variável: `isOwner`
+- L174 — retorno da função: `registerRequest()`
+- L182 — variável: `payload`
+- L188 — variável: `err`
+- L198 — variável: `identity`
+- L215 — variável: `email`
+- L224 — variável: `normalizedEmail`
+- L260 — parâmetro: `value`
+- L260 — retorno da função: `<anônima>()`
+- L268 — variável: `request`
+- L280 — parâmetro: `row`
+- L280 — retorno da função: `<anônima>()`
+- L290 — variável: `canReadInternalNotes`
+- L294 — variável: `canReadPendingItems`
+- L300 — variável: `requestId`
+- L301 — variável: `[attachments, schedulePreferences, evaluation]`
+- L310 — variável: `meeting`
+- L320 — retorno da função: `<anônima>()`
+- L320 — variável: `pendingSummary`
+- L330 — variável: `summary`
+- L331 — variável: `correctionAlert`
+- L332 — variável: `unreadRaw`
+- L371 — variável: `openedAt`
+- L372 — variável: `lastUpdate`
+- L374 — variável: `assigneeUserId`
+- L375 — variável: `mappingUserId`
+- L377 — variável: `assignee`
+- L386 — variável: `mappingAssignee`
+- L450 — parâmetro: `row`
+- L450 — retorno da função: `<anônima>()`
+- L454 — parâmetro: `attachment`
+- L454 — retorno da função: `<anônima>()`
+- L493 — variável: `trimmed`
+- L500 — variável: `record`
+- L504 — variável: `{ __triage: _triage, observations: _obs, ...rest }`
+- L529 — variável: `TRACKING_INVALID_IDENTITY`
+- L532 — variável: `scheduledFor`
+- L598 — variável: `openedAt`
+- L616 — variável: `INITIAL_CANCEL_CYCLE`
+- L628 — parâmetro: `trx`
+- L628 — retorno da função: `<anônima>()`
+- L629 — variável: `locked`
+- L631 — variável: `request`
+- L650 — variável: `lastTechnicalMessage`
+- L679 — variável: `requestId`
+- L680 — variável: `[attachments, schedulePreferences]`
+- L685 — variável: `meeting`
+- L686 — variável: `complementary`
+- L689 — variável: `{ impacts, ...base }`
+- L690 — variável: `closureRef`
+- L695 — variável: `canCancel`
+- L720 — parâmetro: `preference`
+- L720 — retorno da função: `<anônima>()`
+- L725 — parâmetro: `attachment`
+- L725 — retorno da função: `<anônima>()`
+- L757 — variável: `row`
+- L774 — variável: `mode`
+- L785 — variável: `row`
+- L787 — variável: `nameOk`
+- L790 — variável: `emailOk`
+- L812 — variável: `normalizedProtocol`
+- L939 — variável: `request`
+- L945 — parâmetro: `row`
+- L945 — retorno da função: `<anônima>()`
+- L950 — parâmetro: `trx`
+- L950 — retorno da função: `<anônima>()`
+- L969 — variável: `updatedRequest`
+- L991 — variável: `RN010_ELIGIBLE_SCREENING`
+- L1028 — variável: `candidate`
+- L1029 — variável: `assignable`
+- L1043 — variável: `candidate`
+- L1044 — variável: `assignable`
+- L1061 — variável: `error`
+- L1085 — variável: `request`
+- L1091 — parâmetro: `row`
+- L1091 — retorno da função: `<anônima>()`
+- L1101 — variável: `assignee`
+- L1104 — retorno da função: `<anônima>()`
+- L1108 — variável: `previousId`
+- L1109 — variável: `nextId`
+- L1111 — variável: `auditNext`
+- L1112 — variável: `auditPrev`
+- L1115 — variável: `action`
+- L1117 — variável: `shouldAdvanceStatus`
+- L1125 — variável: `previousMapping`
+- L1126 — variável: `auditPrevMapping`
+- L1132 — parâmetro: `trx`
+- L1132 — retorno da função: `<anônima>()`
+- L1136 — variável: `auditId`
+- L1220 — variável: `request`
+- L1226 — parâmetro: `row`
+- L1226 — retorno da função: `<anônima>()`
+- L1236 — variável: `hasAssignee`
+- L1237 — variável: `hasMapping`
+- L1242 — variável: `raw`
+- L1244 — variável: `previous`
+- L1245 — variável: `auditPrev`
+- L1248 — parâmetro: `trx`
+- L1248 — retorno da função: `<anônima>()`
+- L1266 — retorno da função: `<anônima>()`
+- L1266 — variável: `resolved`
+- L1269 — variável: `previous`
+- L1270 — variável: `auditPrev`
+- L1273 — variável: `previousMapping`
+- L1274 — variável: `auditPrevMapping`
+- L1277 — variável: `action`
+- L1278 — variável: `shouldAdvance`
+- L1281 — parâmetro: `trx`
+- L1281 — retorno da função: `<anônima>()`
+- L1289 — variável: `auditId`
+- L1352 — variável: `raw`
+- L1354 — variável: `previous`
+- L1355 — variável: `auditPrev`
+- L1358 — parâmetro: `trx`
+- L1358 — retorno da função: `<anônima>()`
+- L1376 — retorno da função: `<anônima>()`
+- L1376 — variável: `resolved`
+- L1379 — variável: `previous`
+- L1380 — variável: `auditPrev`
+- L1383 — variável: `previousAssignee`
+- L1384 — variável: `auditPrevAssignee`
+- L1387 — variável: `action`
+- L1388 — parâmetro: `trx`
+- L1388 — retorno da função: `<anônima>()`
+- L1396 — variável: `auditId`
+- L1444 — variável: `updatedRequest`
+- L1514 — variável: `current`
+- L1548 — variável: `request`
+- L1554 — parâmetro: `row`
+- L1554 — retorno da função: `<anônima>()`
+- L1562 — variável: `target`
+- L1590 — variável: `requiresOverride`
+- L1592 — variável: `hasStatusOverride`
+- L1615 — variável: `changeOrigin`
+- L1617 — parâmetro: `trx`
+- L1617 — retorno da função: `<anônima>()`
+- L1617 — variável: `{ lastUpdate, committed }`
+- L1618 — variável: `locked`
+- L1632 — variável: `current`
+- L1645 — variável: `persistedAt`
+- L1657 — variável: `auditId`
+- L1682 — variável: `committedNotifications`
 
 ### [src/modules/requests/statusTransition.ts](../src/modules/requests/statusTransition.ts)
 
@@ -6974,60 +7244,60 @@ interface GroupedIssues {
 - L115 — parâmetro: `row`
 - L115 — retorno da função: `<anônima>()`
 - L129 — variável: `row`
-- L180 — variável: `inserted`
-- L190 — variável: `row`
-- L224 — variável: `corporateEmail`
-- L228 — variável: `hasRequester`
-- L293 — variável: `user`
-- L310 — variável: `[requester, professional]`
-- L342 — retorno da função: `<anônima>()`
-- L375 — variável: `updated`
-- L386 — variável: `adopted`
-- L423 — variável: `specialties`
-- L424 — variável: `attendedCategoryIds`
-- L427 — variável: `updated`
-- L465 — retorno da função: `baseQuery()`
-- L468 — parâmetro: `builder`
-- L468 — retorno da função: `<anônima>()`
-- L473 — variável: `escapedSearch`
-- L474 — parâmetro: `inner`
-- L474 — retorno da função: `<anônima>()`
-- L484 — variável: `countRows`
-- L487 — variável: `total`
-- L489 — variável: `rows`
-- L507 — parâmetro: `row`
-- L507 — retorno da função: `<anônima>()`
-- L530 — variável: `updated`
-- L551 — variável: `updated`
-- L567 — variável: `rows`
-- L569 — retorno da função: `<anônima>()`
-- L581 — parâmetro: `row`
-- L581 — retorno da função: `<anônima>()`
-- L602 — variável: `updated`
-- L631 — variável: `row`
-- L641 — variável: `assignableProfileIds`
-- L644 — variável: `query`
-- L656 — variável: `rows`
-- L670 — variável: `categoryMap`
-- L671 — variável: `categories`
-- L674 — variável: `cat`
-- L682 — parâmetro: `row`
-- L682 — retorno da função: `<anônima>()`
-- L682 — variável: `professionalIds`
-- L683 — variável: `counts`
-- L688 — variável: `countByProfessional`
-- L689 — variável: `c`
-- L693 — parâmetro: `row`
-- L693 — retorno da função: `<anônima>()`
-- L696 — variável: `part`
-- L697 — variável: `id`
-- L699 — variável: `name`
-- L718 — variável: `fetchUserMetrics`
-- L719 — variável: `result`
-- L753 — variável: `existing`
-- L758 — variável: `next`
-- L776 — variável: `anon`
-- L810 — retorno da função: `findRequesterByUserId()`
+- L171 — variável: `inserted`
+- L181 — variável: `row`
+- L215 — variável: `corporateEmail`
+- L219 — variável: `hasRequester`
+- L284 — variável: `user`
+- L301 — variável: `[requester, professional]`
+- L333 — retorno da função: `<anônima>()`
+- L366 — variável: `updated`
+- L377 — variável: `adopted`
+- L414 — variável: `specialties`
+- L415 — variável: `attendedCategoryIds`
+- L418 — variável: `updated`
+- L456 — retorno da função: `baseQuery()`
+- L459 — parâmetro: `builder`
+- L459 — retorno da função: `<anônima>()`
+- L464 — variável: `escapedSearch`
+- L465 — parâmetro: `inner`
+- L465 — retorno da função: `<anônima>()`
+- L475 — variável: `countRows`
+- L478 — variável: `total`
+- L480 — variável: `rows`
+- L498 — parâmetro: `row`
+- L498 — retorno da função: `<anônima>()`
+- L521 — variável: `updated`
+- L542 — variável: `updated`
+- L558 — variável: `rows`
+- L560 — retorno da função: `<anônima>()`
+- L572 — parâmetro: `row`
+- L572 — retorno da função: `<anônima>()`
+- L593 — variável: `updated`
+- L622 — variável: `row`
+- L632 — variável: `assignableProfileIds`
+- L635 — variável: `query`
+- L647 — variável: `rows`
+- L661 — variável: `categoryMap`
+- L662 — variável: `categories`
+- L665 — variável: `cat`
+- L673 — parâmetro: `row`
+- L673 — retorno da função: `<anônima>()`
+- L673 — variável: `professionalIds`
+- L674 — variável: `counts`
+- L679 — variável: `countByProfessional`
+- L680 — variável: `c`
+- L684 — parâmetro: `row`
+- L684 — retorno da função: `<anônima>()`
+- L687 — variável: `part`
+- L688 — variável: `id`
+- L690 — variável: `name`
+- L709 — variável: `fetchUserMetrics`
+- L710 — variável: `result`
+- L744 — variável: `existing`
+- L749 — variável: `next`
+- L767 — variável: `anon`
+- L801 — retorno da função: `findRequesterByUserId()`
 
 ### [src/modules/users/users.router.ts](../src/modules/users/users.router.ts)
 
@@ -7050,89 +7320,87 @@ interface GroupedIssues {
 
 ### [src/modules/users/users.service.ts](../src/modules/users/users.service.ts)
 
-- L43 — variável: `AVATAR_DIR`
-- L45 — variável: `CHANGE_ORIGIN_ADMIN`
-- L48 — variável: `CODE_ACCOUNT_OUT_OF_AUTHORITY`
-- L49 — variável: `CODE_ROOT_ACCOUNT_PROTECTED`
-- L50 — variável: `CODE_SELF_MANAGEMENT_FORBIDDEN`
-- L51 — variável: `CODE_PROFILE_INACTIVE`
-- L52 — variável: `CODE_USER_MANAGE_REQUIRED`
-- L53 — variável: `CODE_PROFESSIONAL_PROFILE_NOT_ASSIGNABLE`
-- L54 — variável: `CODE_USER_HAS_OPEN_ASSIGNMENTS`
-- L73 — variável: `shouldHaveExtension`
-- L99 — variável: `id`
-- L108 — variável: `id`
-- L117 — variável: `actorUser`
-- L131 — variável: `actorUser`
-- L137 — variável: `grants`
-- L144 — variável: `grants`
-- L167 — variável: `assignedProtocols`
-- L202 — variável: `targetGrants`
-- L229 — variável: `profileGrants`
-- L249 — variável: `profile`
-- L271 — variável: `requesterUserId`
-- L280 — variável: `getUserMetrics`
-- L292 — variável: `profile`
-- L299 — variável: `actorAuthority`
-- L302 — variável: `profileId`
-- L304 — variável: `temporaryPassword`
-- L305 — variável: `passwordHash`
-- L312 — parâmetro: `trx`
-- L312 — retorno da função: `<anônima>()`
-- L313 — variável: `currentProfile`
-- L327 — variável: `needsProfessionalExtension`
-- L332 — variável: `created`
-- L361 — variável: `error`
-- L390 — variável: `id`
-- L394 — variável: `user`
-- L399 — variável: `actorAuthority`
-- L404 — parâmetro: `trx`
-- L404 — retorno da função: `<anônima>()`
-- L431 — variável: `id`
-- L435 — variável: `user`
-- L440 — variável: `actorAuthority`
-- L443 — variável: `temporaryPassword`
-- L444 — variável: `passwordHash`
-- L448 — parâmetro: `trx`
-- L448 — retorno da função: `<anônima>()`
-- L501 — variável: `row`
-- L506 — variável: `isAssignable`
-- L542 — variável: `userId`
-- L551 — variável: `user`
-- L557 — variável: `snapshot`
-- L558 — variável: `previousValue`
-- L565 — parâmetro: `trx`
-- L565 — retorno da função: `<anônima>()`
-- L577 — variável: `changesAdministrativeFields`
-- L584 — variável: `canManageAccounts`
-- L585 — parâmetro: `permission`
-- L585 — retorno da função: `<anônima>()`
-- L618 — variável: `url`
-- L621 — variável: `url`
-- L649 — variável: `saved`
-- L650 — variável: `attachment`
-- L658 — variável: `key`
-- L659 — variável: `storagePath`
-- L660 — retorno da função: `<anônima>()`
-- L677 — variável: `id`
-- L681 — variável: `target`
-- L686 — variável: `actorAuthority`
-- L693 — variável: `profile`
-- L704 — variável: `before`
-- L707 — parâmetro: `trx`
-- L707 — retorno da função: `<anônima>()`
-- L708 — variável: `sourceProfile`
-- L715 — variável: `destinationProfileId`
-- L716 — variável: `destinationProfile`
-- L729 — variável: `needsProfessionalExtension`
-- L743 — variável: `fullName`
-- L744 — variável: `corporateEmail`
-- L760 — variável: `fullName`
-- L761 — variável: `corporateEmail`
-- L781 — variável: `error`
-- L788 — variável: `updated`
-- L792 — variável: `isUpdatedProfileAssignable`
-- L793 — variável: `professional`
+- L45 — variável: `AVATAR_DIR`
+- L47 — variável: `CHANGE_ORIGIN_ADMIN`
+- L50 — variável: `CODE_ACCOUNT_OUT_OF_AUTHORITY`
+- L51 — variável: `CODE_ROOT_ACCOUNT_PROTECTED`
+- L52 — variável: `CODE_SELF_MANAGEMENT_FORBIDDEN`
+- L53 — variável: `CODE_PROFILE_INACTIVE`
+- L54 — variável: `CODE_USER_MANAGE_REQUIRED`
+- L55 — variável: `CODE_PROFESSIONAL_PROFILE_NOT_ASSIGNABLE`
+- L56 — variável: `CODE_USER_HAS_OPEN_ASSIGNMENTS`
+- L75 — variável: `shouldHaveExtension`
+- L101 — variável: `id`
+- L110 — variável: `id`
+- L119 — variável: `actorUser`
+- L134 — variável: `actorUser`
+- L166 — variável: `assignedProtocols`
+- L201 — variável: `targetGrants`
+- L228 — variável: `profileGrants`
+- L248 — variável: `profile`
+- L270 — variável: `requesterUserId`
+- L279 — variável: `getUserMetrics`
+- L291 — variável: `profile`
+- L298 — variável: `actorAuthority`
+- L301 — variável: `profileId`
+- L303 — variável: `temporaryPassword`
+- L304 — variável: `passwordHash`
+- L311 — parâmetro: `trx`
+- L311 — retorno da função: `<anônima>()`
+- L312 — variável: `currentProfile`
+- L326 — variável: `needsProfessionalExtension`
+- L331 — variável: `created`
+- L360 — variável: `error`
+- L389 — variável: `id`
+- L393 — variável: `user`
+- L398 — variável: `actorAuthority`
+- L403 — parâmetro: `trx`
+- L403 — retorno da função: `<anônima>()`
+- L432 — variável: `id`
+- L436 — variável: `user`
+- L441 — variável: `actorAuthority`
+- L444 — variável: `temporaryPassword`
+- L445 — variável: `passwordHash`
+- L449 — parâmetro: `trx`
+- L449 — retorno da função: `<anônima>()`
+- L504 — variável: `row`
+- L509 — variável: `isAssignable`
+- L545 — variável: `userId`
+- L557 — variável: `user`
+- L566 — variável: `snapshot`
+- L567 — variável: `previousValue`
+- L574 — parâmetro: `trx`
+- L574 — retorno da função: `<anônima>()`
+- L586 — variável: `changesAdministrativeFields`
+- L593 — variável: `canManageAccounts`
+- L594 — parâmetro: `permission`
+- L594 — retorno da função: `<anônima>()`
+- L627 — variável: `url`
+- L630 — variável: `url`
+- L660 — variável: `saved`
+- L661 — variável: `attachment`
+- L669 — variável: `key`
+- L670 — variável: `storagePath`
+- L671 — retorno da função: `<anônima>()`
+- L688 — variável: `id`
+- L692 — variável: `target`
+- L697 — variável: `actorAuthority`
+- L704 — variável: `profile`
+- L715 — variável: `before`
+- L718 — parâmetro: `trx`
+- L718 — retorno da função: `<anônima>()`
+- L719 — variável: `sourceProfile`
+- L726 — variável: `destinationProfileId`
+- L727 — variável: `destinationProfile`
+- L740 — variável: `needsProfessionalExtension`
+- L754 — variável: `fullName`
+- L755 — variável: `corporateEmail`
+- L771 — variável: `fullName`
+- L772 — variável: `corporateEmail`
+- L792 — variável: `error`
+- L801 — variável: `updated`
+- L805 — variável: `isUpdatedProfileAssignable`
+- L806 — variável: `professional`
 
 ### [src/router.ts](../src/router.ts)
 
@@ -7233,9 +7501,42 @@ interface GroupedIssues {
 
 ### [src/shared/audit/auditLogger.ts](../src/shared/audit/auditLogger.ts)
 
-- L106 — variável: `actorProfile`
-- L108 — variável: `rows`
-- L128 — variável: `row`
+- L43 — variável: `row`
+- L118 — variável: `isStatusTransition`
+- L120 — variável: `[statusId, previousStatusId]`
+- L130 — variável: `actorProfile`
+- L132 — variável: `rows`
+- L155 — variável: `row`
+
+### [src/shared/audit/statusTransition.ts](../src/shared/audit/statusTransition.ts)
+
+- L3 — variável: `requestStatusTransitionActions`
+- L11 — variável: `requestStatusTransitionActionSet`
+
+### [src/shared/cache/appCache.ts](../src/shared/cache/appCache.ts)
+
+- L12 — retorno da função: `<anônima>()`
+
+### [src/shared/cache/ttlCache.ts](../src/shared/cache/ttlCache.ts)
+
+- L55 — variável: `now`
+- L56 — retorno da função: `<anônima>()`
+- L56 — variável: `isEnabled`
+- L58 — variável: `entries`
+- L59 — variável: `inFlight`
+- L63 — variável: `epoch`
+- L66 — variável: `removedEntry`
+- L67 — variável: `removedInFlight`
+- L85 — variável: `currentTime`
+- L86 — variável: `entry`
+- L96 — variável: `pending`
+- L102 — variável: `startEpoch`
+- L104 — parâmetro: `value`
+- L104 — retorno da função: `<anônima>()`
+- L105 — variável: `shouldCache`
+- L113 — retorno da função: `<anônima>()`
+- L129 — variável: `keys`
+- L131 — variável: `key`
 
 ### [src/shared/catalog/baseProfiles.ts](../src/shared/catalog/baseProfiles.ts)
 
@@ -7307,13 +7608,13 @@ interface GroupedIssues {
 
 - L8 — variável: `{ JsonWebTokenError, NotBeforeError, TokenExpiredError }`
 - L9 — variável: `COOKIE_NAME`
-- L24 — variável: `token`
-- L34 — variável: `userState`
-- L46 — variável: `scope`
-- L53 — variável: `isPendingChangeAllowedRoute`
-- L65 — variável: `tokenPasswordChangedAt`
-- L66 — variável: `currentPasswordChangedAt`
-- L85 — variável: `error`
+- L28 — variável: `token`
+- L38 — variável: `userState`
+- L50 — variável: `scope`
+- L57 — variável: `isPendingChangeAllowedRoute`
+- L69 — variável: `tokenPasswordChangedAt`
+- L70 — variável: `currentPasswordChangedAt`
+- L90 — variável: `error`
 
 ### [src/shared/middleware/dualAuth.ts](../src/shared/middleware/dualAuth.ts)
 
@@ -7340,19 +7641,19 @@ interface GroupedIssues {
 
 ### [src/shared/middleware/requirePermission.ts](../src/shared/middleware/requirePermission.ts)
 
-- L12 — variável: `protocol`
-- L13 — variável: `note`
-- L26 — variável: `resource`
-- L29 — variável: `routePath`
-- L62 — retorno da função: `requireAnyPermission()`
-- L63 — variável: `requiredKeys`
-- L80 — variável: `grants`
-- L81 — variável: `permissions`
-- L83 — parâmetro: `permission`
-- L83 — retorno da função: `<anônima>()`
-- L95 — retorno da função: `requirePermission()`
-- L103 — retorno da função: `requirePermissionIfSession()`
-- L104 — variável: `gate`
+- L23 — variável: `profileId`
+- L37 — variável: `protocol`
+- L38 — variável: `note`
+- L51 — variável: `resource`
+- L54 — variável: `routePath`
+- L82 — retorno da função: `requireAnyPermission()`
+- L83 — variável: `requiredKeys`
+- L100 — variável: `permissions`
+- L103 — parâmetro: `permission`
+- L103 — retorno da função: `<anônima>()`
+- L115 — retorno da função: `requirePermission()`
+- L123 — retorno da função: `requirePermissionIfSession()`
+- L124 — variável: `gate`
 
 ### [src/shared/middleware/upload.ts](../src/shared/middleware/upload.ts)
 
@@ -7539,7 +7840,7 @@ interface GroupedIssues {
 - L34 — variável: `ASSET_KEYS`
 - L56 — variável: `THEME_TOKEN_KEYS`
 - L122 — variável: `STATUS_MODES`
-- L153 — variável: `PRIORITIZATION_CRITERIA`
+- L156 — variável: `PRIORITIZATION_CRITERIA`
 
 ### [src/shared/types/queue.types.ts](../src/shared/types/queue.types.ts)
 
@@ -7693,7 +7994,7 @@ interface GroupedIssues {
 
 ### [src/modules/auth/auth.repository.ts](../src/modules/auth/auth.repository.ts)
 
-- L112 — variável: `passwordChangedAt`
+- L126 — variável: `passwordChangedAt`
 
 ### [src/modules/pendingItems/pendingItems.repository.ts](../src/modules/pendingItems/pendingItems.repository.ts)
 
@@ -7703,9 +8004,9 @@ interface GroupedIssues {
 - L192 — variável: `custodian`
 - L236 — variável: `row`
 - L404 — variável: `row`
-- L651 — variável: `requiresAttachment`
-- L861 — variável: `requesterRow`
-- L886 — variável: `category`
+- L652 — variável: `requiresAttachment`
+- L862 — variável: `requesterRow`
+- L887 — variável: `category`
 
 ### [src/modules/pendingItems/pendingItems.router.ts](../src/modules/pendingItems/pendingItems.router.ts)
 
@@ -7754,17 +8055,17 @@ interface GroupedIssues {
 
 ### [src/modules/requests/requests.repository.ts](../src/modules/requests/requests.repository.ts)
 
-- L93 — variável: `mapping`
-- L205 — variável: `row`
-- L419 — variável: `row`
-- L513 — variável: `response`
-- L739 — variável: `row`
+- L92 — variável: `mapping`
+- L204 — variável: `row`
+- L418 — variável: `row`
+- L512 — variável: `response`
+- L738 — variável: `row`
 - L878 — variável: `row`
-- L1047 — variável: `row`
+- L1049 — variável: `row`
 
 ### [src/modules/requests/requests.service.ts](../src/modules/requests/requests.service.ts)
 
-- L259 — parâmetro: `value`
+- L260 — parâmetro: `value`
 
 ### [src/modules/requests/triage/triage.repository.ts](../src/modules/requests/triage/triage.repository.ts)
 
@@ -7772,11 +8073,11 @@ interface GroupedIssues {
 
 ### [src/modules/users/users.repository.ts](../src/modules/users/users.repository.ts)
 
-- L293 — variável: `user`
-- L310 — variável: `[requester, professional]`
-- L719 — variável: `result`
-- L753 — variável: `existing`
-- L776 — variável: `anon`
+- L284 — variável: `user`
+- L301 — variável: `[requester, professional]`
+- L710 — variável: `result`
+- L744 — variável: `existing`
+- L767 — variável: `anon`
 
 ### [src/server.ts](../src/server.ts)
 
@@ -7789,7 +8090,7 @@ interface GroupedIssues {
 
 ### [src/shared/middleware/auth.ts](../src/shared/middleware/auth.ts)
 
-- L24 — variável: `token`
+- L28 — variável: `token`
 
 ### [src/shared/middleware/upload.ts](../src/shared/middleware/upload.ts)
 

@@ -13,30 +13,48 @@ import type {
 } from "../../src/modules/DTOs/users/UserResponse.dto.ts";
 import type { UserProfileResponseDTO } from "../../src/modules/DTOs/users/UserProfileResponse.dto.ts";
 import type { PaginatedResponse } from "../../src/shared/types/pagination.ts";
+import type {
+  PortalConfig,
+  PortalStatus,
+  StatusToneTokens,
+  ThemeTokens,
+} from "../../src/shared/types/portalConfig.ts";
+import type { StatusTone } from "../../src/shared/types/systemTheme.ts";
 import Config from "../../src/configs.ts";
 
 /** Ids das seeds de referência (`seeds/requester_request/004_users.js`). */
-export const PROFILE_IDS: Record<string, number> = {
+export const PROFILE_IDS: Record<BaseProfileName, number> = {
   Solicitante: 1,
   Analista: 2,
   Administrador: 3,
-  Gestor: 4,
+  Visualizador: 4,
   "Admin Root": 5,
 };
 
-const PROFILE_NAMES: Record<string, string> = {
+export type BaseProfileName =
+  "Solicitante" | "Analista" | "Visualizador" | "Administrador" | "Admin Root";
+
+const PROFILE_NAMES: Record<BaseProfileName, string> = {
   Solicitante: "solicitante",
   Analista: "analista",
-  Gestor: "gestor",
+  Visualizador: "visualizador",
   Administrador: "administrador",
   "Admin Root": "admin root",
 };
 
-function profileIdForName(profileName: string): number {
+export const PROFILE_LABEL_BY_ID: Record<number, BaseProfileName> = Object.fromEntries(
+  Object.entries(PROFILE_IDS).map(([label, id]) => [id, label as BaseProfileName]),
+);
+
+export function profileLabelForName(profileName: string): BaseProfileName {
   const match = Object.entries(PROFILE_NAMES).find(
     ([, value]) => value === profileName.trim().toLowerCase(),
   );
-  return match ? (PROFILE_IDS[match[0]] as number) : (PROFILE_IDS.Analista as number);
+  return (match?.[0] as BaseProfileName | undefined) ?? "Analista";
+}
+
+function profileIdForName(profileName: string): number {
+  return PROFILE_IDS[profileLabelForName(profileName)];
 }
 
 /** Linha completa de `users` (retorno direto do Knex). */
@@ -93,9 +111,11 @@ export function makeAuthState(overrides: Partial<AuthState> = {}): AuthState {
     is_active: true,
     full_name: "Usuário de Teste",
     email: "teste@neo.com",
+    avatar_url: null,
     profile_id: PROFILE_IDS.Analista as number,
     profile_is_active: true,
     profile_name: "analista",
+    profile_is_root: false,
     must_change_password: false,
     password_changed_at: new Date("2026-01-01T00:00:00.000Z"),
     ...overrides,
@@ -293,6 +313,91 @@ export function makeUserPage(
     pageSize: 10,
     total: 1,
     totalPages: 1,
+    ...overrides,
+  };
+}
+
+const STATUS_TONE_FIXTURE = {
+  color: "#0055ff",
+  background: "#eef2ff",
+  backgroundLocked: false,
+} satisfies StatusToneTokens;
+
+function makeThemeTokens(): ThemeTokens {
+  return {
+    background: "#ffffff",
+    surface: "#ffffff",
+    border: "#dddddd",
+    textPrimary: "#111111",
+    textSecondary: "#555555",
+    heading: "#111111",
+    richBlack: "#000000",
+    primary: "#0055ff",
+    secondary: "#00aa88",
+    tint: "#eef2ff",
+    onPrimary: "#ffffff",
+    onDark: "#ffffff",
+    onGradient: "#ffffff",
+    gradient: { from: "#ffffff", to: "#eeeeee", angle: 143 },
+    statuses: {
+      error: STATUS_TONE_FIXTURE,
+      success: STATUS_TONE_FIXTURE,
+      info: STATUS_TONE_FIXTURE,
+      warning: STATUS_TONE_FIXTURE,
+      neutral: STATUS_TONE_FIXTURE,
+    } satisfies Record<StatusTone, StatusToneTokens>,
+  };
+}
+
+function makePortalStatus(overrides: Partial<PortalStatus> = {}): PortalStatus {
+  return {
+    id: 2,
+    name: "Em análise",
+    isCore: false,
+    isPublic: true,
+    isTerminal: false,
+    isPaused: false,
+    triageMode: "free",
+    mappingMode: "none",
+    isRestricted: false,
+    tone: "info",
+    isActive: true,
+    ...overrides,
+  };
+}
+
+/** Configuração pública completa, com a forma real do `GET /portal-config`. */
+export function makePortalConfig(overrides: Partial<PortalConfig> = {}): PortalConfig {
+  return {
+    platformName: "NEO",
+    solicitationMode: "PUBLIC",
+    protocolMask: "MAAT-XXXX-XXXX",
+    theme: { light: makeThemeTokens(), dark: makeThemeTokens() },
+    assets: {
+      logoLightUrl: "",
+      logoDarkUrl: "",
+      logoUsePrimaryColor: false,
+      avatarLightUrl: "",
+      avatarDarkUrl: "",
+      loginImageLightUrl: "",
+      loginImageDarkUrl: "",
+      faviconLightUrl: "",
+      faviconDarkUrl: "",
+    },
+    categories: [{ id: 1, name: "Automação", description: "", isActive: true }],
+    statuses: [makePortalStatus()],
+    prioritizationWeights: {
+      operationalImpact: 5,
+      operationalRisk: 5,
+      urgency: 5,
+      volumetry: 5,
+      manualEffort: 5,
+      clientImpact: 5,
+      regulatoryDeadline: 5,
+      affectedAreas: 5,
+      strategicAlignment: 5,
+      estimatedComplexity: 5,
+    },
     ...overrides,
   };
 }

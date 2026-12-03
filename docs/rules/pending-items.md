@@ -2,8 +2,8 @@
 
 O analista pede complementos ao solicitante em um **lote**. O lote pode conter
 só observação, só campos marcados ou misto. Cada item responde **um por vez**; a
-revisão do analista é **parcial e repetível**. Não existe chat livre: o
-solicitante só responde a um item pendente.
+revisão do analista é **parcial e repetível**. A **Conversa** (RF21) é o canal
+livre; a Pendência continua sendo o pedido estruturado e a revisão por item.
 
 ## Estados
 
@@ -75,7 +75,9 @@ informações`; se tudo for validado, o Status não muda.
 
 - `pendingSummary` conta o total e por estado.
 - `unread` existe **somente na rota interna** e conta respostas do solicitante a
-  aprovar; o solicitante não tem contador análogo no acompanhamento.
+  aprovar; o solicitante não tem contador análogo no acompanhamento. O
+  marcador de não lidas da Conversa é separado e vive em
+  [`conversations.md`](conversations.md).
 - `correctionAlert` existe quando **todos os itens do lote** estão respondidos e,
   se o lote exigir anexo, há pelo menos um anexo. É o badge de “Resposta a
   aprovar”.
@@ -85,9 +87,11 @@ informações`; se tudo for validado, o Status não muda.
 Devolve **todas as pendências da solicitação**, em ordem cronológica de criação —
 não apenas o lote aberto. A lista é curta e não é paginada.
 
+O download público de anexos de Pendência segue a porta do acompanhamento
+(RF21); a Pendência não define uma porta própria.
+
 ## Fora de escopo
 
 - `OverdueView` (`requested` com prazo vencido) é apresentação; os writes atuais
   não preenchem prazo.
 - Edição/exclusão de item validado.
-- Anexos no modo público: download permanece indisponível.

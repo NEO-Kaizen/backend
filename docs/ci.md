@@ -1,6 +1,6 @@
 # CI do backend
 
-Workflow do GitHub Actions para o `NEO-Kaizen/backend` (issue #137). CD não faz parte deste escopo.
+Workflow do GitHub Actions para o `NEO-Kaizen/backend` (issue #137). O CD fica em `deploy.yml` e está documentado em [`cd.md`](./cd.md).
 
 ## O que roda em cada PR
 
@@ -20,7 +20,7 @@ O Dependabot abre PRs semanais para `npm` e `github-actions`, agrupando minor/pa
 
 Sequência executada contra o service container `postgres:18-alpine` (mesmo digest de `docker-compose.yml`):
 
-1. as migrations sobem com `npm run migrate:latest`;
+1. as 62 migrations sobem com `npm run migrate:latest` (contagem atual em `migrations\` e subpastas);
 2. todas são revertidas com `npx knex migrate:rollback --all --env development` e reaplicadas;
 3. as seeds-base rodam duas vezes e as seeds de cenário rodam duas vezes, validando idempotência;
 4. a API sobe com `node src/server.ts` e o smoke test chama `GET /portal-config` (rota pública) por até 30 tentativas;
@@ -49,7 +49,6 @@ a suíte nunca carrega o `.env` e recusa um banco cujo nome não contenha `test`
 ## O que ainda não existe
 
 - Sem imagem Docker da aplicação e sem build/push: a imagem não faz parte da CI.
-- Sem CD: deploy está fora do escopo desta issue.
 - Sem `npm audit` bloqueante: as 5 vulnerabilidades de produção pré-existentes são tratadas separadamente. O `dependency-review` cobre só o diff do PR e começa como não obrigatório.
 
 ## Reproduzindo localmente

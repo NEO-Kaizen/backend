@@ -295,10 +295,12 @@ Todos os PATCH registram auditoria (`audit_history`, entidade `settings`,
 ação `settings.update`) na MESMA transação da alteração, com `FOR UPDATE` no
 singleton para serializar escritas administrativas concorrentes.
 
-> `solicitation_mode` é lido a cada request pelo guard `requireAccessMode()`
-> (`src/shared/middleware/accessMode.ts`), então a alteração via `PATCH access`
-> passa a valer imediatamente para `POST /requests`, `GET /requests` e
-> `GET /requests/:protocol` — sem cache/restart. Comportamento por modo em
+> `solicitation_mode` é lido pelo guard `requireAccessMode()`
+> (`src/shared/middleware/accessMode.ts`) através de um cache em processo
+> (`portal:mode`); a alteração via `PATCH access` invalida a chave e passa a
+> valer imediatamente para `POST /requests`, `GET /requests` e
+> `GET /requests/:protocol`, sem restart. O TTL de 5min cobre apenas escritas
+> fora do processo. Comportamento por modo em
 > [`docs/rules/public-tracking.md`](../rules/public-tracking.md).
 
 `inactivity_threshold_ms` inicia em 432.000.000 ms (5 dias), valor ilustrado no

@@ -4,7 +4,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
-    branches: [main]
+    branches: [main, homolog]
   merge_group:
     types: [checks_requested]
   workflow_dispatch:
@@ -127,7 +127,7 @@ jobs:
             fi
             sleep 1
           done
-          echo "::error::API did not answer GET /portal-config after 30 attempts"
+          echo "::error::API did not answer GET /portal-config after $attempt attempts"
           cat /tmp/api.log
           exit 1
       - name: Smoke test POST /profiles audit entity

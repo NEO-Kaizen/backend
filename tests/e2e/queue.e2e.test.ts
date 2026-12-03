@@ -1,6 +1,11 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { BASE_PROFILES } from "../../src/shared/catalog/baseProfiles.ts";
-import { makeAuthState, makeToken, PROFILE_IDS } from "../helpers/factories.ts";
+import {
+  makeAuthState,
+  makeToken,
+  PROFILE_IDS,
+  profileLabelForName,
+} from "../helpers/factories.ts";
 import {
   expectErrorEnvelope,
   startTestServer,
@@ -15,7 +20,7 @@ vi.mock("../../src/database/conection.ts", async () => {
 
 vi.mock("../../src/modules/auth/auth.repository.ts", () => ({
   getAuthState: vi.fn(),
-  listUserPermissions: vi.fn(),
+  listProfilePermissions: vi.fn(),
 }));
 
 vi.mock("../../src/modules/queue/queue.service.ts", () => ({
@@ -56,8 +61,8 @@ function permissionRowsFor(profileLabel: string) {
   }));
 }
 
-function sessionFor(profileName: "gestor" | "solicitante") {
-  const profileLabel = profileName === "gestor" ? "Gestor" : "Solicitante";
+function sessionFor(profileName: "visualizador" | "solicitante") {
+  const profileLabel = profileLabelForName(profileName);
 
   vi.mocked(authRepository.getAuthState).mockResolvedValue(
     makeAuthState({
@@ -65,18 +70,20 @@ function sessionFor(profileName: "gestor" | "solicitante") {
       profile_id: PROFILE_IDS[profileLabel] as number,
     }),
   );
-  vi.mocked(authRepository.listUserPermissions).mockResolvedValue(permissionRowsFor(profileLabel));
+  vi.mocked(authRepository.listProfilePermissions).mockResolvedValue(
+    permissionRowsFor(profileLabel),
+  );
 
   return { cookie: `session_id=${makeToken()}` };
 }
 
-function gestorSession() {
-  return sessionFor("gestor");
+function visualizadorSession() {
+  return sessionFor("visualizador");
 }
 
 describe("E2E — GET /queue com filtros e ordenação", () => {
   it("encaminha data, departamento e ordenação validados ao service", async () => {
-    const headers = gestorSession();
+    const headers = visualizadorSession();
     vi.mocked(service.listQueueService).mockResolvedValue({
       data: [],
       page: 1,
@@ -114,7 +121,7 @@ describe("E2E — GET /queue com filtros e ordenação", () => {
   });
 
   it("responde 400 para data invertida e ordenação fora do contrato", async () => {
-    const headers = gestorSession();
+    const headers = visualizadorSession();
     const client = new TestClient(server.baseUrl);
 
     const inverted = await client.get(

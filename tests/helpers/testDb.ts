@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { hashPassword } from "../../src/shared/utils/passwordHandler.ts";
 import type { UserRow } from "../../src/shared/types/user.ts";
+import { recordAudit } from "../../src/shared/audit/auditLogger.ts";
 
 /**
  * Banco de testes real (PostgreSQL descartável).
@@ -79,6 +80,58 @@ export const testDb = knex({
     extension: "js",
   },
 });
+
+interface TestStatusTransitionOptions {
+  source?: Knex | Knex.Transaction;
+  actionType?: "request.status_change" | "request.override_status_admin";
+  userId?: number | null;
+}
+
+/**
+ * Atualiza uma solicitação em fixtures de teste mantendo o mesmo invariante
+ * da aplicação: Status novo + auditoria correspondente na mesma transação.
+ */
+export async function updateRequestStatusForTest(
+  protocol: string,
+  statusId: number,
+  options: TestStatusTransitionOptions = {},
+): Promise<void> {
+  const apply = async (trx: Knex.Transaction): Promise<void> => {
+    const request = await trx("requests as r")
+      .join("statuses as currentStatus", "currentStatus.status_id", "r.status_id")
+      .where("r.protocol", protocol)
+      .first<{ status_id: number; name: string }>("r.status_id", "currentStatus.name");
+    if (!request) throw new Error(`Solicitação não encontrada: ${protocol}`);
+
+    const target = await trx("statuses")
+      .where({ status_id: statusId })
+      .first<{ name: string }>("name");
+    if (!target) throw new Error(`Status não encontrado: ${statusId}`);
+    if (request.status_id === statusId) return;
+
+    await recordAudit(trx, {
+      entityType: "request",
+      entityId: protocol,
+      actionType: options.actionType ?? "request.status_change",
+      userId: options.userId ?? null,
+      previousValue: request.name,
+      newValue: target.name,
+      changeOrigin: options.userId ? "admin" : "system",
+    });
+
+    await trx("requests").where({ protocol }).update({ status_id: statusId });
+  };
+
+  if (options.source) {
+    const source = options.source;
+    if ("commit" in source && "rollback" in source) {
+      await apply(source as Knex.Transaction);
+      return;
+    }
+  }
+
+  await testDb.transaction(apply);
+}
 
 /**
  * Sobe todas as migrations pendentes e os dados de referência que não são

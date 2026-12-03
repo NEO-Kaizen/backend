@@ -17,7 +17,7 @@ export const searchParam = {
     "descrição, problema, resultado esperado, notas internas, nome e e-mail do solicitante. " +
     "Em `GET /queue`, a correspondência em notas exige a custódia de `internal_note:read`: o " +
     "responsável de mapeamento amplia a fila, mas não a busca por nota. Nas rotas restritas a " +
-    "Gestor/Administrador não há recorte por responsável.",
+    "Visualizador/Administrador não há recorte por responsável.",
   schema: { type: "string", maxLength: 254 },
 };
 

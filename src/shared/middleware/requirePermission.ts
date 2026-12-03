@@ -1,8 +1,33 @@
 import type { NextFunction, Request, Response } from "express";
 import { AppError } from "../errors/AppError.ts";
-import { buildEffectivePermissions, type PermissionKey } from "../catalog/permissionCatalog.ts";
+import {
+  buildEffectivePermissions,
+  type EffectivePermission,
+  type PermissionKey,
+} from "../catalog/permissionCatalog.ts";
+import { getCachedProfilePermissions } from "../../modules/auth/auth.cache.ts";
 import { listUserPermissions } from "../../modules/auth/auth.repository.ts";
 import { recordAccessDeniedAttempt } from "../audit/accessDenied.ts";
+
+/**
+ * Exceção consciente ao grafo `shared → modules` (CODING_STANDARDS §2): o gate
+ * é compartilhado, mas a composição e o fallback de Permissões pertencem ao
+ * domínio de autenticação. O caminho normal usa o `profile_id` publicado pelo
+ * `authMiddleware` e o cache por Perfil; o fallback por usuário cobre apenas
+ * requests sem `profileId`. Mantê-lo aqui é menos custoso do que duplicar a
+ * leitura de `profile_permissions` em `shared/`.
+ */
+async function resolvePermissions(
+  user: NonNullable<Request["user"]>,
+): Promise<EffectivePermission[]> {
+  const profileId = Number(user.profileId);
+
+  if (Number.isSafeInteger(profileId) && profileId > 0) {
+    return getCachedProfilePermissions(profileId);
+  }
+
+  return buildEffectivePermissions(await listUserPermissions(Number(user.id)));
+}
 
 async function recordDeniedPermissionAttempt(
   req: Request,
@@ -50,14 +75,9 @@ function permissionDeniedMessage(keys: readonly PermissionKey[]): string {
  * domínio, que lê o vínculo da chave em `req.permissions`. Deve ser usado após
  * o `authMiddleware`.
  *
- * Dívida deliberada: este gate lê as concessões
- * do banco a cada requisição com chave e importa o repositório de
- * `modules/auth` (direção shared → modules). Mantido assim na expansão porque
- * só as rotas com gate pagam a leitura.
- *
- * Como cada rota com gate também recebe `req.permissions`, uma evolução futura
- * pode carregar as Permissões uma vez por requisição no `authMiddleware` e
- * remover a dependência do repositório daqui.
+ * As concessões vêm do cache por Perfil (`rbac:profile:<id>`), invalidado pelas
+ * escritas de `profiles.service`. A linha continua sendo resolvida a cada
+ * operação; só a composição estática de chaves é cacheada.
  */
 export function requireAnyPermission(keys: readonly PermissionKey[]) {
   const requiredKeys = [...new Set(keys)];
@@ -77,16 +97,16 @@ export function requireAnyPermission(keys: readonly PermissionKey[]) {
       return;
     }
 
-    const grants = await listUserPermissions(Number(req.user.id));
-    const permissions = buildEffectivePermissions(grants);
+    const permissions = req.permissions ?? (await resolvePermissions(req.user));
+    req.permissions = permissions;
 
     if (!permissions.some((permission) => requiredKeys.includes(permission.key))) {
       await recordDeniedPermissionAttempt(req, Number(req.user.id), requiredKeys);
-      next(new AppError(permissionDeniedMessage(requiredKeys), 403));
+      next(
+        new AppError(permissionDeniedMessage(requiredKeys), 403, "INSUFFICIENT_ROLE_PERMISSIONS"),
+      );
       return;
     }
-
-    req.permissions = permissions;
 
     next();
   };

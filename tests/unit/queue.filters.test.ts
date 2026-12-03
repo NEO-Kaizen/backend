@@ -72,7 +72,7 @@ describe("applyQueueFilters", () => {
     expect(sql.match(/"mapping_assignee"\."user_id" = \?/g)).toHaveLength(2);
   });
 
-  it("sem noteCustodianUserId (Gestor/Administrador) a nota não é recortada", () => {
+  it("sem noteCustodianUserId (Visualizador/Administrador) a nota não é recortada", () => {
     const { sql, bindings } = build({ search: "kickoff" });
 
     expect(bindings).toEqual(Array(9).fill("%kickoff%"));
