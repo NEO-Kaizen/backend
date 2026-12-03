@@ -109,6 +109,20 @@ export function isRequesterOwner(
   return normalizeEmail(request.requesterEmail ?? "") === normalizeEmail(actor.email);
 }
 
+/** Posse do Solicitante a partir do snapshot da linha (`requester_*`). */
+export function isRequesterOf(
+  request: {
+    requester_user_id: number | null | undefined;
+    requester_email: string | null | undefined;
+  },
+  actor: { id: number; email: string },
+): boolean {
+  return isRequesterOwner(actor, {
+    requesterUserId: request.requester_user_id,
+    requesterEmail: request.requester_email,
+  });
+}
+
 /** Erro uniforme de linha inexistente ou fora da Custódia (anti-enumeração). */
 function inaccessibleRequestError(): AppError {
   return new AppError("Solicitação não encontrada", 404, "request_not_found");

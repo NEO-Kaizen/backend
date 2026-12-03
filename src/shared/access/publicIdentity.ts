@@ -1,3 +1,4 @@
+import { AppError } from "../errors/AppError.ts";
 import { normalizeEmail, normalizeName } from "../utils/normalizeIdentity.ts";
 
 /** Erro uniforme da prova de identidade pública do acompanhamento. */
@@ -19,4 +20,25 @@ export function matchesRequesterIdentity(
   const emailOk = normalizeEmail(requester.email ?? "") === normalizeEmail(identity.email);
 
   return nameOk && emailOk;
+}
+
+/**
+ * Valida a identidade pública contra o snapshot da solicitação e responde o
+ * mesmo 401 genérico para divergência ou recurso inexistente.
+ */
+export function assertPublicIdentity(
+  identity: PublicRequesterIdentity | null | undefined,
+  requester: {
+    requester_name: string | null | undefined;
+    requester_email: string | null | undefined;
+  },
+): void {
+  if (
+    !matchesRequesterIdentity(identity, {
+      name: requester.requester_name,
+      email: requester.requester_email,
+    })
+  ) {
+    throw new AppError(PUBLIC_IDENTITY_ERROR, 401);
+  }
 }

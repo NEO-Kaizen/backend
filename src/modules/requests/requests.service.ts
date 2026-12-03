@@ -32,10 +32,7 @@ import type {
 } from "../DTOs/requests/RequestTracking.dto.ts";
 import { getCachedSolicitationMode } from "../portalConfig/portalConfig.cache.ts";
 import { attachmentDownloadUrl } from "../../shared/utils/attachmentUrl.ts";
-import {
-  matchesRequesterIdentity,
-  PUBLIC_IDENTITY_ERROR,
-} from "../../shared/access/publicIdentity.ts";
+import { assertPublicIdentity, PUBLIC_IDENTITY_ERROR } from "../../shared/access/publicIdentity.ts";
 import type { SavedAttachment } from "../../shared/storage/fileStorage.ts";
 import { removeFiles } from "../../shared/storage/fileStorage.ts";
 import type {
@@ -798,15 +795,14 @@ async function getPublicTracking(
 
   // Inexistente ou divergente → mesmo 401 genérico: não revela qual dado
   // divergiu nem se o protocolo existe.
-  if (
-    !row ||
-    !matchesRequesterIdentity(identity, {
-      name: row["requester_name"] as string | null,
-      email: row["requester_email"] as string | null,
-    })
-  ) {
+  if (!row) {
     throw new AppError(PUBLIC_IDENTITY_ERROR, 401);
   }
+
+  assertPublicIdentity(identity, {
+    requester_name: row["requester_name"] as string | null,
+    requester_email: row["requester_email"] as string | null,
+  });
 
   const attachments = await repository.findAttachmentsByRequestId(row["request_id"] as string);
   return { mode: "public", details: buildPublicDetails(row, attachments) };

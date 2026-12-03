@@ -1,8 +1,9 @@
 import type { Request, Response } from "express";
 import { AppError } from "../../shared/errors/AppError.ts";
+import { checkPublicIdentityRateLimit } from "../../shared/middleware/publicIdentityRateLimit.ts";
 import { formatZodIssues } from "../../shared/validation/zodErrors.ts";
 import { attachmentParamsSchema } from "./attachments.schema.ts";
-import { getAttachmentDownload } from "./attachments.service.ts";
+import { getAttachmentDownload, type AttachmentDownload } from "./attachments.service.ts";
 
 /**
  * Download de anexo de solicitação ou Pendência. O binário é privado e nunca
@@ -15,16 +16,30 @@ export async function downloadAttachment(req: Request, res: Response): Promise<v
     throw new AppError(formatZodIssues(parsed.error, "params"), 400);
   }
 
-  const download = await getAttachmentDownload(
-    parsed.data.protocol,
-    parsed.data.attachmentId,
-    {
-      user: req.user,
-      permissions: req.permissions,
-      requesterIdentity: req.requesterIdentity ?? null,
-    },
-    req.ip,
-  );
+  let download: AttachmentDownload;
+
+  try {
+    download = await getAttachmentDownload(
+      parsed.data.protocol,
+      parsed.data.attachmentId,
+      {
+        user: req.user,
+        permissions: req.permissions,
+        requesterIdentity: req.requesterIdentity ?? null,
+      },
+      req.ip,
+    );
+  } catch (error) {
+    // A prova pública só consome o limite quando falha; downloads legítimos de
+    // vários anexos não devem bloquear o Solicitante.
+    if (!req.user && error instanceof AppError && error.statusCode === 401) {
+      if (!checkPublicIdentityRateLimit(req.ip, parsed.data.protocol)) {
+        throw new AppError("Muitas tentativas. Tente novamente em alguns minutos.", 429);
+      }
+    }
+
+    throw error;
+  }
 
   res.set({
     "Cache-Control": "private, no-store",

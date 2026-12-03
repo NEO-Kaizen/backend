@@ -403,8 +403,11 @@ Metadados dos anexos derivados no servidor.
   serve apenas `portal/` e `avatars/`; o binário só sai pela rota autorizada
   `GET /requests/:protocol/attachments/:attachmentId`.
 - A migration `20261203120000_private_attachment_storage` move os arquivos
-  existentes para o diretório privado e normaliza `file_path`; o `down` move os
-  arquivos de volta.
+  existentes para o diretório privado e normaliza `file_path`. O `up` registra
+  o caminho original de cada linha em um manifesto oculto dentro do
+  `ATTACHMENT_DIR`; o `down` usa esse manifesto para restaurar o caminho e o
+  arquivo exatos (basename, `/uploads/...` ou absoluto). Linhas criadas após o
+  `up` voltam ao formato de basename do armazenamento anterior.
 - Índices: `_pending_item`, `_uploaded_at` e `_request_uploaded` (novo, para a
   listagem ordenada por envio). O antigo `idx_attachments_request` foi removido
   por ser redundante com `_request_uploaded`. A coluna `is_restricted` e seu

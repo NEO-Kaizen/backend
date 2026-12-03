@@ -4,13 +4,7 @@ import { AppError } from "../../shared/errors/AppError.ts";
 import { formatZodIssues } from "../../shared/validation/zodErrors.ts";
 import { createPendingItemsSchema, reviewSchema, verifySchema } from "./pendingItems.schema.ts";
 import * as service from "./pendingItems.service.ts";
-import { createRateLimiter } from "../../shared/middleware/rateLimit.ts";
-
-const { checkRateLimit } = createRateLimiter({ windowMs: 10 * 60 * 1000, limit: 10 });
-
-function rateLimitKey(ip: string | undefined, protocol: string): string {
-  return `${ip ?? "unknown"}:${protocol.trim().toLowerCase()}`;
-}
+import { checkPublicIdentityRateLimit } from "../../shared/middleware/publicIdentityRateLimit.ts";
 
 function callerFromRequest(req: Request): {
   user?: typeof req.user;
@@ -102,8 +96,7 @@ export async function publicVerify(req: Request, res: Response): Promise<Respons
     protocol: (req.body as Record<string, unknown>)?.["protocol"] ?? protocol,
   };
   // ordem contrato 03 §7: rate-limit → formato → modo → identidade (todas as tentativas contam)
-  const key = rateLimitKey(req.ip, protocol);
-  if (!checkRateLimit(key))
+  if (!checkPublicIdentityRateLimit(req.ip, protocol))
     throw new AppError("Muitas tentativas. Tente novamente em alguns minutos.", 429);
 
   const parsed = verifySchema.safeParse(body);

@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { resolveAttachmentDir } from "../../src/shared/storage/storagePaths.ts";
 
 /**
  * Anexos de demonstração. Os binários vivem no armazenamento privado
@@ -160,8 +161,7 @@ const ATTACHMENTS = [
 ];
 
 function privateRoot() {
-  const uploadRoot = path.resolve(process.env.UPLOAD_DIR ?? "uploads");
-  return path.resolve(process.env.ATTACHMENT_DIR ?? path.join(uploadRoot, "private"));
+  return path.resolve(resolveAttachmentDir());
 }
 
 function storageKey(attachment) {

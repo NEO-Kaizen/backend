@@ -1,6 +1,8 @@
 import { protocolParam } from "../components/parameters.ts";
 import { error, json } from "../components/responses.ts";
 
+const binaryAttachment = { schema: { type: "string", format: "binary" } };
+
 export default {
   "/requests": {
     get: {
@@ -351,8 +353,8 @@ export default {
       responses: {
         "200": {
           description:
-            "Conteúdo binário do anexo. O `Content-Type` reflete o MIME persistido e " +
-            "`Content-Disposition` usa o nome original.",
+            "Conteúdo binário do anexo. O `Content-Type` é o MIME persistido, " +
+            "restrito à allowlist de anexos, e `Content-Disposition` usa o nome original.",
           headers: {
             "Content-Disposition": {
               description: 'Sempre `attachment; filename="..."`.',
@@ -362,7 +364,12 @@ export default {
             "X-Content-Type-Options": { schema: { type: "string", example: "nosniff" } },
           },
           content: {
-            "application/octet-stream": { schema: { type: "string", format: "binary" } },
+            "application/pdf": binaryAttachment,
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+              binaryAttachment,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": binaryAttachment,
+            "image/png": binaryAttachment,
+            "image/jpeg": binaryAttachment,
           },
         },
         "400": error("Protocolo ou `attachmentId` inválido."),
@@ -371,6 +378,7 @@ export default {
           "Sessão sem `request:read`/`request:track` ou verificação indisponível no modo AUTHENTICATED.",
         ),
         "404": error("Solicitação ou anexo não encontrado (anti-enumeração)."),
+        "429": error("Muitas tentativas de identidade pública (rate-limit)."),
       },
     },
   },

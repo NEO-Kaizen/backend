@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { resolveAttachmentDir, resolveUploadDir } from "../../src/shared/storage/storagePaths.ts";
 
 /**
  * Move os anexos de solicitação/Pendência do diretório público de uploads para
@@ -13,12 +14,63 @@ import path from "node:path";
  *
  * A ausência do arquivo não interrompe a migration: o caminho é normalizado e o
  * download responderá 404. Isso cobre seeds e linhas cujo binário já se perdeu.
+ *
+ * Para que o `down` restaure o estado anterior — e não apenas um basename
+ * heurístico —, o caminho original de cada linha é registrado em um manifesto
+ * oculto no diretório privado antes de qualquer arquivo ser movido.
  */
 
+const ROLLBACK_MANIFEST = ".private-attachment-storage-rollback.json";
+
 function storageRoots() {
-  const uploadRoot = path.resolve(process.env.UPLOAD_DIR ?? "uploads");
-  const privateRoot = path.resolve(process.env.ATTACHMENT_DIR ?? path.join(uploadRoot, "private"));
+  const uploadRoot = path.resolve(resolveUploadDir());
+  const privateRoot = path.resolve(resolveAttachmentDir());
   return { uploadRoot, privateRoot };
+}
+
+function manifestPath(privateRoot) {
+  return path.join(privateRoot, ROLLBACK_MANIFEST);
+}
+
+function isPathRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+async function readManifest(privateRoot) {
+  try {
+    const raw = await fs.readFile(manifestPath(privateRoot), "utf8");
+    const parsed = JSON.parse(raw);
+
+    if (!isPathRecord(parsed)) {
+      throw new Error(`Manifesto de rollback inválido: ${manifestPath(privateRoot)}`);
+    }
+
+    /** @type {Record<string, string>} */
+    const manifest = {};
+    for (const [attachmentId, filePath] of Object.entries(parsed)) {
+      if (typeof filePath !== "string" || filePath.length === 0) {
+        throw new Error(`Caminho original inválido no manifesto: ${attachmentId}`);
+      }
+      manifest[attachmentId] = filePath;
+    }
+    return manifest;
+  } catch (error) {
+    if (error?.code === "ENOENT") return {};
+    throw error;
+  }
+}
+
+async function writeManifest(privateRoot, manifest) {
+  await fs.mkdir(privateRoot, { recursive: true });
+  const destination = manifestPath(privateRoot);
+  const temporary = `${destination}.tmp`;
+
+  await fs.writeFile(temporary, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+  await fs.rename(temporary, destination);
+}
+
+async function removeManifest(privateRoot) {
+  await fs.rm(manifestPath(privateRoot), { force: true });
 }
 
 function legacyCandidates(filePath, uploadRoot, privateRoot) {
@@ -34,6 +86,22 @@ function legacyCandidates(filePath, uploadRoot, privateRoot) {
       ...(path.isAbsolute(filePath) ? [path.resolve(filePath)] : []),
     ]),
   ];
+}
+
+function legacyDestination(originalPath, uploadRoot) {
+  const normalized = originalPath.replace(/\\/g, "/");
+
+  if (normalized.startsWith("/uploads/")) {
+    return path.resolve(uploadRoot, normalized.slice("/uploads/".length));
+  }
+  if (normalized.startsWith("uploads/")) {
+    return path.resolve(uploadRoot, normalized.slice("uploads/".length));
+  }
+  if (path.isAbsolute(normalized)) {
+    return path.resolve(normalized);
+  }
+
+  return path.resolve(uploadRoot, normalized.replace(/^\/+/, ""));
 }
 
 async function moveFile(source, destination) {
@@ -69,6 +137,21 @@ export async function up(knex) {
 
   const rows = await knex("attachments").select("attachment_id", "file_path");
 
+  if (rows.length > 0) {
+    const manifest = await readManifest(privateRoot);
+
+    for (const row of rows) {
+      const attachmentId = String(row.attachment_id);
+      if (!(attachmentId in manifest)) {
+        manifest[attachmentId] = String(row.file_path);
+      }
+    }
+
+    // Grava antes de mover: se o processo falhar no meio, o `down` ainda sabe
+    // de onde cada arquivo veio.
+    await writeManifest(privateRoot, manifest);
+  }
+
   for (const row of rows) {
     const originalPath = String(row.file_path);
     const key = privateKeyFor(row.attachment_id, originalPath);
@@ -90,21 +173,24 @@ export async function down(knex) {
   const { uploadRoot, privateRoot } = storageRoots();
   await fs.mkdir(uploadRoot, { recursive: true });
 
+  const manifest = await readManifest(privateRoot);
   const rows = await knex("attachments").select("attachment_id", "file_path");
 
   for (const row of rows) {
     const currentKey = String(row.file_path);
+    const originalPath = manifest[String(row.attachment_id)] ?? path.basename(currentKey);
     const source = path.isAbsolute(currentKey)
       ? path.resolve(currentKey)
       : path.resolve(privateRoot, currentKey);
-    const key = path.basename(currentKey);
 
-    await moveFile(source, path.join(uploadRoot, key));
+    await moveFile(source, legacyDestination(originalPath, uploadRoot));
 
-    if (currentKey !== key) {
+    if (currentKey !== originalPath) {
       await knex("attachments")
         .where({ attachment_id: row.attachment_id })
-        .update({ file_path: key });
+        .update({ file_path: originalPath });
     }
   }
+
+  await removeManifest(privateRoot);
 }

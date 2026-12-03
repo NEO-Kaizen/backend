@@ -6,7 +6,7 @@ import {
   custodyFor,
   denyRequestAccess,
   hasResponsibleCustody,
-  isRequesterOwner,
+  isRequesterOf,
   permissionActorFromRequest,
 } from "../../shared/access/requestAccess.ts";
 import type { EffectivePermission } from "../../shared/catalog/permissionCatalog.ts";
@@ -23,10 +23,7 @@ import type {
 import type { InternalRequestRow } from "../../shared/types/requests.ts";
 import { findInternalRequestByProtocol } from "../requests/requests.repository.ts";
 import type { RequestStatus } from "../../shared/types/requests.ts";
-import {
-  matchesRequesterIdentity,
-  PUBLIC_IDENTITY_ERROR,
-} from "../../shared/access/publicIdentity.ts";
+import { assertPublicIdentity, PUBLIC_IDENTITY_ERROR } from "../../shared/access/publicIdentity.ts";
 import { attachmentDownloadUrl } from "../../shared/utils/attachmentUrl.ts";
 import { getCachedSolicitationMode } from "../portalConfig/portalConfig.cache.ts";
 import { removeFiles, saveFiles } from "../../shared/storage/fileStorage.ts";
@@ -308,27 +305,6 @@ export type PendingCaller = {
   requesterIdentity?: { name: string; email: string } | null;
 };
 
-function isRequesterOf(request: repo.RequestRef, actor: PermissionActor): boolean {
-  return isRequesterOwner(actor, {
-    requesterUserId: request.requester_user_id,
-    requesterEmail: request.requester_email,
-  });
-}
-
-function assertPublicIdentity(
-  request: repo.RequestRef,
-  identity: { name: string; email: string } | null,
-): void {
-  if (
-    !matchesRequesterIdentity(identity, {
-      name: request.requester_name,
-      email: request.requester_email,
-    })
-  ) {
-    throw new AppError(PUBLIC_IDENTITY_ERROR, 401);
-  }
-}
-
 /**
  * Leitura da Pendência: a porta interna exige `pending_item:read` sob Custódia;
  * a porta do Solicitante aceita `pending_item:respond` em `own` sobre a própria
@@ -367,7 +343,7 @@ async function requireReadableRequest(
   if (!request) {
     throw new AppError(PUBLIC_IDENTITY_ERROR, 401);
   }
-  assertPublicIdentity(request, caller.requesterIdentity ?? null);
+  assertPublicIdentity(caller.requesterIdentity ?? null, request);
   return request;
 }
 
@@ -397,7 +373,7 @@ async function requireOwnedRequest(
   if (!request) {
     throw new AppError(PUBLIC_IDENTITY_ERROR, 401);
   }
-  assertPublicIdentity(request, caller.requesterIdentity ?? null);
+  assertPublicIdentity(caller.requesterIdentity ?? null, request);
   return { request, actorEmail: undefined };
 }
 
@@ -752,16 +728,9 @@ export async function verifyPublicAccess(
     throw new AppError(PUBLIC_IDENTITY_ERROR, 401);
   }
   const found = await repo.findRequestByProtocol(protocol);
-  if (
-    !found ||
-    !matchesRequesterIdentity(
-      { name, email },
-      {
-        name: found.requester_name,
-        email: found.requester_email,
-      },
-    )
-  ) {
+  if (!found) {
     throw new AppError(PUBLIC_IDENTITY_ERROR, 401);
   }
+
+  assertPublicIdentity({ name, email }, found);
 }

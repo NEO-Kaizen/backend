@@ -3984,7 +3984,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Conteúdo binário do anexo. O `Content-Type` reflete o MIME persistido e `Content-Disposition` usa o nome original.",
+            "description": "Conteúdo binário do anexo. O `Content-Type` é o MIME persistido, restrito à allowlist de anexos, e `Content-Disposition` usa o nome original.",
             "headers": {
               "Content-Disposition": {
                 "description": "Sempre `attachment; filename=\"...\"`.",
@@ -3994,7 +3994,15 @@
               "X-Content-Type-Options": { "schema": { "type": "string", "example": "nosniff" } }
             },
             "content": {
-              "application/octet-stream": { "schema": { "type": "string", "format": "binary" } }
+              "application/pdf": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": { "type": "string", "format": "binary" }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": { "type": "string", "format": "binary" }
+              },
+              "image/png": { "schema": { "type": "string", "format": "binary" } },
+              "image/jpeg": { "schema": { "type": "string", "format": "binary" } }
             }
           },
           "400": {
@@ -4017,6 +4025,12 @@
           },
           "404": {
             "description": "Solicitação ou anexo não encontrado (anti-enumeração).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas de identidade pública (rate-limit).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

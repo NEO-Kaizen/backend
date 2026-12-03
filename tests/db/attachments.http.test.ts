@@ -464,6 +464,7 @@ describe("GET /requests/:protocol/attachments/:attachmentId", () => {
       statusCode: 401,
       message: PUBLIC_ERROR,
     });
+    expect(wrongIdentity.body).toEqual(unknownProtocol.body);
 
     const otherRequest = await createPublicRequest(
       new TestClient(server.baseUrl),
@@ -495,6 +496,33 @@ describe("GET /requests/:protocol/attachments/:attachmentId", () => {
     expectErrorEnvelope(authenticatedMode, {
       statusCode: 403,
       message: "Verificação indisponível no modo atual",
+    });
+  });
+
+  it("limita as tentativas de identidade no download público", async () => {
+    const client = new TestClient(server.baseUrl);
+    const { protocol, requestId } = await createPublicRequest(
+      client,
+      "Maria Solicitante",
+      "maria@neo.com",
+      [["original.pdf", "application/pdf", "%PDF-1.4 original"]],
+    );
+    const attachment = await testDb("attachments").where({ request_id: requestId }).first();
+    const wrongIdentity = requesterIdentity("Outra Pessoa", "outra@neo.com");
+    const url = `/requests/${encodeURIComponent(protocol)}/attachments/${attachment.attachment_id}`;
+
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const response = await client.get(url, wrongIdentity);
+      expectErrorEnvelope(response, {
+        statusCode: 401,
+        message: PUBLIC_ERROR,
+      });
+    }
+
+    const blocked = await client.get(url, wrongIdentity);
+    expectErrorEnvelope(blocked, {
+      statusCode: 429,
+      message: "Muitas tentativas. Tente novamente em alguns minutos.",
     });
   });
 });

@@ -1,18 +1,14 @@
 import fs from "node:fs/promises";
 import type { AuthenticatedUser } from "../../shared/types/user.ts";
 import type { EffectivePermission } from "../../shared/catalog/permissionCatalog.ts";
-import type { PermissionActor } from "../../shared/access/requestAccess.ts";
 import {
   custodyFor,
   denyRequestAccess,
   hasAnyResponsibleCustody,
-  isRequesterOwner,
+  isRequesterOf,
   permissionActorFromRequest,
 } from "../../shared/access/requestAccess.ts";
-import {
-  matchesRequesterIdentity,
-  PUBLIC_IDENTITY_ERROR,
-} from "../../shared/access/publicIdentity.ts";
+import { assertPublicIdentity, PUBLIC_IDENTITY_ERROR } from "../../shared/access/publicIdentity.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { resolvePrivateAttachmentPath } from "../../shared/storage/fileStorage.ts";
 import { getCachedSolicitationMode } from "../portalConfig/portalConfig.cache.ts";
@@ -28,27 +24,6 @@ export interface AttachmentDownload {
   filePath: string;
   fileName: string;
   mimeType: string;
-}
-
-function isRequesterOf(request: repository.RequestAccessRow, actor: PermissionActor): boolean {
-  return isRequesterOwner(actor, {
-    requesterUserId: request.requester_user_id,
-    requesterEmail: request.requester_email,
-  });
-}
-
-function assertPublicIdentity(
-  request: repository.RequestAccessRow,
-  identity: { name: string; email: string } | null,
-): void {
-  if (
-    !matchesRequesterIdentity(identity, {
-      name: request.requester_name,
-      email: request.requester_email,
-    })
-  ) {
-    throw new AppError(PUBLIC_IDENTITY_ERROR, 401);
-  }
 }
 
 /**
@@ -135,7 +110,7 @@ export async function getAttachmentDownload(
     throw new AppError(PUBLIC_IDENTITY_ERROR, 401);
   }
 
-  assertPublicIdentity(request, caller.requesterIdentity ?? null);
+  assertPublicIdentity(caller.requesterIdentity ?? null, request);
 
   const attachment = await repository.findAttachmentByRequest(attachmentId, request.request_id);
   if (!attachment) throw new AppError("Anexo não encontrado", 404);

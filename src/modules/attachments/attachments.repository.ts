@@ -50,7 +50,7 @@ export async function findRequestAccessByProtocol(
     )
     .leftJoin("users as mapping_user", "mapping_user.user_id", "mapping_dp.user_id")
     .where("r.protocol", protocol)
-    .first({
+    .first<Record<string, unknown>>({
       request_id: "r.request_id",
       requester_user_id: "r.requester_user_id",
       requester_name: "requester.full_name",
@@ -59,7 +59,7 @@ export async function findRequestAccessByProtocol(
       mapping_user_id: "mapping_user.user_id",
     });
 
-  return row ? parseRow(requestAccessRowSchema, row as Record<string, unknown>) : null;
+  return row ? parseRow(requestAccessRowSchema, row) : null;
 }
 
 export async function findAttachmentByRequest(
@@ -71,7 +71,13 @@ export async function findAttachmentByRequest(
   // podem ser baixados pela rota de auditoria do #262.
   const row = await db("attachments")
     .where({ attachment_id: attachmentId, request_id: requestId })
-    .first("attachment_id", "pending_item_id", "file_name", "file_path", "content_type");
+    .first<Record<string, unknown>>(
+      "attachment_id",
+      "pending_item_id",
+      "file_name",
+      "file_path",
+      "content_type",
+    );
 
-  return row ? parseRow(attachmentRowSchema, row as Record<string, unknown>) : null;
+  return row ? parseRow(attachmentRowSchema, row) : null;
 }
