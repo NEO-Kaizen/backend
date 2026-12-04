@@ -10,7 +10,10 @@ export async function getDashboardController(req: Request, res: Response): Promi
   const parsed = dashboardQuerySchema.safeParse(req.query);
 
   if (!parsed.success) {
-    throw new AppError(formatZodIssues(parsed.error, "query"), 400);
+    const dateIssue = parsed.error.issues.find(
+      (issue) => issue.path[0] === "from" || issue.path[0] === "to",
+    );
+    throw new AppError(dateIssue?.message ?? formatZodIssues(parsed.error, "query"), 400);
   }
 
   return res.status(200).json(await getDashboard(parsed.data));

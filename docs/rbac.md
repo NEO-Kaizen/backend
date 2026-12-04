@@ -486,7 +486,13 @@ A leitura administrativa do portal é por seção: a resposta devolve apenas as 
     { "key": "request:read", "custody": "assigned" },
     { "key": "queue:read", "custody": "assigned" },
     { "key": "assignee_directory:read", "custody": "global" }
-  ]
+  ],
+  "session": {
+    "idleTimeoutSeconds": 1800,
+    "warningBeforeSeconds": 60,
+    "expiresAt": "2026-12-03T12:30:00.000Z",
+    "serverTime": "2026-12-03T12:00:00.000Z"
+  }
 }
 ```
 

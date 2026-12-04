@@ -88,6 +88,17 @@
           }
         }
       },
+      "AuthenticationErrorResponse": {
+        "allOf": [{ "$ref": "#/components/schemas/ErrorResponse" }],
+        "required": ["code"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": ["unauthenticated", "session_expired"],
+            "example": "session_expired"
+          }
+        }
+      },
       "SessionProfileReference": {
         "description": "Perfil da sessão, com a marca estável do Admin Root.",
         "allOf": [{ "$ref": "#/components/schemas/ProfileReference" }],
@@ -116,6 +127,41 @@
           "profile": { "$ref": "#/components/schemas/SessionProfileReference" },
           "mustChangePassword": { "type": "boolean", "example": false }
         }
+      },
+      "SessionInfo": {
+        "type": "object",
+        "required": ["idleTimeoutSeconds", "warningBeforeSeconds", "expiresAt", "serverTime"],
+        "properties": {
+          "idleTimeoutSeconds": { "type": "integer", "example": 1800 },
+          "warningBeforeSeconds": { "type": "integer", "example": 60 },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-03T12:30:00.000Z"
+          },
+          "serverTime": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-03T12:00:00.000Z"
+          }
+        }
+      },
+      "MeResponse": {
+        "type": "object",
+        "allOf": [
+          { "$ref": "#/components/schemas/AuthenticatedUser" },
+          {
+            "type": "object",
+            "required": ["permissions", "session"],
+            "properties": {
+              "permissions": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/ProfilePermission" }
+              },
+              "session": { "$ref": "#/components/schemas/SessionInfo" }
+            }
+          }
+        ]
       },
       "LoginRequest": {
         "type": "object",
@@ -1510,26 +1556,6 @@
           }
         }
       },
-      "MappingHistoryResponse": {
-        "allOf": [
-          { "$ref": "#/components/schemas/MappingResponse" },
-          {
-            "type": "object",
-            "properties": {
-              "justification": {
-                "type": "string",
-                "nullable": true,
-                "description": "Justificativa interna da conclusão (somente registro)."
-              },
-              "lastTechnicalMessage": {
-                "type": "string",
-                "nullable": true,
-                "description": "Snapshot do retorno público da conclusão (somente registro)."
-              }
-            }
-          }
-        ]
-      },
       "MappingPayload": {
         "type": "object",
         "required": ["completeMapping"],
@@ -2286,8 +2312,8 @@
           },
           "overdue": {
             "type": "integer",
-            "description": "Abertas com `desired_deadline` anterior ao dia atual.",
-            "example": 0
+            "nullable": true,
+            "description": "Sem suporte de SLA, o valor é null."
           },
           "unassigned": {
             "type": "integer",
@@ -2348,7 +2374,14 @@
           "byStatus",
           "byPriority",
           "byCategory",
-          "openedOverTime"
+          "openedOverTime",
+          "period",
+          "settings",
+          "overview",
+          "sla",
+          "serviceTimes",
+          "operational",
+          "strategic"
         ],
         "properties": {
           "filters": {
@@ -2422,6 +2455,118 @@
           "openedOverTime": {
             "type": "array",
             "items": { "$ref": "#/components/schemas/DashboardTrendPoint" }
+          },
+          "period": {
+            "type": "object",
+            "required": ["startAt", "endAt", "granularity"],
+            "properties": {
+              "startAt": { "type": "string", "format": "date-time" },
+              "endAt": { "type": "string", "format": "date-time" },
+              "granularity": { "type": "string", "enum": ["day", "week", "month"] }
+            }
+          },
+          "settings": {
+            "type": "object",
+            "required": ["slaAlertWindowMs", "inactivityThresholdMs"],
+            "properties": {
+              "slaAlertWindowMs": { "type": "integer", "nullable": true },
+              "inactivityThresholdMs": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "overview": {
+            "type": "object",
+            "required": ["created", "completed", "overdue"],
+            "properties": {
+              "created": { "type": "integer" },
+              "completed": { "type": "integer" },
+              "overdue": { "type": "integer", "nullable": true }
+            }
+          },
+          "sla": {
+            "type": "object",
+            "nullable": true,
+            "description": "null enquanto os dados de SLA não estiverem disponíveis."
+          },
+          "serviceTimes": {
+            "type": "object",
+            "required": ["averageHandlingMs", "averageFirstResponseMs", "averageResolutionMs"],
+            "properties": {
+              "averageHandlingMs": { "type": "integer", "nullable": true },
+              "averageFirstResponseMs": { "type": "integer", "nullable": true },
+              "averageResolutionMs": { "type": "integer", "nullable": true }
+            }
+          },
+          "operational": {
+            "type": "object",
+            "required": [
+              "backlog",
+              "backlogAtStart",
+              "resolutionRate",
+              "unassigned",
+              "stale",
+              "unreconstructableStatusAtStart",
+              "unreconstructableStatusAtEnd"
+            ],
+            "properties": {
+              "backlog": { "type": "integer" },
+              "backlogAtStart": { "type": "integer" },
+              "resolutionRate": { "type": "number", "nullable": true },
+              "unassigned": { "type": "integer" },
+              "stale": { "type": "integer" },
+              "unreconstructableStatusAtStart": {
+                "type": "integer",
+                "description": "Solicitações anteriores ao período sem status inicial reconstruível."
+              },
+              "unreconstructableStatusAtEnd": {
+                "type": "integer",
+                "description": "Solicitações sem status reconstruível no fim do período."
+              }
+            }
+          },
+          "strategic": {
+            "type": "object",
+            "required": [
+              "inflowVsCompletion",
+              "statusAtPeriodEnd",
+              "priorityCreated",
+              "categoryPareto"
+            ],
+            "properties": {
+              "inflowVsCompletion": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["period", "created", "completed"],
+                  "properties": {
+                    "period": { "type": "string" },
+                    "created": { "type": "integer" },
+                    "completed": { "type": "integer" }
+                  }
+                }
+              },
+              "statusAtPeriodEnd": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/DashboardStatusMetric" }
+              },
+              "priorityCreated": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/DashboardPriorityMetric" }
+              },
+              "categoryPareto": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["id", "name", "count", "share", "cumulativeShare"],
+                  "properties": {
+                    "id": { "type": "integer" },
+                    "name": { "type": "string" },
+                    "count": { "type": "integer" },
+                    "share": { "type": "number", "minimum": 0, "maximum": 1 },
+                    "cumulativeShare": { "type": "number", "minimum": 0, "maximum": 1 }
+                  }
+                }
+              }
+            }
           }
         }
       },
@@ -3487,17 +3632,49 @@
       "get": {
         "tags": ["Autenticação"],
         "summary": "Consultar sessão atual",
-        "description": "Retorna os dados do usuário da sessão atual a partir do cookie HttpOnly. Valida o JWT e revalida usuário e perfil no banco a cada chamada.",
+        "description": "Retorna os dados do usuário da sessão atual a partir do cookie HttpOnly. Valida o JWT e revalida usuário e perfil no banco a cada chamada. A consulta é passiva: não renova a janela de inatividade; a renovação explícita é feita por `POST /auth/session/touch`.",
         "operationId": "authMe",
         "responses": {
           "200": {
-            "description": "Dados da sessão atual.",
+            "description": "Dados da sessão atual, permissões efetivas e janela de inatividade.",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/AuthenticatedUser" } }
+              "application/json": { "schema": { "$ref": "#/components/schemas/MeResponse" } }
             }
           },
           "401": {
-            "description": "Sem cookie ou sessão inválida/expirada/inativa.",
+            "description": "Sem cookie (`unauthenticated`) ou sessão expirada por inatividade (`session_expired`).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthenticationErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/session/touch": {
+      "post": {
+        "tags": ["Autenticação"],
+        "summary": "Renovar a janela de inatividade",
+        "description": "Registra atividade do usuário e desloca a janela para `agora + idleTimeoutSeconds`. Retorna o bloco `session` atualizado. Se a janela já venceu, responde `401 session_expired` e invalida o cookie.",
+        "operationId": "authSessionTouch",
+        "responses": {
+          "200": {
+            "description": "Janela renovada.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/SessionInfo" } }
+            }
+          },
+          "401": {
+            "description": "Sessão ausente (`unauthenticated`) ou expirada por inatividade (`session_expired`).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthenticationErrorResponse" }
+              }
+            }
+          },
+          "403": {
+            "description": "Troca de senha obrigatória antes de continuar.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -3539,7 +3716,9 @@
           "401": {
             "description": "Sem cookie ou sessão inválida/expirada.",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthenticationErrorResponse" }
+              }
             }
           }
         }
@@ -5876,6 +6055,63 @@
         }
       }
     },
+    "/portal-config/inactivity-threshold": {
+      "patch": {
+        "tags": ["Configuração do portal"],
+        "summary": "Alterar limite de inatividade do dashboard",
+        "description": "Atualiza o limite de inatividade em milissegundos. Exige `portal_setting:manage`.",
+        "operationId": "updateDashboardInactivityThreshold",
+        "security": [{ "cookieAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["inactivityThresholdMs"],
+                "properties": {
+                  "inactivityThresholdMs": { "type": "integer", "minimum": 1, "example": 432000000 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Limite de inatividade atualizado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["inactivityThresholdMs"],
+                  "properties": {
+                    "inactivityThresholdMs": { "type": "integer", "example": 432000000 }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sessão sem a permissão `portal_setting:manage`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
     "/portal-config/theme": {
       "patch": {
         "tags": ["Configuração do portal"],
@@ -6437,7 +6673,7 @@
       "get": {
         "tags": ["Relatórios"],
         "summary": "Relatório do dashboard",
-        "description": "Agregados das solicitações para o dashboard gerencial. Exige `reports:read`. `open` = status não terminal; `closed` = terminal; `overdue` = aberta com prazo desejado vencido; `unassigned` = aberta sem responsável de triagem.",
+        "description": "Indicadores e agregados legados das solicitações para o dashboard gerencial. Exige `reports:read`. Datas e agrupamentos usam UTC; `summary` ignora todos os filtros. `overdue` e métricas dependentes de SLA retornam null enquanto não houver suporte de SLA. Status históricos sem trilha reconstruível são informados em `operational.unreconstructableStatusAtStart` e `operational.unreconstructableStatusAtEnd`.",
         "operationId": "getDashboard",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -6445,15 +6681,15 @@
             "name": "from",
             "in": "query",
             "required": false,
-            "description": "Data inicial de abertura (`yyyy-mm-dd`).",
-            "schema": { "type": "string", "format": "date" }
+            "schema": { "type": "string", "format": "date" },
+            "description": "Início inclusivo em UTC; não pode estar no futuro."
           },
           {
             "name": "to",
             "in": "query",
             "required": false,
-            "description": "Data final de abertura (`yyyy-mm-dd`), inclusiva.",
-            "schema": { "type": "string", "format": "date" }
+            "schema": { "type": "string", "format": "date" },
+            "description": "Fim inclusivo em UTC."
           },
           {
             "name": "situation",
@@ -6477,7 +6713,6 @@
             "name": "priorityId",
             "in": "query",
             "required": false,
-            "description": "ID da prioridade ou `unassigned`.",
             "schema": {
               "oneOf": [
                 { "type": "integer", "minimum": 1 },
@@ -6489,12 +6724,15 @@
         "responses": {
           "200": {
             "description": "Dados do dashboard.",
+            "headers": {
+              "Cache-Control": { "schema": { "type": "string", "example": "private, no-store" } }
+            },
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/DashboardResponse" } }
             }
           },
           "400": {
-            "description": "Filtro inválido ou intervalo invertido.",
+            "description": "Filtro inválido, data inicial futura ou intervalo invertido.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -6506,7 +6744,7 @@
             }
           },
           "403": {
-            "description": "Sem `reports:read`.",
+            "description": "Sessão sem a permissão `reports:read`.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -7454,7 +7692,7 @@
       "get": {
         "tags": ["Notificações"],
         "summary": "Listar notificações",
-        "description": "Lista as notificações do usuário autenticado, da mais recente para a mais antiga. Paginação por cursor opaco.",
+        "description": "Lista as notificações do usuário autenticado, da mais recente para a mais antiga. Paginação por cursor opaco. Leitura passiva: não renova a janela de inatividade da sessão.",
         "operationId": "listNotifications",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -7489,7 +7727,9 @@
           "401": {
             "description": "Sessão ausente ou inválida.",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthenticationErrorResponse" }
+              }
             }
           }
         }
@@ -7499,7 +7739,7 @@
       "get": {
         "tags": ["Notificações"],
         "summary": "Contar notificações não lidas",
-        "description": "Retorna o contador de notificações não lidas do usuário autenticado.",
+        "description": "Retorna o contador de notificações não lidas do usuário autenticado. Polling não renova a janela de inatividade da sessão.",
         "operationId": "getNotificationUnreadCount",
         "security": [{ "cookieAuth": [] }],
         "responses": {
@@ -7514,7 +7754,9 @@
           "401": {
             "description": "Sessão ausente ou inválida.",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthenticationErrorResponse" }
+              }
             }
           }
         }
@@ -7553,7 +7795,9 @@
           "401": {
             "description": "Sessão ausente ou inválida.",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthenticationErrorResponse" }
+              }
             }
           },
           "404": {
@@ -7584,7 +7828,9 @@
           "401": {
             "description": "Sessão ausente ou inválida.",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthenticationErrorResponse" }
+              }
             }
           }
         }
@@ -7594,7 +7840,7 @@
       "get": {
         "tags": ["Notificações"],
         "summary": "Stream SSE de notificações",
-        "description": "Server-Sent Events autenticado pelo cookie. Formato: `retry: 3000`, comentário `: connected`, eventos `event: notification` com o mesmo item da lista em `data`, `id` da notificação e `: keep-alive` a cada 25 segundos. Ao reconectar, reenvia notificações posteriores à âncora (`Last-Event-ID` ou query `lastEventId`) em ordem cronológica; a âncora precisa pertencer ao usuário. Eventos ao vivo são enfileirados durante o replay para não se perderem entre a consulta e a assinatura; o cliente deduplica por `id`.",
+        "description": "Server-Sent Events autenticado pelo cookie. Formato: `retry: 3000`, comentário `: connected`, eventos `event: notification` com o mesmo item da lista em `data`, `id` da notificação e `: keep-alive` a cada 25 segundos. A conexão não renova a janela de inatividade da sessão. Ao reconectar, reenvia notificações posteriores à âncora (`Last-Event-ID` ou query `lastEventId`) em ordem cronológica; a âncora precisa pertencer ao usuário. Eventos ao vivo são enfileirados durante o replay para não se perderem entre a consulta e a assinatura; o cliente deduplica por `id`.",
         "operationId": "streamNotifications",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -7619,7 +7865,9 @@
           "401": {
             "description": "Sessão ausente ou inválida.",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuthenticationErrorResponse" }
+              }
             }
           }
         }

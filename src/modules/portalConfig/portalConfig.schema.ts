@@ -262,6 +262,16 @@ export const updatePrioritizationWeightsSchema = z
     }
   });
 
+export const updateDashboardInactivityThresholdSchema = z
+  .object({
+    inactivityThresholdMs: z
+      .number()
+      .int("O limite deve ser um número inteiro de milissegundos.")
+      .positive("O limite deve ser maior que zero.")
+      .max(Number.MAX_SAFE_INTEGER, "O limite excede o valor seguro suportado."),
+  })
+  .strict();
+
 /**
  * Parte JSON `assets` do multipart (chaves com URL definida diretamente).
  * Aceita URL relativa do app (`/...`) ou `http(s)://`; rejeita esquemas como

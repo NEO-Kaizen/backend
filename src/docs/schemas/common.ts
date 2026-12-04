@@ -38,3 +38,20 @@ export const ValidationErrorResponse = {
     },
   },
 };
+
+/**
+ * 401 de rota autenticada. `unauthenticated` cobre cookie ausente, JWT
+ * inválido/expirado, conta inativa e revogação; `session_expired` é
+ * exclusivamente a janela de inatividade (RF23).
+ */
+export const AuthenticationErrorResponse = {
+  allOf: [{ $ref: "#/components/schemas/ErrorResponse" }],
+  required: ["code"],
+  properties: {
+    code: {
+      type: "string",
+      enum: ["unauthenticated", "session_expired"],
+      example: "session_expired",
+    },
+  },
+};

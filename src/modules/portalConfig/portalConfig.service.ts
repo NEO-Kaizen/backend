@@ -236,6 +236,31 @@ export async function updateAccess(
   }, invalidatePortalAccessCache);
 }
 
+export async function updateDashboardInactivityThreshold(
+  inactivityThresholdMs: number,
+  userId: number,
+): Promise<{ inactivityThresholdMs: number }> {
+  return db.transaction(async (trx) => {
+    await repository.lockSettings(trx);
+
+    const settings = await repository.getSettingsRow(trx);
+    const previous = { inactivityThresholdMs: Number(settings.inactivity_threshold_ms) };
+
+    await repository.updateInactivityThreshold(trx, inactivityThresholdMs, userId);
+
+    await recordAudit(trx, {
+      entityType: "settings",
+      entityId: "settings",
+      actionType: "settings.update",
+      userId,
+      previousValue: canonicalJson(previous),
+      newValue: canonicalJson({ inactivityThresholdMs }),
+    });
+
+    return { inactivityThresholdMs };
+  });
+}
+
 // ---------------------------------------------------------------------------
 // R3 — PATCH /portal-config/identity
 // ---------------------------------------------------------------------------

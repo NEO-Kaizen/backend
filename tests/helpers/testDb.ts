@@ -84,7 +84,12 @@ export const testDb = knex({
 
 interface TestStatusTransitionOptions {
   source?: Knex | Knex.Transaction;
-  actionType?: "request.status_change" | "request.override_status_admin";
+  actionType?:
+    | "request.status_change"
+    | "request.override_status_admin"
+    | "request.status_override"
+    | "request.reopen"
+    | "request.triage";
   userId?: number | null;
 }
 

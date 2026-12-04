@@ -107,6 +107,18 @@ export async function updateSettingsAccess(
   });
 }
 
+export async function updateInactivityThreshold(
+  trx: Knex.Transaction,
+  inactivityThresholdMs: number,
+  actorUserId: number,
+): Promise<void> {
+  await trx("system_settings").where({ settings_id: 1 }).update({
+    inactivity_threshold_ms: inactivityThresholdMs,
+    updated_by: actorUserId,
+    updated_at: new Date().toISOString(),
+  });
+}
+
 export async function updateSettingsIdentity(
   trx: Knex.Transaction,
   fields: { platformName?: string; protocolMask?: string },

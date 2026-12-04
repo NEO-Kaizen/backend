@@ -9,6 +9,7 @@ import { portalAssetsPatchSchema } from "./portalConfig.schema.ts";
 import {
   updateAccessSchema,
   updateCategoriesSchema,
+  updateDashboardInactivityThresholdSchema,
   updateDuplicateDetectionSchema,
   updateIdentitySchema,
   updatePrioritizationWeightsSchema,
@@ -78,6 +79,22 @@ export const updateAccess = async (req: Request, res: Response): Promise<Respons
   }
 
   const response = await service.updateAccess(parsed.data.solicitationMode, actorUserId(req));
+  return res.status(200).json(response);
+};
+
+export const updateDashboardInactivityThreshold = async (
+  req: Request,
+  res: Response,
+): Promise<Response> => {
+  const parsed = updateDashboardInactivityThresholdSchema.safeParse(req.body);
+  if (!parsed.success) {
+    throw new AppError(formatZodIssues(parsed.error), 400);
+  }
+
+  const response = await service.updateDashboardInactivityThreshold(
+    parsed.data.inactivityThresholdMs,
+    actorUserId(req),
+  );
   return res.status(200).json(response);
 };
 

@@ -1,8 +1,10 @@
-import { ErrorResponse, ValidationErrorResponse } from "./common.ts";
+import { ErrorResponse, ValidationErrorResponse, AuthenticationErrorResponse } from "./common.ts";
 
 import {
   SessionProfileReference,
   AuthenticatedUser,
+  SessionInfo,
+  MeResponse,
   LoginRequest,
   LoginResponse,
   LogoutResponse,
@@ -82,7 +84,6 @@ import {
   MappingParticipantInput,
   MappingAssignee,
   MappingResponse,
-  MappingHistoryResponse,
   MappingPayload,
 } from "./queue.ts";
 
@@ -202,10 +203,13 @@ import {
 export const schemas = {
   ErrorResponse,
   ValidationErrorResponse,
+  AuthenticationErrorResponse,
 
   // Auth
   SessionProfileReference,
   AuthenticatedUser,
+  SessionInfo,
+  MeResponse,
   LoginRequest,
   LoginResponse,
   LogoutResponse,
@@ -289,7 +293,6 @@ export const schemas = {
   MappingParticipantInput,
   MappingAssignee,
   MappingResponse,
-  MappingHistoryResponse,
   MappingPayload,
 
   // Triage

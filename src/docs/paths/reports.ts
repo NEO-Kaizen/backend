@@ -6,7 +6,7 @@ import {
   sortByParam,
   sortOrderParam,
 } from "../components/parameters.ts";
-import { error, json } from "../components/responses.ts";
+import { error } from "../components/responses.ts";
 
 export default {
   "/reports/dashboard": {
@@ -14,8 +14,9 @@ export default {
       tags: ["Relatórios"],
       summary: "Relatório do dashboard",
       description:
-        "Agregados das solicitações para o dashboard gerencial. Exige `reports:read`. " +
-        "`open` = status não terminal; `closed` = terminal; `overdue` = aberta com prazo desejado vencido; `unassigned` = aberta sem responsável de triagem.",
+        "Indicadores e agregados legados das solicitações para o dashboard gerencial. Exige `reports:read`. " +
+        "Datas e agrupamentos usam UTC; `summary` ignora todos os filtros. `overdue` e métricas dependentes de SLA retornam null enquanto não houver suporte de SLA. " +
+        "Status históricos sem trilha reconstruível são informados em `operational.unreconstructableStatusAtStart` e `operational.unreconstructableStatusAtEnd`.",
       operationId: "getDashboard",
       security: [{ cookieAuth: [] }],
       parameters: [
@@ -23,15 +24,15 @@ export default {
           name: "from",
           in: "query",
           required: false,
-          description: "Data inicial de abertura (`yyyy-mm-dd`).",
           schema: { type: "string", format: "date" },
+          description: "Início inclusivo em UTC; não pode estar no futuro.",
         },
         {
           name: "to",
           in: "query",
           required: false,
-          description: "Data final de abertura (`yyyy-mm-dd`), inclusiva.",
           schema: { type: "string", format: "date" },
+          description: "Fim inclusivo em UTC.",
         },
         {
           name: "situation",
@@ -55,7 +56,6 @@ export default {
           name: "priorityId",
           in: "query",
           required: false,
-          description: "ID da prioridade ou `unassigned`.",
           schema: {
             oneOf: [
               { type: "integer", minimum: 1 },
@@ -65,10 +65,36 @@ export default {
         },
       ],
       responses: {
-        "200": { description: "Dados do dashboard.", ...json("DashboardResponse") },
-        "400": error("Filtro inválido ou intervalo invertido."),
-        "401": error("Sem sessão ou token inválido."),
-        "403": error("Sem `reports:read`."),
+        "200": {
+          description: "Dados do dashboard.",
+          headers: {
+            "Cache-Control": {
+              schema: { type: "string", example: "private, no-store" },
+            },
+          },
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/DashboardResponse" },
+            },
+          },
+        },
+        "400": error("Filtro inválido, data inicial futura ou intervalo invertido."),
+        "401": {
+          description: "Sem sessão ou token inválido.",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ErrorResponse" },
+            },
+          },
+        },
+        "403": {
+          description: "Sessão sem a permissão `reports:read`.",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ErrorResponse" },
+            },
+          },
+        },
       },
     },
   },

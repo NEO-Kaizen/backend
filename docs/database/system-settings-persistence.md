@@ -70,6 +70,7 @@ erDiagram
         varchar login_image_dark_url
         varchar favicon_light_url
         varchar favicon_dark_url
+        bigint inactivity_threshold_ms
         integer updated_by FK
         timestamptz created_at
         timestamptz updated_at
@@ -129,6 +130,7 @@ Possui exatamente uma linha (singleton via `PRIMARY KEY` + `CHECK
 | `favicon_light_url`                 | VARCHAR(500)                    | Não         | NULL permitido                             | URL/caminho do favicon (Aparência clara)                                            |
 | `favicon_dark_url`                  | VARCHAR(500)                    | Não         | NULL permitido                             | URL/caminho do favicon (Aparência escura)                                           |
 | `updated_by`                        | INTEGER                         | Não         | FK → `users.user_id`, `ON DELETE SET NULL` | Usuário/admin que alterou                                                           |
+| `inactivity_threshold_ms`           | BIGINT                          | Sim         | Default `432000000` (5 dias)               | Limite de inatividade para o indicador `operational.stale` do dashboard             |
 | `created_at`                        | TIMESTAMPTZ                     | Sim         | DEFAULT `CURRENT_TIMESTAMP`                | Criação do registro                                                                 |
 | `updated_at`                        | TIMESTAMPTZ                     | Não         | NULL até a primeira atualização            | Última atualização                                                                  |
 
@@ -337,6 +339,13 @@ singleton para serializar escritas administrativas concorrentes.
 > `GET /requests/:protocol`, sem restart. O TTL de 5min cobre apenas escritas
 > fora do processo. Comportamento por modo em
 > [`docs/rules/public-tracking.md`](../rules/public-tracking.md).
+
+`inactivity_threshold_ms` inicia em 432.000.000 ms (5 dias), valor ilustrado no
+contrato RF03. Somente `Administrador` pode alterá-lo por
+`PATCH /portal-config/inactivity-threshold`; a escrita atualiza `updated_by` e
+`updated_at` e registra `settings.update` na mesma transação. O valor é
+deliberadamente omitido do `GET /portal-config` público; gestores e
+administradores o leem em `GET /reports/dashboard`.
 
 ### Assets binários (multipart)
 

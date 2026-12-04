@@ -12,6 +12,7 @@ import {
   updateAccess,
   updateAssets,
   updateCategories,
+  updateDashboardInactivityThreshold,
   updateDuplicateDetection,
   updateIdentity,
   updatePrioritizationWeights,
@@ -32,6 +33,11 @@ portalConfigRoutes.use(authMiddleware);
 portalConfigRoutes.get("/sections", requireAnyPermission(PORTAL_SECTION_READ_KEYS), getSections);
 
 portalConfigRoutes.patch("/access", requirePermission("portal_setting:manage"), updateAccess);
+portalConfigRoutes.patch(
+  "/inactivity-threshold",
+  requirePermission("portal_setting:manage"),
+  updateDashboardInactivityThreshold,
+);
 portalConfigRoutes.patch("/identity", requirePermission("portal_setting:manage"), updateIdentity);
 portalConfigRoutes.patch("/theme", requirePermission("theme:manage"), updateTheme);
 // O gate vem antes do upload para não processar multipart de uma seção negada.
