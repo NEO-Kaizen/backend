@@ -114,6 +114,14 @@ import {
 } from "./internalNotes.ts";
 
 import {
+  ConversationAuthor,
+  ConversationMessage,
+  ConversationState,
+  ConversationResponse,
+  CreateConversationMessageRequest,
+} from "./conversation.ts";
+
+import {
   AuditActor,
   AuditHistorySummary,
   AuditHistoryListResponse,
@@ -304,6 +312,13 @@ export const schemas = {
   InternalNotesResponse,
   CreateInternalNoteRequest,
   MarkInternalNotesReadRequest,
+
+  // Conversa
+  ConversationAuthor,
+  ConversationMessage,
+  ConversationState,
+  ConversationResponse,
+  CreateConversationMessageRequest,
 
   // Audit history
   AuditActor,

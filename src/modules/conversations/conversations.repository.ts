@@ -1,0 +1,143 @@
+import type { Knex } from "knex";
+import db from "../../database/conection.ts";
+import { CURRENT_MAPPING_ASSIGNEE_JOIN } from "../../shared/access/currentMapping.ts";
+
+/**
+ * Contexto de linha da Conversa: solicitação, Responsável da triagem, designado
+ * do mapeamento corrente e cabeçalho da Conversa. A Conversa é 1:1, criada pelo
+ * banco para toda solicitação.
+ */
+export interface ConversationContextRow {
+  conversation_id: string;
+  request_id: string;
+  protocol: string;
+  requester_user_id: number | null;
+  requester_email: string | null;
+  responsible_user_id: number | null;
+  mapping_assignee_user_id: number | null;
+  status_is_terminal: boolean;
+  response_locked: boolean;
+}
+
+/** Mensagem com os dados mínimos de exibição do autor. */
+export interface ConversationMessageRow {
+  message_id: string;
+  content: string;
+  created_at: Date | string;
+  author_user_id: number;
+  author_name: string;
+  author_avatar_url: string | null;
+}
+
+type Source = Knex | Knex.Transaction;
+
+export async function findConversationContext(
+  protocol: string,
+  source: Source = db,
+): Promise<ConversationContextRow | null> {
+  const row = await source("requests")
+    .join("statuses", "statuses.status_id", "requests.status_id")
+    .join("requesters", "requesters.requester_id", "requests.requester_id")
+    .leftJoin(
+      "details_professional as triage_professional",
+      "triage_professional.professional_id",
+      "requests.professional_id",
+    )
+    .leftJoin("users as triage_user", "triage_user.user_id", "triage_professional.user_id")
+    .joinRaw(CURRENT_MAPPING_ASSIGNEE_JOIN)
+    .join("request_conversations as conversation", "conversation.request_id", "requests.request_id")
+    .where("requests.protocol", protocol.trim())
+    .first<ConversationContextRow>({
+      conversation_id: "conversation.conversation_id",
+      request_id: "requests.request_id",
+      protocol: "requests.protocol",
+      requester_user_id: "requests.requester_user_id",
+      requester_email: "requesters.corporate_email",
+      responsible_user_id: "triage_user.user_id",
+      mapping_assignee_user_id: "mapping_user.user_id",
+      status_is_terminal: "statuses.is_terminal",
+      response_locked: "conversation.response_locked",
+    });
+
+  return row ?? null;
+}
+
+function messageWithAuthor(source: Source) {
+  return source("conversation_messages as message").join(
+    "users as author",
+    "author.user_id",
+    "message.author_user_id",
+  );
+}
+
+const MESSAGE_COLUMNS = {
+  message_id: "message.message_id",
+  content: "message.content",
+  created_at: "message.created_at",
+  author_user_id: "author.user_id",
+  author_name: "author.full_name",
+  author_avatar_url: "author.avatar_url",
+} as const;
+
+/**
+ * Página de Mensagens anteriores ao cursor (ou a mais recente), do mais novo
+ * para o mais antigo. Busca `limit + 1` para saber se há página seguinte.
+ */
+export async function listConversationMessages(
+  conversationId: string,
+  beforeMessageId: string | undefined,
+  limit: number,
+  source: Source = db,
+): Promise<ConversationMessageRow[]> {
+  const query = messageWithAuthor(source)
+    .where("message.conversation_id", conversationId)
+    .orderBy("message.message_id", "desc")
+    .limit(limit + 1)
+    .select(MESSAGE_COLUMNS);
+
+  if (beforeMessageId !== undefined) {
+    query.where("message.message_id", "<", beforeMessageId);
+  }
+
+  return query;
+}
+
+export async function findConversationMessage(
+  messageId: string,
+  source: Source = db,
+): Promise<ConversationMessageRow | null> {
+  const row = await messageWithAuthor(source)
+    .where("message.message_id", messageId)
+    .first<ConversationMessageRow>(MESSAGE_COLUMNS);
+
+  return row ?? null;
+}
+
+export async function insertConversationMessage(
+  trx: Knex.Transaction,
+  input: {
+    conversationId: string;
+    authorUserId: number;
+    content: string;
+  },
+): Promise<ConversationMessageRow> {
+  const [inserted] = await trx("conversation_messages")
+    .insert({
+      conversation_id: input.conversationId,
+      author_user_id: input.authorUserId,
+      content: input.content,
+    })
+    .returning("message_id");
+
+  const messageId = (inserted as { message_id: string | number } | undefined)?.message_id;
+  if (messageId === undefined) {
+    throw new Error("Não foi possível persistir a Mensagem da Conversa.");
+  }
+
+  const message = await findConversationMessage(String(messageId), trx);
+  if (!message) {
+    throw new Error("Mensagem da Conversa não encontrada após a criação.");
+  }
+
+  return message;
+}

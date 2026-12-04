@@ -37,7 +37,9 @@ O domínio de solicitações é composto por estas tabelas:
 - `mapping_participants`: participantes internos ou externos de um mapeamento;
 - `triages`: histórico versionado de triagens;
 - `request_internal_notes`: observações internas imutáveis;
-- `request_internal_note_read_states`: checkpoint de leitura por usuário.
+- `request_internal_note_read_states`: checkpoint de leitura por usuário;
+- `request_conversations`: cabeçalho 1:1 da Conversa (estado da resposta);
+- `conversation_messages`: Mensagens da Conversa.
 
 Tabelas fora deste domínio: `profiles`, `users`, `audit_history`,
 `prioritization_evaluations`, `criteria`, `system_themes` e `system_settings`.
@@ -69,6 +71,9 @@ erDiagram
     USERS ||--o{ REQUEST_INTERNAL_NOTES : authors
     REQUESTS ||--o{ REQUEST_INTERNAL_NOTE_READ_STATES : tracks
     USERS ||--o{ REQUEST_INTERNAL_NOTE_READ_STATES : reads
+    REQUESTS ||--o| REQUEST_CONVERSATIONS : has
+    REQUEST_CONVERSATIONS ||--o{ CONVERSATION_MESSAGES : contains
+    USERS ||--o{ CONVERSATION_MESSAGES : authors
 ```
 
 `PK` = Primary Key; `FK` = Foreign Key; `UK` = Unique Key.
@@ -552,6 +557,44 @@ Checkpoint de leitura por usuário (uma linha por solicitação/usuário).
 - PK `pk_request_internal_note_read_states` (`request_id`, `user_id`).
 - FK `fk_internal_note_read_states_request_note` (`request_id`,
   `last_read_note_id`) → `request_internal_notes` (RESTRICT).
+
+## Tabelas da Conversa (RF21)
+
+A Conversa é única por solicitação (1:1) e nasce bloqueada e vazia. O banco
+cria a linha de cabeçalho para toda solicitação — backfill das existentes e
+trigger `trg_requests_create_conversation` para as novas —, de modo que a
+ausência da Conversa é uma inconsistência, não um estado válido.
+
+### `request_conversations`
+
+| Campo                          | Tipo        | Obrigatório | Restrição / Default         | Finalidade                        |
+| ------------------------------ | ----------- | ----------- | --------------------------- | --------------------------------- |
+| `conversation_id`              | BIGSERIAL   | Sim         | PK                          | Identificador                     |
+| `request_id`                   | BIGINT      | Sim         | FK `requests` (CASCADE); UK | Solicitação (1:1)                 |
+| `response_locked`              | BOOLEAN     | Sim         | DEFAULT `TRUE`              | Resposta do Solicitante bloqueada |
+| `response_unlocked_at`         | TIMESTAMPTZ | Não         | NULL permitido              | Momento da última liberação       |
+| `response_unlocked_by_user_id` | INTEGER     | Não         | FK `users` (SET NULL)       | Ator da última liberação          |
+| `created_at`                   | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP` | Criação                           |
+| `updated_at`                   | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP` | Última alteração do cabeçalho     |
+
+- UK `uk_request_conversations_request` (`request_id`) garante a relação 1:1.
+- `ON DELETE CASCADE` acompanha a remoção da solicitação (as Mensagens também
+  caem), sem apagar a Auditoria, que guarda o evento e o snapshot.
+
+### `conversation_messages`
+
+| Campo             | Tipo        | Obrigatório | Restrição / Default                  | Finalidade        |
+| ----------------- | ----------- | ----------- | ------------------------------------ | ----------------- |
+| `message_id`      | BIGSERIAL   | Sim         | PK                                   | Identificador     |
+| `conversation_id` | BIGINT      | Sim         | FK `request_conversations` (CASCADE) | Conversa          |
+| `author_user_id`  | INTEGER     | Sim         | FK `users` (RESTRICT)                | Autor da Mensagem |
+| `content`         | TEXT        | Sim         | CHECK 1..2000 (após `btrim`)         | Texto simples     |
+| `created_at`      | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`          | Criação           |
+
+- `idx_conversation_messages_history` (`conversation_id`, `message_id`) atende a
+  paginação por cursor.
+- A edição/exclusão lógica e os anexos entram nas issues #248 e #249; esta
+  migration entrega apenas o núcleo de texto do #246.
 
 ## Protocolo
 

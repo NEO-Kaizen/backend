@@ -1,0 +1,52 @@
+import type { Request, Response } from "express";
+import { permissionActorFromRequest } from "../../shared/access/requestAccess.ts";
+import { AppError } from "../../shared/errors/AppError.ts";
+import { formatZodIssues } from "../../shared/validation/zodErrors.ts";
+import {
+  createConversationMessageSchema,
+  listConversationQuerySchema,
+  protocolParamsSchema,
+} from "./conversations.schema.ts";
+import * as service from "./conversations.service.ts";
+
+function protocolFromRequest(req: Request): string {
+  const parsed = protocolParamsSchema.safeParse(req.params);
+  if (!parsed.success) {
+    throw new AppError(formatZodIssues(parsed.error, "params"), 400);
+  }
+  return parsed.data.protocol;
+}
+
+export async function getConversation(req: Request, res: Response): Promise<Response> {
+  const protocol = protocolFromRequest(req);
+  const query = listConversationQuerySchema.safeParse(req.query);
+  if (!query.success) {
+    throw new AppError(formatZodIssues(query.error, "query"), 400);
+  }
+
+  const result = await service.getConversation(
+    protocol,
+    permissionActorFromRequest(req),
+    req.ip,
+    query.data,
+  );
+
+  return res.status(200).json(result);
+}
+
+export async function createConversationMessage(req: Request, res: Response): Promise<Response> {
+  const protocol = protocolFromRequest(req);
+  const body = createConversationMessageSchema.safeParse(req.body);
+  if (!body.success) {
+    throw new AppError(formatZodIssues(body.error, "body"), 400);
+  }
+
+  const message = await service.createResponsibleMessage(
+    protocol,
+    body.data.content,
+    permissionActorFromRequest(req),
+    req.ip,
+  );
+
+  return res.status(201).json(message);
+}
