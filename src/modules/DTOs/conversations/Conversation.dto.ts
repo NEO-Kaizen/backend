@@ -30,8 +30,3 @@ export interface ConversationResponseDTO {
   items: ConversationMessageDTO[];
   nextCursor: string | null;
 }
-
-/** Corpo de `POST /requests/{protocol}/conversation/messages`. */
-export interface CreateConversationMessageDTO {
-  content: string;
-}

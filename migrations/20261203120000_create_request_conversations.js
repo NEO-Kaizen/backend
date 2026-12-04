@@ -111,9 +111,17 @@ export async function down(knex) {
 
   if (total > 0) {
     throw new Error(
-      "Não é possível remover as entidades de auditoria da Conversa que já possuem eventos.",
+      "Não é possível remover as entidades de auditoria da Conversa que já possuem eventos. " +
+        "Reverta ou remova esses eventos antes de desfazer esta migration.",
     );
   }
+
+  // Remove os grants de conversation:read/write gravados pela seed 014, de modo
+  // que o rollback do código não quebre buildEffectivePermissions ao encontrar
+  // chaves fora do catálogo antigo. Idempotente: ignora linhas ausentes.
+  await knex("profile_permissions")
+    .whereIn("permission_key", ["conversation:read", "conversation:write"])
+    .del();
 
   await knex.raw("DROP TRIGGER IF EXISTS trg_requests_create_conversation ON requests");
   await knex.raw("DROP FUNCTION IF EXISTS create_request_conversation()");

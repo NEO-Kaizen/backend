@@ -74,12 +74,15 @@ export const ConversationResponse = {
 export const CreateConversationMessageRequest = {
   type: "object",
   required: ["content"],
+  additionalProperties: false,
   properties: {
     content: {
       type: "string",
       minLength: 1,
       maxLength: 2000,
-      description: "Texto simples, não vazio, com até 2.000 caracteres.",
+      description:
+        "Texto simples, não vazio, com até 2.000 caracteres. " +
+        "Espaços nas bordas são removidos antes da validação (whitespace-only é recusado).",
       example: "Bom dia! Podemos agendar o mapeamento?",
     },
   },

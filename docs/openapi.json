@@ -2088,12 +2088,13 @@
       "CreateConversationMessageRequest": {
         "type": "object",
         "required": ["content"],
+        "additionalProperties": false,
         "properties": {
           "content": {
             "type": "string",
             "minLength": 1,
             "maxLength": 2000,
-            "description": "Texto simples, não vazio, com até 2.000 caracteres.",
+            "description": "Texto simples, não vazio, com até 2.000 caracteres. Espaços nas bordas são removidos antes da validação (whitespace-only é recusado).",
             "example": "Bom dia! Podemos agendar o mapeamento?"
           }
         }
@@ -3156,7 +3157,7 @@
         "properties": {
           "permissions": {
             "type": "array",
-            "description": "As 37 chaves na ordem de referência da matriz de Perfil.",
+            "description": "As 39 chaves na ordem de referência da matriz de Perfil.",
             "items": { "$ref": "#/components/schemas/ProfilePermissionCatalogEntry" }
           },
           "assignabilityPredicates": {
@@ -5136,7 +5137,7 @@
       "get": {
         "tags": ["Perfis"],
         "summary": "Catálogo de chaves do editor de perfis",
-        "description": "Devolve as 37 chaves na ordem de referência (tipo, vínculos permitidos, dependências) e os predicados de Atribuibilidade das flags.",
+        "description": "Devolve as 39 chaves na ordem de referência (tipo, vínculos permitidos, dependências) e os predicados de Atribuibilidade das flags.",
         "operationId": "getProfileKeyCatalog",
         "security": [{ "cookieAuth": [] }],
         "responses": {

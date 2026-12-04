@@ -57,7 +57,6 @@ export const createConversationMessageSchema = z
   .strict();
 
 export type ListConversationQuery = z.infer<typeof listConversationQuerySchema>;
-export type CreateConversationMessageInput = z.infer<typeof createConversationMessageSchema>;
 
 /** Codifica o cursor opaco a partir da Mensagem mais antiga de uma página. */
 export function encodeConversationCursor(messageId: string): string {

@@ -56,6 +56,23 @@ function canWrite(context: repository.ConversationContextRow, actor: PermissionA
   return hasAnyResponsibleCustody(actor, "conversation:write", responsibleUserIds(context));
 }
 
+/**
+ * Valida os pré-requisitos de escrita dentro da transação: custódia,
+ * designação do Responsável e solicitação não terminal. Lança 404 para
+ * ausência de custódia (anti-enumeração) e 409 para designação/terminal.
+ */
+function assertWritable(context: repository.ConversationContextRow, actor: PermissionActor): void {
+  if (!canWrite(context, actor)) {
+    throw new AppError("Solicitação não encontrada", 404, "request_not_found");
+  }
+  if (!hasDesignatedResponsible(context)) {
+    throw new AppError(AWAITING_RESPONSIBLE_MESSAGE, 409, "conversation_awaiting_responsible");
+  }
+  if (context.status_is_terminal) {
+    throw new AppError(TERMINAL_CONVERSATION_MESSAGE, 409, "conversation_read_only");
+  }
+}
+
 async function requireReadableConversation(
   protocol: string,
   actor: PermissionActor,
@@ -156,51 +173,37 @@ export async function createResponsibleMessage(
   actor: PermissionActor,
   ipAddress: string | undefined,
 ): Promise<ConversationMessageDTO> {
-  const preview = await repository.findConversationContext(protocol);
+  const context = await repository.findConversationContext(protocol);
 
-  if (!preview) {
+  if (!context) {
     return denyRequestAccess(protocol, actor.id, ipAddress, "conversation:write sem solicitação");
   }
 
-  if (!canWrite(preview, actor)) {
+  if (!canWrite(context, actor)) {
     return denyRequestAccess(protocol, actor.id, ipAddress, "conversation:write sem custódia", [
       "conversation:write",
     ]);
   }
 
-  if (!hasDesignatedResponsible(preview)) {
-    throw new AppError(AWAITING_RESPONSIBLE_MESSAGE, 409, "conversation_awaiting_responsible");
-  }
-
-  if (preview.status_is_terminal) {
-    throw new AppError(TERMINAL_CONVERSATION_MESSAGE, 409, "conversation_read_only");
-  }
+  assertWritable(context, actor);
 
   const created = await db.transaction(async (trx): Promise<repository.ConversationMessageRow> => {
-    const locked = await lockRequestForWrite(trx, preview.request_id);
+    const locked = await lockRequestForWrite(trx, context.request_id);
     if (!locked) {
       throw new AppError("Solicitação não encontrada", 404, "request_not_found");
     }
 
-    const context = await repository.findConversationContext(protocol, trx);
-    if (!context) {
+    const reloaded = await repository.findConversationContext(protocol, trx);
+    if (!reloaded) {
       throw new AppError("Solicitação não encontrada", 404, "request_not_found");
     }
 
     // Revalida dentro da transação: designação, custódia e Status podem ter
     // mudado entre a leitura e o lock da linha.
-    if (!canWrite(context, actor)) {
-      throw new AppError("Solicitação não encontrada", 404, "request_not_found");
-    }
-    if (!hasDesignatedResponsible(context)) {
-      throw new AppError(AWAITING_RESPONSIBLE_MESSAGE, 409, "conversation_awaiting_responsible");
-    }
-    if (context.status_is_terminal) {
-      throw new AppError(TERMINAL_CONVERSATION_MESSAGE, 409, "conversation_read_only");
-    }
+    assertWritable(reloaded, actor);
 
     const message = await repository.insertConversationMessage(trx, {
-      conversationId: context.conversation_id,
+      conversationId: reloaded.conversation_id,
       authorUserId: actor.id,
       content,
     });
@@ -220,5 +223,5 @@ export async function createResponsibleMessage(
     return message;
   });
 
-  return toMessage(preview, created);
+  return toMessage(context, created);
 }
