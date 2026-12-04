@@ -13,57 +13,94 @@
  * @param {import("knex").Knex} knex
  */
 export async function up(knex) {
-  await knex.schema.createTable("request_conversations", (table) => {
-    table.bigIncrements("conversation_id");
-    table
-      .bigInteger("request_id")
-      .notNullable()
-      .references("request_id")
-      .inTable("requests")
-      .onDelete("CASCADE");
-    table.boolean("response_locked").notNullable().defaultTo(true);
-    table.timestamp("response_unlocked_at", { useTz: true });
-    table
-      .integer("response_unlocked_by_user_id")
-      .references("user_id")
-      .inTable("users")
-      .onDelete("SET NULL");
-    table.timestamp("created_at", { useTz: true }).notNullable().defaultTo(knex.fn.now());
-    table.timestamp("updated_at", { useTz: true }).notNullable().defaultTo(knex.fn.now());
+  await knex.schema.createTable(
+    "request_conversations",
+    { ifNotExists: true },
+    (table) => {
+      table.bigIncrements("conversation_id");
+      table
+        .bigInteger("request_id")
+        .notNullable()
+        .references("request_id")
+        .inTable("requests")
+        .onDelete("CASCADE");
+      table.boolean("response_locked").notNullable().defaultTo(true);
+      table.timestamp("response_unlocked_at", { useTz: true });
+      table
+        .integer("response_unlocked_by_user_id")
+        .references("user_id")
+        .inTable("users")
+        .onDelete("SET NULL");
+      table.timestamp("created_at", { useTz: true }).notNullable().defaultTo(knex.fn.now());
+      table.timestamp("updated_at", { useTz: true }).notNullable().defaultTo(knex.fn.now());
 
-    table.unique(["request_id"], { indexName: "uk_request_conversations_request" });
-  });
+      table.unique(["request_id"], { indexName: "uk_request_conversations_request" });
+    }
+  );
 
-  await knex.schema.createTable("conversation_messages", (table) => {
-    table.bigIncrements("message_id");
-    table
-      .bigInteger("conversation_id")
-      .notNullable()
-      .references("conversation_id")
-      .inTable("request_conversations")
-      .onDelete("CASCADE");
-    table
-      .integer("author_user_id")
-      .notNullable()
-      .references("user_id")
-      .inTable("users")
-      .onDelete("RESTRICT");
-    table
-      .enum("author_kind", ["responsible", "requester"], {
-        useNative: true,
-        enumName: "conversation_message_author_kind",
-      })
-      .notNullable();
-    table.text("content").notNullable();
-    table.timestamp("created_at", { useTz: true }).notNullable().defaultTo(knex.fn.now());
+  await knex.schema.createTable(
+    "conversation_messages",
+    { ifNotExists: true },
+    (table) => {
+      table.bigIncrements("message_id");
+      table
+        .bigInteger("conversation_id")
+        .notNullable()
+        .references("conversation_id")
+        .inTable("request_conversations")
+        .onDelete("CASCADE");
+      table
+        .integer("author_user_id")
+        .notNullable()
+        .references("user_id")
+        .inTable("users")
+        .onDelete("RESTRICT");
+      table.text("content").notNullable();
+      table.timestamp("created_at", { useTz: true }).notNullable().defaultTo(knex.fn.now());
 
-    table.index(["conversation_id", "message_id"], "idx_conversation_messages_history");
-  });
+      table.index(["conversation_id", "message_id"], "idx_conversation_messages_history");
+    }
+  );
 
+  // Cria o enum de forma idempotente: o Knex não suporta CREATE TYPE IF NOT EXISTS,
+  // então usamos um bloco DO para evitar falha quando a migration é reexecutada.
   await knex.raw(`
-    ALTER TABLE conversation_messages
-      ADD CONSTRAINT ck_conversation_messages_content
-      CHECK (char_length(btrim(content)) BETWEEN 1 AND 2000)
+    DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'conversation_message_author_kind') THEN
+        CREATE TYPE "conversation_message_author_kind" AS ENUM ('responsible', 'requester');
+      END IF;
+    END $$;
+  `);
+
+  // Adiciona a coluna author_kind de forma idempotente (a tabela pode já existir
+  // de uma execução anterior que falhou antes desta coluna).
+  await knex.raw(`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'conversation_messages' AND column_name = 'author_kind'
+      ) THEN
+        ALTER TABLE conversation_messages
+          ADD COLUMN author_kind "conversation_message_author_kind" NOT NULL;
+      END IF;
+    END $$;
+  `);
+
+  // Adiciona a constraint de conteúdo de forma idempotente.
+  await knex.raw(`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ck_conversation_messages_content'
+      ) THEN
+        ALTER TABLE conversation_messages
+          ADD CONSTRAINT ck_conversation_messages_content
+          CHECK (char_length(btrim(content)) BETWEEN 1 AND 2000);
+      END IF;
+    END $$;
   `);
 
   // Conversas das solicitações anteriores a esta migration.
@@ -75,7 +112,7 @@ export async function up(knex) {
 
   // Toda solicitação nova nasce com a Conversa bloqueada.
   await knex.raw(`
-    CREATE FUNCTION create_request_conversation()
+    CREATE OR REPLACE FUNCTION create_request_conversation()
     RETURNS trigger
     LANGUAGE plpgsql
     AS $$
@@ -88,10 +125,18 @@ export async function up(knex) {
     $$
   `);
   await knex.raw(`
-    CREATE TRIGGER trg_requests_create_conversation
-    AFTER INSERT ON requests
-    FOR EACH ROW
-    EXECUTE FUNCTION create_request_conversation()
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_trigger
+        WHERE tgname = 'trg_requests_create_conversation'
+      ) THEN
+        CREATE TRIGGER trg_requests_create_conversation
+        AFTER INSERT ON requests
+        FOR EACH ROW
+        EXECUTE FUNCTION create_request_conversation();
+      END IF;
+    END $$;
   `);
 
   await knex.raw('ALTER TABLE "audit_history" DROP CONSTRAINT "chk_audit_history_entity_type"');
@@ -133,6 +178,16 @@ export async function down(knex) {
   await knex.raw("DROP FUNCTION IF EXISTS create_request_conversation()");
   await knex.schema.dropTable("conversation_messages");
   await knex.schema.dropTable("request_conversations");
+
+  // Remove o tipo enum de conversação (órfão após dropar as tabelas).
+  await knex.raw(`
+    DO $$
+    BEGIN
+      IF EXISTS (SELECT 1 FROM pg_type WHERE typname = 'conversation_message_author_kind') THEN
+        DROP TYPE "conversation_message_author_kind";
+      END IF;
+    END $$;
+  `);
 
   await knex.raw('ALTER TABLE "audit_history" DROP CONSTRAINT "chk_audit_history_entity_type"');
   await knex.raw(`
