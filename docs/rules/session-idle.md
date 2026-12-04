@@ -33,10 +33,14 @@ expressa.
 
 ## O que renova
 
-- Toda requisição autenticada renova por padrão.
-- **Não renovam**: as leituras de notificações — listagem, contador de não
-  lidas e stream SSE. Elas continuam validando a sessão e respondem
-  `401 session_expired` quando a janela já venceu, mas não deslocam o prazo.
+- As requisições de domínio autenticadas renovam por padrão.
+- `GET /auth/me` é **passivo**: publica a janela vigente sem deslocá-la. Um
+  cliente que consulta a sessão em navegação ou polling não mantém a sessão
+  viva.
+- **Não renovam**: a consulta `/auth/me` e as leituras de notificações —
+  listagem, contador de não lidas e stream SSE. Elas continuam validando a
+  sessão e respondem `401 session_expired` quando a janela já venceu, mas não
+  deslocam o prazo.
 - Requisições recusadas (conta inativa, token revogado, troca de senha
   pendente) não renovam.
 - `POST /auth/session/touch` existe para o frontend registrar atividade do

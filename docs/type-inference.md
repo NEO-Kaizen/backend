@@ -6,8 +6,8 @@
 
 - Arquivos-fonte analisados: **211**.
 - Tipos nomeados: **414** — 286 interfaces, 125 aliases `type`, 3 classes e 0 enums.
-- Declarações sem anotação explícita: **2505** — 1828 variáveis, 332 parâmetros e 345 retornos de funções/métodos.
-- Declarações com tipo efetivo `any` detectado pelo checker: **51**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
+- Declarações sem anotação explícita: **2502** — 1825 variáveis, 332 parâmetros e 345 retornos de funções/métodos.
+- Declarações com tipo efetivo `any` detectado pelo checker: **49**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **163**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
@@ -190,7 +190,7 @@ export class StatusTimeHistoryDivergenceError extends Error {
 
 ### [src/modules/auth/auth.controller.ts](../src/modules/auth/auth.controller.ts)
 
-#### L29 — interface SessionSubject
+#### L30 — interface SessionSubject
 
 ```ts
 interface SessionSubject {
@@ -256,7 +256,7 @@ export interface SessionUserWithPermissions extends SessionUserResult {
 
 ### [src/modules/auth/auth.session.ts](../src/modules/auth/auth.session.ts)
 
-#### L19 — interface SessionActivityEntry
+#### L18 — interface SessionActivityEntry
 
 ```ts
 interface SessionActivityEntry {
@@ -3227,7 +3227,7 @@ export class ValidationError extends AppError {
 
 ### [src/shared/middleware/auth.ts](../src/shared/middleware/auth.ts)
 
-#### L13 — interface AuthMiddlewareOptions
+#### L11 — interface AuthMiddlewareOptions
 
 ```ts
 export interface AuthMiddlewareOptions {
@@ -3239,7 +3239,7 @@ export interface AuthMiddlewareOptions {
 }
 ```
 
-#### L21 — alias AuthMiddleware
+#### L19 — alias AuthMiddleware
 
 ```ts
 export type AuthMiddleware = (req: Request, res: Response, next: NextFunction) => Promise<void>;
@@ -5295,25 +5295,25 @@ interface GroupedIssues {
 
 ### [src/modules/auth/auth.controller.ts](../src/modules/auth/auth.controller.ts)
 
-- L38 — variável: `sessionId`
-- L39 — variável: `token`
-- L52 — retorno da função: `<anônima>()`
-- L52 — variável: `logout`
-- L53 — variável: `token`
-- L67 — retorno da função: `<anônima>()`
-- L67 — variável: `authenticate`
-- L68 — variável: `parsed`
-- L74 — variável: `foundUser`
-- L105 — retorno da função: `<anônima>()`
-- L105 — variável: `me`
-- L106 — variável: `userId`
-- L107 — variável: `sessionUser`
-- L124 — variável: `touchSession`
-- L128 — retorno da função: `<anônima>()`
-- L128 — variável: `changePassword`
-- L129 — variável: `parsed`
-- L135 — variável: `userId`
-- L136 — variável: `updated`
+- L39 — variável: `sessionId`
+- L40 — variável: `token`
+- L53 — retorno da função: `<anônima>()`
+- L53 — variável: `logout`
+- L59 — variável: `error`
+- L72 — retorno da função: `<anônima>()`
+- L72 — variável: `authenticate`
+- L73 — variável: `parsed`
+- L79 — variável: `foundUser`
+- L110 — retorno da função: `<anônima>()`
+- L110 — variável: `me`
+- L111 — variável: `userId`
+- L112 — variável: `sessionUser`
+- L129 — variável: `touchSession`
+- L133 — retorno da função: `<anônima>()`
+- L133 — variável: `changePassword`
+- L134 — variável: `parsed`
+- L140 — variável: `userId`
+- L141 — variável: `updated`
 
 ### [src/modules/auth/auth.cookie.ts](../src/modules/auth/auth.cookie.ts)
 
@@ -5361,18 +5361,17 @@ interface GroupedIssues {
 
 ### [src/modules/auth/auth.session.ts](../src/modules/auth/auth.session.ts)
 
-- L5 — variável: `IDLE_TIMEOUT_MS`
-- L13 — variável: `JWT_LIFETIME_MS`
-- L17 — variável: `TOMBSTONE_RETENTION_MS`
-- L32 — variável: `activityBySession`
-- L52 — variável: `[sessionId, entry]`
-- L60 — parâmetro: `now`
-- L70 — parâmetro: `now`
-- L71 — variável: `entry`
-- L72 — variável: `lastActivityAt`
-- L86 — parâmetro: `now`
-- L87 — variável: `entry`
-- L88 — variável: `lastActivityAt`
+- L4 — variável: `IDLE_TIMEOUT_MS`
+- L12 — variável: `JWT_LIFETIME_MS`
+- L16 — variável: `TOMBSTONE_RETENTION_MS`
+- L31 — variável: `activityBySession`
+- L47 — variável: `[sessionId, entry]`
+- L55 — parâmetro: `now`
+- L62 — variável: `entry`
+- L63 — variável: `lastActivityAt`
+- L72 — parâmetro: `now`
+- L85 — parâmetro: `now`
+- L86 — variável: `lastActivityAt`
 
 ### [src/modules/DTOs/users/UpdateProfileRequest.dto.ts](../src/modules/DTOs/users/UpdateProfileRequest.dto.ts)
 
@@ -7425,19 +7424,17 @@ interface GroupedIssues {
 
 ### [src/shared/middleware/auth.ts](../src/shared/middleware/auth.ts)
 
-- L10 — variável: `{ JsonWebTokenError, NotBeforeError, TokenExpiredError }`
-- L11 — variável: `COOKIE_NAME`
-- L44 — variável: `shouldRenewSessionActivity`
-- L51 — variável: `token`
-- L61 — variável: `userState`
-- L73 — variável: `scope`
-- L80 — variável: `isPendingChangeAllowedRoute`
-- L92 — variável: `tokenPasswordChangedAt`
-- L93 — variável: `currentPasswordChangedAt`
-- L103 — variável: `sessionInfo`
-- L134 — variável: `error`
-- L148 — variável: `authMiddleware`
-- L151 — variável: `nonRenewingAuthMiddleware`
+- L9 — variável: `COOKIE_NAME`
+- L42 — variável: `shouldRenewSessionActivity`
+- L59 — variável: `userState`
+- L71 — variável: `scope`
+- L78 — variável: `isPendingChangeAllowedRoute`
+- L90 — variável: `tokenPasswordChangedAt`
+- L91 — variável: `currentPasswordChangedAt`
+- L101 — variável: `sessionInfo`
+- L132 — variável: `error`
+- L138 — variável: `authMiddleware`
+- L141 — variável: `nonRenewingAuthMiddleware`
 
 ### [src/shared/middleware/dualAuth.ts](../src/shared/middleware/dualAuth.ts)
 
@@ -7734,8 +7731,8 @@ interface GroupedIssues {
 - L23 — variável: `secret`
 - L24 — variável: `expiresIn`
 - L34 — variável: `secret`
-- L40 — variável: `decoded`
-- L54 — variável: `scope`
+- L52 — variável: `payload`
+- L66 — variável: `scope`
 
 ### [src/shared/utils/passwordHandler.ts](../src/shared/utils/passwordHandler.ts)
 
@@ -7814,10 +7811,6 @@ interface GroupedIssues {
 - L111 — variável: `key`
 
 ## 3. Declarações com tipo efetivo `any`
-
-### [src/modules/auth/auth.controller.ts](../src/modules/auth/auth.controller.ts)
-
-- L53 — variável: `token`
 
 ### [src/modules/auth/auth.repository.ts](../src/modules/auth/auth.repository.ts)
 
@@ -7910,10 +7903,6 @@ interface GroupedIssues {
 
 - L136 — variável: `row`
 - L170 — variável: `row`
-
-### [src/shared/middleware/auth.ts](../src/shared/middleware/auth.ts)
-
-- L51 — variável: `token`
 
 ### [src/shared/middleware/upload.ts](../src/shared/middleware/upload.ts)
 

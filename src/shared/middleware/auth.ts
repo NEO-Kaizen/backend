@@ -1,4 +1,3 @@
-import jwt from "jsonwebtoken";
 import type { NextFunction, Request, Response } from "express";
 import { AppError } from "../errors/AppError.ts";
 import { verifyToken, type TokenPayload } from "../utils/jwtUtil.ts";
@@ -7,7 +6,6 @@ import { getCachedAuthState } from "../../modules/auth/auth.cache.ts";
 import { clearSessionCookie } from "../../modules/auth/auth.cookie.ts";
 import { peekSessionActivity, renewSessionActivity } from "../../modules/auth/auth.session.ts";
 
-const { JsonWebTokenError, NotBeforeError, TokenExpiredError } = jwt;
 const COOKIE_NAME = Config.COOKIE_NAME;
 
 export interface AuthMiddlewareOptions {
@@ -48,15 +46,15 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions = {}): AuthM
     res: Response,
     next: NextFunction,
   ): Promise<void> {
-    const token = req.cookies?.[COOKIE_NAME];
+    const rawToken: unknown = req.cookies?.[COOKIE_NAME];
 
-    if (!token) {
+    if (typeof rawToken !== "string" || rawToken.length === 0) {
       next(buildUnauthenticatedError("Token não fornecido"));
       return;
     }
 
     try {
-      const payload: TokenPayload = verifyToken(token);
+      const payload: TokenPayload = verifyToken(rawToken);
 
       const userState = await getCachedAuthState(Number(payload.id));
 
@@ -132,14 +130,6 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions = {}): AuthM
 
       next();
     } catch (error) {
-      if (
-        error instanceof TokenExpiredError ||
-        error instanceof JsonWebTokenError ||
-        error instanceof NotBeforeError
-      ) {
-        next(buildUnauthenticatedError("Token inválido ou expirado"));
-        return;
-      }
       next(error);
     }
   };

@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { randomUUID } from "node:crypto";
 import * as authService from "./auth.service.ts";
 import { generateToken, verifyToken, type TokenScope } from "../../shared/utils/jwtUtil.ts";
 import Config from "../../configs.ts";
@@ -6,7 +7,7 @@ import { AppError } from "../../shared/errors/AppError.ts";
 import { formatZodIssues } from "../../shared/validation/zodErrors.ts";
 import { changePasswordSchema, loginSchema } from "./auth.schema.ts";
 import { clearSessionCookie, SESSION_COOKIE_OPTIONS } from "./auth.cookie.ts";
-import { createSessionId, endSession, registerSession } from "./auth.session.ts";
+import { endSession, registerSession } from "./auth.session.ts";
 import type { LoginResponseDTO } from "../DTOs/auth/LoginResponse.dto.ts";
 import type { MeResponseDTO } from "../DTOs/auth/MeResponse.dto.ts";
 import type { ChangePasswordResponseDTO } from "../DTOs/auth/ChangePasswordResponse.dto.ts";
@@ -35,7 +36,7 @@ interface SessionSubject {
 
 /** Emite o JWT, define o cookie e registra a janela de inatividade. */
 function issueSession(res: Response, subject: SessionSubject, scope: TokenScope): void {
-  const sessionId = createSessionId();
+  const sessionId = randomUUID();
   const token = generateToken({
     id: subject.id,
     name: subject.name,
@@ -50,13 +51,17 @@ function issueSession(res: Response, subject: SessionSubject, scope: TokenScope)
 }
 
 export const logout = (req: Request, res: Response) => {
-  const token = req.cookies?.[Config.COOKIE_NAME];
+  const rawToken: unknown = req.cookies?.[Config.COOKIE_NAME];
 
-  if (token) {
+  if (typeof rawToken === "string" && rawToken.length > 0) {
     try {
-      endSession(verifyToken(token).sid);
-    } catch {
-      // Logout é idempotente: token inválido não impede limpar o cookie.
+      endSession(verifyToken(rawToken).sid);
+    } catch (error) {
+      // Logout é idempotente: token inválido/expirado não impede limpar o
+      // cookie. Qualquer erro que não seja de autenticação sobe.
+      if (!(error instanceof AppError && error.statusCode === 401)) {
+        throw error;
+      }
     }
   }
 

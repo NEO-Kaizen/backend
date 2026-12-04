@@ -37,28 +37,40 @@ export function verifyToken(token: string): TokenPayload {
     throw new Error("Variável de ambiente JWT_SECRET não está definida");
   }
 
-  const decoded = verify(token, secret) as unknown as TokenPayload;
+  let decoded: unknown;
+
+  try {
+    decoded = verify(token, secret);
+  } catch {
+    throw new AppError("Token inválido ou expirado", 401, "unauthenticated");
+  }
+
+  if (typeof decoded !== "object" || decoded === null) {
+    throw new AppError("Token inválido", 401, "unauthenticated");
+  }
+
+  const payload = decoded as Record<string, unknown>;
 
   if (
-    typeof decoded.id !== "string" ||
-    typeof decoded.name !== "string" ||
-    typeof decoded.email !== "string" ||
-    typeof decoded.password_changed_at !== "number" ||
-    Number.isNaN(decoded.password_changed_at) ||
-    typeof decoded.sid !== "string" ||
-    decoded.sid.trim().length === 0
+    typeof payload.id !== "string" ||
+    typeof payload.name !== "string" ||
+    typeof payload.email !== "string" ||
+    typeof payload.password_changed_at !== "number" ||
+    Number.isNaN(payload.password_changed_at) ||
+    typeof payload.sid !== "string" ||
+    payload.sid.trim().length === 0
   ) {
     throw new AppError("Token inválido", 401, "unauthenticated");
   }
 
-  const scope = decoded.scope === "change_password" ? "change_password" : "session";
+  const scope = payload.scope === "change_password" ? "change_password" : "session";
 
   return {
-    id: decoded.id,
-    name: decoded.name,
-    email: decoded.email,
-    password_changed_at: decoded.password_changed_at,
-    sid: decoded.sid,
+    id: payload.id,
+    name: payload.name,
+    email: payload.email,
+    password_changed_at: payload.password_changed_at,
+    sid: payload.sid,
     scope,
   };
 }

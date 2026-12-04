@@ -31,9 +31,8 @@ sessão, mantendo o JWT stateless.
 - Sessão vencida responde `401` com `code: "session_expired"` e limpa o cookie.
   Cookie ausente, JWT inválido, conta inativa e revogação por senha respondem
   `code: "unauthenticated"`, preservando a distinção para o frontend.
-- `GET /auth/me` publica `session: { idleTimeoutSeconds, warningBeforeSeconds,
-expiresAt, serverTime }`; `POST /auth/session/touch` renova e devolve o mesmo
-  bloco.
+- `GET /auth/me` publica o bloco `session` sem renovar a janela;
+  `POST /auth/session/touch` renova e devolve o mesmo bloco.
 - Sessões expiradas permanecem como tombstone até `idleTimeout + validade do
 JWT`; reenviar o cookie antigo não abre uma janela nova. O sweep é preguiçoso,
   disparado no registro de novas sessões.

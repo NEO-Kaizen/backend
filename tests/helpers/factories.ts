@@ -141,7 +141,7 @@ export function makeToken(overrides: Partial<TokenPayload> = {}): string {
   return generateToken(makeTokenPayload(overrides));
 }
 
-/** JWT já expirado — para o caminho `TokenExpiredError` do middleware. */
+/** JWT já expirado — exercita o caminho de token inválido em `verifyToken`. */
 export function makeExpiredToken(overrides: Partial<TokenPayload> = {}): string {
   const secret = Config.JWT_SECRET;
   if (!secret) throw new Error("JWT_SECRET ausente no ambiente de teste");

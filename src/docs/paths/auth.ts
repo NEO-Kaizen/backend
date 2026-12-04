@@ -58,7 +58,8 @@ export default {
       summary: "Consultar sessão atual",
       description:
         "Retorna os dados do usuário da sessão atual a partir do cookie HttpOnly. " +
-        "Valida o JWT e revalida usuário e perfil no banco a cada chamada.",
+        "Valida o JWT e revalida usuário e perfil no banco a cada chamada. " +
+        "A consulta é passiva: não renova a janela de inatividade; a renovação explícita é feita por `POST /auth/session/touch`.",
       operationId: "authMe",
       responses: {
         "200": {

@@ -35,6 +35,7 @@ const PASSWORD = "SenhaAtual@123";
 const NEW_PASSWORD = "NovaSenha@456";
 const T0 = new Date("2026-01-01T00:00:00.000Z");
 const T1 = new Date("2026-06-06T00:00:00.000Z");
+const IDLE_TEST_TIME = new Date("2026-12-03T12:00:00.000Z");
 
 let server: TestServer;
 let passwordHash: string;
@@ -207,7 +208,7 @@ describe("E2E — fluxo de autenticação", () => {
 
   it("expira por inatividade, limpa o cookie e distingue session_expired", async () => {
     await mockCurrentUser();
-    const T0 = new Date("2026-12-03T12:00:00.000Z");
+    const T0 = IDLE_TEST_TIME;
 
     await withFakeDate(T0, async () => {
       const client = new TestClient(server.baseUrl);
@@ -228,12 +229,17 @@ describe("E2E — fluxo de autenticação", () => {
         },
       });
 
-      // Desvio de relógio: o cliente mede o offset por `serverTime`; o prazo
-      // restante no relógio do servidor é sempre a janela configurada.
+      // Desvio de relógio: o cliente está 5 minutos adiantado; ele mede o
+      // offset por `serverTime` e o prazo restante no relógio do servidor
+      // continua sendo exatamente a janela configurada.
       const session = (me.body as { session: { expiresAt: string; serverTime: string } }).session;
-      expect(Date.parse(session.expiresAt) - Date.parse(session.serverTime)).toBe(
-        Config.SESSION_IDLE_TIMEOUT_MS,
-      );
+      const clientSkewMs = 5 * 60_000;
+      const clientNow = new Date(Date.parse(session.serverTime) + clientSkewMs);
+      const serverOffset = clientNow.getTime() - Date.parse(session.serverTime);
+      const remainingOnServerClock =
+        Date.parse(session.expiresAt) - (clientNow.getTime() - serverOffset);
+
+      expect(remainingOnServerClock).toBe(Config.SESSION_IDLE_TIMEOUT_MS);
 
       vi.setSystemTime(new Date(T0.getTime() + Config.SESSION_IDLE_TIMEOUT_MS));
 
@@ -254,9 +260,33 @@ describe("E2E — fluxo de autenticação", () => {
     });
   });
 
+  it("GET /auth/me publica a janela sem renová-la", async () => {
+    await mockCurrentUser();
+    const T0 = IDLE_TEST_TIME;
+
+    await withFakeDate(T0, async () => {
+      const client = new TestClient(server.baseUrl);
+      await client.post("/auth/login", { email: "maria@neo.com", password: PASSWORD });
+
+      vi.setSystemTime(new Date(T0.getTime() + 20 * 60_000));
+
+      const me = await client.get("/auth/me");
+      expect(me.status).toBe(200);
+      expect((me.body as { session: { expiresAt: string } }).session.expiresAt).toBe(
+        new Date(T0.getTime() + Config.SESSION_IDLE_TIMEOUT_MS).toISOString(),
+      );
+
+      vi.setSystemTime(new Date(T0.getTime() + Config.SESSION_IDLE_TIMEOUT_MS));
+      expectErrorEnvelope(await client.get("/auth/me"), {
+        statusCode: 401,
+        code: "session_expired",
+      });
+    });
+  });
+
   it("touch renova a janela e mantém a sessão viva além do timeout original", async () => {
     await mockCurrentUser();
-    const T0 = new Date("2026-12-03T12:00:00.000Z");
+    const T0 = IDLE_TEST_TIME;
 
     await withFakeDate(T0, async () => {
       const client = new TestClient(server.baseUrl);
@@ -278,7 +308,8 @@ describe("E2E — fluxo de autenticação", () => {
       vi.setSystemTime(new Date(T0.getTime() + 31 * 60_000));
       expect((await client.get("/auth/me")).status).toBe(200);
 
-      // O /auth/me acima renovou a janela; 30 minutos depois ela vence.
+      // O /auth/me é passivo: não renovou a janela do touch, que venceu aos 50
+      // minutos. Aos 61 minutos a sessão já expirou.
       vi.setSystemTime(new Date(T0.getTime() + 61 * 60_000));
       expectErrorEnvelope(await client.get("/auth/me"), {
         statusCode: 401,
@@ -289,7 +320,7 @@ describe("E2E — fluxo de autenticação", () => {
 
   it("touch após a expiração responde session_expired e limpa o cookie", async () => {
     await mockCurrentUser();
-    const T0 = new Date("2026-12-03T12:00:00.000Z");
+    const T0 = IDLE_TEST_TIME;
 
     await withFakeDate(T0, async () => {
       const client = new TestClient(server.baseUrl);

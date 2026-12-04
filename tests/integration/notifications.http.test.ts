@@ -37,6 +37,8 @@ const authRepository = await import("../../src/modules/auth/auth.repository.ts")
 const notificationsRepository =
   await import("../../src/modules/notifications/notifications.repository.ts");
 
+const IDLE_TEST_TIME = new Date("2026-12-03T12:00:00.000Z");
+
 let server: TestServer;
 
 beforeAll(async () => {
@@ -169,7 +171,7 @@ describe("HTTP — /notifications (self-service)", () => {
   });
 
   it("polling de não lidas não renova a sessão", async () => {
-    const T0 = new Date("2026-12-03T12:00:00.000Z");
+    const T0 = IDLE_TEST_TIME;
 
     await withFakeDate(T0, async () => {
       const client = new TestClient(server.baseUrl);
@@ -193,7 +195,7 @@ describe("HTTP — /notifications (self-service)", () => {
   });
 
   it("SSE não renova a sessão", async () => {
-    const T0 = new Date("2026-12-03T12:00:00.000Z");
+    const T0 = IDLE_TEST_TIME;
 
     await withFakeDate(T0, async () => {
       const token = mockSession(7);

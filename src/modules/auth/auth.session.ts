@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import Config from "../../configs.ts";
 import type { SessionInfoDTO } from "../DTOs/auth/SessionInfo.dto.ts";
 
@@ -31,10 +30,6 @@ interface SessionActivityEntry {
  */
 const activityBySession = new Map<string, SessionActivityEntry>();
 
-export function createSessionId(): string {
-  return randomUUID();
-}
-
 function computeExpiresAt(lastActivityAt: number): number {
   return lastActivityAt + IDLE_TIMEOUT_MS;
 }
@@ -63,15 +58,19 @@ export function registerSession(sessionId: string, now = Date.now()): SessionInf
   return toSessionInfo(now, now);
 }
 
+function getValidActivity(sessionId: string, now: number): number | null {
+  const entry = activityBySession.get(sessionId);
+  const lastActivityAt = entry?.lastActivityAt ?? now;
+
+  return now - lastActivityAt >= IDLE_TIMEOUT_MS ? null : lastActivityAt;
+}
+
 /**
  * Renova a atividade de uma sessão ainda válida. Devolve `null` quando a
  * janela já venceu — o caller responde `401 session_expired` e limpa o cookie.
  */
 export function renewSessionActivity(sessionId: string, now = Date.now()): SessionInfoDTO | null {
-  const entry = activityBySession.get(sessionId);
-  const lastActivityAt = entry?.lastActivityAt ?? now;
-
-  if (now - lastActivityAt >= IDLE_TIMEOUT_MS) {
+  if (getValidActivity(sessionId, now) === null) {
     return null;
   }
 
@@ -84,15 +83,14 @@ export function renewSessionActivity(sessionId: string, now = Date.now()): Sessi
  * polling) que não representam atividade do usuário.
  */
 export function peekSessionActivity(sessionId: string, now = Date.now()): SessionInfoDTO | null {
-  const entry = activityBySession.get(sessionId);
-  const lastActivityAt = entry?.lastActivityAt ?? now;
+  const lastActivityAt = getValidActivity(sessionId, now);
 
-  if (now - lastActivityAt >= IDLE_TIMEOUT_MS) {
+  if (lastActivityAt === null) {
     return null;
   }
 
-  if (!entry) {
-    activityBySession.set(sessionId, { lastActivityAt: now });
+  if (!activityBySession.has(sessionId)) {
+    activityBySession.set(sessionId, { lastActivityAt });
   }
 
   return toSessionInfo(lastActivityAt, now);
