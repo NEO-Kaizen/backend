@@ -48,6 +48,12 @@ export async function up(knex) {
       .references("user_id")
       .inTable("users")
       .onDelete("RESTRICT");
+    table
+      .enum("author_kind", ["responsible", "requester"], {
+        useNative: true,
+        enumName: "conversation_message_author_kind",
+      })
+      .notNullable();
     table.text("content").notNullable();
     table.timestamp("created_at", { useTz: true }).notNullable().defaultTo(knex.fn.now());
 

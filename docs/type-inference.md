@@ -6,7 +6,7 @@
 
 - Arquivos-fonte analisados: **216**.
 - Tipos nomeados: **417** — 287 interfaces, 127 aliases `type`, 3 classes e 0 enums.
-- Declarações sem anotação explícita: **2529** — 1847 variáveis, 334 parâmetros e 348 retornos de funções/métodos.
+- Declarações sem anotação explícita: **2532** — 1852 variáveis, 333 parâmetros e 347 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **51**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **167**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -232,7 +232,7 @@ export interface SessionUserWithPermissions extends SessionUserResult {
 
 ### [src/modules/conversations/conversations.repository.ts](../src/modules/conversations/conversations.repository.ts)
 
-#### L10 — interface ConversationContextRow
+#### L11 — interface ConversationContextRow
 
 ```ts
 export interface ConversationContextRow {
@@ -243,12 +243,13 @@ export interface ConversationContextRow {
   requester_email: string | null;
   responsible_user_id: number | null;
   mapping_assignee_user_id: number | null;
+  status_name: string | null;
   status_is_terminal: boolean;
   response_locked: boolean;
 }
 ```
 
-#### L23 — interface ConversationMessageRow
+#### L25 — interface ConversationMessageRow
 
 ```ts
 export interface ConversationMessageRow {
@@ -258,18 +259,19 @@ export interface ConversationMessageRow {
   author_user_id: number;
   author_name: string;
   author_avatar_url: string | null;
+  author_kind: ConversationAuthorKind;
 }
 ```
 
-#### L32 — alias Source
+#### L35 — alias ConversationDbSource
 
 ```ts
-type Source = Knex | Knex.Transaction;
+type ConversationDbSource = Knex | Knex.Transaction;
 ```
 
 ### [src/modules/conversations/conversations.schema.ts](../src/modules/conversations/conversations.schema.ts)
 
-#### L59 — alias ListConversationQuery
+#### L65 — alias ListConversationQuery
 
 ```ts
 export type ListConversationQuery = z.infer<typeof listConversationQuerySchema>;
@@ -5392,14 +5394,14 @@ interface GroupedIssues {
 
 ### [src/modules/conversations/conversations.repository.ts](../src/modules/conversations/conversations.repository.ts)
 
-- L38 — variável: `row`
-- L65 — retorno da função: `messageWithAuthor()`
-- L73 — variável: `MESSAGE_COLUMNS`
-- L92 — variável: `query`
-- L109 — variável: `row`
-- L124 — variável: `[inserted]`
-- L132 — variável: `messageId`
-- L137 — variável: `message`
+- L41 — variável: `row`
+- L69 — retorno da função: `messageWithAuthor()`
+- L77 — variável: `MESSAGE_COLUMNS`
+- L97 — variável: `query`
+- L114 — variável: `row`
+- L130 — variável: `[inserted]`
+- L139 — variável: `messageId`
+- L144 — variável: `message`
 
 ### [src/modules/conversations/conversations.router.ts](../src/modules/conversations/conversations.router.ts)
 
@@ -5413,30 +5415,33 @@ interface GroupedIssues {
 - L26 — parâmetro: `ctx`
 - L26 — parâmetro: `raw`
 - L39 — variável: `payload`
-- L49 — variável: `createConversationMessageSchema`
+- L45 — variável: `idNum`
+- L55 — variável: `createConversationMessageSchema`
 
 ### [src/modules/conversations/conversations.service.ts](../src/modules/conversations/conversations.service.ts)
 
 - L21 — variável: `AWAITING_RESPONSIBLE_MESSAGE`
 - L23 — variável: `TERMINAL_CONVERSATION_MESSAGE`
-- L32 — parâmetro: `value`
-- L32 — retorno da função: `<anônima>()`
-- L64 — variável: `context`
-- L90 — variável: `createdAt`
-- L114 — variável: `context`
-- L115 — variável: `rows`
-- L121 — variável: `hasMore`
-- L122 — variável: `pageRows`
-- L123 — variável: `oldest`
-- L126 — parâmetro: `row`
-- L126 — retorno da função: `<anônima>()`
-- L126 — variável: `items`
-- L159 — variável: `preview`
-- L179 — parâmetro: `trx`
-- L179 — variável: `created`
-- L180 — variável: `locked`
-- L185 — variável: `context`
-- L202 — variável: `message`
+- L27 — variável: `MAPEAMENTO_STATUS`
+- L45 — variável: `id`
+- L61 — variável: `responsavelId`
+- L73 — variável: `responsavelId`
+- L102 — variável: `context`
+- L118 — variável: `createdAt`
+- L142 — variável: `context`
+- L143 — variável: `rows`
+- L149 — variável: `hasMore`
+- L150 — variável: `pageRows`
+- L151 — variável: `oldest`
+- L154 — parâmetro: `row`
+- L154 — retorno da função: `<anônima>()`
+- L154 — variável: `items`
+- L187 — variável: `context`
+- L201 — parâmetro: `trx`
+- L201 — variável: `created`
+- L202 — variável: `locked`
+- L207 — variável: `reloaded`
+- L216 — variável: `message`
 
 ### [src/modules/DTOs/users/UpdateProfileRequest.dto.ts](../src/modules/DTOs/users/UpdateProfileRequest.dto.ts)
 
@@ -7881,7 +7886,7 @@ interface GroupedIssues {
 
 ### [src/modules/conversations/conversations.repository.ts](../src/modules/conversations/conversations.repository.ts)
 
-- L124 — variável: `[inserted]`
+- L130 — variável: `[inserted]`
 
 ### [src/modules/pendingItems/pendingItems.repository.ts](../src/modules/pendingItems/pendingItems.repository.ts)
 

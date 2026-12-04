@@ -1,6 +1,7 @@
 import type { Knex } from "knex";
 import db from "../../database/conection.ts";
 import { CURRENT_MAPPING_ASSIGNEE_JOIN } from "../../shared/access/currentMapping.ts";
+import type { ConversationAuthorKind } from "../DTOs/conversations/Conversation.dto.ts";
 
 /**
  * Contexto de linha da Conversa: solicitação, Responsável da triagem, designado
@@ -15,6 +16,7 @@ export interface ConversationContextRow {
   requester_email: string | null;
   responsible_user_id: number | null;
   mapping_assignee_user_id: number | null;
+  status_name: string | null;
   status_is_terminal: boolean;
   response_locked: boolean;
 }
@@ -27,13 +29,14 @@ export interface ConversationMessageRow {
   author_user_id: number;
   author_name: string;
   author_avatar_url: string | null;
+  author_kind: ConversationAuthorKind;
 }
 
-type Source = Knex | Knex.Transaction;
+type ConversationDbSource = Knex | Knex.Transaction;
 
 export async function findConversationContext(
   protocol: string,
-  source: Source = db,
+  source: ConversationDbSource = db,
 ): Promise<ConversationContextRow | null> {
   const row = await source("requests")
     .join("statuses", "statuses.status_id", "requests.status_id")
@@ -55,6 +58,7 @@ export async function findConversationContext(
       requester_email: "requesters.corporate_email",
       responsible_user_id: "triage_user.user_id",
       mapping_assignee_user_id: "mapping_user.user_id",
+      status_name: "statuses.name",
       status_is_terminal: "statuses.is_terminal",
       response_locked: "conversation.response_locked",
     });
@@ -62,7 +66,7 @@ export async function findConversationContext(
   return row ?? null;
 }
 
-function messageWithAuthor(source: Source) {
+function messageWithAuthor(source: ConversationDbSource) {
   return source("conversation_messages as message").join(
     "users as author",
     "author.user_id",
@@ -77,6 +81,7 @@ const MESSAGE_COLUMNS = {
   author_user_id: "author.user_id",
   author_name: "author.full_name",
   author_avatar_url: "author.avatar_url",
+  author_kind: "message.author_kind",
 } as const;
 
 /**
@@ -87,7 +92,7 @@ export async function listConversationMessages(
   conversationId: string,
   beforeMessageId: string | undefined,
   limit: number,
-  source: Source = db,
+  source: ConversationDbSource = db,
 ): Promise<ConversationMessageRow[]> {
   const query = messageWithAuthor(source)
     .where("message.conversation_id", conversationId)
@@ -104,7 +109,7 @@ export async function listConversationMessages(
 
 export async function findConversationMessage(
   messageId: string,
-  source: Source = db,
+  source: ConversationDbSource = db,
 ): Promise<ConversationMessageRow | null> {
   const row = await messageWithAuthor(source)
     .where("message.message_id", messageId)
@@ -118,6 +123,7 @@ export async function insertConversationMessage(
   input: {
     conversationId: string;
     authorUserId: number;
+    authorKind: ConversationAuthorKind;
     content: string;
   },
 ): Promise<ConversationMessageRow> {
@@ -125,6 +131,7 @@ export async function insertConversationMessage(
     .insert({
       conversation_id: input.conversationId,
       author_user_id: input.authorUserId,
+      author_kind: input.authorKind,
       content: input.content,
     })
     .returning("message_id");

@@ -15,11 +15,19 @@
  * @param {import("knex").Knex} knex
  */
 export async function up(knex) {
-  const profiles = await knex("profiles")
-    .select("profile_id", "name", "is_root")
-    .whereIn("name", ["Analista", "Visualizador", "Administrador", "Admin Root"]);
+  // Admin Root é identificado pela marca is_root, nunca pelo nome (o nome é
+  // editável — docs/rbac.md §4.2 e seed 014).
+  const rootProfile = await knex("profiles")
+    .select("profile_id")
+    .where("is_root", true)
+    .first();
 
-  const profileIdByName = new Map(profiles.map((p) => [p.name, p.profile_id]));
+  // Demais perfis base por nome (mesmo critério da seed 014).
+  const baseProfiles = await knex("profiles")
+    .select("profile_id", "name")
+    .whereIn("name", ["Analista", "Visualizador", "Administrador"]);
+
+  const profileIdByName = new Map(baseProfiles.map((p) => [p.name, p.profile_id]));
 
   const grants = [];
 
@@ -48,11 +56,10 @@ export async function up(knex) {
     );
   }
 
-  const rootId = profileIdByName.get("Admin Root");
-  if (rootId) {
+  if (rootProfile) {
     grants.push(
-      { profile_id: rootId, permission_key: "conversation:read", custody: "all" },
-      { profile_id: rootId, permission_key: "conversation:write", custody: "all" },
+      { profile_id: rootProfile.profile_id, permission_key: "conversation:read", custody: "all" },
+      { profile_id: rootProfile.profile_id, permission_key: "conversation:write", custody: "all" },
     );
   }
 

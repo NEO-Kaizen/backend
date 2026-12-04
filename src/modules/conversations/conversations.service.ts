@@ -6,12 +6,12 @@ import {
   isRequesterOwner,
   type PermissionActor,
 } from "../../shared/access/requestAccess.ts";
+import { hasAdministrativeAuditOrigin } from "../../shared/access/custody.ts";
 import { recordAudit } from "../../shared/audit/auditLogger.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { normalizeIsoDate } from "../../shared/utils/date.ts";
 import { lockRequestForWrite } from "../requests/requests.repository.ts";
 import type {
-  ConversationAuthorKind,
   ConversationMessageDTO,
   ConversationResponseDTO,
 } from "../DTOs/conversations/Conversation.dto.ts";
@@ -23,14 +23,27 @@ const AWAITING_RESPONSIBLE_MESSAGE =
 const TERMINAL_CONVERSATION_MESSAGE =
   "A Conversa está somente leitura porque a solicitação foi encerrada.";
 
-function responsibleUserIds(context: repository.ConversationContextRow): Array<number | null> {
-  return [context.responsible_user_id, context.mapping_assignee_user_id];
+/** Status que definem a fase ativa e seu Responsável. */
+const MAPEAMENTO_STATUS = "Em mapeamento";
+
+/**
+ * Identificador do usuário do Responsável da fase ativa.
+ *
+ * Regras (docs/rules/conversations.md § Estados):
+ * - Triagem durante a triagem: `requests.professional_id` → `details_professional.user_id`.
+ * - Mapeamento durante o mapeamento/atendimento: `requests.mapping_professional_id` corrente.
+ * - Se o mapeamento não tiver responsável próprio, o de triagem continua.
+ */
+function responsavelFaseAtiva(context: repository.ConversationContextRow): number | null {
+  if (context.status_name === MAPEAMENTO_STATUS) {
+    return context.mapping_assignee_user_id ?? context.responsible_user_id;
+  }
+  return context.responsible_user_id;
 }
 
 function hasDesignatedResponsible(context: repository.ConversationContextRow): boolean {
-  return responsibleUserIds(context).some(
-    (value) => typeof value === "number" && Number.isInteger(value) && value > 0,
-  );
+  const id = responsavelFaseAtiva(context);
+  return typeof id === "number" && Number.isInteger(id) && id > 0;
 }
 
 function isRequester(actor: PermissionActor, context: repository.ConversationContextRow): boolean {
@@ -45,7 +58,11 @@ function isRequester(actor: PermissionActor, context: repository.ConversationCon
  * para o Solicitante autenticado, a posse de `request:track`.
  */
 function canRead(context: repository.ConversationContextRow, actor: PermissionActor): boolean {
-  if (hasAnyResponsibleCustody(actor, "conversation:read", responsibleUserIds(context))) {
+  const responsavelId = responsavelFaseAtiva(context);
+  if (
+    responsavelId !== null &&
+    hasAnyResponsibleCustody(actor, "conversation:read", [responsavelId])
+  ) {
     return true;
   }
 
@@ -53,7 +70,11 @@ function canRead(context: repository.ConversationContextRow, actor: PermissionAc
 }
 
 function canWrite(context: repository.ConversationContextRow, actor: PermissionActor): boolean {
-  return hasAnyResponsibleCustody(actor, "conversation:write", responsibleUserIds(context));
+  const responsavelId = responsavelFaseAtiva(context);
+  if (responsavelId === null) {
+    return false;
+  }
+  return hasAnyResponsibleCustody(actor, "conversation:write", [responsavelId]);
 }
 
 /**
@@ -93,17 +114,7 @@ async function requireReadableConversation(
   return context;
 }
 
-function authorKindFor(
-  context: repository.ConversationContextRow,
-  authorUserId: number,
-): ConversationAuthorKind {
-  return context.requester_user_id === authorUserId ? "requester" : "responsible";
-}
-
-function toMessage(
-  context: repository.ConversationContextRow,
-  row: repository.ConversationMessageRow,
-): ConversationMessageDTO {
+function toMessage(row: repository.ConversationMessageRow): ConversationMessageDTO {
   const createdAt = normalizeIsoDate(row.created_at);
   if (!createdAt) {
     throw new AppError("Data da Mensagem da Conversa inválida.", 500);
@@ -116,7 +127,7 @@ function toMessage(
       id: String(row.author_user_id),
       name: row.author_name,
       avatarUrl: row.author_avatar_url,
-      kind: authorKindFor(context, row.author_user_id),
+      kind: row.author_kind,
     },
     createdAt,
   };
@@ -140,7 +151,7 @@ export async function getConversation(
   const oldest = pageRows[pageRows.length - 1];
   // A consulta vem do mais novo para o mais antigo; a Conversa é exibida em
   // ordem cronológica crescente.
-  const items = [...pageRows].reverse().map((row) => toMessage(context, row));
+  const items = [...pageRows].reverse().map((row) => toMessage(row));
 
   return {
     protocol: context.protocol,
@@ -160,7 +171,7 @@ function messageSnapshot(
 ): string {
   return JSON.stringify({
     messageId: String(message.message_id),
-    author: { id: String(actor.id), kind: "responsible" },
+    author: { id: String(actor.id), kind: message.author_kind },
     text: message.content,
     attachments: [],
     references: [],
@@ -205,6 +216,7 @@ export async function createResponsibleMessage(
     const message = await repository.insertConversationMessage(trx, {
       conversationId: reloaded.conversation_id,
       authorUserId: actor.id,
+      authorKind: isRequester(actor, reloaded) ? "requester" : "responsible",
       content,
     });
 
@@ -217,11 +229,11 @@ export async function createResponsibleMessage(
       newValue: messageSnapshot(message, actor),
       note: "Mensagem da Conversa criada",
       ipAddress,
-      changeOrigin: "internal",
+      changeOrigin: hasAdministrativeAuditOrigin(actor.permissions) ? "admin" : "internal",
     });
 
     return message;
   });
 
-  return toMessage(context, created);
+  return toMessage(created);
 }

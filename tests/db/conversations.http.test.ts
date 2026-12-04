@@ -12,6 +12,7 @@ import {
   DEFAULT_TEST_PASSWORD,
   failAuditWrites,
   insertAdmin,
+  insertProfessional,
   insertUser,
   resetTestDb,
   restoreAuditWrites,
@@ -41,14 +42,7 @@ interface Fixture {
   mappingProfessionalId: string;
 }
 
-async function insertProfessional(userId: number, jobTitle = "Analista"): Promise<string> {
-  const [row] = (await testDb("details_professional")
-    .insert({ user_id: userId, job_title: jobTitle })
-    .returning("professional_id")) as Array<{ professional_id: string }>;
-
-  if (!row) throw new Error("Falha ao inserir profissional de teste.");
-  return row.professional_id;
-}
+let fixture: Fixture;
 
 async function makeFixture(): Promise<Fixture> {
   const requester = await insertUser({
@@ -128,8 +122,6 @@ async function assignMapping(fixture: Fixture): Promise<void> {
     .where({ protocol: fixture.protocol })
     .update({ mapping_professional_id: fixture.mappingProfessionalId });
 }
-
-let fixture: Fixture;
 
 beforeAll(async () => {
   server = await startTestServer();

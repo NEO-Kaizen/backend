@@ -42,6 +42,12 @@ export const listConversationQuerySchema = z.object({
         return z.NEVER;
       }
 
+      const idNum = Number(payload.data.id);
+      if (!Number.isSafeInteger(idNum)) {
+        ctx.addIssue({ code: "custom", message: "Cursor inválido." });
+        return z.NEVER;
+      }
+
       return payload.data.id;
     }),
 });
