@@ -6,7 +6,7 @@
 
 - Arquivos-fonte analisados: **225**.
 - Tipos nomeados: **424** — 291 interfaces, 130 aliases `type`, 3 classes e 0 enums.
-- Declarações sem anotação explícita: **2572** — 1884 variáveis, 337 parâmetros e 351 retornos de funções/métodos.
+- Declarações sem anotação explícita: **2571** — 1883 variáveis, 337 parâmetros e 351 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **51**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **175**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -5542,28 +5542,27 @@ interface GroupedIssues {
 
 - L21 — variável: `AWAITING_RESPONSIBLE_MESSAGE`
 - L23 — variável: `TERMINAL_CONVERSATION_MESSAGE`
-- L27 — variável: `MAPEAMENTO_STATUS`
-- L45 — variável: `id`
-- L61 — variável: `responsavelId`
-- L73 — variável: `responsavelId`
-- L102 — variável: `context`
-- L118 — variável: `createdAt`
-- L142 — variável: `context`
-- L143 — variável: `rows`
-- L149 — variável: `hasMore`
-- L150 — variável: `pageRows`
-- L151 — variável: `oldest`
-- L154 — parâmetro: `row`
-- L154 — retorno da função: `<anônima>()`
-- L154 — variável: `items`
-- L187 — variável: `context`
-- L194 — variável: `writeVinculo`
-- L204 — variável: `responsavelId`
-- L217 — parâmetro: `trx`
-- L217 — variável: `created`
-- L218 — variável: `locked`
-- L223 — variável: `reloaded`
-- L232 — variável: `message`
+- L42 — variável: `id`
+- L65 — variável: `responsavelId`
+- L77 — variável: `responsavelId`
+- L106 — variável: `context`
+- L122 — variável: `createdAt`
+- L146 — variável: `context`
+- L147 — variável: `rows`
+- L153 — variável: `hasMore`
+- L154 — variável: `pageRows`
+- L155 — variável: `oldest`
+- L158 — parâmetro: `row`
+- L158 — retorno da função: `<anônima>()`
+- L158 — variável: `items`
+- L191 — variável: `context`
+- L198 — variável: `writeVinculo`
+- L214 — variável: `responsavelId`
+- L227 — parâmetro: `trx`
+- L227 — variável: `created`
+- L228 — variável: `locked`
+- L233 — variável: `reloaded`
+- L242 — variável: `message`
 
 ### [src/modules/DTOs/users/UpdateProfileRequest.dto.ts](../src/modules/DTOs/users/UpdateProfileRequest.dto.ts)
 

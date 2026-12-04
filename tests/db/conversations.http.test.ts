@@ -103,6 +103,10 @@ async function login(email: string): Promise<TestClient> {
   return client;
 }
 
+async function clientPost(client: TestClient, path: string, body: unknown) {
+  return client.post(path, body);
+}
+
 function conversationPath(fixture: Fixture): string {
   return `/requests/${fixture.protocol}/conversation`;
 }
@@ -177,6 +181,69 @@ describe("Conversa — núcleo (Postgres real)", () => {
       statusCode: 404,
     });
     await expect(testDb("conversation_messages")).resolves.toHaveLength(0);
+  });
+
+  it("antes da designação, Admin e Visualizador com custódia `all` leem a Conversa", async () => {
+    const admin = await login(fixture.admin.email);
+    const visualizador = await login(fixture.visualizador.email);
+
+    expect((await admin.get(conversationPath(fixture))).status).toBe(200);
+    expect((await visualizador.get(conversationPath(fixture))).status).toBe(200);
+  });
+
+  it("o Administrador envia depois da designação da triagem", async () => {
+    await assignTriage(fixture);
+    const admin = await login(fixture.admin.email);
+
+    const created = await clientPost(admin, messagesPath(fixture), {
+      content: "Mensagem do Admin",
+    });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({
+      content: "Mensagem do Admin",
+      author: { kind: "responsible" },
+    });
+  });
+
+  it("terminal depois de designar o mapeamento: leitura e envio", async () => {
+    await updateRequestStatusForTest(fixture.protocol, STATUS_IDS.inMapping, {
+      userId: fixture.admin.user_id,
+    });
+    await assignMapping(fixture);
+
+    const mapping = await login(fixture.mapping.email);
+    const visualizador = await login(fixture.visualizador.email);
+    const admin = await login(fixture.admin.email);
+
+    // Envia durante o mapeamento (ativo)
+    expect(
+      (await mapping.post(messagesPath(fixture), { content: "Durante mapeamento" })).status,
+    ).toBe(201);
+
+    // Leitura antes do terminal
+    expect((await mapping.get(conversationPath(fixture))).status).toBe(200);
+    expect((await visualizador.get(conversationPath(fixture))).status).toBe(200);
+    expect((await admin.get(conversationPath(fixture))).status).toBe(200);
+
+    // Encerra para terminal
+    await updateRequestStatusForTest(fixture.protocol, STATUS_IDS.completed, {
+      userId: fixture.admin.user_id,
+    });
+
+    // Leitura no terminal
+    expect((await mapping.get(conversationPath(fixture))).status).toBe(200);
+    expect((await visualizador.get(conversationPath(fixture))).status).toBe(200);
+    expect((await admin.get(conversationPath(fixture))).status).toBe(200);
+
+    // Envio no terminal é recusado para todos
+    expectErrorEnvelope(await mapping.post(messagesPath(fixture), { content: "No terminal" }), {
+      statusCode: 409,
+      message: /somente leitura/,
+    });
+    expectErrorEnvelope(await admin.post(messagesPath(fixture), { content: "No terminal" }), {
+      statusCode: 409,
+      message: /somente leitura/,
+    });
   });
 
   it("o Responsável da triagem envia e a criação é auditada com snapshot na mesma transação", async () => {

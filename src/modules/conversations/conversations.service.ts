@@ -23,9 +23,6 @@ const AWAITING_RESPONSIBLE_MESSAGE =
 const TERMINAL_CONVERSATION_MESSAGE =
   "A Conversa está somente leitura porque a solicitação foi encerrada.";
 
-/** Status que definem a fase ativa e seu Responsável. */
-const MAPEAMENTO_STATUS = "Em mapeamento";
-
 /**
  * Identificador do usuário do Responsável da fase ativa.
  *
@@ -35,10 +32,10 @@ const MAPEAMENTO_STATUS = "Em mapeamento";
  * - Se o mapeamento não tiver responsável próprio, o de triagem continua.
  */
 function responsavelFaseAtiva(context: repository.ConversationContextRow): number | null {
-  if (context.status_name === MAPEAMENTO_STATUS) {
-    return context.mapping_assignee_user_id ?? context.responsible_user_id;
-  }
-  return context.responsible_user_id;
+  // O designado do mapeamento corrente (se houver) prevalece sobre o da triagem.
+  // O `CURRENT_MAPPING_ASSIGNEE_JOIN` já resolve null quando não há mapeamento
+  // aberto, caindo de volta no responsável da triagem.
+  return context.mapping_assignee_user_id ?? context.responsible_user_id;
 }
 
 function hasDesignatedResponsible(context: repository.ConversationContextRow): boolean {
@@ -56,8 +53,15 @@ function isRequester(actor: PermissionActor, context: repository.ConversationCon
 /**
  * Leitura: `conversation:read` sob a custódia do Responsável da fase ativa ou,
  * para o Solicitante autenticado, a posse de `request:track`.
+ *
+ * Custódia `all` (Admin/Admin Root/Visualizador) lê qualquer conversa, mesmo
+ * sem Responsável designado.
  */
 function canRead(context: repository.ConversationContextRow, actor: PermissionActor): boolean {
+  if (custodyFor(actor, "conversation:read") === "all") {
+    return true;
+  }
+
   const responsavelId = responsavelFaseAtiva(context);
   if (
     responsavelId !== null &&
@@ -198,7 +202,13 @@ export async function createResponsibleMessage(
     ]);
   }
 
-  // 2. Antes da designação do Responsável, ninguém envia.
+  // 2. Solicitação terminal: somente leitura para envio, independente de
+  //    Responsável ou custódia.
+  if (context.status_is_terminal) {
+    throw new AppError(TERMINAL_CONVERSATION_MESSAGE, 409, "conversation_read_only");
+  }
+
+  // 3. Antes da designação do Responsável, ninguém envia.
   //    Vínculo `all` (Admin/Admin Root) → 409 (tem a chave, mas não há responsável).
   //    Vínculo `assigned` sem linha → 404 (não tem custódia sobre qualquer linha).
   const responsavelId = responsavelFaseAtiva(context);
@@ -211,7 +221,7 @@ export async function createResponsibleMessage(
     ]);
   }
 
-  // 3. Custódia sobre o Responsável da fase ativa.
+  // 4. Custódia sobre o Responsável da fase ativa.
   assertWritable(context, actor);
 
   const created = await db.transaction(async (trx): Promise<repository.ConversationMessageRow> => {
