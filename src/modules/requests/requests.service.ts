@@ -85,6 +85,7 @@ import {
   hasResponsibleCustody,
   isRequesterOwner,
   recordAccessDeniedAttempt,
+  requesterOwnershipFromRow,
   type PermissionActor,
 } from "../../shared/access/requestAccess.ts";
 import { hasAdministrativeAuditOrigin } from "../../shared/access/custody.ts";
@@ -702,7 +703,7 @@ async function buildAuthenticatedDetails(
   const complementary = mapTrackingComplementary(row);
   // O modo autenticado não tem `impacts`: os mesmos campos vivem dentro de
   // `operational` (`RequesterOperational extends PublicOperationalImpacts`).
-  const { impacts, ...base } = buildPublicDetails(row, []);
+  const { impacts, ...base } = buildPublicDetails(row, attachments);
   const closureRef =
     row.requester_user_id === requesterUserId && isReopenableStatus(row.status_id)
       ? row.closure_ref
@@ -736,9 +737,6 @@ async function buildAuthenticatedDetails(
         ? schedulePreferences.map((preference) => toDateTimeMinutes(preference.scheduled_for))
         : null,
     mappingDate: meeting ? toSaoPauloDateOnly(meeting.scheduledFor) : null,
-    attachments: attachments.map((attachment) =>
-      mapRequestAttachment(row["protocol"] as string, attachment),
-    ),
   };
 }
 
@@ -752,10 +750,10 @@ async function buildAuthenticatedDetails(
 function isTrackingOwner(row: TrackingRequestRow, user: AuthenticatedUser): boolean {
   return isRequesterOwner(
     { id: Number(user.id), email: user.email },
-    {
-      requesterUserId: row["requester_user_id"] as number | null | undefined,
-      requesterEmail: row["requester_email"] as string | null | undefined,
-    },
+    requesterOwnershipFromRow({
+      requester_user_id: row["requester_user_id"] as number | null | undefined,
+      requester_email: row["requester_email"] as string | null | undefined,
+    }),
   );
 }
 

@@ -499,6 +499,31 @@ describe("GET /requests/:protocol/attachments/:attachmentId", () => {
     });
   });
 
+  it("não consome o limite de identidade em downloads legítimos", async () => {
+    const client = new TestClient(server.baseUrl);
+    const { protocol, requestId } = await createPublicRequest(
+      client,
+      "Maria Solicitante",
+      "maria@neo.com",
+      [["original.pdf", "application/pdf", "%PDF-1.4 original"]],
+    );
+    const attachment = await testDb("attachments").where({ request_id: requestId }).first();
+    const identity = requesterIdentity("Maria Solicitante", "maria@neo.com");
+    const url = `/requests/${encodeURIComponent(protocol)}/attachments/${attachment.attachment_id}`;
+
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const download = await client.get(url, identity);
+      expect(download.status).toBe(200);
+    }
+
+    // Se os downloads válidos tivessem consumido o bucket, esta falha já seria 429.
+    const wrongIdentity = await client.get(url, requesterIdentity("Outra Pessoa", "outra@neo.com"));
+    expectErrorEnvelope(wrongIdentity, {
+      statusCode: 401,
+      message: PUBLIC_ERROR,
+    });
+  });
+
   it("limita as tentativas de identidade no download público", async () => {
     const client = new TestClient(server.baseUrl);
     const { protocol, requestId } = await createPublicRequest(

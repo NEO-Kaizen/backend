@@ -4,7 +4,10 @@ import { AppError } from "../../shared/errors/AppError.ts";
 import { formatZodIssues } from "../../shared/validation/zodErrors.ts";
 import { createPendingItemsSchema, reviewSchema, verifySchema } from "./pendingItems.schema.ts";
 import * as service from "./pendingItems.service.ts";
-import { checkPublicIdentityRateLimit } from "../../shared/middleware/publicIdentityRateLimit.ts";
+import {
+  consumePublicIdentityAttempt,
+  PUBLIC_IDENTITY_RATE_LIMIT_ERROR,
+} from "../../shared/middleware/publicIdentityRateLimit.ts";
 
 function callerFromRequest(req: Request): {
   user?: typeof req.user;
@@ -96,8 +99,8 @@ export async function publicVerify(req: Request, res: Response): Promise<Respons
     protocol: (req.body as Record<string, unknown>)?.["protocol"] ?? protocol,
   };
   // ordem contrato 03 §7: rate-limit → formato → modo → identidade (todas as tentativas contam)
-  if (!checkPublicIdentityRateLimit(req.ip, protocol))
-    throw new AppError("Muitas tentativas. Tente novamente em alguns minutos.", 429);
+  if (!consumePublicIdentityAttempt(req.ip, protocol))
+    throw new AppError(PUBLIC_IDENTITY_RATE_LIMIT_ERROR, 429);
 
   const parsed = verifySchema.safeParse(body);
   if (!parsed.success) throw new AppError(formatZodIssues(parsed.error), 400);

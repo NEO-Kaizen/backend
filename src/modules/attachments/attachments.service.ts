@@ -5,8 +5,9 @@ import {
   custodyFor,
   denyRequestAccess,
   hasAnyResponsibleCustody,
-  isRequesterOf,
+  isRequesterOwner,
   permissionActorFromRequest,
+  requesterOwnershipFromRow,
 } from "../../shared/access/requestAccess.ts";
 import { assertPublicIdentity, PUBLIC_IDENTITY_ERROR } from "../../shared/access/publicIdentity.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
@@ -42,7 +43,9 @@ async function assertSessionAccess(
     request.assignee_user_id,
     request.mapping_user_id,
   ]);
-  const canTrackOwn = custodyFor(actor, "request:track") === "own" && isRequesterOf(request, actor);
+  const canTrackOwn =
+    custodyFor(actor, "request:track") === "own" &&
+    isRequesterOwner(actor, requesterOwnershipFromRow(request));
 
   if (canReadAssigned || canTrackOwn) return;
 

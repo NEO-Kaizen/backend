@@ -89,16 +89,30 @@ export function hasAnyResponsibleCustody(
   return hasPermissionCustody(actor, key, { responsibleIds });
 }
 
+/** Snapshot de identidade do Solicitante usado pela regra de Posse. */
+export interface RequesterOwnership {
+  readonly requesterUserId: number | null | undefined;
+  readonly requesterEmail: string | null | undefined;
+}
+
+/** Extrai o snapshot `requester_*` da linha para a regra de Posse. */
+export function requesterOwnershipFromRow(request: {
+  requester_user_id: number | null | undefined;
+  requester_email: string | null | undefined;
+}): RequesterOwnership {
+  return {
+    requesterUserId: request.requester_user_id,
+    requesterEmail: request.requester_email,
+  };
+}
+
 /**
  * Posse do Solicitante: o vínculo direto `requester_user_id` manda; em linhas
  * legadas sem vínculo, compara o e-mail normalizado do snapshot.
  */
 export function isRequesterOwner(
   actor: { id: number; email: string },
-  request: {
-    requesterUserId: number | null | undefined;
-    requesterEmail: string | null | undefined;
-  },
+  request: RequesterOwnership,
 ): boolean {
   const requesterUserId = request.requesterUserId;
 
@@ -107,20 +121,6 @@ export function isRequesterOwner(
   }
 
   return normalizeEmail(request.requesterEmail ?? "") === normalizeEmail(actor.email);
-}
-
-/** Posse do Solicitante a partir do snapshot da linha (`requester_*`). */
-export function isRequesterOf(
-  request: {
-    requester_user_id: number | null | undefined;
-    requester_email: string | null | undefined;
-  },
-  actor: { id: number; email: string },
-): boolean {
-  return isRequesterOwner(actor, {
-    requesterUserId: request.requester_user_id,
-    requesterEmail: request.requester_email,
-  });
 }
 
 /** Erro uniforme de linha inexistente ou fora da Custódia (anti-enumeração). */
