@@ -13,54 +13,46 @@
  * @param {import("knex").Knex} knex
  */
 export async function up(knex) {
-  await knex.schema.createTable(
-    "request_conversations",
-    { ifNotExists: true },
-    (table) => {
-      table.bigIncrements("conversation_id");
-      table
-        .bigInteger("request_id")
-        .notNullable()
-        .references("request_id")
-        .inTable("requests")
-        .onDelete("CASCADE");
-      table.boolean("response_locked").notNullable().defaultTo(true);
-      table.timestamp("response_unlocked_at", { useTz: true });
-      table
-        .integer("response_unlocked_by_user_id")
-        .references("user_id")
-        .inTable("users")
-        .onDelete("SET NULL");
-      table.timestamp("created_at", { useTz: true }).notNullable().defaultTo(knex.fn.now());
-      table.timestamp("updated_at", { useTz: true }).notNullable().defaultTo(knex.fn.now());
+  await knex.schema.createTable("request_conversations", { ifNotExists: true }, (table) => {
+    table.bigIncrements("conversation_id");
+    table
+      .bigInteger("request_id")
+      .notNullable()
+      .references("request_id")
+      .inTable("requests")
+      .onDelete("CASCADE");
+    table.boolean("response_locked").notNullable().defaultTo(true);
+    table.timestamp("response_unlocked_at", { useTz: true });
+    table
+      .integer("response_unlocked_by_user_id")
+      .references("user_id")
+      .inTable("users")
+      .onDelete("SET NULL");
+    table.timestamp("created_at", { useTz: true }).notNullable().defaultTo(knex.fn.now());
+    table.timestamp("updated_at", { useTz: true }).notNullable().defaultTo(knex.fn.now());
 
-      table.unique(["request_id"], { indexName: "uk_request_conversations_request" });
-    }
-  );
+    table.unique(["request_id"], { indexName: "uk_request_conversations_request" });
+  });
 
-  await knex.schema.createTable(
-    "conversation_messages",
-    { ifNotExists: true },
-    (table) => {
-      table.bigIncrements("message_id");
-      table
-        .bigInteger("conversation_id")
-        .notNullable()
-        .references("conversation_id")
-        .inTable("request_conversations")
-        .onDelete("CASCADE");
-      table
-        .integer("author_user_id")
-        .notNullable()
-        .references("user_id")
-        .inTable("users")
-        .onDelete("RESTRICT");
-      table.text("content").notNullable();
-      table.timestamp("created_at", { useTz: true }).notNullable().defaultTo(knex.fn.now());
+  await knex.schema.createTable("conversation_messages", { ifNotExists: true }, (table) => {
+    table.bigIncrements("message_id");
+    table
+      .bigInteger("conversation_id")
+      .notNullable()
+      .references("conversation_id")
+      .inTable("request_conversations")
+      .onDelete("CASCADE");
+    table
+      .integer("author_user_id")
+      .notNullable()
+      .references("user_id")
+      .inTable("users")
+      .onDelete("RESTRICT");
+    table.text("content").notNullable();
+    table.timestamp("created_at", { useTz: true }).notNullable().defaultTo(knex.fn.now());
 
-      table.index(["conversation_id", "message_id"], "idx_conversation_messages_history");
-    }
-  );
+    table.index(["conversation_id", "message_id"], "idx_conversation_messages_history");
+  });
 
   // Cria o enum de forma idempotente: o Knex não suporta CREATE TYPE IF NOT EXISTS,
   // então usamos um bloco DO para evitar falha quando a migration é reexecutada.
