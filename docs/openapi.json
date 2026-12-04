@@ -33,6 +33,7 @@
     { "name": "Auditoria", "description": "Trilha de auditoria" },
     { "name": "Notas internas", "description": "Notas internas de solicitações" },
     { "name": "Pendências", "description": "Pendências e verificação pública" },
+    { "name": "Conversa", "description": "Conversa entre Solicitante e Responsável" },
     { "name": "Notificações", "description": "Notificações in-app e entrega SSE" }
   ],
   "security": [{ "cookieAuth": [] }],
@@ -2011,6 +2012,93 @@
           }
         }
       },
+      "ConversationAuthor": {
+        "type": "object",
+        "required": ["id", "name", "avatarUrl", "kind"],
+        "properties": {
+          "id": { "type": "string", "example": "2" },
+          "name": { "type": "string", "example": "Ana Analista" },
+          "avatarUrl": { "type": "string", "nullable": true, "example": null },
+          "kind": {
+            "type": "string",
+            "enum": ["responsible", "requester"],
+            "description": "Lado do participante que escreveu a Mensagem.",
+            "example": "responsible"
+          }
+        }
+      },
+      "ConversationMessage": {
+        "type": "object",
+        "required": ["id", "content", "author", "createdAt"],
+        "properties": {
+          "id": { "type": "string", "example": "12" },
+          "content": {
+            "type": "string",
+            "description": "Texto simples, com quebras de linha; sem Markdown.",
+            "example": "Bom dia! Podemos agendar o mapeamento?"
+          },
+          "author": { "$ref": "#/components/schemas/ConversationAuthor" },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-03T14:00:00.000Z"
+          }
+        }
+      },
+      "ConversationState": {
+        "type": "object",
+        "required": ["responseLocked", "awaitingResponsible", "isTerminal"],
+        "properties": {
+          "responseLocked": {
+            "type": "boolean",
+            "description": "Resposta do Solicitante bloqueada (estado inicial).",
+            "example": true
+          },
+          "awaitingResponsible": {
+            "type": "boolean",
+            "description": "Solicitação ainda sem Responsável designado; ninguém envia.",
+            "example": false
+          },
+          "isTerminal": {
+            "type": "boolean",
+            "description": "Solicitação encerrada; a Conversa fica somente leitura para envio.",
+            "example": false
+          }
+        }
+      },
+      "ConversationResponse": {
+        "type": "object",
+        "required": ["protocol", "state", "items", "nextCursor"],
+        "properties": {
+          "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
+          "state": { "$ref": "#/components/schemas/ConversationState" },
+          "items": {
+            "type": "array",
+            "description": "Página em ordem cronológica ascendente.",
+            "items": { "$ref": "#/components/schemas/ConversationMessage" }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Cursor opaco para a página anterior; `null` no início do histórico.",
+            "example": null
+          }
+        }
+      },
+      "CreateConversationMessageRequest": {
+        "type": "object",
+        "required": ["content"],
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Texto simples, não vazio, com até 2.000 caracteres. Espaços nas bordas são removidos antes da validação (whitespace-only é recusado).",
+            "example": "Bom dia! Podemos agendar o mapeamento?"
+          }
+        }
+      },
       "AuditActor": {
         "type": "object",
         "required": ["kind", "userId", "displayName", "profile"],
@@ -2040,7 +2128,7 @@
           "audit_id": { "type": "integer", "example": 1 },
           "entity_type": {
             "type": "string",
-            "description": "Valor persistido em `audit_history.entity_type`. O catálogo atual é `user`, `prioritization`, `request`, `mapping`, `settings`, `pending_item`; valores anteriores fora do catálogo continuam legíveis.",
+            "description": "Valor persistido em `audit_history.entity_type`. Segue o `auditCatalog` vigente; valores anteriores fora do catálogo continuam legíveis.",
             "example": "request"
           },
           "entity_type_label": { "type": "string", "example": "Usuários" },
@@ -2081,7 +2169,13 @@
               "profile.update",
               "profile.activate",
               "profile.deactivate",
-              "profile.duplicate"
+              "profile.duplicate",
+              "conversation.unlock",
+              "conversation.lock",
+              "conversation_message.create",
+              "conversation_message.edit",
+              "conversation_message.delete",
+              "conversation_message.moderate"
             ],
             "example": "request.status_change"
           },
@@ -2164,7 +2258,13 @@
               "profile.update",
               "profile.activate",
               "profile.deactivate",
-              "profile.duplicate"
+              "profile.duplicate",
+              "conversation.unlock",
+              "conversation.lock",
+              "conversation_message.create",
+              "conversation_message.edit",
+              "conversation_message.delete",
+              "conversation_message.moderate"
             ],
             "example": "request.status_change"
           },
@@ -3057,7 +3157,7 @@
         "properties": {
           "permissions": {
             "type": "array",
-            "description": "As 37 chaves na ordem de referência da matriz de Perfil.",
+            "description": "As 39 chaves na ordem de referência da matriz de Perfil.",
             "items": { "$ref": "#/components/schemas/ProfilePermissionCatalogEntry" }
           },
           "assignabilityPredicates": {
@@ -5037,7 +5137,7 @@
       "get": {
         "tags": ["Perfis"],
         "summary": "Catálogo de chaves do editor de perfis",
-        "description": "Devolve as 37 chaves na ordem de referência (tipo, vínculos permitidos, dependências) e os predicados de Atribuibilidade das flags.",
+        "description": "Devolve as 39 chaves na ordem de referência (tipo, vínculos permitidos, dependências) e os predicados de Atribuibilidade das flags.",
         "operationId": "getProfileKeyCatalog",
         "security": [{ "cookieAuth": [] }],
         "responses": {
@@ -6505,7 +6605,9 @@
                 "mapping",
                 "settings",
                 "pending_item",
-                "profile"
+                "profile",
+                "conversation",
+                "conversation_message"
               ],
               "example": "request"
             }
@@ -7452,6 +7554,137 @@
           },
           "401": {
             "description": "Sessão ausente ou inválida.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/conversation": {
+      "get": {
+        "tags": ["Conversa"],
+        "summary": "Ler o estado e o histórico da Conversa",
+        "description": "Devolve o estado da resposta, o histórico paginado e o autor de cada Mensagem. Leitura interna exige `conversation:read` sob a Custódia do Responsável da fase ativa; o Solicitante autenticado lê a própria Conversa por `request:track`. Antes da designação do Responsável, `awaitingResponsible` é `true` e ninguém envia.",
+        "operationId": "getConversation",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco devolvido em `nextCursor`.",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Estado e página do histórico.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ConversationResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Protocolo, `limit` ou cursor inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `conversation:read` ou `request:track`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Solicitação não encontrada ou fora da Custódia.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/conversation/messages": {
+      "post": {
+        "tags": ["Conversa"],
+        "summary": "Enviar Mensagem do Responsável",
+        "description": "Cria uma Mensagem de texto simples em nome do Responsável da fase ativa (ou do Administrador/Admin Root com `conversation:write`). Exige designação prévia do Responsável e solicitação não terminal. A criação é auditada na mesma transação como `conversation_message.create`, com snapshot do texto, anexos e Referências.",
+        "operationId": "createConversationMessage",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateConversationMessageRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Mensagem criada.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ConversationMessage" }
+              }
+            }
+          },
+          "400": {
+            "description": "Texto vazio ou acima de 2.000 caracteres.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `conversation:write`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Solicitação não encontrada ou fora da Custódia.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Conversa aguardando Responsável ou solicitação terminal.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

@@ -1,0 +1,32 @@
+export type ConversationAuthorKind = "responsible" | "requester";
+
+/** Autor exibido ao Solicitante: identidade mínima, sem e-mail ou Perfil. */
+export interface ConversationAuthorDTO {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  kind: ConversationAuthorKind;
+}
+
+/** Mensagem atual da Conversa (sem conteúdo removido ou versão anterior). */
+export interface ConversationMessageDTO {
+  id: string;
+  content: string;
+  author: ConversationAuthorDTO;
+  createdAt: string;
+}
+
+/** Estado canônico da resposta e da solicitação. */
+export interface ConversationStateDTO {
+  responseLocked: boolean;
+  awaitingResponsible: boolean;
+  isTerminal: boolean;
+}
+
+/** Página do histórico; `items` vem em ordem cronológica ascendente. */
+export interface ConversationResponseDTO {
+  protocol: string;
+  state: ConversationStateDTO;
+  items: ConversationMessageDTO[];
+  nextCursor: string | null;
+}
