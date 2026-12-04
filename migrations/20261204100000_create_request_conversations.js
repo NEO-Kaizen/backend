@@ -13,7 +13,7 @@
  * @param {import("knex").Knex} knex
  */
 export async function up(knex) {
-  await knex.schema.createTable("request_conversations", { ifNotExists: true }, (table) => {
+  await knex.schema.createTableIfNotExists("request_conversations", (table) => {
     table.bigIncrements("conversation_id");
     table
       .bigInteger("request_id")
@@ -34,7 +34,7 @@ export async function up(knex) {
     table.unique(["request_id"], { indexName: "uk_request_conversations_request" });
   });
 
-  await knex.schema.createTable("conversation_messages", { ifNotExists: true }, (table) => {
+  await knex.schema.createTableIfNotExists("conversation_messages", (table) => {
     table.bigIncrements("message_id");
     table
       .bigInteger("conversation_id")
