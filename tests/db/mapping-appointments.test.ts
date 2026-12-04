@@ -155,7 +155,7 @@ it("reagenda vinculando o novo agendamento ao anterior", async () => {
   expect(rescheduled).toMatchObject({
     appointmentStatus: "SCHEDULED",
     rescheduledFromId: first.id,
-    scheduledFor: "2030-02-10T12:00:00.000Z",
+    scheduledFor: "2030-02-10T12:00:00Z",
   });
 
   expect(await testDb("mappings").where({ mapping_id: first.id }).first()).toMatchObject({
@@ -163,7 +163,7 @@ it("reagenda vinculando o novo agendamento ao anterior", async () => {
     reschedule_reason: "Indisponibilidade do solicitante.",
   });
   expect(await requestRow(f.protocol)).toMatchObject({
-    meeting_scheduled_for: new Date("2030-02-10T12:00:00.000Z"),
+    meeting_scheduled_for: new Date("2030-02-10T12:00:00Z"),
   });
 
   const listed = await mapping.listMappingAppointmentsService(f.protocol, f.actor, undefined);
@@ -195,7 +195,7 @@ it("recusa confirmar e reagendar agendamento cancelado", async () => {
     mapping.rescheduleMappingAppointmentService(
       f.protocol,
       created.id,
-      { scheduledFor: "2030-03-10T12:00:00.000Z" },
+      { scheduledFor: "2030-03-10T12:00:00Z" },
       f.actor,
       undefined,
     ),
