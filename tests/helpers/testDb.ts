@@ -280,10 +280,7 @@ export async function restoreAuditWrites(): Promise<void> {
 }
 
 /** Insere um profissional vinculado a um usuário, devolvendo o professional_id. */
-export async function insertProfessional(
-  userId: number,
-  jobTitle = "Analista",
-): Promise<string> {
+export async function insertProfessional(userId: number, jobTitle = "Analista"): Promise<string> {
   const [row] = (await testDb("details_professional")
     .insert({ user_id: userId, job_title: jobTitle })
     .returning("professional_id")) as Array<{ professional_id: string }>;

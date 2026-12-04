@@ -190,12 +190,28 @@ export async function createResponsibleMessage(
     return denyRequestAccess(protocol, actor.id, ipAddress, "conversation:write sem solicitação");
   }
 
-  if (!canWrite(context, actor)) {
+  // 1. O ator precisa da chave conversation:write (qualquer vínculo).
+  const writeVinculo = custodyFor(actor, "conversation:write");
+  if (!writeVinculo) {
     return denyRequestAccess(protocol, actor.id, ipAddress, "conversation:write sem custódia", [
       "conversation:write",
     ]);
   }
 
+  // 2. Antes da designação do Responsável, ninguém envia.
+  //    Vínculo `all` (Admin/Admin Root) → 409 (tem a chave, mas não há responsável).
+  //    Vínculo `assigned` sem linha → 404 (não tem custódia sobre qualquer linha).
+  const responsavelId = responsavelFaseAtiva(context);
+  if (responsavelId === null) {
+    if (writeVinculo === "all") {
+      throw new AppError(AWAITING_RESPONSIBLE_MESSAGE, 409, "conversation_awaiting_responsible");
+    }
+    return denyRequestAccess(protocol, actor.id, ipAddress, "conversation:write sem custódia", [
+      "conversation:write",
+    ]);
+  }
+
+  // 3. Custódia sobre o Responsável da fase ativa.
   assertWritable(context, actor);
 
   const created = await db.transaction(async (trx): Promise<repository.ConversationMessageRow> => {

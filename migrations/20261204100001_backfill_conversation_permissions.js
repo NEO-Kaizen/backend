@@ -17,10 +17,7 @@
 export async function up(knex) {
   // Admin Root é identificado pela marca is_root, nunca pelo nome (o nome é
   // editável — docs/rbac.md §4.2 e seed 014).
-  const rootProfile = await knex("profiles")
-    .select("profile_id")
-    .where("is_root", true)
-    .first();
+  const rootProfile = await knex("profiles").select("profile_id").where("is_root", true).first();
 
   // Demais perfis base por nome (mesmo critério da seed 014).
   const baseProfiles = await knex("profiles")

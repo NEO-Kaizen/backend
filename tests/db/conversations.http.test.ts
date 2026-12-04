@@ -227,6 +227,10 @@ describe("Conversa — núcleo (Postgres real)", () => {
   });
 
   it("a fase ativa soma triagem e mapeamento; outro analista e Visualizador não escrevem", async () => {
+    // Move para a fase de mapeamento para que o mapeamento seja o responsável da fase ativa.
+    await updateRequestStatusForTest(fixture.protocol, STATUS_IDS.inMapping, {
+      userId: fixture.admin.user_id,
+    });
     await assignMapping(fixture);
     const mapping = await login(fixture.mapping.email);
     const other = await login(fixture.otherAnalyst.email);
