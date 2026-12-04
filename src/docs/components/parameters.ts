@@ -8,6 +8,14 @@ export const protocolParam = {
   schema: { type: "string", example: "MAAT-8K3P-9X2M" },
 };
 
+export const appointmentIdParam = {
+  name: "appointmentId",
+  in: "path",
+  required: true,
+  description: "`mapping_id` (uuid) do agendamento de reunião.",
+  schema: { type: "string", format: "uuid" },
+};
+
 export const searchParam = {
   name: "search",
   in: "query",

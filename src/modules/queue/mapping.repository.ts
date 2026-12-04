@@ -13,7 +13,12 @@ import { profileHasAssignablePermissions } from "../../shared/access/assignabili
 import { CURRENT_MAPPING_ASSIGNEE_JOIN } from "../../shared/access/currentMapping.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import type { RequestStatus } from "../../shared/types/requests.ts";
-import type { MappingValues, ResolvedParticipant } from "../DTOs/queue/mapping.dto.ts";
+import type {
+  MappingAppointmentEventAction,
+  MappingAppointmentStatus,
+  MappingValues,
+  ResolvedParticipant,
+} from "../DTOs/queue/mapping.dto.ts";
 
 /** Linha da tabela `mappings`. */
 export interface MappingRow {
@@ -31,8 +36,27 @@ export interface MappingRow {
   notes: string | null;
   is_concluded: boolean;
   concluded_at: Date | string | null;
+  appointment_status: MappingAppointmentStatus | null;
+  confirmed_at: Date | string | null;
+  cancelled_at: Date | string | null;
+  cancellation_reason: string | null;
+  rescheduled_from_id: string | null;
+  rescheduled_at: Date | string | null;
+  reschedule_reason: string | null;
   created_at: Date | string;
   updated_at: Date | string | null;
+}
+
+/** Evento do histórico de agendamento com o nome do ator resolvido. */
+export interface MappingAppointmentEventRow {
+  event_id: string;
+  mapping_id: string;
+  action: MappingAppointmentEventAction;
+  scheduled_for: Date | string | null;
+  reason: string | null;
+  actor_user_id: number | null;
+  actor_name: string | null;
+  created_at: Date | string;
 }
 
 /**
@@ -97,9 +121,10 @@ export const findMappingRequestContext = async (
   const row = await queryable("requests")
     .join("statuses as s", "s.status_id", "requests.status_id")
     .leftJoin("details_professional as dp", "dp.professional_id", "requests.professional_id")
-    // A atribuição do Mapeamento vigente vem da linha aberta mais recente.
-    // Antes de existir qualquer linha de Mapeamento, vale a designação inicial
-    // de requests.mapping_professional_id; depois de concluído, o snapshot não autoriza.
+    // A atribuição do Mapeamento vigente vem da linha aberta mais recente;
+    // sem linha aberta (inclusive depois da conclusão), vale a designação de
+    // requests.mapping_professional_id. Agendar mantém essa designação para
+    // operar o agendamento (RF06).
     .joinRaw(CURRENT_MAPPING_ASSIGNEE_JOIN)
     .where("requests.protocol", protocol)
     .forUpdate("requests")
@@ -249,6 +274,88 @@ export const findMappingById = async (
 };
 
 /**
+ * Agendamento vigente (`SCHEDULED`/`CONFIRMED`) do ciclo atual. O lock de
+ * escrita serializa reagendamentos concorrentes da mesma solicitação.
+ */
+export const findLatestActiveAppointment = async (
+  queryable: Knex,
+  requestId: string,
+  options: { forUpdate?: boolean } = {},
+): Promise<MappingRow | null> => {
+  const query = currentMappingRows(queryable, requestId)
+    .whereIn("mappings.appointment_status", ["SCHEDULED", "CONFIRMED"])
+    .orderBy("mappings.created_at", "desc")
+    .orderBy("mappings.updated_at", "desc");
+
+  if (options.forUpdate) {
+    query.forUpdate();
+  }
+
+  const row = await query.first();
+  return row ?? null;
+};
+
+/** Agendamento por id, restrito ao ciclo atual. */
+export const findAppointmentById = async (
+  queryable: Knex,
+  requestId: string,
+  appointmentId: string,
+  options: { forUpdate?: boolean } = {},
+): Promise<MappingRow | null> => {
+  const query = currentMappingRows(queryable, requestId)
+    .where({ mapping_id: appointmentId })
+    .whereNotNull("mappings.appointment_status");
+
+  if (options.forUpdate) {
+    query.forUpdate();
+  }
+
+  return (await query.first()) ?? null;
+};
+
+/**
+ * Todos os agendamentos do ciclo atual, do mais recente para o mais antigo.
+ * A reabertura arquiva o ciclo anterior: agendamentos de antes de
+ * `requests.last_reopened_at` ficam fora da listagem vigente.
+ */
+export const listAppointments = async (
+  queryable: Knex,
+  requestId: string,
+): Promise<MappingRow[]> => {
+  return currentMappingRows(queryable, requestId)
+    .whereNotNull("mappings.appointment_status")
+    .orderBy("mappings.created_at", "desc")
+    .orderBy("mappings.mapping_id", "desc");
+};
+
+/** Histórico das ações do ciclo atual, em ordem cronológica (mais antigo primeiro). */
+export const listAppointmentHistory = async (
+  queryable: Knex,
+  requestId: string,
+): Promise<MappingAppointmentEventRow[]> => {
+  return queryable("mapping_appointment_events as event")
+    .join("mappings as mapping", "mapping.mapping_id", "event.mapping_id")
+    .leftJoin("users as actor", "actor.user_id", "event.actor_user_id")
+    .where(
+      "event.mapping_id",
+      "in",
+      currentMappingRows(queryable, requestId).select("mappings.mapping_id"),
+    )
+    .orderBy("event.created_at", "asc")
+    .orderBy("event.event_id", "asc")
+    .select({
+      event_id: "event.event_id",
+      mapping_id: "event.mapping_id",
+      action: "event.action",
+      scheduled_for: "event.scheduled_for",
+      reason: "event.reason",
+      actor_user_id: "event.actor_user_id",
+      actor_name: "actor.full_name",
+      created_at: "event.created_at",
+    });
+};
+
+/**
  * Participantes do mapeamento. Com `user_id`, nome/e-mail são resolvidos na
  * leitura pelo `users` (fonte fresca, divergências antigas nunca vazam); sem
  * `user_id`, retorna o participante externo como persistido.
@@ -269,6 +376,72 @@ export const findMappingParticipants = async (
       name: db.raw("COALESCE(u.full_name, mp.name)"),
       email: db.raw("COALESCE(u.email, mp.email)"),
     });
+};
+
+/**
+ * Participantes de vários mapeamentos em uma consulta — usado pela listagem de
+ * agendamentos para evitar N+1.
+ */
+export const findMappingParticipantsByMappingIds = async (
+  queryable: Knex,
+  mappingIds: readonly string[],
+): Promise<Map<string, MappingParticipantRow[]>> => {
+  const result = new Map<string, MappingParticipantRow[]>();
+  if (mappingIds.length === 0) {
+    return result;
+  }
+
+  const rows = (await queryable("mapping_participants as mp")
+    .leftJoin("users as u", "u.user_id", "mp.user_id")
+    .whereIn("mp.mapping_id", mappingIds)
+    .orderBy("mp.created_at", "asc")
+    .orderBy("mp.participant_id", "asc")
+    .select({
+      mappingId: "mp.mapping_id",
+      userId: "mp.user_id",
+      name: db.raw("COALESCE(u.full_name, mp.name)"),
+      email: db.raw("COALESCE(u.email, mp.email)"),
+    })) as Array<{ mappingId: string } & MappingParticipantRow>;
+
+  for (const row of rows) {
+    const list = result.get(row.mappingId) ?? [];
+    list.push({ userId: row.userId, name: row.name, email: row.email });
+    result.set(row.mappingId, list);
+  }
+
+  return result;
+};
+
+/**
+ * Designados de vários mapeamentos em uma consulta — usado pela listagem de
+ * agendamentos para evitar N+1.
+ */
+export const findMappingAssigneesByProfessionalIds = async (
+  queryable: Knex,
+  professionalIds: readonly string[],
+): Promise<Map<string, MappingAssigneeCandidate>> => {
+  const uniqueIds = [...new Set(professionalIds)];
+  if (uniqueIds.length === 0) {
+    return new Map();
+  }
+
+  const rows = (await queryable("details_professional as dp")
+    .join("users as u", "u.user_id", "dp.user_id")
+    .join("profiles as p", "p.profile_id", "u.profile_id")
+    .whereIn("dp.professional_id", uniqueIds)
+    .select({
+      id: "dp.professional_id",
+      userId: "dp.user_id",
+      name: "u.full_name",
+      email: "u.email",
+      jobTitle: "dp.job_title",
+      professional_status: "dp.status",
+      user_is_active: "u.is_active",
+      profile_id: "p.profile_id",
+      profile_is_active: "p.is_active",
+    })) as MappingAssigneeCandidate[];
+
+  return new Map(rows.map((row) => [row.id, row]));
 };
 
 /**
@@ -323,6 +496,8 @@ export const insertMapping = async (
     justification?: string | null;
     lastTechnicalMessage?: string | null;
     createdBy: string;
+    appointmentStatus?: MappingAppointmentStatus | null;
+    rescheduledFromId?: string | null;
   },
 ): Promise<string> => {
   const [row] = await trx("mappings")
@@ -338,6 +513,15 @@ export const insertMapping = async (
       meeting_link: args.values.meetingLink,
       location: args.values.location,
       notes: args.values.notes,
+      appointment_status: args.appointmentStatus ?? null,
+      rescheduled_from_id: args.rescheduledFromId ?? null,
+      // Agendamento nasce já concluído para o Status `Mapeamento agendado`;
+      // o rascunho do PUT é concluído depois por `updateMapping`.
+      is_concluded: args.appointmentStatus !== undefined && args.appointmentStatus !== null,
+      concluded_at:
+        args.appointmentStatus !== undefined && args.appointmentStatus !== null
+          ? trx.raw("clock_timestamp()")
+          : null,
       created_by: args.createdBy,
       created_at: trx.raw("clock_timestamp()"),
     })
@@ -379,6 +563,26 @@ export const updateMapping = async (
 };
 
 /**
+ * Atualiza a reunião vigente da solicitação (`requests.meeting_scheduled_for` /
+ * `meeting_link`) e marca a atualização externa — usado na criação, no
+ * reagendamento e no cancelamento do agendamento.
+ */
+export const updateRequestMappingMeeting = async (
+  trx: Knex.Transaction,
+  requestId: string,
+  meeting: { scheduledFor: Date | string | null; meetingLink: string | null },
+  updatedBy: string,
+): Promise<void> => {
+  await trx("requests").where({ request_id: requestId }).update({
+    meeting_scheduled_for: meeting.scheduledFor,
+    meeting_link: meeting.meetingLink,
+    last_external_update_at: trx.fn.now(),
+    updated_by: updatedBy,
+    updated_at: trx.fn.now(),
+  });
+};
+
+/**
  * Libera o responsável de mapeamento da solicitação (`requests.mapping_professional_id`).
  * Usado na conclusão real do mapeamento (`targetStatus !== 6`): a custódia volta a
  * ficar órfã e depende de nova atribuição. O snapshot do designado permanece em
@@ -417,4 +621,69 @@ export const replaceMappingParticipants = async (
       created_at: trx.fn.now(),
     })),
   );
+};
+
+export interface MappingAppointmentUpdate {
+  status?: MappingAppointmentStatus;
+  confirmedAt?: Date | string | null;
+  cancelledAt?: Date | string | null;
+  cancellationReason?: string | null;
+  rescheduledAt?: Date | string | null;
+  rescheduleReason?: string | null;
+  rescheduledFromId?: string | null;
+}
+
+/**
+ * Atualiza somente o ciclo do agendamento. Campos de reunião do mapeamento
+ * concluído continuam imutáveis; esta é a única escrita permitida depois da
+ * conclusão.
+ */
+export const updateMappingAppointment = async (
+  trx: Knex.Transaction,
+  mappingId: string,
+  update: MappingAppointmentUpdate,
+  updatedBy: string,
+): Promise<void> => {
+  const changes: Record<string, unknown> = {
+    updated_by: updatedBy,
+    updated_at: trx.fn.now(),
+  };
+
+  if (update.status !== undefined) changes.appointment_status = update.status;
+  if (update.confirmedAt !== undefined) changes.confirmed_at = update.confirmedAt;
+  if (update.cancelledAt !== undefined) changes.cancelled_at = update.cancelledAt;
+  if (update.cancellationReason !== undefined) {
+    changes.cancellation_reason = update.cancellationReason;
+  }
+  if (update.rescheduledAt !== undefined) changes.rescheduled_at = update.rescheduledAt;
+  if (update.rescheduleReason !== undefined) changes.reschedule_reason = update.rescheduleReason;
+  if (update.rescheduledFromId !== undefined) {
+    changes.rescheduled_from_id = update.rescheduledFromId;
+  }
+
+  await trx("mappings").where({ mapping_id: mappingId }).update(changes);
+};
+
+/** Registra um evento no histórico append-only do agendamento. */
+export const insertMappingAppointmentEvent = async (
+  trx: Knex.Transaction,
+  event: {
+    mappingId: string;
+    action: MappingAppointmentEventAction;
+    scheduledFor: Date | string | null;
+    reason?: string | null;
+    actorUserId: number | null;
+  },
+): Promise<void> => {
+  await trx("mapping_appointment_events").insert({
+    mapping_id: event.mappingId,
+    action: event.action,
+    scheduled_for: event.scheduledFor,
+    reason: event.reason ?? null,
+    actor_user_id: event.actorUserId,
+    // `clock_timestamp()` (não `now()`) preserva a ordem de inserção dentro da
+    // mesma transação — o reagendamento grava dois eventos e o histórico é
+    // lido por `created_at`.
+    created_at: trx.raw("clock_timestamp()"),
+  });
 };

@@ -114,6 +114,13 @@ export interface MappingHistoryRow {
   target_status_id: number | null;
   justification: string | null;
   last_technical_message: string | null;
+  appointment_status: "SCHEDULED" | "CONFIRMED" | "CANCELLED" | "RESCHEDULED" | null;
+  confirmed_at: Date | string | null;
+  cancelled_at: Date | string | null;
+  cancellation_reason: string | null;
+  rescheduled_from_id: string | null;
+  rescheduled_at: Date | string | null;
+  reschedule_reason: string | null;
   occurred_at: Date;
   participants: MappingHistoryParticipant[];
   mappingAssignee: MappingHistoryAssignee | null;

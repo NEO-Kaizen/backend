@@ -445,15 +445,50 @@ solicitação.
 | `created_at`             | TIMESTAMPTZ   | Sim         | DEFAULT `CURRENT_TIMESTAMP`                    | Criação                        |
 | `updated_by`             | VARCHAR(254)  | Não         | NULL permitido                                 | Atualizado por                 |
 | `updated_at`             | TIMESTAMPTZ   | Não         | NULL permitido                                 | Última atualização             |
+| `appointment_status`     | ENUM          | Não         | `mapping_appointment_status`                   | Ciclo do agendamento (RF06)    |
+| `confirmed_at`           | TIMESTAMPTZ   | Não         | NULL permitido                                 | Confirmação                    |
+| `cancelled_at`           | TIMESTAMPTZ   | Não         | NULL permitido                                 | Cancelamento                   |
+| `cancellation_reason`    | VARCHAR(2000) | Não         | NULL permitido                                 | Motivo do cancelamento         |
+| `rescheduled_at`         | TIMESTAMPTZ   | Não         | NULL permitido                                 | Reagendamento                  |
+| `reschedule_reason`      | VARCHAR(2000) | Não         | NULL permitido                                 | Motivo do reagendamento        |
+| `rescheduled_from_id`    | UUID          | Não         | FK `mappings` (SET NULL)                       | Agendamento substituído        |
 
 - `duration_minutes` usa `ck_mappings_duration_minutes` (15 a 480).
 - Índices: `_request_concluded`, `_professional`, `_target_status`,
-  `_request_created` (novo). O índice simples `idx_mappings_request` foi removido
-  na revisão #130 (prefixo já coberto por `_request_concluded`).
+  `_request_created` (novo) e `idx_mappings_request_appointment_status`
+  (`request_id`, `appointment_status`). O índice simples `idx_mappings_request`
+  foi removido na revisão #130 (prefixo já coberto por `_request_concluded`).
 - **Invariante:** `uk_mappings_one_open_per_request` — índice único parcial em
   `request_id` `WHERE is_concluded = false`.
 - **CHECK** `ck_mappings_concluded_at`: `concluded_at` é preenchido se e somente
   se `is_concluded` for `true`.
+- **CHECKs do agendamento (RF06/#263):** `ck_mappings_appointment_concluded`
+  (agendamento só existe em conclusão para o Status 6 com reunião completa:
+  `scheduled_for`, `duration_minutes` e `modality`); `ck_mappings_appointment_confirmed`;
+  `ck_mappings_appointment_cancelled` (cancelado exige `cancelled_at` e
+  `cancellation_reason`); e `ck_mappings_appointment_rescheduled` (reagendado
+  exige `rescheduled_at`).
+- A unicidade de um agendamento vigente (`SCHEDULED`/`CONFIRMED`) por ciclo é
+  garantida na camada de serviço, sob lock de `requests`: a reabertura preserva
+  agendamentos antigos como histórico e eles não podem bloquear o novo ciclo.
+
+## Tabela `mapping_appointment_events`
+
+Histórico append-only das ações do agendamento de reunião (RF06/#263), exposto
+em `GET /queue/requests/:protocol/mapping/appointments`.
+
+| Campo           | Tipo          | Obrigatório | Restrição / Default                | Finalidade                                      |
+| --------------- | ------------- | ----------- | ---------------------------------- | ----------------------------------------------- |
+| `event_id`      | UUID          | Sim         | PK, `gen_random_uuid()`            | Identificador do evento                         |
+| `mapping_id`    | UUID          | Sim         | FK `mappings` (CASCADE)            | Agendamento                                     |
+| `action`        | ENUM          | Sim         | `mapping_appointment_event_action` | `CREATED`/`CONFIRMED`/`CANCELLED`/`RESCHEDULED` |
+| `scheduled_for` | TIMESTAMPTZ   | Não         | NULL permitido                     | Data/hora no momento da ação                    |
+| `reason`        | VARCHAR(2000) | Não         | NULL permitido                     | Motivo (cancelamento/reagendamento)             |
+| `actor_user_id` | INTEGER       | Não         | FK `users` (SET NULL)              | Ator da ação                                    |
+| `created_at`    | TIMESTAMPTZ   | Sim         | DEFAULT `CURRENT_TIMESTAMP`        | Quando ocorreu                                  |
+
+- Índice `idx_mapping_appointment_events_mapping` (`mapping_id`, `created_at`).
+- Escrita apenas por inserção; correções viram novos eventos.
 
 ## Tabela `mapping_participants`
 
@@ -660,6 +695,9 @@ Marcos relevantes do domínio:
 12. `20260929000000`: defaults alinhados à aplicação, `varchar(254)` nas colunas
     de e-mail, índices redundantes removidos, índices de consulta, CHECKs de
     domínio e FK de participante interno com `RESTRICT`.
+13. `20261203120000`: ciclo de vida do agendamento de reunião (RF06/#263) —
+    colunas e CHECKs em `mappings`, tabela `mapping_appointment_events` e
+    backfill dos mapeamentos legados concluídos para o Status 6.
 
 ### Execução
 

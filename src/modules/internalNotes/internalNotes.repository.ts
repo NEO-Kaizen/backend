@@ -256,6 +256,13 @@ export async function listMappingHistory(requestId: string): Promise<MappingHist
       "m.target_status_id",
       "m.justification",
       "m.last_technical_message",
+      "m.appointment_status",
+      "m.confirmed_at",
+      "m.cancelled_at",
+      "m.cancellation_reason",
+      "m.rescheduled_from_id",
+      "m.rescheduled_at",
+      "m.reschedule_reason",
       "audit.occurred_at as occurred_at",
     ])
     .orderBy("audit.occurred_at", "asc")

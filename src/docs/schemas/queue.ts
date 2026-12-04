@@ -136,6 +136,13 @@ export const MappingResponse = {
     "participants",
     "notes",
     "mappingAssignee",
+    "appointmentStatus",
+    "confirmedAt",
+    "cancelledAt",
+    "cancellationReason",
+    "rescheduledFromId",
+    "rescheduledAt",
+    "rescheduleReason",
   ],
   properties: {
     protocol: { type: "string", example: "MAAT-8K3P-9X2M" },
@@ -165,6 +172,24 @@ export const MappingResponse = {
       allOf: [{ $ref: "#/components/schemas/MappingAssignee" }],
       nullable: true,
     },
+    appointmentStatus: {
+      type: "string",
+      enum: ["SCHEDULED", "CONFIRMED", "CANCELLED", "RESCHEDULED"],
+      nullable: true,
+      description:
+        "Ciclo do agendamento. `null` para rascunho e conclusões em Status diferente de `Mapeamento agendado` (id 6).",
+    },
+    confirmedAt: { type: "string", format: "date-time", nullable: true },
+    cancelledAt: { type: "string", format: "date-time", nullable: true },
+    cancellationReason: { type: "string", nullable: true },
+    rescheduledFromId: {
+      type: "string",
+      format: "uuid",
+      nullable: true,
+      description: "`mapping_id` do agendamento substituído pelo reagendamento.",
+    },
+    rescheduledAt: { type: "string", format: "date-time", nullable: true },
+    rescheduleReason: { type: "string", nullable: true },
   },
 };
 
@@ -238,6 +263,176 @@ export const MappingPayload = {
       nullable: true,
       description:
         "Obrigatório quando o Status de destino é público (`isPublic = true`). Ignorado quando o destino é `Mapeamento agendado` (id 6).",
+    },
+  },
+};
+
+export const MappingAppointment = {
+  type: "object",
+  required: [
+    "id",
+    "status",
+    "scheduledFor",
+    "durationMinutes",
+    "modality",
+    "meetingLink",
+    "location",
+    "participants",
+    "notes",
+    "mappingAssignee",
+    "confirmedAt",
+    "cancelledAt",
+    "cancellationReason",
+    "rescheduledFromId",
+    "rescheduledAt",
+    "rescheduleReason",
+    "createdAt",
+    "updatedAt",
+  ],
+  properties: {
+    id: { type: "string", format: "uuid", description: "`mapping_id` da reunião." },
+    status: {
+      type: "string",
+      enum: ["SCHEDULED", "CONFIRMED", "CANCELLED", "RESCHEDULED"],
+    },
+    scheduledFor: { type: "string", format: "date-time" },
+    durationMinutes: { type: "integer", minimum: 15, maximum: 480 },
+    modality: { type: "string", enum: ["REMOTE", "IN_PERSON"] },
+    meetingLink: { type: "string", nullable: true },
+    location: { type: "string", nullable: true },
+    participants: {
+      type: "array",
+      items: { $ref: "#/components/schemas/MappingParticipant" },
+    },
+    notes: { type: "string", nullable: true },
+    mappingAssignee: {
+      type: "object",
+      allOf: [{ $ref: "#/components/schemas/MappingAssignee" }],
+      nullable: true,
+    },
+    confirmedAt: { type: "string", format: "date-time", nullable: true },
+    cancelledAt: { type: "string", format: "date-time", nullable: true },
+    cancellationReason: { type: "string", nullable: true },
+    rescheduledFromId: { type: "string", format: "uuid", nullable: true },
+    rescheduledAt: { type: "string", format: "date-time", nullable: true },
+    rescheduleReason: { type: "string", nullable: true },
+    createdAt: { type: "string", format: "date-time" },
+    updatedAt: { type: "string", format: "date-time", nullable: true },
+  },
+};
+
+export const MappingAppointmentHistoryEntry = {
+  type: "object",
+  required: ["id", "appointmentId", "action", "scheduledFor", "reason", "actor", "occurredAt"],
+  properties: {
+    id: { type: "string", format: "uuid", description: "`event_id`." },
+    appointmentId: { type: "string", format: "uuid" },
+    action: {
+      type: "string",
+      enum: ["CREATED", "CONFIRMED", "CANCELLED", "RESCHEDULED"],
+    },
+    scheduledFor: { type: "string", format: "date-time", nullable: true },
+    reason: { type: "string", nullable: true },
+    actor: {
+      type: "object",
+      nullable: true,
+      required: ["id", "name"],
+      properties: {
+        id: { type: "string", description: "`users.user_id` como string.", nullable: true },
+        name: { type: "string", nullable: true },
+      },
+    },
+    occurredAt: { type: "string", format: "date-time" },
+  },
+};
+
+export const MappingAppointmentsResponse = {
+  type: "object",
+  required: ["protocol", "appointments", "history"],
+  properties: {
+    protocol: { type: "string", example: "MAAT-8K3P-9X2M" },
+    appointments: {
+      type: "array",
+      description: "Agendamentos do ciclo atual, do mais recente para o mais antigo.",
+      items: { $ref: "#/components/schemas/MappingAppointment" },
+    },
+    history: {
+      type: "array",
+      description: "Ações do ciclo atual em ordem cronológica (mais antigo primeiro).",
+      items: { $ref: "#/components/schemas/MappingAppointmentHistoryEntry" },
+    },
+  },
+};
+
+export const CreateMappingAppointmentPayload = {
+  type: "object",
+  required: ["scheduledFor", "durationMinutes", "modality"],
+  description:
+    "Cria o agendamento concluindo o mapeamento para `Mapeamento agendado` (id 6). Exige reunião completa: modalidade REMOTE com `meetingLink` ou IN_PERSON com `location`.",
+  properties: {
+    scheduledFor: { type: "string", format: "date-time" },
+    durationMinutes: { type: "integer", minimum: 15, maximum: 480 },
+    modality: { type: "string", enum: ["REMOTE", "IN_PERSON"] },
+    meetingLink: { type: "string", maxLength: 500, nullable: true },
+    location: { type: "string", maxLength: 500, nullable: true },
+    participants: {
+      type: "array",
+      maxItems: 20,
+      items: { $ref: "#/components/schemas/MappingParticipantInput" },
+    },
+    notes: { type: "string", maxLength: 2000, nullable: true },
+    mappingAssigneeId: {
+      type: "string",
+      format: "uuid",
+      nullable: true,
+      description:
+        "`details_professional.professional_id` do executor. Exige `request:assign` + Custódia da linha.",
+    },
+  },
+};
+
+export const CancelMappingAppointmentPayload = {
+  type: "object",
+  required: ["reason"],
+  properties: {
+    reason: {
+      type: "string",
+      minLength: 1,
+      maxLength: 2000,
+      description: "Motivo do cancelamento, persistido no histórico do agendamento.",
+    },
+  },
+};
+
+export const RescheduleMappingAppointmentPayload = {
+  type: "object",
+  required: ["scheduledFor"],
+  description:
+    "Campos ausentes herdam o agendamento vigente; a reunião resultante precisa continuar completa.",
+  properties: {
+    scheduledFor: { type: "string", format: "date-time" },
+    durationMinutes: { type: "integer", minimum: 15, maximum: 480 },
+    modality: { type: "string", enum: ["REMOTE", "IN_PERSON"] },
+    meetingLink: { type: "string", maxLength: 500, nullable: true },
+    location: { type: "string", maxLength: 500, nullable: true },
+    participants: {
+      type: "array",
+      maxItems: 20,
+      items: { $ref: "#/components/schemas/MappingParticipantInput" },
+    },
+    notes: { type: "string", maxLength: 2000, nullable: true },
+    mappingAssigneeId: {
+      type: "string",
+      format: "uuid",
+      nullable: true,
+      description:
+        "`details_professional.professional_id` do executor. Exige `request:assign` + Custódia da linha.",
+    },
+    reason: {
+      type: "string",
+      minLength: 1,
+      maxLength: 2000,
+      description: "Motivo do reagendamento, persistido no histórico.",
     },
   },
 };
