@@ -54,10 +54,12 @@ As regras de transição estão em
 
 ## Detecção de duplicidade
 
-`PATCH /portal-config/duplicates` altera, em uma transação auditada, `enabled` e
-`completedWindowMonths` (inteiro de 1 a 36). A janela é aplicada pelo par de
-varreduras descrito em [`duplicate-detection.md`](duplicate-detection.md). Com a
-flag desligada, o `POST /requests/duplicates/check` e o
+`GET /portal-config/duplicates` devolve o estado vigente da flag e da janela
+(exige `portal_setting:read`). `PATCH /portal-config/duplicates` altera, em uma
+transação auditada, `enabled` e `completedWindowMonths` (inteiro de 1 a 36) e
+exige `portal_setting:manage`. A janela é aplicada pelo par de varreduras
+descrito em [`duplicate-detection.md`](duplicate-detection.md). Com a flag
+desligada, o `POST /requests/duplicates/check` e o
 `GET /requests/:protocol/duplicates` respondem vazios e o índice não é
 construído.
 

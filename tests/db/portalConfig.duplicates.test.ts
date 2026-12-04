@@ -148,6 +148,21 @@ async function auditEntries() {
 }
 
 describe("DB — administração da detecção de duplicidade (RF16 #212)", () => {
+  it("GET /portal-config/duplicates devolve o estado persistido para Administrador", async () => {
+    await patchAsAdmin("/portal-config/duplicates", {
+      enabled: false,
+      completedWindowMonths: 18,
+    });
+
+    const client = await loginAdmin();
+    const response = await client.get<{ enabled: boolean; completedWindowMonths: number }>(
+      "/portal-config/duplicates",
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ enabled: false, completedWindowMonths: 18 });
+  });
+
   it("PATCH /portal-config/duplicates persiste flag e janela e audita com chaves comparáveis", async () => {
     const response = await patchAsAdmin<{ enabled: boolean; completedWindowMonths: number }>(
       "/portal-config/duplicates",

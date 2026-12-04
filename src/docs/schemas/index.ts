@@ -92,6 +92,7 @@ import {
   DuplicateCheckDemand,
   DuplicateAlertItem,
   DuplicateCheckResponse,
+  DuplicateDetectionSettings,
   DuplicateDetectionPatchBody,
 } from "./duplicates.ts";
 
@@ -282,6 +283,7 @@ export const schemas = {
   DuplicateCheckDemand,
   DuplicateAlertItem,
   DuplicateCheckResponse,
+  DuplicateDetectionSettings,
   DuplicateDetectionPatchBody,
 
   // Queue + mapping
