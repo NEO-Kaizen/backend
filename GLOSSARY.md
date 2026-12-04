@@ -280,6 +280,14 @@ _Evitar_: atribuição, alocação, assign.
 Configuração que determina se a abertura de solicitação exige autenticação ou está liberada ao público.
 _Evitar_: modo de portal, visibilidade, tipo de acesso.
 
+**Sessão autenticada**:
+Vínculo entre um navegador e uma conta, criado no login e transportado pelo cookie `session_id` (JWT). É identificada pelo claim `sid`, que separa janelas de inatividade; não se confunde com a sessão de levantamento do _Mapeamento_.
+_Evitar_: sessão (sozinho, quando ambíguo), login, token.
+
+**Inatividade da sessão**:
+Tempo desde a última atividade do usuário na _Sessão autenticada_. O servidor impõe uma janela deslizante; SSE e leituras de notificações não contam como atividade.
+_Evitar_: timeout de login, expiração do token.
+
 **Aparência**:
 Conjunto de cores e estilos que o portal apresenta. Há mais de uma; duas são vigentes ao mesmo tempo, uma para o slot claro e outra para o slot escuro, e o solicitante escolhe entre as oferecidas.
 _Evitar_: tema, theme, skin, paleta.

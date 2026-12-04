@@ -4,11 +4,11 @@
 
 ## Resumo
 
-- Arquivos-fonte analisados: **208**.
-- Tipos nomeados: **408** — 281 interfaces, 124 aliases `type`, 3 classes e 0 enums.
-- Declarações sem anotação explícita: **2481** — 1807 variáveis, 329 parâmetros e 345 retornos de funções/métodos.
-- Declarações com tipo efetivo `any` detectado pelo checker: **50**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
-- Arquivos com pelo menos uma declaração sem anotação: **161**; arquivos sem ocorrências são omitidos das seções 2 e 3.
+- Arquivos-fonte analisados: **211**.
+- Tipos nomeados: **414** — 286 interfaces, 125 aliases `type`, 3 classes e 0 enums.
+- Declarações sem anotação explícita: **2503** — 1826 variáveis, 332 parâmetros e 345 retornos de funções/métodos.
+- Declarações com tipo efetivo `any` detectado pelo checker: **49**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
+- Arquivos com pelo menos uma declaração sem anotação: **163**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
 ## Como interpretar
@@ -19,6 +19,17 @@
 - **Linhas:** referem-se ao estado do código no momento da geração. Como os números mudam a cada alteração em `src/`, valide com `npm run docs:types:check` antes de publicar mudanças de tipagem.
 
 ## 1. Tipos nomeados e suas definições
+
+### [src/configs.ts](../src/configs.ts)
+
+#### L32 — interface SessionIdleConfig
+
+```ts
+export interface SessionIdleConfig {
+  idleTimeoutSeconds: number;
+  warningBeforeSeconds: number;
+}
+```
 
 ### [src/docs/swagger.ts](../src/docs/swagger.ts)
 
@@ -177,6 +188,19 @@ export class StatusTimeHistoryDivergenceError extends Error {
 }
 ```
 
+### [src/modules/auth/auth.controller.ts](../src/modules/auth/auth.controller.ts)
+
+#### L30 — interface SessionSubject
+
+```ts
+interface SessionSubject {
+  id: string;
+  name: string;
+  email: string;
+  passwordChangedAt: number;
+}
+```
+
 ### [src/modules/auth/auth.repository.ts](../src/modules/auth/auth.repository.ts)
 
 #### L52 — interface AuthState
@@ -227,6 +251,17 @@ export interface SessionUserResult {
 ```ts
 export interface SessionUserWithPermissions extends SessionUserResult {
   permissions: EffectivePermission[];
+}
+```
+
+### [src/modules/auth/auth.session.ts](../src/modules/auth/auth.session.ts)
+
+#### L18 — interface SessionActivityEntry
+
+```ts
+interface SessionActivityEntry {
+  /** Época (ms) da última requisição que contou como atividade. */
+  readonly lastActivityAt: number;
 }
 ```
 
@@ -377,7 +412,7 @@ export interface LoginResponseDTO {
 
 ### [src/modules/DTOs/auth/MeResponse.dto.ts](../src/modules/DTOs/auth/MeResponse.dto.ts)
 
-#### L4 — interface MeResponseDTO
+#### L5 — interface MeResponseDTO
 
 ```ts
 export interface MeResponseDTO {
@@ -389,6 +424,21 @@ export interface MeResponseDTO {
   mustChangePassword: boolean;
   /** Lista efetiva do Perfil vigente, na ordem do catálogo de Permissões (§ 8). */
   permissions: EffectivePermission[];
+  /** Janela de inatividade vigente e relógio do servidor (RF23). */
+  session: SessionInfoDTO;
+}
+```
+
+### [src/modules/DTOs/auth/SessionInfo.dto.ts](../src/modules/DTOs/auth/SessionInfo.dto.ts)
+
+#### L8 — interface SessionInfoDTO
+
+```ts
+export interface SessionInfoDTO {
+  idleTimeoutSeconds: number;
+  warningBeforeSeconds: number;
+  expiresAt: string;
+  serverTime: string;
 }
 ```
 
@@ -3175,6 +3225,26 @@ export class ValidationError extends AppError {
 }
 ```
 
+### [src/shared/middleware/auth.ts](../src/shared/middleware/auth.ts)
+
+#### L11 — interface AuthMiddlewareOptions
+
+```ts
+interface AuthMiddlewareOptions {
+  /**
+   * Quando `false`, a requisição apenas consulta a janela de inatividade.
+   * Rotas de SSE e polling não representam atividade do usuário.
+   */
+  readonly shouldRenewSessionActivity?: boolean;
+}
+```
+
+#### L19 — alias AuthMiddleware
+
+```ts
+type AuthMiddleware = (req: Request, res: Response, next: NextFunction) => Promise<void>;
+```
+
 ### [src/shared/middleware/rateLimit.ts](../src/shared/middleware/rateLimit.ts)
 
 #### L1 — alias RateLimitOptions
@@ -4714,13 +4784,13 @@ export interface UserMetricsResponse {
 
 ### [src/shared/utils/jwtUtil.ts](../src/shared/utils/jwtUtil.ts)
 
-#### L8 — alias TokenScope
+#### L9 — alias TokenScope
 
 ```ts
 export type TokenScope = "session" | "change_password";
 ```
 
-#### L10 — interface TokenPayload
+#### L11 — interface TokenPayload
 
 ```ts
 export interface TokenPayload {
@@ -4730,6 +4800,8 @@ export interface TokenPayload {
   /** Época (ms) de `users.password_changed_at` no momento da emissão — usado
    *  para revogar tokens emitidos antes de uma troca/redefinição de senha. */
   password_changed_at: number;
+  /** Identificador estável da sessão, usado para rastrear inatividade. */
+  sid: string;
   scope?: TokenScope;
 }
 ```
@@ -4755,13 +4827,16 @@ interface GroupedIssues {
 
 - L1 — variável: `NODE_ENV`
 - L4 — variável: `key`
-- L15 — variável: `raw`
-- L19 — variável: `value`
-- L28 — variável: `Config`
-- L33 — parâmetro: `s`
-- L33 — retorno da função: `<anônima>()`
-- L56 — variável: `num`
-- L57 — variável: `unit`
+- L19 — variável: `raw`
+- L23 — variável: `value`
+- L43 — variável: `idleTimeoutSeconds`
+- L44 — variável: `warningBeforeSeconds`
+- L55 — variável: `sessionIdle`
+- L57 — variável: `Config`
+- L62 — parâmetro: `s`
+- L62 — retorno da função: `<anônima>()`
+- L90 — variável: `num`
+- L91 — variável: `unit`
 
 ### [src/database/conection.ts](../src/database/conection.ts)
 
@@ -4853,20 +4928,23 @@ interface GroupedIssues {
 
 - L8 — variável: `SessionProfileReference`
 - L22 — variável: `AuthenticatedUser`
-- L35 — variável: `LoginRequest`
-- L44 — variável: `LoginResponse`
-- L57 — variável: `LogoutResponse`
-- L65 — variável: `ChangePasswordRequest`
-- L75 — variável: `ChangePasswordResponse`
+- L42 — variável: `SessionInfo`
+- L54 — variável: `MeResponse`
+- L72 — variável: `LoginRequest`
+- L81 — variável: `LoginResponse`
+- L94 — variável: `LogoutResponse`
+- L102 — variável: `ChangePasswordRequest`
+- L112 — variável: `ChangePasswordResponse`
 
 ### [src/docs/schemas/common.ts](../src/docs/schemas/common.ts)
 
 - L1 — variável: `ErrorResponse`
 - L22 — variável: `ValidationErrorResponse`
+- L47 — variável: `AuthenticationErrorResponse`
 
 ### [src/docs/schemas/index.ts](../src/docs/schemas/index.ts)
 
-- L194 — variável: `schemas`
+- L196 — variável: `schemas`
 
 ### [src/docs/schemas/internalNotes.ts](../src/docs/schemas/internalNotes.ts)
 
@@ -5217,25 +5295,29 @@ interface GroupedIssues {
 
 ### [src/modules/auth/auth.controller.ts](../src/modules/auth/auth.controller.ts)
 
-- L12 — variável: `COOKIE_OPTIONS`
-- L26 — retorno da função: `<anônima>()`
-- L26 — variável: `logout`
-- L31 — retorno da função: `<anônima>()`
-- L31 — variável: `authenticate`
-- L32 — variável: `parsed`
-- L38 — variável: `foundUser`
-- L41 — variável: `changeToken`
-- L63 — variável: `sessionToken`
-- L85 — retorno da função: `<anônima>()`
-- L85 — variável: `me`
-- L86 — variável: `userId`
-- L87 — variável: `sessionUser`
-- L102 — retorno da função: `<anônima>()`
-- L102 — variável: `changePassword`
-- L103 — variável: `parsed`
-- L109 — variável: `userId`
-- L110 — variável: `updated`
-- L112 — variável: `sessionToken`
+- L39 — variável: `sessionId`
+- L40 — variável: `token`
+- L53 — retorno da função: `<anônima>()`
+- L53 — variável: `logout`
+- L58 — retorno da função: `<anônima>()`
+- L58 — variável: `authenticate`
+- L59 — variável: `parsed`
+- L65 — variável: `foundUser`
+- L96 — retorno da função: `<anônima>()`
+- L96 — variável: `me`
+- L97 — variável: `userId`
+- L98 — variável: `sessionUser`
+- L115 — variável: `touchSession`
+- L119 — retorno da função: `<anônima>()`
+- L119 — variável: `changePassword`
+- L120 — variável: `parsed`
+- L126 — variável: `userId`
+- L127 — variável: `updated`
+
+### [src/modules/auth/auth.cookie.ts](../src/modules/auth/auth.cookie.ts)
+
+- L4 — variável: `BASE_SESSION_COOKIE_OPTIONS`
+- L11 — variável: `SESSION_COOKIE_OPTIONS`
 
 ### [src/modules/auth/auth.repository.ts](../src/modules/auth/auth.repository.ts)
 
@@ -5275,6 +5357,20 @@ interface GroupedIssues {
 - L131 — retorno da função: `<anônima>()`
 - L131 — variável: `{ password_changed_at }`
 - L132 — variável: `result`
+
+### [src/modules/auth/auth.session.ts](../src/modules/auth/auth.session.ts)
+
+- L4 — variável: `IDLE_TIMEOUT_MS`
+- L12 — variável: `JWT_LIFETIME_MS`
+- L16 — variável: `TOMBSTONE_RETENTION_MS`
+- L31 — variável: `activityBySession`
+- L47 — variável: `[sessionId, entry]`
+- L55 — parâmetro: `now`
+- L62 — variável: `entry`
+- L63 — variável: `lastActivityAt`
+- L72 — parâmetro: `now`
+- L85 — parâmetro: `now`
+- L86 — variável: `lastActivityAt`
 
 ### [src/modules/DTOs/users/UpdateProfileRequest.dto.ts](../src/modules/DTOs/users/UpdateProfileRequest.dto.ts)
 
@@ -7327,15 +7423,17 @@ interface GroupedIssues {
 
 ### [src/shared/middleware/auth.ts](../src/shared/middleware/auth.ts)
 
-- L8 — variável: `{ JsonWebTokenError, NotBeforeError, TokenExpiredError }`
 - L9 — variável: `COOKIE_NAME`
-- L28 — variável: `token`
-- L38 — variável: `userState`
-- L50 — variável: `scope`
-- L57 — variável: `isPendingChangeAllowedRoute`
-- L69 — variável: `tokenPasswordChangedAt`
-- L70 — variável: `currentPasswordChangedAt`
-- L90 — variável: `error`
+- L42 — variável: `shouldRenewSessionActivity`
+- L59 — variável: `userState`
+- L71 — variável: `scope`
+- L78 — variável: `isPendingChangeAllowedRoute`
+- L90 — variável: `tokenPasswordChangedAt`
+- L91 — variável: `currentPasswordChangedAt`
+- L101 — variável: `sessionInfo`
+- L131 — variável: `error`
+- L137 — variável: `authMiddleware`
+- L140 — variável: `nonRenewingAuthMiddleware`
 
 ### [src/shared/middleware/dualAuth.ts](../src/shared/middleware/dualAuth.ts)
 
@@ -7629,11 +7727,13 @@ interface GroupedIssues {
 ### [src/shared/utils/jwtUtil.ts](../src/shared/utils/jwtUtil.ts)
 
 - L6 — variável: `{ sign, verify }`
-- L21 — variável: `secret`
-- L22 — variável: `expiresIn`
-- L32 — variável: `secret`
-- L38 — variável: `decoded`
-- L50 — variável: `scope`
+- L7 — variável: `{ JsonWebTokenError, NotBeforeError, TokenExpiredError }`
+- L24 — variável: `secret`
+- L25 — variável: `expiresIn`
+- L35 — variável: `secret`
+- L45 — variável: `error`
+- L61 — variável: `payload`
+- L75 — variável: `scope`
 
 ### [src/shared/utils/passwordHandler.ts](../src/shared/utils/passwordHandler.ts)
 
@@ -7804,10 +7904,6 @@ interface GroupedIssues {
 
 - L136 — variável: `row`
 - L170 — variável: `row`
-
-### [src/shared/middleware/auth.ts](../src/shared/middleware/auth.ts)
-
-- L28 — variável: `token`
 
 ### [src/shared/middleware/upload.ts](../src/shared/middleware/upload.ts)
 

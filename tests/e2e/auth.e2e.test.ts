@@ -1,8 +1,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import Config from "../../src/configs.ts";
 import { hashPassword } from "../../src/shared/utils/passwordHandler.ts";
 import { clearAllCaches } from "../../src/shared/cache/appCache.ts";
 import { makeAuthState, makeAuthUser, makeSessionResponse } from "../helpers/factories.ts";
 import { resetFakeDb } from "../helpers/fakeDb.ts";
+import { withFakeDate } from "../helpers/clock.ts";
 import {
   expectErrorEnvelope,
   startTestServer,
@@ -31,12 +33,14 @@ const authRepository = await import("../../src/modules/auth/auth.repository.ts")
 
 const PASSWORD = "SenhaAtual@123";
 const NEW_PASSWORD = "NovaSenha@456";
-const T0 = new Date("2026-01-01T00:00:00.000Z");
-const T1 = new Date("2026-06-06T00:00:00.000Z");
+const ORIGINAL_PASSWORD_CHANGED_AT = new Date("2026-01-01T00:00:00.000Z");
+const NEW_PASSWORD_CHANGED_AT = new Date("2026-06-06T00:00:00.000Z");
+const IDLE_TEST_TIME = new Date("2026-12-03T12:00:00.000Z");
+const MINUTE_MS = 60_000;
 
 let server: TestServer;
 let passwordHash: string;
-let currentPasswordChangedAt = T0;
+let currentPasswordChangedAt = ORIGINAL_PASSWORD_CHANGED_AT;
 
 beforeAll(async () => {
   server = await startTestServer();
@@ -44,11 +48,12 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  currentPasswordChangedAt = T0;
+  currentPasswordChangedAt = ORIGINAL_PASSWORD_CHANGED_AT;
   passwordHash = "";
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.resetAllMocks();
   resetFakeDb();
 });
@@ -101,12 +106,18 @@ describe("E2E — fluxo de autenticação", () => {
 
     const me = await client.get("/auth/me");
     expect(me.status).toBe(200);
-    expect(me.body).toEqual({
+    expect(me.body).toMatchObject({
       ...makeSessionResponse({ email: "maria@neo.com" }),
       permissions: [
         { key: "request:create", custody: "global" },
         { key: "request:track", custody: "own" },
       ],
+    });
+    expect(me.body).toMatchObject({
+      session: {
+        idleTimeoutSeconds: Config.SESSION_IDLE_TIMEOUT_SECONDS,
+        warningBeforeSeconds: Config.SESSION_WARNING_BEFORE_SECONDS,
+      },
     });
 
     const logout = await client.post("/auth/logout");
@@ -147,7 +158,7 @@ describe("E2E — fluxo de autenticação", () => {
     // Simula redefinição de senha por outro caminho (admin reset). A escrita
     // in-app invalida a chave; mudanças externas ao processo ficam limitadas
     // pelo TTL de 15s — aqui limpamos o cache para exercitar a revogação.
-    currentPasswordChangedAt = T1;
+    currentPasswordChangedAt = NEW_PASSWORD_CHANGED_AT;
     clearAllCaches();
 
     const revoked = await client.get("/auth/me");
@@ -162,8 +173,8 @@ describe("E2E — fluxo de autenticação", () => {
     vi.mocked(authRepository.changePassword).mockImplementation(
       async (_trx, _id, newPasswordHash) => {
         passwordHash = newPasswordHash;
-        currentPasswordChangedAt = T1;
-        return { password_changed_at: T1 };
+        currentPasswordChangedAt = NEW_PASSWORD_CHANGED_AT;
+        return { password_changed_at: NEW_PASSWORD_CHANGED_AT };
       },
     );
 
@@ -178,7 +189,7 @@ describe("E2E — fluxo de autenticação", () => {
 
     expect(changed.status).toBe(200);
     expect(changed.body).toMatchObject({ mustChangePassword: false });
-    // O novo cookie (T1) continua válido.
+    // O novo cookie (NEW_PASSWORD_CHANGED_AT) continua válido.
     expect((await client.get("/auth/me")).status).toBe(200);
 
     await client.post("/auth/logout");
@@ -194,5 +205,126 @@ describe("E2E — fluxo de autenticação", () => {
       password: NEW_PASSWORD,
     });
     expect(newPassword.status).toBe(200);
+  });
+
+  it("expira por inatividade, limpa o cookie e distingue session_expired", async () => {
+    await mockCurrentUser();
+    await withFakeDate(IDLE_TEST_TIME, async () => {
+      const client = new TestClient(server.baseUrl);
+      const login = await client.post("/auth/login", {
+        email: "maria@neo.com",
+        password: PASSWORD,
+      });
+      expect(login.status).toBe(200);
+
+      const me = await client.get("/auth/me");
+      expect(me.status).toBe(200);
+      expect(me.body).toMatchObject({
+        session: {
+          idleTimeoutSeconds: Config.SESSION_IDLE_TIMEOUT_SECONDS,
+          warningBeforeSeconds: Config.SESSION_WARNING_BEFORE_SECONDS,
+          serverTime: IDLE_TEST_TIME.toISOString(),
+          expiresAt: new Date(
+            IDLE_TEST_TIME.getTime() + Config.SESSION_IDLE_TIMEOUT_MS,
+          ).toISOString(),
+        },
+      });
+
+      // Desvio de relógio: o cliente está 5 minutos adiantado; ele mede o
+      // offset por `serverTime` e o prazo restante no relógio do servidor
+      // continua sendo exatamente a janela configurada.
+      const session = (me.body as { session: { expiresAt: string; serverTime: string } }).session;
+      const clientSkewMs = 5 * 60_000;
+      const clientNow = new Date(Date.parse(session.serverTime) + clientSkewMs);
+      const serverOffset = clientNow.getTime() - Date.parse(session.serverTime);
+      const remainingOnServerClock =
+        Date.parse(session.expiresAt) - (clientNow.getTime() - serverOffset);
+
+      expect(remainingOnServerClock).toBe(Config.SESSION_IDLE_TIMEOUT_MS);
+
+      vi.setSystemTime(new Date(IDLE_TEST_TIME.getTime() + Config.SESSION_IDLE_TIMEOUT_MS));
+
+      const expired = await client.get("/auth/me");
+      expectErrorEnvelope(expired, {
+        statusCode: 401,
+        message: /inatividade/,
+        code: "session_expired",
+      });
+      expect(client.getCookie("session_id")).toBeUndefined();
+
+      const withoutCookie = await new TestClient(server.baseUrl).get("/auth/me");
+      expectErrorEnvelope(withoutCookie, {
+        statusCode: 401,
+        message: "Token não fornecido",
+        code: "unauthenticated",
+      });
+    });
+  });
+
+  it("GET /auth/me publica a janela sem renová-la", async () => {
+    await mockCurrentUser();
+    await withFakeDate(IDLE_TEST_TIME, async () => {
+      const client = new TestClient(server.baseUrl);
+      await client.post("/auth/login", { email: "maria@neo.com", password: PASSWORD });
+
+      vi.setSystemTime(new Date(IDLE_TEST_TIME.getTime() + 20 * MINUTE_MS));
+
+      const me = await client.get("/auth/me");
+      expect(me.status).toBe(200);
+      expect((me.body as { session: { expiresAt: string } }).session.expiresAt).toBe(
+        new Date(IDLE_TEST_TIME.getTime() + Config.SESSION_IDLE_TIMEOUT_MS).toISOString(),
+      );
+
+      vi.setSystemTime(new Date(IDLE_TEST_TIME.getTime() + Config.SESSION_IDLE_TIMEOUT_MS));
+      expectErrorEnvelope(await client.get("/auth/me"), {
+        statusCode: 401,
+        code: "session_expired",
+      });
+    });
+  });
+
+  it("touch renova a janela e mantém a sessão viva além do timeout original", async () => {
+    await mockCurrentUser();
+    await withFakeDate(IDLE_TEST_TIME, async () => {
+      const client = new TestClient(server.baseUrl);
+      await client.post("/auth/login", { email: "maria@neo.com", password: PASSWORD });
+
+      const touchedAt = new Date(IDLE_TEST_TIME.getTime() + 20 * MINUTE_MS);
+      vi.setSystemTime(touchedAt);
+
+      const touch = await client.post("/auth/session/touch");
+      expect(touch.status).toBe(200);
+      expect(touch.body).toEqual({
+        idleTimeoutSeconds: Config.SESSION_IDLE_TIMEOUT_SECONDS,
+        warningBeforeSeconds: Config.SESSION_WARNING_BEFORE_SECONDS,
+        serverTime: touchedAt.toISOString(),
+        expiresAt: new Date(touchedAt.getTime() + Config.SESSION_IDLE_TIMEOUT_MS).toISOString(),
+      });
+
+      // 31 minutos após o login, mas 11 após o touch: a sessão continua viva.
+      vi.setSystemTime(new Date(IDLE_TEST_TIME.getTime() + 31 * MINUTE_MS));
+      expect((await client.get("/auth/me")).status).toBe(200);
+
+      // O /auth/me é passivo: não renovou a janela do touch, que venceu aos 50
+      // minutos. Aos 61 minutos a sessão já expirou.
+      vi.setSystemTime(new Date(IDLE_TEST_TIME.getTime() + 61 * MINUTE_MS));
+      expectErrorEnvelope(await client.get("/auth/me"), {
+        statusCode: 401,
+        code: "session_expired",
+      });
+    });
+  });
+
+  it("touch após a expiração responde session_expired e limpa o cookie", async () => {
+    await mockCurrentUser();
+    await withFakeDate(IDLE_TEST_TIME, async () => {
+      const client = new TestClient(server.baseUrl);
+      await client.post("/auth/login", { email: "maria@neo.com", password: PASSWORD });
+      vi.setSystemTime(new Date(IDLE_TEST_TIME.getTime() + Config.SESSION_IDLE_TIMEOUT_MS));
+
+      const touch = await client.post("/auth/session/touch");
+      expectErrorEnvelope(touch, { statusCode: 401, code: "session_expired" });
+      expect(client.getCookie("session_id")).toBeUndefined();
+    });
   });
 });
