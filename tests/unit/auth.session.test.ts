@@ -5,7 +5,6 @@ import {
   peekSessionActivity,
   registerSession,
   renewSessionActivity,
-  endSession,
 } from "../../src/modules/auth/auth.session.ts";
 
 const IDLE_MS = Config.SESSION_IDLE_TIMEOUT_MS;
@@ -69,17 +68,6 @@ describe("atividade da sessão", () => {
     expect(info?.expiresAt).toBe(new Date(T0 + IDLE_MS).toISOString());
     expect(peekSessionActivity(SESSION_ID, T0 + 1)?.expiresAt).toBe(
       new Date(T0 + IDLE_MS).toISOString(),
-    );
-  });
-
-  it("encerra a sessão ao sair", () => {
-    registerSession(SESSION_ID, T0);
-    endSession(SESSION_ID);
-
-    // Sem registro, a próxima aparição abre uma janela nova (logout limpa o
-    // cookie no cliente; o token antigo continua sujeito à revogação por senha).
-    expect(renewSessionActivity(SESSION_ID, T0 + 1)?.expiresAt).toBe(
-      new Date(T0 + 1 + IDLE_MS).toISOString(),
     );
   });
 });

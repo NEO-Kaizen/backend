@@ -8,15 +8,15 @@ import { peekSessionActivity, renewSessionActivity } from "../../modules/auth/au
 
 const COOKIE_NAME = Config.COOKIE_NAME;
 
-export interface AuthMiddlewareOptions {
+interface AuthMiddlewareOptions {
   /**
    * Quando `false`, a requisição apenas consulta a janela de inatividade.
    * Rotas de SSE e polling não representam atividade do usuário.
    */
-  readonly renewSessionActivity?: boolean;
+  readonly shouldRenewSessionActivity?: boolean;
 }
 
-export type AuthMiddleware = (req: Request, res: Response, next: NextFunction) => Promise<void>;
+type AuthMiddleware = (req: Request, res: Response, next: NextFunction) => Promise<void>;
 
 function buildUnauthenticatedError(message: string): AppError {
   return new AppError(message, 401, "unauthenticated");
@@ -38,8 +38,8 @@ function buildUnauthenticatedError(message: string): AppError {
  * processo. Por padrão a requisição renova a janela; `nonRenewingAuthMiddleware`
  * desliga a renovação sem alterar a validação.
  */
-export function createAuthMiddleware(options: AuthMiddlewareOptions = {}): AuthMiddleware {
-  const shouldRenewSessionActivity = options.renewSessionActivity ?? true;
+function createAuthMiddleware(options: AuthMiddlewareOptions = {}): AuthMiddleware {
+  const shouldRenewSessionActivity = options.shouldRenewSessionActivity ?? true;
 
   return async function authMiddleware(
     req: Request,
@@ -125,7 +125,6 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions = {}): AuthM
       };
 
       req.authScope = scope;
-      req.sessionId = payload.sid;
       req.sessionInfo = sessionInfo;
 
       next();
@@ -139,7 +138,7 @@ const authMiddleware = createAuthMiddleware();
 
 /** Variante para SSE e polling: valida a sessão sem renovar a inatividade. */
 export const nonRenewingAuthMiddleware = createAuthMiddleware({
-  renewSessionActivity: false,
+  shouldRenewSessionActivity: false,
 });
 
 export { authMiddleware };

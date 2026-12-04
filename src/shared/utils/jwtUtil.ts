@@ -4,6 +4,7 @@ import { AppError } from "../errors/AppError.ts";
 import Config from "../../configs.ts";
 
 const { sign, verify } = jwt;
+const { JsonWebTokenError, NotBeforeError, TokenExpiredError } = jwt;
 
 export type TokenScope = "session" | "change_password";
 
@@ -41,8 +42,16 @@ export function verifyToken(token: string): TokenPayload {
 
   try {
     decoded = verify(token, secret);
-  } catch {
-    throw new AppError("Token inválido ou expirado", 401, "unauthenticated");
+  } catch (error) {
+    if (
+      error instanceof TokenExpiredError ||
+      error instanceof JsonWebTokenError ||
+      error instanceof NotBeforeError
+    ) {
+      throw new AppError("Token inválido ou expirado", 401, "unauthenticated");
+    }
+
+    throw error;
   }
 
   if (typeof decoded !== "object" || decoded === null) {

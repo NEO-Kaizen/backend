@@ -11,7 +11,6 @@ import {
   notificationIdParamSchema,
   notificationIdSchema,
 } from "./notifications.schema.ts";
-import { peekSessionActivity } from "../auth/auth.session.ts";
 import * as service from "./notifications.service.ts";
 
 const HEARTBEAT_INTERVAL_MS = 25_000;
@@ -128,17 +127,9 @@ export async function streamNotifications(req: Request, res: Response): Promise<
   });
 
   const heartbeat = setInterval(() => {
-    if (res.writableEnded) return;
-
-    // O handshake não renova a janela; o stream também não pode sobreviver a
-    // uma sessão expirada. Outras abas podem ter renovado o mesmo `sid`, por
-    // isso a checagem é feita a cada heartbeat.
-    if (req.sessionId && !peekSessionActivity(req.sessionId)) {
-      cleanup();
-      return;
+    if (!res.writableEnded) {
+      res.write(": keep-alive\n\n");
     }
-
-    res.write(": keep-alive\n\n");
   }, HEARTBEAT_INTERVAL_MS);
 
   function cleanup(): void {

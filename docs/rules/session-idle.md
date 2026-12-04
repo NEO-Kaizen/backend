@@ -1,10 +1,10 @@
-# Sessão por inatividade (RF23)
+# Inatividade da sessão (RF23)
 
 A sessão autenticada tem uma janela de inatividade imposta pelo servidor. O
 frontend antecipa o aviso, mas a decisão de expirar é sempre do backend.
 
 A decisão arquitetural do store em processo está no
-[ADR 0013](../adr/0013-sessao-por-inatividade.md).
+[ADR 0013](../adr/0013-inatividade-da-sessao.md).
 
 O formato do fio — campos, códigos e status — vive na especificação OpenAPI
 (`src/docs/`). Este documento registra o comportamento que a OpenAPI não
@@ -56,8 +56,9 @@ expressa.
   por inatividade e mantém o fluxo de login para `unauthenticated`.
 - Depois de expirada, a sessão continua expirada para o mesmo `sid`; reenviar o
   cookie antigo não abre uma janela nova.
-- Uma conexão SSE já aberta é encerrada no próximo heartbeat (até 25 segundos)
-  depois de a janela vencer; a reconexão recebe `401 session_expired`.
+- Uma conexão SSE já aberta não é encerrada pelo servidor ao expirar; ela deixa
+  de ser renovada e a próxima requisição autenticada responde
+  `401 session_expired`.
 - `POST /auth/session/touch` devolve o bloco `session` na raiz; `GET /auth/me`
   devolve os dados do usuário com o mesmo bloco aninhado em `session`.
 
@@ -70,6 +71,6 @@ expressa.
   JWT, mas com a janela recalculada a partir da primeira requisição.
 - Sessões expiradas permanecem como tombstone até um sweep de retenção
   (`idleTimeout + validade do JWT`) para impedir replay.
-- Logout remove o `sid` do store e limpa o cookie. O JWT é stateless: um replay
-  do token antigo continua limitado pela expiração natural e pela revogação por
+- Logout limpa o cookie. Não há revogação server-side do JWT nesta entrega; um
+  replay do token continua limitado pela expiração natural e pela revogação por
   senha, como antes desta entrega.

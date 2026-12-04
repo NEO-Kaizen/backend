@@ -1,4 +1,4 @@
-# Sessão por inatividade com store em processo
+# Inatividade da sessão com store em processo
 
 **Status:** aceito — 03/12/2026
 
@@ -39,11 +39,8 @@ JWT`; reenviar o cookie antigo não abre uma janela nova. O sweep é preguiçoso
 - Um `sid` desconhecido abre a janela no instante da primeira requisição. Isso
   cobre reinício do processo e tokens emitidos em testes; não há tentativa de
   recuperar atividade de uma instância anterior.
-- Logout remove o `sid` do store e limpa o cookie. O JWT não é revogado
-  server-side — o replay continua limitado pela expiração natural e pela
-  revogação por senha, como antes desta entrega.
-- Uma conexão SSE aberta consulta o `sid` a cada heartbeat e é encerrada quando
-  a janela vence; a reconexão recebe `401 session_expired`.
+- O JWT não é revogado server-side no logout; um replay continua limitado pela
+  expiração natural e pela revogação por senha, como antes desta entrega.
 - Os call sites continuam atrás de funções pequenas (`renewSessionActivity`,
   `peekSessionActivity`, `registerSession`, `endSession`): trocar por um store
   compartilhado é substituir a implementação, não reescrever os controllers.

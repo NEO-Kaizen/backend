@@ -6,7 +6,7 @@
 
 - Arquivos-fonte analisados: **211**.
 - Tipos nomeados: **414** — 286 interfaces, 125 aliases `type`, 3 classes e 0 enums.
-- Declarações sem anotação explícita: **2502** — 1825 variáveis, 332 parâmetros e 345 retornos de funções/métodos.
+- Declarações sem anotação explícita: **2503** — 1826 variáveis, 332 parâmetros e 345 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **49**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **163**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -3230,19 +3230,19 @@ export class ValidationError extends AppError {
 #### L11 — interface AuthMiddlewareOptions
 
 ```ts
-export interface AuthMiddlewareOptions {
+interface AuthMiddlewareOptions {
   /**
    * Quando `false`, a requisição apenas consulta a janela de inatividade.
    * Rotas de SSE e polling não representam atividade do usuário.
    */
-  readonly renewSessionActivity?: boolean;
+  readonly shouldRenewSessionActivity?: boolean;
 }
 ```
 
 #### L19 — alias AuthMiddleware
 
 ```ts
-export type AuthMiddleware = (req: Request, res: Response, next: NextFunction) => Promise<void>;
+type AuthMiddleware = (req: Request, res: Response, next: NextFunction) => Promise<void>;
 ```
 
 ### [src/shared/middleware/rateLimit.ts](../src/shared/middleware/rateLimit.ts)
@@ -4784,13 +4784,13 @@ export interface UserMetricsResponse {
 
 ### [src/shared/utils/jwtUtil.ts](../src/shared/utils/jwtUtil.ts)
 
-#### L8 — alias TokenScope
+#### L9 — alias TokenScope
 
 ```ts
 export type TokenScope = "session" | "change_password";
 ```
 
-#### L10 — interface TokenPayload
+#### L11 — interface TokenPayload
 
 ```ts
 export interface TokenPayload {
@@ -5299,21 +5299,20 @@ interface GroupedIssues {
 - L40 — variável: `token`
 - L53 — retorno da função: `<anônima>()`
 - L53 — variável: `logout`
-- L59 — variável: `error`
-- L72 — retorno da função: `<anônima>()`
-- L72 — variável: `authenticate`
-- L73 — variável: `parsed`
-- L79 — variável: `foundUser`
-- L110 — retorno da função: `<anônima>()`
-- L110 — variável: `me`
-- L111 — variável: `userId`
-- L112 — variável: `sessionUser`
-- L129 — variável: `touchSession`
-- L133 — retorno da função: `<anônima>()`
-- L133 — variável: `changePassword`
-- L134 — variável: `parsed`
-- L140 — variável: `userId`
-- L141 — variável: `updated`
+- L58 — retorno da função: `<anônima>()`
+- L58 — variável: `authenticate`
+- L59 — variável: `parsed`
+- L65 — variável: `foundUser`
+- L96 — retorno da função: `<anônima>()`
+- L96 — variável: `me`
+- L97 — variável: `userId`
+- L98 — variável: `sessionUser`
+- L115 — variável: `touchSession`
+- L119 — retorno da função: `<anônima>()`
+- L119 — variável: `changePassword`
+- L120 — variável: `parsed`
+- L126 — variável: `userId`
+- L127 — variável: `updated`
 
 ### [src/modules/auth/auth.cookie.ts](../src/modules/auth/auth.cookie.ts)
 
@@ -5515,36 +5514,36 @@ interface GroupedIssues {
 
 ### [src/modules/notifications/notifications.controller.ts](../src/modules/notifications/notifications.controller.ts)
 
-- L17 — variável: `HEARTBEAT_INTERVAL_MS`
-- L18 — variável: `SSE_RETRY_MS`
-- L25 — variável: `userId`
-- L35 — variável: `parsed`
-- L41 — variável: `result`
-- L46 — variável: `result`
-- L51 — variável: `parsed`
-- L57 — variável: `result`
-- L62 — variável: `result`
-- L67 — variável: `header`
-- L68 — variável: `raw`
-- L84 — variável: `userId`
-- L96 — variável: `sentIds`
-- L98 — variável: `writeNotification`
-- L105 — variável: `deliver`
-- L106 — variável: `items`
-- L107 — variável: `item`
-- L112 — variável: `isReplaying`
-- L113 — variável: `isClosed`
-- L116 — parâmetro: `payload`
-- L116 — retorno da função: `<anônima>()`
-- L116 — variável: `unsubscribe`
-- L124 — retorno da função: `<anônima>()`
-- L130 — retorno da função: `<anônima>()`
-- L130 — variável: `heartbeat`
-- L160 — variável: `lastEventId`
-- L163 — variável: `missed`
-- L164 — variável: `item`
-- L171 — variável: `payload`
-- L174 — variável: `error`
+- L16 — variável: `HEARTBEAT_INTERVAL_MS`
+- L17 — variável: `SSE_RETRY_MS`
+- L24 — variável: `userId`
+- L34 — variável: `parsed`
+- L40 — variável: `result`
+- L45 — variável: `result`
+- L50 — variável: `parsed`
+- L56 — variável: `result`
+- L61 — variável: `result`
+- L66 — variável: `header`
+- L67 — variável: `raw`
+- L83 — variável: `userId`
+- L95 — variável: `sentIds`
+- L97 — variável: `writeNotification`
+- L104 — variável: `deliver`
+- L105 — variável: `items`
+- L106 — variável: `item`
+- L111 — variável: `isReplaying`
+- L112 — variável: `isClosed`
+- L115 — parâmetro: `payload`
+- L115 — retorno da função: `<anônima>()`
+- L115 — variável: `unsubscribe`
+- L123 — retorno da função: `<anônima>()`
+- L129 — retorno da função: `<anônima>()`
+- L129 — variável: `heartbeat`
+- L151 — variável: `lastEventId`
+- L154 — variável: `missed`
+- L155 — variável: `item`
+- L162 — variável: `payload`
+- L165 — variável: `error`
 
 ### [src/modules/notifications/notifications.repository.ts](../src/modules/notifications/notifications.repository.ts)
 
@@ -7432,9 +7431,9 @@ interface GroupedIssues {
 - L90 — variável: `tokenPasswordChangedAt`
 - L91 — variável: `currentPasswordChangedAt`
 - L101 — variável: `sessionInfo`
-- L132 — variável: `error`
-- L138 — variável: `authMiddleware`
-- L141 — variável: `nonRenewingAuthMiddleware`
+- L131 — variável: `error`
+- L137 — variável: `authMiddleware`
+- L140 — variável: `nonRenewingAuthMiddleware`
 
 ### [src/shared/middleware/dualAuth.ts](../src/shared/middleware/dualAuth.ts)
 
@@ -7728,11 +7727,13 @@ interface GroupedIssues {
 ### [src/shared/utils/jwtUtil.ts](../src/shared/utils/jwtUtil.ts)
 
 - L6 — variável: `{ sign, verify }`
-- L23 — variável: `secret`
-- L24 — variável: `expiresIn`
-- L34 — variável: `secret`
-- L52 — variável: `payload`
-- L66 — variável: `scope`
+- L7 — variável: `{ JsonWebTokenError, NotBeforeError, TokenExpiredError }`
+- L24 — variável: `secret`
+- L25 — variável: `expiresIn`
+- L35 — variável: `secret`
+- L45 — variável: `error`
+- L61 — variável: `payload`
+- L75 — variável: `scope`
 
 ### [src/shared/utils/passwordHandler.ts](../src/shared/utils/passwordHandler.ts)
 

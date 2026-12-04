@@ -38,6 +38,7 @@ const notificationsRepository =
   await import("../../src/modules/notifications/notifications.repository.ts");
 
 const IDLE_TEST_TIME = new Date("2026-12-03T12:00:00.000Z");
+const MINUTE_MS = 60_000;
 
 let server: TestServer;
 
@@ -171,9 +172,7 @@ describe("HTTP — /notifications (self-service)", () => {
   });
 
   it("polling de não lidas não renova a sessão", async () => {
-    const T0 = IDLE_TEST_TIME;
-
-    await withFakeDate(T0, async () => {
+    await withFakeDate(IDLE_TEST_TIME, async () => {
       const client = new TestClient(server.baseUrl);
       const token = mockSession(7);
       const headers = { cookie: `session_id=${token}` };
@@ -182,29 +181,27 @@ describe("HTTP — /notifications (self-service)", () => {
 
       expect((await client.post("/auth/session/touch", undefined, headers)).status).toBe(200);
 
-      vi.setSystemTime(new Date(T0.getTime() + 20 * 60_000));
+      vi.setSystemTime(new Date(IDLE_TEST_TIME.getTime() + 20 * MINUTE_MS));
       expect((await client.get("/notifications/unread-count", headers)).status).toBe(200);
       expect((await client.get("/notifications", headers)).status).toBe(200);
 
       // 31 minutos após o login, mas apenas 11 após o polling: se qualquer
       // leitura tivesse renovado, o touch continuaria válido.
-      vi.setSystemTime(new Date(T0.getTime() + 31 * 60_000));
+      vi.setSystemTime(new Date(IDLE_TEST_TIME.getTime() + 31 * MINUTE_MS));
       const expired = await client.post("/auth/session/touch", undefined, headers);
       expectErrorEnvelope(expired, { statusCode: 401, code: "session_expired" });
     });
   });
 
   it("SSE não renova a sessão", async () => {
-    const T0 = IDLE_TEST_TIME;
-
-    await withFakeDate(T0, async () => {
+    await withFakeDate(IDLE_TEST_TIME, async () => {
       const token = mockSession(7);
       const cookie = `session_id=${token}`;
       const client = new TestClient(server.baseUrl);
 
       expect((await client.post("/auth/session/touch", undefined, { cookie })).status).toBe(200);
 
-      vi.setSystemTime(new Date(T0.getTime() + 20 * 60_000));
+      vi.setSystemTime(new Date(IDLE_TEST_TIME.getTime() + 20 * MINUTE_MS));
 
       const controller = new AbortController();
       const stream = await fetch(`${server.baseUrl}/notifications/stream`, {
@@ -217,7 +214,7 @@ describe("HTTP — /notifications (self-service)", () => {
       controller.abort();
       await reader?.cancel().catch(() => undefined);
 
-      vi.setSystemTime(new Date(T0.getTime() + 31 * 60_000));
+      vi.setSystemTime(new Date(IDLE_TEST_TIME.getTime() + 31 * MINUTE_MS));
       const expired = await client.post("/auth/session/touch", undefined, { cookie });
       expectErrorEnvelope(expired, { statusCode: 401, code: "session_expired" });
     });

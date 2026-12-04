@@ -7383,7 +7383,7 @@
       "get": {
         "tags": ["Notificações"],
         "summary": "Stream SSE de notificações",
-        "description": "Server-Sent Events autenticado pelo cookie. Formato: `retry: 3000`, comentário `: connected`, eventos `event: notification` com o mesmo item da lista em `data`, `id` da notificação e `: keep-alive` a cada 25 segundos. A conexão não renova a janela de inatividade da sessão. Se a janela vencer durante a conexão, o stream é encerrado no próximo keep-alive e a reconexão recebe `401 session_expired`. Ao reconectar, reenvia notificações posteriores à âncora (`Last-Event-ID` ou query `lastEventId`) em ordem cronológica; a âncora precisa pertencer ao usuário. Eventos ao vivo são enfileirados durante o replay para não se perderem entre a consulta e a assinatura; o cliente deduplica por `id`.",
+        "description": "Server-Sent Events autenticado pelo cookie. Formato: `retry: 3000`, comentário `: connected`, eventos `event: notification` com o mesmo item da lista em `data`, `id` da notificação e `: keep-alive` a cada 25 segundos. A conexão não renova a janela de inatividade da sessão. Ao reconectar, reenvia notificações posteriores à âncora (`Last-Event-ID` ou query `lastEventId`) em ordem cronológica; a âncora precisa pertencer ao usuário. Eventos ao vivo são enfileirados durante o replay para não se perderem entre a consulta e a assinatura; o cliente deduplica por `id`.",
         "operationId": "streamNotifications",
         "security": [{ "cookieAuth": [] }],
         "parameters": [

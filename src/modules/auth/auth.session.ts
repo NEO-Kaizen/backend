@@ -96,11 +96,6 @@ export function peekSessionActivity(sessionId: string, now = Date.now()): Sessio
   return toSessionInfo(lastActivityAt, now);
 }
 
-/** Remove a sessão ao encerrar a sessão local (logout). */
-export function endSession(sessionId: string): void {
-  activityBySession.delete(sessionId);
-}
-
 /** Reset entre testes. */
 export function clearSessions(): void {
   activityBySession.clear();

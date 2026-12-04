@@ -9,8 +9,6 @@ declare global {
     interface Request {
       user?: AuthenticatedUser;
       authScope?: TokenScope;
-      /** Identificador da sessão (`sid` do JWT) usada pelo store de atividade. */
-      sessionId?: string;
       /** Janela de inatividade publicada pela rota (`/auth/me`, touch). */
       sessionInfo?: SessionInfoDTO;
       /** Lista efetiva de Permissões do ator, populada pelo gate de chave. */

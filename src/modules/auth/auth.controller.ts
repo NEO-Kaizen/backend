@@ -1,13 +1,13 @@
 import type { Request, Response } from "express";
 import { randomUUID } from "node:crypto";
 import * as authService from "./auth.service.ts";
-import { generateToken, verifyToken, type TokenScope } from "../../shared/utils/jwtUtil.ts";
+import { generateToken, type TokenScope } from "../../shared/utils/jwtUtil.ts";
 import Config from "../../configs.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { formatZodIssues } from "../../shared/validation/zodErrors.ts";
 import { changePasswordSchema, loginSchema } from "./auth.schema.ts";
 import { clearSessionCookie, SESSION_COOKIE_OPTIONS } from "./auth.cookie.ts";
-import { endSession, registerSession } from "./auth.session.ts";
+import { registerSession } from "./auth.session.ts";
 import type { LoginResponseDTO } from "../DTOs/auth/LoginResponse.dto.ts";
 import type { MeResponseDTO } from "../DTOs/auth/MeResponse.dto.ts";
 import type { ChangePasswordResponseDTO } from "../DTOs/auth/ChangePasswordResponse.dto.ts";
@@ -50,21 +50,7 @@ function issueSession(res: Response, subject: SessionSubject, scope: TokenScope)
   registerSession(sessionId);
 }
 
-export const logout = (req: Request, res: Response) => {
-  const rawToken: unknown = req.cookies?.[Config.COOKIE_NAME];
-
-  if (typeof rawToken === "string" && rawToken.length > 0) {
-    try {
-      endSession(verifyToken(rawToken).sid);
-    } catch (error) {
-      // Logout é idempotente: token inválido/expirado não impede limpar o
-      // cookie. Qualquer erro que não seja de autenticação sobe.
-      if (!(error instanceof AppError && error.statusCode === 401)) {
-        throw error;
-      }
-    }
-  }
-
+export const logout = (_req: Request, res: Response) => {
   clearSessionCookie(res);
   return res.status(200).json({ message: "Sessão encerrada com sucesso" });
 };
