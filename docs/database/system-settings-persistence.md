@@ -62,12 +62,15 @@ erDiagram
         varchar logo_light_url
         varchar logo_dark_url
         boolean logo_use_primary_color
+        boolean duplicate_detection_enabled
+        integer duplicate_completed_window_months
         varchar avatar_light_url
         varchar avatar_dark_url
         varchar login_image_light_url
         varchar login_image_dark_url
         varchar favicon_light_url
         varchar favicon_dark_url
+        bigint inactivity_threshold_ms
         integer updated_by FK
         timestamptz created_at
         timestamptz updated_at
@@ -108,26 +111,28 @@ Possui exatamente uma linha (singleton via `PRIMARY KEY` + `CHECK
 
 ### Estrutura
 
-| Campo                     | Tipo                            | Obrigatório | Restrição / Default                        | Finalidade                                                                          |
-| ------------------------- | ------------------------------- | ----------- | ------------------------------------------ | ----------------------------------------------------------------------------------- |
-| `settings_id`             | SMALLINT                        | Sim         | PK; `DEFAULT 1`; CHECK `= 1`               | Chave do singleton                                                                  |
-| `platform_name`           | VARCHAR(80)                     | Sim         | Default `'MAAT'`                           | Nome exibido da plataforma                                                          |
-| `solicitation_mode`       | ENUM `portal_solicitation_mode` | Sim         | `PUBLIC`/`AUTHENTICATED`; default `PUBLIC` | Modo de abertura do portal (efetivo nas rotas de solicitação — `requireAccessMode`) |
-| `protocol_mask`           | VARCHAR(10)                     | Sim         | Default `'MAAT'`                           | Máscara dos protocolos                                                              |
-| `theme_id`                | SMALLINT                        | Não         | FK → `system_themes`, NULL permitido       | Aparência vigente (tabela própria)                                                  |
-| `logo_light_url`          | VARCHAR(500)                    | Não         | NULL permitido                             | URL/caminho do logo (Aparência clara)                                               |
-| `logo_dark_url`           | VARCHAR(500)                    | Não         | NULL permitido                             | URL/caminho do logo (Aparência escura)                                              |
-| `logo_use_primary_color`  | BOOLEAN                         | Sim         | Default `false`                            | Logo renderizado monocromático na cor primária                                      |
-| `avatar_light_url`        | VARCHAR(500)                    | Não         | NULL permitido                             | URL/caminho do avatar (Aparência clara)                                             |
-| `avatar_dark_url`         | VARCHAR(500)                    | Não         | NULL permitido                             | URL/caminho do avatar (Aparência escura)                                            |
-| `login_image_light_url`   | VARCHAR(500)                    | Não         | NULL permitido                             | URL/caminho da imagem de login (claro)                                              |
-| `login_image_dark_url`    | VARCHAR(500)                    | Não         | NULL permitido                             | URL/caminho da imagem de login (escuro)                                             |
-| `favicon_light_url`       | VARCHAR(500)                    | Não         | NULL permitido                             | URL/caminho do favicon (Aparência clara)                                            |
-| `favicon_dark_url`        | VARCHAR(500)                    | Não         | NULL permitido                             | URL/caminho do favicon (Aparência escura)                                           |
-| `updated_by`              | INTEGER                         | Não         | FK → `users.user_id`, `ON DELETE SET NULL` | Usuário/admin que alterou                                                           |
-| `inactivity_threshold_ms` | BIGINT                          | Sim         | Default `432000000` (5 dias)               | Limite de inatividade para o indicador `operational.stale` do dashboard             |
-| `created_at`              | TIMESTAMPTZ                     | Sim         | DEFAULT `CURRENT_TIMESTAMP`                | Criação do registro                                                                 |
-| `updated_at`              | TIMESTAMPTZ                     | Não         | NULL até a primeira atualização            | Última atualização                                                                  |
+| Campo                               | Tipo                            | Obrigatório | Restrição / Default                        | Finalidade                                                                          |
+| ----------------------------------- | ------------------------------- | ----------- | ------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `settings_id`                       | SMALLINT                        | Sim         | PK; `DEFAULT 1`; CHECK `= 1`               | Chave do singleton                                                                  |
+| `platform_name`                     | VARCHAR(80)                     | Sim         | Default `'MAAT'`                           | Nome exibido da plataforma                                                          |
+| `solicitation_mode`                 | ENUM `portal_solicitation_mode` | Sim         | `PUBLIC`/`AUTHENTICATED`; default `PUBLIC` | Modo de abertura do portal (efetivo nas rotas de solicitação — `requireAccessMode`) |
+| `protocol_mask`                     | VARCHAR(10)                     | Sim         | Default `'MAAT'`                           | Máscara dos protocolos                                                              |
+| `theme_id`                          | SMALLINT                        | Não         | FK → `system_themes`, NULL permitido       | Aparência vigente (tabela própria)                                                  |
+| `logo_light_url`                    | VARCHAR(500)                    | Não         | NULL permitido                             | URL/caminho do logo (Aparência clara)                                               |
+| `logo_dark_url`                     | VARCHAR(500)                    | Não         | NULL permitido                             | URL/caminho do logo (Aparência escura)                                              |
+| `logo_use_primary_color`            | BOOLEAN                         | Sim         | Default `false`                            | Logo renderizado monocromático na cor primária                                      |
+| `duplicate_detection_enabled`       | BOOLEAN                         | Sim         | Default `false`                            | Liga/desliga a detecção de duplicidade (RF16 — issue #209)                          |
+| `duplicate_completed_window_months` | INTEGER                         | Sim         | Default `3`; CHECK 1..36                   | Janela das concluídas no corpus (RF16 — issue #210)                                 |
+| `avatar_light_url`                  | VARCHAR(500)                    | Não         | NULL permitido                             | URL/caminho do avatar (Aparência clara)                                             |
+| `avatar_dark_url`                   | VARCHAR(500)                    | Não         | NULL permitido                             | URL/caminho do avatar (Aparência escura)                                            |
+| `login_image_light_url`             | VARCHAR(500)                    | Não         | NULL permitido                             | URL/caminho da imagem de login (claro)                                              |
+| `login_image_dark_url`              | VARCHAR(500)                    | Não         | NULL permitido                             | URL/caminho da imagem de login (escuro)                                             |
+| `favicon_light_url`                 | VARCHAR(500)                    | Não         | NULL permitido                             | URL/caminho do favicon (Aparência clara)                                            |
+| `favicon_dark_url`                  | VARCHAR(500)                    | Não         | NULL permitido                             | URL/caminho do favicon (Aparência escura)                                           |
+| `updated_by`                        | INTEGER                         | Não         | FK → `users.user_id`, `ON DELETE SET NULL` | Usuário/admin que alterou                                                           |
+| `inactivity_threshold_ms`           | BIGINT                          | Sim         | Default `432000000` (5 dias)               | Limite de inatividade para o indicador `operational.stale` do dashboard             |
+| `created_at`                        | TIMESTAMPTZ                     | Sim         | DEFAULT `CURRENT_TIMESTAMP`                | Criação do registro                                                                 |
+| `updated_at`                        | TIMESTAMPTZ                     | Não         | NULL até a primeira atualização            | Última atualização                                                                  |
 
 ## Tabela `system_themes`
 
@@ -217,6 +222,30 @@ cores; `system_settings.theme_id` aponta para ele já no nascimento.
 
 Nas tabelas próprias (`categories`, `statuses`, `criteria`).
 
+### O que a flag de duplicidade controla?
+
+`duplicate_detection_enabled` (BOOLEAN, default `false`) é a chave geral do
+Alerta de duplicidade do RF16 (issue #209). Desligada, ela limpa o índice
+MiniSearch e faz `POST /requests/duplicates/check` responder vazio; o seed de
+desenvolvimento liga a flag para demonstração. As allowlists de corpus vivem em
+`categories.is_publicly_listable` e `statuses.is_duplicate_corpus_eligible`
+(ver [`requests-persistence.md`](requests-persistence.md)).
+
+`duplicate_completed_window_months` (INTEGER, default `3`, CHECK 1..36) define
+por quantos meses uma Solicitação concluída continua no corpus (issue #210). A
+leitura tem fallback 3 quando o singleton está ausente ou o valor é inválido,
+com um aviso único por processo no log para não mascarar banco mal configurado.
+A varredura da janela roda no poll e no rebuild, usa
+`now() - make_interval(months => ?)` e reconcilia nos dois sentidos: suprime
+fora da janela e republica `outside_window` que voltou para dentro dela,
+reavaliando todas as regras. A edição administrativa da flag/janela é feita por
+`PATCH /portal-config/duplicates` (issue #212): os dois campos são obrigatórios,
+gravados na mesma transação com `FOR UPDATE` no singleton e registrados em
+`audit_history` com as mesmas chaves antes/depois (`enabled` e
+`completedWindowMonths`). Regras em
+[`duplicate-detection.md`](../rules/duplicate-detection.md) e
+[`portal-config.md`](../rules/portal-config.md).
+
 ## Aplicando e revertendo
 
 ```bash
@@ -275,17 +304,25 @@ opera em transação própria com lock do singleton:
 - **`categories`** → upsert por `category_id` (aceita id novo gerado pelo
   cliente), `display_order` = índice do array; itens ausentes tornam-se
   `status = 'inactive'` (sem hard delete — FK RESTRICT em `requests`).
-  Seguido de `setval` para não colidir com a sequence.
+  `is_publicly_listable` é obrigatório no PATCH e grava a allowlist do corpus.
+  Categoria omitida também sai da allowlist. Alternar o flag ou o nome reavalia,
+  na mesma transação e em lotes de até 50, as projeções das Solicitações da
+  Categoria. Seguido de `setval` para não colidir com a sequence.
 - **`statuses`** → upsert por `status_id`, `order_number` = índice e as flags
   do Motor v4 (`is_core`, `is_public`, `is_terminal`, `triage_mode`,
-  `mapping_mode`, `is_restricted`, `tone`, `is_active`). Ausentes viram
-  `is_active = false` e são renumerados para depois dos enviados. Status core
+  `mapping_mode`, `is_restricted`, `tone`, `is_active`), além de
+  `is_duplicate_corpus_eligible` (obrigatório no PATCH). Ausentes viram
+  `is_active = false`, perdem a elegibilidade e são renumerados para depois dos
+  enviados. Alternar elegibilidade, `isActive`, `isTerminal` ou `isRestricted`
+  reavalia as projeções das Solicitações do Status na mesma transação, em lotes
+  de até 50. Status core
   (`1, 3, 4, 6, 7, 16, 17`) não podem ser removidos, renomeados, rebaixados,
-  desativados nem ter flags/modos alterados (violação → `409` com código
-  estável). A unicidade de `order_number` (`uk_statuses_order`) é
-  `DEFERRABLE INITIALLY DEFERRED` (migration `20260919140000`), validada no
-  commit após a renumeração. O `GET` retorna também os inativos
-  (`isActive: false`), já que não há exclusão de status.
+  desativados nem ter flags/modos alterados; a elegibilidade do 16 (ligado) e
+  do 17 (desligado) é fixa (violação → `409` com código estável
+  `core_status_corpus_eligibility_locked`). A unicidade de `order_number`
+  (`uk_statuses_order`) é `DEFERRABLE INITIALLY DEFERRED` (migration
+  `20260919140000`), validada no commit após a renumeração. O `GET` retorna
+  também os inativos (`isActive: false`), já que não há exclusão de status.
 - **`prioritization-weights`** → mapeia as 10 chaves do contrato (EN) para
   `criteria.criterion_id` (pt snake) via `src/shared/types/criteria.ts`
   (`CRITERION_KEY_TO_ID`) e grava `criteria.weight` (inteiro 1–10 na API; o CHECK do banco aceita 0–10 para

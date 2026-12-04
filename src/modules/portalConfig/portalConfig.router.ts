@@ -13,6 +13,7 @@ import {
   updateAssets,
   updateCategories,
   updateDashboardInactivityThreshold,
+  updateDuplicateDetection,
   updateIdentity,
   updatePrioritizationWeights,
   updateStatuses,
@@ -49,6 +50,11 @@ portalConfigRoutes.patch(
 );
 portalConfigRoutes.patch("/categories", requirePermission("category:manage"), updateCategories);
 portalConfigRoutes.patch("/statuses", requirePermission("status:manage"), updateStatuses);
+portalConfigRoutes.patch(
+  "/duplicates",
+  requirePermission("portal_setting:manage"),
+  updateDuplicateDetection,
+);
 portalConfigRoutes.patch(
   "/prioritization-weights",
   requirePermission("prioritization_config:manage"),

@@ -8,6 +8,16 @@ export const protocolParam = {
   schema: { type: "string", example: "MAAT-8K3P-9X2M" },
 };
 
+export const requesterIdentityHeaderParam = {
+  name: "X-Requester-Identity",
+  in: "header",
+  required: false,
+  description:
+    'JSON `{"name":"...","email":"..."}` verificado previamente em `POST .../public/verify`.',
+  schema: { type: "string" },
+  example: '{"name":"Maria Silva","email":"maria.silva@empresa.com"}',
+};
+
 export const searchParam = {
   name: "search",
   in: "query",

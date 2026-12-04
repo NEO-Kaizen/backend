@@ -87,6 +87,14 @@ import {
   MappingPayload,
 } from "./queue.ts";
 
+import {
+  DuplicateCheckRequest,
+  DuplicateCheckDemand,
+  DuplicateAlertItem,
+  DuplicateCheckResponse,
+  DuplicateDetectionPatchBody,
+} from "./duplicates.ts";
+
 import { TriageAssignee, TriagemResponse, CreateTriagePayload } from "./triage.ts";
 
 import {
@@ -268,6 +276,13 @@ export const schemas = {
   CancelRequestResponse,
   UpdateStatusPayload,
   UpdateStatusResponse,
+
+  // Duplicate alert (RF16)
+  DuplicateCheckRequest,
+  DuplicateCheckDemand,
+  DuplicateAlertItem,
+  DuplicateCheckResponse,
+  DuplicateDetectionPatchBody,
 
   // Queue + mapping
   QueueMetrics,
