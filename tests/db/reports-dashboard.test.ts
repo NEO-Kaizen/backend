@@ -110,7 +110,7 @@ it("reconstructs overrides, cancellations, reopens, renamed IDs, and incomplete 
     });
 
     const futureUnchangedRow = rows.find((row) => row.requestId === futureUnchanged.protocol);
-    expect(futureUnchangedRow?.statusAtEndId).toBeNull();
+    expect(futureUnchangedRow).toBeUndefined();
 
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(endAt);
