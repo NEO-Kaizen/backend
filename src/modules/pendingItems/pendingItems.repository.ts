@@ -57,6 +57,7 @@ export type PendingItemRow = z.infer<typeof pendingItemRowSchema>;
 
 /** Anexo de Pendência usado pelo `buildPendingItems` (evita N+1). */
 const pendingAttachmentRowSchema = z.object({
+  attachment_id: z.string().uuid(),
   pending_item_id: z.string().uuid(),
   file_name: z.string().min(1),
   content_type: z.string().min(1),
@@ -689,12 +690,14 @@ export async function addPendingItemAttachmentTx(input: {
   pendingItemId: string;
   saved: SavedPendingAttachment;
   ip: string | undefined;
-}): Promise<void> {
+}): Promise<string> {
+  const attachmentId = randomUUID();
+
   await db.transaction(async (trx) => {
     await lockActiveRequest(trx, input.requestId);
     await findCurrentPendingItem(trx, input.requestId, input.pendingItemId);
     await trx("attachments").insert({
-      attachment_id: randomUUID(),
+      attachment_id: attachmentId,
       request_id: input.requestId,
       pending_item_id: input.pendingItemId,
       file_name: input.saved.fileName,
@@ -715,6 +718,8 @@ export async function addPendingItemAttachmentTx(input: {
       changeOrigin: "requester",
     });
   });
+
+  return attachmentId;
 }
 
 export async function applyReviewDecisionsInTransaction(

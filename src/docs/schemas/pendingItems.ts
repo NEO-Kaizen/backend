@@ -18,13 +18,23 @@ export const PendingFieldRef = {
 
 export const PendingAttachment = {
   type: "object",
-  required: ["fileName", "mimeType", "sizeBytes", "downloadUrl", "canDownload"],
+  required: ["id", "fileName", "mimeType", "sizeBytes", "origin", "downloadUrl", "canDownload"],
   properties: {
+    id: { type: "string", format: "uuid" },
     fileName: { type: "string", example: "comprovante.pdf" },
     mimeType: { type: "string", example: "application/pdf" },
     sizeBytes: { type: "integer", example: 1024 },
-    downloadUrl: { type: "string", nullable: true },
-    canDownload: { type: "boolean", example: false },
+    origin: {
+      type: "string",
+      enum: ["request", "pending_item"],
+      description: "Origem do anexo na solicitação.",
+    },
+    downloadUrl: {
+      type: "string",
+      nullable: true,
+      example: "/requests/MAAT-8K3P-9X2M/attachments/9b2c1d8e-7f6a-4c5b-8a90-123456789abc",
+    },
+    canDownload: { type: "boolean", example: true },
   },
 };
 

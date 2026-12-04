@@ -322,12 +322,21 @@ export const CorrectionAlert = {
 
 export const InternalAttachment = {
   type: "object",
-  required: ["fileName", "mimeType", "sizeBytes", "downloadUrl", "canDownload"],
+  required: ["id", "fileName", "mimeType", "sizeBytes", "origin", "downloadUrl", "canDownload"],
   properties: {
+    id: { type: "string", format: "uuid" },
     fileName: { type: "string", example: "comprovante.pdf" },
     mimeType: { type: "string", example: "application/pdf" },
     sizeBytes: { type: "integer", example: 1024 },
-    downloadUrl: { ...nullableString, example: "/uploads/requests/abc.pdf" },
+    origin: {
+      type: "string",
+      enum: ["request", "pending_item"],
+      description: "Origem do anexo na solicitação.",
+    },
+    downloadUrl: {
+      ...nullableString,
+      example: "/requests/MAAT-8K3P-9X2M/attachments/9b2c1d8e-7f6a-4c5b-8a90-123456789abc",
+    },
     canDownload: { type: "boolean", example: true },
   },
 };
@@ -485,13 +494,21 @@ export const RequesterOperational = {
 
 export const RequesterAttachment = {
   type: "object",
-  required: ["id", "fileName", "mimeType", "sizeBytes", "downloadUrl", "canDownload"],
+  required: ["id", "fileName", "mimeType", "sizeBytes", "origin", "downloadUrl", "canDownload"],
   properties: {
-    id: { type: "string" },
+    id: { type: "string", format: "uuid" },
     fileName: { type: "string" },
     mimeType: { type: "string" },
     sizeBytes: { type: "integer" },
-    downloadUrl: { type: "string" },
+    origin: {
+      type: "string",
+      enum: ["request", "pending_item"],
+      description: "Origem do anexo no acompanhamento.",
+    },
+    downloadUrl: {
+      type: "string",
+      example: "/requests/MAAT-8K3P-9X2M/attachments/9b2c1d8e-7f6a-4c5b-8a90-123456789abc",
+    },
     canDownload: { type: "boolean" },
   },
 };
@@ -508,6 +525,7 @@ export const PublicRequestDetails = {
     "requester",
     "demand",
     "impacts",
+    "attachments",
   ],
   properties: {
     protocol: { type: "string", example: "MAAT-8K3P-9X2M" },
@@ -523,6 +541,11 @@ export const PublicRequestDetails = {
     requester: { $ref: "#/components/schemas/RequesterBlock" },
     demand: { $ref: "#/components/schemas/DemandBlock" },
     impacts: { $ref: "#/components/schemas/PublicOperationalImpacts" },
+    attachments: {
+      type: "array",
+      description: "Anexos originais da solicitação e das Pendências.",
+      items: { $ref: "#/components/schemas/RequesterAttachment" },
+    },
   },
 };
 

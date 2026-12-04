@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import Config from "../../configs.ts";
+import { AppError } from "../errors/AppError.ts";
 
 export interface SavedAttachment {
   fileName: string; // nome original do arquivo
@@ -14,7 +15,7 @@ export interface SavedAttachment {
 export async function saveFiles(
   // Ponto de melhoria: criptografar os arquivos
   files: Express.Multer.File[],
-  targetDir: string = Config.UPLOAD_DIR,
+  targetDir: string = Config.ATTACHMENT_DIR,
   filenamePrefixes: Array<string | undefined> = [],
 ): Promise<SavedAttachment[]> {
   if (files.length === 0) return [];
@@ -51,4 +52,31 @@ export async function removeFiles(saved: SavedAttachment[]): Promise<void> {
   await Promise.allSettled(
     saved.map((attachment) => fs.promises.rm(attachment.storagePath, { force: true })),
   );
+}
+
+/**
+ * Resolve a chave persistida em `attachments.file_path` para o caminho absoluto
+ * dentro do armazenamento privado. A chave nunca é usada como URL pública.
+ *
+ * Normaliza separadores e remove barras iniciais para manter a chave relativa;
+ * rejeita traversal (`..`), chave vazia e escape do diretório privado com o
+ * mesmo 404 genérico do download.
+ */
+export function resolvePrivateAttachmentPath(storageKey: string): string {
+  const privateRoot = path.resolve(Config.ATTACHMENT_DIR);
+  const normalizedKey = storageKey.replace(/\\/g, "/").replace(/^\/+/, "");
+  const resolved = path.resolve(privateRoot, normalizedKey);
+  const relative = path.relative(privateRoot, resolved);
+
+  if (
+    normalizedKey === "" ||
+    relative === "" ||
+    relative === ".." ||
+    relative.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relative)
+  ) {
+    throw new AppError("Anexo não encontrado", 404);
+  }
+
+  return resolved;
 }
