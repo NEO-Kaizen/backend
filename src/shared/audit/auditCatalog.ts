@@ -54,7 +54,15 @@ export const auditCatalog = {
   },
   mapping: {
     label: "Mapeamento",
-    actions: ["assign", "save", "complete"],
+    actions: [
+      "assign",
+      "save",
+      "complete",
+      // Ciclo de vida do agendamento de reunião (RF06 / issue #263).
+      "appointment_confirmed",
+      "appointment_cancelled",
+      "appointment_rescheduled",
+    ],
   },
   settings: {
     label: "Configuração do portal",

@@ -1406,7 +1406,14 @@
           "location",
           "participants",
           "notes",
-          "mappingAssignee"
+          "mappingAssignee",
+          "appointmentStatus",
+          "confirmedAt",
+          "cancelledAt",
+          "cancellationReason",
+          "rescheduledFromId",
+          "rescheduledAt",
+          "rescheduleReason"
         ],
         "properties": {
           "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
@@ -1435,7 +1442,24 @@
             "type": "object",
             "allOf": [{ "$ref": "#/components/schemas/MappingAssignee" }],
             "nullable": true
-          }
+          },
+          "appointmentStatus": {
+            "type": "string",
+            "enum": ["SCHEDULED", "CONFIRMED", "CANCELLED", "RESCHEDULED"],
+            "nullable": true,
+            "description": "Ciclo do agendamento. `null` para rascunho e conclusões em Status diferente de `Mapeamento agendado` (id 6)."
+          },
+          "confirmedAt": { "type": "string", "format": "date-time", "nullable": true },
+          "cancelledAt": { "type": "string", "format": "date-time", "nullable": true },
+          "cancellationReason": { "type": "string", "nullable": true },
+          "rescheduledFromId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "`mapping_id` do agendamento substituído pelo reagendamento."
+          },
+          "rescheduledAt": { "type": "string", "format": "date-time", "nullable": true },
+          "rescheduleReason": { "type": "string", "nullable": true }
         }
       },
       "MappingPayload": {
@@ -1486,6 +1510,178 @@
             "maxLength": 4000,
             "nullable": true,
             "description": "Obrigatório quando o Status de destino é público (`isPublic = true`). Ignorado quando o destino é `Mapeamento agendado` (id 6)."
+          }
+        }
+      },
+      "MappingAppointment": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "scheduledFor",
+          "durationMinutes",
+          "modality",
+          "meetingLink",
+          "location",
+          "participants",
+          "notes",
+          "mappingAssignee",
+          "confirmedAt",
+          "cancelledAt",
+          "cancellationReason",
+          "rescheduledFromId",
+          "rescheduledAt",
+          "rescheduleReason",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": { "type": "string", "format": "uuid", "description": "`mapping_id` da reunião." },
+          "status": {
+            "type": "string",
+            "enum": ["SCHEDULED", "CONFIRMED", "CANCELLED", "RESCHEDULED"]
+          },
+          "scheduledFor": { "type": "string", "format": "date-time" },
+          "durationMinutes": { "type": "integer", "minimum": 15, "maximum": 480 },
+          "modality": { "type": "string", "enum": ["REMOTE", "IN_PERSON"] },
+          "meetingLink": { "type": "string", "nullable": true },
+          "location": { "type": "string", "nullable": true },
+          "participants": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/MappingParticipant" }
+          },
+          "notes": { "type": "string", "nullable": true },
+          "mappingAssignee": {
+            "type": "object",
+            "allOf": [{ "$ref": "#/components/schemas/MappingAssignee" }],
+            "nullable": true
+          },
+          "confirmedAt": { "type": "string", "format": "date-time", "nullable": true },
+          "cancelledAt": { "type": "string", "format": "date-time", "nullable": true },
+          "cancellationReason": { "type": "string", "nullable": true },
+          "rescheduledFromId": { "type": "string", "format": "uuid", "nullable": true },
+          "rescheduledAt": { "type": "string", "format": "date-time", "nullable": true },
+          "rescheduleReason": { "type": "string", "nullable": true },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time", "nullable": true }
+        }
+      },
+      "MappingAppointmentHistoryEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "appointmentId",
+          "action",
+          "scheduledFor",
+          "reason",
+          "actor",
+          "occurredAt"
+        ],
+        "properties": {
+          "id": { "type": "string", "format": "uuid", "description": "`event_id`." },
+          "appointmentId": { "type": "string", "format": "uuid" },
+          "action": {
+            "type": "string",
+            "enum": ["CREATED", "CONFIRMED", "CANCELLED", "RESCHEDULED"]
+          },
+          "scheduledFor": { "type": "string", "format": "date-time", "nullable": true },
+          "reason": { "type": "string", "nullable": true },
+          "actor": {
+            "type": "object",
+            "nullable": true,
+            "required": ["id", "name"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "`users.user_id` como string.",
+                "nullable": true
+              },
+              "name": { "type": "string", "nullable": true }
+            }
+          },
+          "occurredAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "MappingAppointmentsResponse": {
+        "type": "object",
+        "required": ["protocol", "appointments", "history"],
+        "properties": {
+          "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
+          "appointments": {
+            "type": "array",
+            "description": "Agendamentos do ciclo atual, do mais recente para o mais antigo.",
+            "items": { "$ref": "#/components/schemas/MappingAppointment" }
+          },
+          "history": {
+            "type": "array",
+            "description": "Ações do ciclo atual em ordem cronológica (mais antigo primeiro).",
+            "items": { "$ref": "#/components/schemas/MappingAppointmentHistoryEntry" }
+          }
+        }
+      },
+      "CreateMappingAppointmentPayload": {
+        "type": "object",
+        "required": ["scheduledFor", "durationMinutes", "modality"],
+        "description": "Cria o agendamento concluindo o mapeamento para `Mapeamento agendado` (id 6). Exige reunião completa: modalidade REMOTE com `meetingLink` ou IN_PERSON com `location`.",
+        "properties": {
+          "scheduledFor": { "type": "string", "format": "date-time" },
+          "durationMinutes": { "type": "integer", "minimum": 15, "maximum": 480 },
+          "modality": { "type": "string", "enum": ["REMOTE", "IN_PERSON"] },
+          "meetingLink": { "type": "string", "maxLength": 500, "nullable": true },
+          "location": { "type": "string", "maxLength": 500, "nullable": true },
+          "participants": {
+            "type": "array",
+            "maxItems": 20,
+            "items": { "$ref": "#/components/schemas/MappingParticipantInput" }
+          },
+          "notes": { "type": "string", "maxLength": 2000, "nullable": true },
+          "mappingAssigneeId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "`details_professional.professional_id` do executor. Exige `request:assign` + Custódia da linha."
+          }
+        }
+      },
+      "CancelMappingAppointmentPayload": {
+        "type": "object",
+        "required": ["reason"],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Motivo do cancelamento, persistido no histórico do agendamento."
+          }
+        }
+      },
+      "RescheduleMappingAppointmentPayload": {
+        "type": "object",
+        "required": ["scheduledFor"],
+        "description": "Campos ausentes herdam o agendamento vigente; a reunião resultante precisa continuar completa.",
+        "properties": {
+          "scheduledFor": { "type": "string", "format": "date-time" },
+          "durationMinutes": { "type": "integer", "minimum": 15, "maximum": 480 },
+          "modality": { "type": "string", "enum": ["REMOTE", "IN_PERSON"] },
+          "meetingLink": { "type": "string", "maxLength": 500, "nullable": true },
+          "location": { "type": "string", "maxLength": 500, "nullable": true },
+          "participants": {
+            "type": "array",
+            "maxItems": 20,
+            "items": { "$ref": "#/components/schemas/MappingParticipantInput" }
+          },
+          "notes": { "type": "string", "maxLength": 2000, "nullable": true },
+          "mappingAssigneeId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "`details_professional.professional_id` do executor. Exige `request:assign` + Custódia da linha."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Motivo do reagendamento, persistido no histórico."
           }
         }
       },
@@ -2043,6 +2239,9 @@
               "mapping.assign",
               "mapping.save",
               "mapping.complete",
+              "mapping.appointment_confirmed",
+              "mapping.appointment_cancelled",
+              "mapping.appointment_rescheduled",
               "settings.update",
               "pending_item.create",
               "pending_item.respond",
@@ -2126,6 +2325,9 @@
               "mapping.assign",
               "mapping.save",
               "mapping.complete",
+              "mapping.appointment_confirmed",
+              "mapping.appointment_cancelled",
+              "mapping.appointment_rescheduled",
               "settings.update",
               "pending_item.create",
               "pending_item.respond",
@@ -5641,6 +5843,380 @@
           },
           "422": {
             "description": "Erro de validação de campos ou estado.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/queue/requests/{protocol}/mapping/appointments": {
+      "get": {
+        "tags": ["Fila de atendimento"],
+        "summary": "Listar agendamentos de reunião do mapeamento",
+        "description": "Retorna os agendamentos do ciclo atual (mais recente primeiro) e o histórico de ações em ordem cronológica. A reabertura da solicitação arquiva o ciclo anterior: apenas agendamentos criados após `last_reopened_at` aparecem.",
+        "operationId": "listMappingAppointments",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Agendamentos e histórico.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/MappingAppointmentsResponse" }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `mapping:read` ou Custódia do Responsável da triagem ou do mapeamento corrente.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Protocolo inexistente.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Fila de atendimento"],
+        "summary": "Criar agendamento de reunião",
+        "description": "Conclui o mapeamento para `Mapeamento agendado` (id 6) e registra o agendamento. Exige reunião completa: `REMOTE` com `meetingLink` ou `IN_PERSON` com `location`. Recusa (`409`) quando já existe agendamento vigente (`SCHEDULED`/`CONFIRMED`): nesse caso use o reagendamento. Requer `mapping:write` + Custódia do mapeamento corrente; designação exige também `request:assign`.",
+        "operationId": "createMappingAppointment",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateMappingAppointmentPayload" },
+              "examples": {
+                "remoto": {
+                  "summary": "Reunião remota",
+                  "value": {
+                    "scheduledFor": "2026-11-20T10:30:00-03:00",
+                    "durationMinutes": 60,
+                    "modality": "REMOTE",
+                    "meetingLink": "https://meet.exemplo.com/sala",
+                    "notes": "Reunião remota confirmada",
+                    "mappingAssigneeId": "550e8400-e29b-41d4-a716-446655440000"
+                  }
+                },
+                "presencial": {
+                  "summary": "Reunião presencial",
+                  "value": {
+                    "scheduledFor": "2026-11-20T14:00:00-03:00",
+                    "durationMinutes": 90,
+                    "modality": "IN_PERSON",
+                    "location": "Sala 3 — sede"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Agendamento criado.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/MappingResponse" } }
+            }
+          },
+          "400": {
+            "description": "Payload malformado ou corpo vazio.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `mapping:write`/`request:assign` ou sem Custódia compatível.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Protocolo inexistente.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Já existe agendamento vigente para a solicitação.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Reunião incompleta ou estado inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/queue/requests/{protocol}/mapping/appointments/{appointmentId}/confirm": {
+      "post": {
+        "tags": ["Fila de atendimento"],
+        "summary": "Confirmar agendamento de reunião",
+        "description": "Confirma um agendamento `SCHEDULED`. Confirmação repetida é idempotente: devolve o estado atual sem duplicar histórico. Requer `mapping:write` + Custódia do mapeamento corrente.",
+        "operationId": "confirmMappingAppointment",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          },
+          {
+            "name": "appointmentId",
+            "in": "path",
+            "required": true,
+            "description": "`mapping_id` (uuid) do agendamento de reunião.",
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Agendamento confirmado.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/MappingResponse" } }
+            }
+          },
+          "400": {
+            "description": "Identificador do agendamento inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `mapping:write` ou sem Custódia compatível.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Protocolo ou agendamento inexistente.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Agendamento não está `SCHEDULED`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Solicitação encerrada ou restrita.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/queue/requests/{protocol}/mapping/appointments/{appointmentId}/cancel": {
+      "post": {
+        "tags": ["Fila de atendimento"],
+        "summary": "Cancelar agendamento de reunião",
+        "description": "Cancela um agendamento vigente (`SCHEDULED`/`CONFIRMED`) com motivo obrigatório. Limpa `requests.meeting_scheduled_for`/`meeting_link` sem alterar o Status da solicitação. Requer `mapping:write` + Custódia do mapeamento corrente.",
+        "operationId": "cancelMappingAppointment",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          },
+          {
+            "name": "appointmentId",
+            "in": "path",
+            "required": true,
+            "description": "`mapping_id` (uuid) do agendamento de reunião.",
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CancelMappingAppointmentPayload" },
+              "examples": {
+                "motivo": {
+                  "summary": "Motivo informado",
+                  "value": { "reason": "Reunião remarcada a pedido do solicitante." }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Agendamento cancelado.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/MappingResponse" } }
+            }
+          },
+          "400": {
+            "description": "Identificador do agendamento ou payload inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `mapping:write` ou sem Custódia compatível.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Protocolo ou agendamento inexistente.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Agendamento não está vigente (`SCHEDULED`/`CONFIRMED`).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Solicitação encerrada ou restrita.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/queue/requests/{protocol}/mapping/appointments/{appointmentId}/reschedule": {
+      "post": {
+        "tags": ["Fila de atendimento"],
+        "summary": "Reagendar reunião de mapeamento",
+        "description": "Marca o agendamento vigente como `RESCHEDULED` e cria um novo agendamento `SCHEDULED` vinculado por `rescheduledFromId`. Campos ausentes herdam o agendamento anterior; `scheduledFor` é obrigatório e a reunião resultante precisa continuar completa. Requer `mapping:write` + Custódia do mapeamento corrente; designação exige também `request:assign`.",
+        "operationId": "rescheduleMappingAppointment",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          },
+          {
+            "name": "appointmentId",
+            "in": "path",
+            "required": true,
+            "description": "`mapping_id` (uuid) do agendamento de reunião.",
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/RescheduleMappingAppointmentPayload" },
+              "examples": {
+                "novaData": {
+                  "summary": "Nova data com motivo",
+                  "value": {
+                    "scheduledFor": "2026-11-25T09:00:00-03:00",
+                    "reason": "Indisponibilidade do solicitante na data anterior."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Novo agendamento criado.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/MappingResponse" } }
+            }
+          },
+          "400": {
+            "description": "Identificador do agendamento ou payload inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `mapping:write`/`request:assign` ou sem Custódia compatível.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Protocolo ou agendamento inexistente.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Agendamento não está vigente (`SCHEDULED`/`CONFIRMED`).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Reunião resultante incompleta, solicitação encerrada ou restrita.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
