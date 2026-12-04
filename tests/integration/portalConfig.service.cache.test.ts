@@ -25,6 +25,7 @@ vi.mock("../../src/modules/portalConfig/portalConfig.repository.ts", () => ({
   listStatuses: vi.fn(),
   listCriteria: vi.fn(),
   updateSettingsAccess: vi.fn(),
+  updateInactivityThreshold: vi.fn(),
   updateSettingsIdentity: vi.fn(),
   updateTheme: vi.fn(),
   updateAssets: vi.fn(),
@@ -34,6 +35,7 @@ vi.mock("../../src/modules/portalConfig/portalConfig.repository.ts", () => ({
 }));
 
 const repository = await import("../../src/modules/portalConfig/portalConfig.repository.ts");
+const auditLogger = await import("../../src/shared/audit/auditLogger.ts");
 const portalService = await import("../../src/modules/portalConfig/portalConfig.service.ts");
 const { getCachedPortalConfig, getCachedSolicitationMode } =
   await import("../../src/modules/portalConfig/portalConfig.cache.ts");
@@ -54,6 +56,7 @@ function settingsRow(overrides: Partial<SystemSettingsRow> = {}): SystemSettings
     login_image_dark_url: null,
     favicon_light_url: null,
     favicon_dark_url: null,
+    inactivity_threshold_ms: 432000000,
     updated_by: null,
     created_at: new Date("2026-01-01T00:00:00.000Z"),
     updated_at: null,
@@ -70,6 +73,7 @@ function arrangeWrite(): void {
   vi.mocked(repository.listStatuses).mockResolvedValue([]);
   vi.mocked(repository.listCriteria).mockResolvedValue([]);
   vi.mocked(repository.updateSettingsAccess).mockResolvedValue(undefined);
+  vi.mocked(repository.updateInactivityThreshold).mockResolvedValue(undefined);
   vi.mocked(repository.updateSettingsIdentity).mockResolvedValue(undefined);
   vi.mocked(repository.updateTheme).mockResolvedValue(undefined);
   vi.mocked(repository.updateAssets).mockResolvedValue(undefined);
@@ -190,6 +194,31 @@ describe("portal config service cache invalidation", () => {
     expect(repository.getSolicitationMode).toHaveBeenCalledTimes(1);
     expect(loader).toHaveBeenCalledTimes(2);
     expect(fakeDbState.commits).toBe(1);
+  });
+
+  it("audita a alteração do limite de inatividade como settings.update", async () => {
+    arrangeWrite();
+
+    await expect(portalService.updateDashboardInactivityThreshold(86400000, 7)).resolves.toEqual({
+      inactivityThresholdMs: 86400000,
+    });
+
+    expect(repository.updateInactivityThreshold).toHaveBeenCalledWith(
+      expect.anything(),
+      86400000,
+      7,
+    );
+    expect(auditLogger.recordAudit).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        entityType: "settings",
+        entityId: "settings",
+        actionType: "settings.update",
+        userId: 7,
+        previousValue: '{"inactivityThresholdMs":432000000}',
+        newValue: '{"inactivityThresholdMs":86400000}',
+      }),
+    );
   });
 
   it.each(PORTAL_SECTION_WRITES)(

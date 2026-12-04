@@ -15,12 +15,34 @@ Responsável (triagem ou mapeamento); com `all`, vê tudo.
 
 ## Dashboard
 
-- `open` — Status não terminal.
-- `closed` — Status terminal.
-- `overdue` — aberta com prazo desejado vencido.
-- `unassigned` — aberta sem responsável de triagem.
-- Todos os agregados respeitam a mesma combinação de filtros; o intervalo de
-  datas usa o fuso `America/Sao_Paulo` e a data final é inclusiva.
+- `summary` representa o estado atual de toda a operação e ignora todos os
+  filtros. O campo `overdue` é `null` enquanto o cálculo de SLA não estiver
+  disponível.
+- Datas de início/fim e agrupamentos do dashboard usam UTC; a data final é
+  inclusiva.
+- Os indicadores novos aplicam período, categoria e prioridade. Os gráficos
+  legados permanecem para compatibilidade e seguem a matriz de filtros
+  específica do contrato: situação/status filtram `byPriority` e `byCategory`,
+  mas não filtram os indicadores que medem status ou situação.
+- `sla` e as métricas que dependem do SLA retornam `null` enquanto não houver
+  suporte. `situation=overdue` não produz correspondências nesses gráficos
+  legados; o sistema não substitui prazo de SLA por `desired_deadline`.
+- Solicitações canceladas não contam como conclusões. Uma reabertura é uma
+  transição de status auditada: ela remove o status terminal a partir da data
+  da reabertura e devolve a solicitação ao backlog.
+- A reconstrução histórica prioriza os IDs de status gravados na auditoria.
+  IDs estáveis continuam válidos mesmo após renomeação. Eventos antigos sem IDs
+  podem ser resolvidos pelo nome atual; se o nome histórico não corresponder ou
+  a trilha estiver incompleta, o estado é tratado como irreconstruível, não
+  substituído pelo status atual. Esses casos são
+  contabilizados em `operational.unreconstructableStatusAtStart` e
+  `operational.unreconstructableStatusAtEnd`. Eventos antigos parcialmente sem
+  `status_id` que ainda possam ser inferidos pelo nome não incrementam esses
+  contadores.
+- Para uma solicitação sem transições auditadas e ainda no Status core inicial
+  (`Solicitação enviada`), o fim do período é reconstruído pelo status atual; o
+  início também é reconstruído quando ela já existia antes do período. Isso
+  não se aplica a solicitações cujo status atual diverge do Status inicial.
 
 ## Métricas de usuários
 

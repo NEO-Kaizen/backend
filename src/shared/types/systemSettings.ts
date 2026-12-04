@@ -32,6 +32,7 @@ export interface SystemSettingsRow {
   login_image_dark_url: string | null;
   favicon_light_url: string | null;
   favicon_dark_url: string | null;
+  inactivity_threshold_ms: number | string;
   updated_by: number | null;
   created_at: Date;
   updated_at: Date | null;

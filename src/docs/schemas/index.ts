@@ -84,7 +84,6 @@ import {
   MappingParticipantInput,
   MappingAssignee,
   MappingResponse,
-  MappingHistoryResponse,
   MappingPayload,
 } from "./queue.ts";
 
@@ -279,7 +278,6 @@ export const schemas = {
   MappingParticipantInput,
   MappingAssignee,
   MappingResponse,
-  MappingHistoryResponse,
   MappingPayload,
 
   // Triage
