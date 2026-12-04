@@ -17,7 +17,7 @@ beforeEach(resetTestDb);
 afterAll(closeTestDb);
 
 const APPOINTMENT = {
-  scheduledFor: "2030-01-10T12:00:00.000Z",
+  scheduledFor: "2030-01-10T12:00:00Z",
   durationMinutes: 60,
   modality: "REMOTE" as const,
   meetingLink: "https://meet.example.invalid/sala",
@@ -145,7 +145,7 @@ it("reagenda vinculando o novo agendamento ao anterior", async () => {
     f.protocol,
     first.id,
     {
-      scheduledFor: "2030-02-10T12:00:00.000Z",
+      scheduledFor: "2030-02-10T12:00:00Z",
       reason: "Indisponibilidade do solicitante.",
     },
     f.actor,
