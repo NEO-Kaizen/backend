@@ -6,7 +6,7 @@
 
 - Arquivos-fonte analisados: **241**.
 - Tipos nomeados: **472** — 334 interfaces, 134 aliases `type`, 4 classes e 0 enums.
-- Declarações sem anotação explícita: **2974** — 2141 variáveis, 413 parâmetros e 420 retornos de funções/métodos.
+- Declarações sem anotação explícita: **2979** — 2146 variáveis, 413 parâmetros e 420 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **50**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **190**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -5736,11 +5736,13 @@ interface GroupedIssues {
 - L17 — variável: `DuplicateCheckRequest`
 - L26 — variável: `DuplicateAlertItem`
 - L65 — variável: `DuplicateCheckResponse`
-- L85 — variável: `DuplicateDetectionPatchBody`
+- L85 — variável: `duplicateDetectionSettingsProperties`
+- L98 — variável: `DuplicateDetectionSettings`
+- L105 — variável: `DuplicateDetectionPatchBody`
 
 ### [src/docs/schemas/index.ts](../src/docs/schemas/index.ts)
 
-- L203 — variável: `schemas`
+- L204 — variável: `schemas`
 
 ### [src/docs/schemas/internalNotes.ts](../src/docs/schemas/internalNotes.ts)
 
@@ -7070,9 +7072,11 @@ interface GroupedIssues {
 - L240 — variável: `updatePrioritizationWeights`
 - L244 — variável: `parsed`
 - L249 — variável: `response`
-- L260 — variável: `updateDuplicateDetection`
-- L261 — variável: `parsed`
-- L266 — variável: `response`
+- L260 — variável: `getDuplicateDetection`
+- L261 — variável: `response`
+- L269 — variável: `updateDuplicateDetection`
+- L270 — variável: `parsed`
+- L275 — variável: `response`
 
 ### [src/modules/portalConfig/portalConfig.mappers.ts](../src/modules/portalConfig/portalConfig.mappers.ts)
 
@@ -7128,7 +7132,7 @@ interface GroupedIssues {
 
 ### [src/modules/portalConfig/portalConfig.router.ts](../src/modules/portalConfig/portalConfig.router.ts)
 
-- L23 — variável: `portalConfigRoutes`
+- L24 — variável: `portalConfigRoutes`
 
 ### [src/modules/portalConfig/portalConfig.schema.ts](../src/modules/portalConfig/portalConfig.schema.ts)
 
@@ -7282,10 +7286,11 @@ interface GroupedIssues {
 - L541 — parâmetro: `c`
 - L541 — retorno da função: `<anônima>()`
 - L542 — variável: `key`
-- L570 — parâmetro: `trx`
-- L570 — retorno da função: `<anônima>()`
-- L573 — variável: `current`
-- L582 — variável: `updated`
+- L573 — variável: `settings`
+- L589 — parâmetro: `trx`
+- L589 — retorno da função: `<anônima>()`
+- L592 — variável: `current`
+- L601 — variável: `updated`
 
 ### [src/modules/prioritization/prioritization.controller.ts](../src/modules/prioritization/prioritization.controller.ts)
 

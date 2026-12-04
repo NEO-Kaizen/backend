@@ -560,6 +560,25 @@ export async function updateCriteriaWeights(
 }
 
 // ---------------------------------------------------------------------------
+// R9 — GET /portal-config/duplicates
+// ---------------------------------------------------------------------------
+
+/**
+ * Leitura administrativa da configuração de duplicidade. O GET público de
+ * `/portal-config` não expõe esta seção: a flag e a janela exigem a chave
+ * `portal_setting:read` e são lidas diretamente do singleton para refletir o
+ * PATCH imediatamente, sem depender do cache da projeção pública.
+ */
+export async function getDuplicateDetection(): Promise<DuplicateDetectionSettings> {
+  const settings = await repository.getSettingsRow();
+
+  return {
+    enabled: settings.duplicate_detection_enabled,
+    completedWindowMonths: settings.duplicate_completed_window_months,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // R9 — PATCH /portal-config/duplicates
 // ---------------------------------------------------------------------------
 

@@ -82,20 +82,29 @@ export const DuplicateCheckResponse = {
   },
 };
 
+const duplicateDetectionSettingsProperties = {
+  enabled: {
+    type: "boolean",
+    description: "Flag de detecção de duplicidade.",
+  },
+  completedWindowMonths: {
+    type: "integer",
+    description: "Janela de conclusão em meses (1..36). Padrão 3 meses.",
+    minimum: 1,
+    maximum: 36,
+  },
+};
+
+export const DuplicateDetectionSettings = {
+  type: "object",
+  required: ["enabled", "completedWindowMonths"],
+  additionalProperties: false,
+  properties: duplicateDetectionSettingsProperties,
+};
+
 export const DuplicateDetectionPatchBody = {
   type: "object",
   required: ["enabled", "completedWindowMonths"],
   additionalProperties: false,
-  properties: {
-    enabled: {
-      type: "boolean",
-      description: "Flag de detecção de duplicidade.",
-    },
-    completedWindowMonths: {
-      type: "integer",
-      description: "Janela de conclusão em meses (1..36). Padrão 3 meses.",
-      minimum: 1,
-      maximum: 36,
-    },
-  },
+  properties: duplicateDetectionSettingsProperties,
 };

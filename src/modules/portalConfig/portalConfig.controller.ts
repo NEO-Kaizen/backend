@@ -254,6 +254,15 @@ export const updatePrioritizationWeights = async (
 };
 
 // ---------------------------------------------------------------------------
+// R9 — GET /portal-config/duplicates
+// ---------------------------------------------------------------------------
+
+export const getDuplicateDetection = async (_req: Request, res: Response): Promise<Response> => {
+  const response = await service.getDuplicateDetection();
+  return res.status(200).json(response);
+};
+
+// ---------------------------------------------------------------------------
 // R9 — PATCH /portal-config/duplicates
 // ---------------------------------------------------------------------------
 

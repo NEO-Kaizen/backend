@@ -533,6 +533,28 @@ export default {
     },
   },
   "/portal-config/duplicates": {
+    get: {
+      tags: ["Configuração do portal"],
+      summary: "Consultar configuração de detecção de duplicidade",
+      description:
+        "Devolve a flag de detecção de duplicidade e a janela de conclusão (1..36 meses) vigentes. " +
+        "A seção não faz parte da projeção pública de `GET /portal-config` nem de `GET /portal-config/sections`; " +
+        "exige `portal_setting:read`.",
+      operationId: "getPortalDuplicateDetection",
+      security: [{ cookieAuth: [] }],
+      responses: {
+        "200": {
+          description: "Configuração de detecção de duplicidade vigente.",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/DuplicateDetectionSettings" },
+            },
+          },
+        },
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Sessão sem a permissão `portal_setting:read`."),
+      },
+    },
     patch: {
       tags: ["Configuração do portal"],
       summary: "Alterar configuração de detecção de duplicidade",
@@ -553,7 +575,7 @@ export default {
           description: "Configuração de detecção de duplicidade alterada com sucesso.",
           content: {
             "application/json": {
-              schema: { $ref: "#/components/schemas/DuplicateDetectionPatchBody" },
+              schema: { $ref: "#/components/schemas/DuplicateDetectionSettings" },
             },
           },
         },

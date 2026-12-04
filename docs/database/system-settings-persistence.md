@@ -238,7 +238,8 @@ com um aviso único por processo no log para não mascarar banco mal configurado
 A varredura da janela roda no poll e no rebuild, usa
 `now() - make_interval(months => ?)` e reconcilia nos dois sentidos: suprime
 fora da janela e republica `outside_window` que voltou para dentro dela,
-reavaliando todas as regras. A edição administrativa da flag/janela é feita por
+reavaliando todas as regras. A leitura administrativa do estado vigente é feita
+por `GET /portal-config/duplicates` (`portal_setting:read`) e a edição por
 `PATCH /portal-config/duplicates` (issue #212): os dois campos são obrigatórios,
 gravados na mesma transação com `FOR UPDATE` no singleton e registrados em
 `audit_history` com as mesmas chaves antes/depois (`enabled` e
