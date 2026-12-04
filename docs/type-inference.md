@@ -6,7 +6,7 @@
 
 - Arquivos-fonte analisados: **225**.
 - Tipos nomeados: **424** — 291 interfaces, 130 aliases `type`, 3 classes e 0 enums.
-- Declarações sem anotação explícita: **2570** — 1882 variáveis, 337 parâmetros e 351 retornos de funções/métodos.
+- Declarações sem anotação explícita: **2572** — 1884 variáveis, 337 parâmetros e 351 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **51**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **175**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -5557,11 +5557,13 @@ interface GroupedIssues {
 - L154 — retorno da função: `<anônima>()`
 - L154 — variável: `items`
 - L187 — variável: `context`
-- L201 — parâmetro: `trx`
-- L201 — variável: `created`
-- L202 — variável: `locked`
-- L207 — variável: `reloaded`
-- L216 — variável: `message`
+- L194 — variável: `writeVinculo`
+- L204 — variável: `responsavelId`
+- L217 — parâmetro: `trx`
+- L217 — variável: `created`
+- L218 — variável: `locked`
+- L223 — variável: `reloaded`
+- L232 — variável: `message`
 
 ### [src/modules/DTOs/users/UpdateProfileRequest.dto.ts](../src/modules/DTOs/users/UpdateProfileRequest.dto.ts)
 
