@@ -255,6 +255,7 @@ export async function fetchDashboardIndicatorRows(
           CASE
             WHEN end_event.audit_id IS NULL
               AND end_after.audit_id IS NULL
+              AND r.created_at <= parameters.end_at
               AND current_status.status_id = ?
             THEN current_status.status_id
             ELSE NULL

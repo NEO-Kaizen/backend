@@ -44,6 +44,7 @@ it("reconstructs overrides, cancellations, reopens, renamed IDs, and incomplete 
   const reopened = await createRequest("dashboard-reopened@example.invalid");
   await createRequest("dashboard-unknown@example.invalid");
   const olderUnchanged = await createRequest("dashboard-old-unchanged@example.invalid");
+  const futureUnchanged = await createRequest("dashboard-future-unchanged@example.invalid");
 
   const databaseTimeResult = await testDb.raw("SELECT now() AS now");
   const databaseNow = new Date(databaseTimeResult.rows[0].now);
@@ -53,6 +54,9 @@ it("reconstructs overrides, cancellations, reopens, renamed IDs, and incomplete 
   await testDb("requests")
     .where({ protocol: olderUnchanged.protocol })
     .update({ created_at: thirtyDaysAgo });
+  await testDb("requests")
+    .where({ protocol: futureUnchanged.protocol })
+    .update({ created_at: new Date(databaseNow.getTime() + 2 * 24 * 60 * 60 * 1000) });
 
   await setStatus(completed.protocol, STATUS_IDS.completed);
   await setStatus(cancelled.protocol, STATUS_IDS.canceled);
@@ -104,6 +108,9 @@ it("reconstructs overrides, cancellations, reopens, renamed IDs, and incomplete 
       statusAtStartId: STATUS_IDS.requestSent,
       statusAtEndId: STATUS_IDS.requestSent,
     });
+
+    const futureUnchangedRow = rows.find((row) => row.requestId === futureUnchanged.protocol);
+    expect(futureUnchangedRow?.statusAtEndId).toBeNull();
 
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(endAt);
