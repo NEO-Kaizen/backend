@@ -372,7 +372,7 @@ Regras de aplicação:
 - Quem lê a visão interna sem `internal_note:read` recebe `internalObservations: null`; sem `pending_item:read`, os blocos de Pendência saem zerados.
 - A etapa do Status não depende do vínculo: o alvo precisa ser ativo e ter `triageMode` ou `mappingMode` `free`; restrito ou fora do modo exige `request:status_override` global.
 - Sem sessão, não há ator: a porta pública do modo `PUBLIC` é a única que não avalia chaves. Ela usa o e-mail declarado e o protocolo.
-- Snapshots de triagem e de mapeamento não concedem acesso. A linha aberta mais recente do Mapeamento é a fonte vigente; quando ainda não existe linha de Mapeamento, vale a designação inicial da solicitação. Mapeamento concluído é histórico.
+- Snapshots de triagem e de mapeamento não concedem acesso. A linha aberta mais recente do Mapeamento é a fonte vigente; sem linha aberta — inclusive depois da conclusão — vale a designação vigente em `requests.mapping_professional_id`. O snapshot do executor (`mappings.professional_id`) não autoriza sozinho.
 - A busca agregada por notas (`GET /queue?search`) usa a custódia de `internal_note:read`: casa nota de solicitação cujo Responsável da triagem **ou** do mapeamento corrente é o ator. Quem não tem a chave não casa nota alguma.
 - Solicitação órfã não é visível ao Analista custodial; ela é atribuída por quem tem `request:assign` em `all`.
 

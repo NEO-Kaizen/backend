@@ -82,6 +82,39 @@ conflito e nenhuma auditoria de cancelamento.
 - Concluir sempre atualiza a data de atualização externa, inclusive no destino
   interno 6.
 
+### Agendamento de reunião (RF06 / issue #263)
+
+- A conclusão para **Mapeamento agendado** (id 6) registra um agendamento com
+  ciclo próprio (`SCHEDULED`, `CONFIRMED`, `CANCELLED`, `RESCHEDULED`),
+  independente do Status corrente da solicitação.
+- No máximo um agendamento vigente (`SCHEDULED`/`CONFIRMED`) por solicitação no
+  ciclo atual. As mutações serializam pelo lock da linha de `requests`.
+- Criar agendamento (`POST /mapping/appointments`) reutiliza a conclusão para o
+  Status 6 e recusa com `409` quando já existe agendamento vigente; nesse caso o
+  caminho é o reagendamento. O `PUT /mapping` legado continua aceitando concluir
+  para o Status 6 e, se havia agendamento vigente, trata a nova conclusão como
+  reagendamento implícito.
+- Confirmar é idempotente: um agendamento já `CONFIRMED` devolve o estado atual
+  sem duplicar histórico nem auditoria. Só `SCHEDULED` pode ser confirmado.
+- Cancelar exige motivo e só vale para agendamento vigente. Limpa
+  `requests.meeting_scheduled_for`/`meeting_link` e **não** altera o Status da
+  solicitação.
+- Reagendar marca o agendamento vigente como `RESCHEDULED` e cria um novo
+  agendamento `SCHEDULED` (novo `mapping_id`, `rescheduled_from_id` ligando os
+  dois). Campos ausentes herdam o agendamento anterior; a reunião resultante
+  precisa continuar completa. O novo registro emite `mapping.complete` e a
+  Notificação de Agendamento.
+- O histórico é append-only (`mapping_appointment_events`) e cobre criação,
+  confirmação, cancelamento e reagendamento, com ator, motivo e data/hora.
+  `appointments` é exposto do mais recente para o mais antigo; `history` em ordem
+  cronológica.
+- Escrita exige `mapping:write` + Custódia do mapeamento corrente; designar no
+  agendamento exige também `request:assign`. Leitura exige `mapping:read` +
+  Custódia do Responsável da triagem ou do mapeamento corrente.
+- A reabertura arquiva o ciclo anterior: agendamentos e histórico de antes de
+  `requests.last_reopened_at` permanecem persistidos, mas ficam fora da listagem
+  e das mutações do ciclo atual.
+
 ## Troca direta de status
 
 - Exige status de destino e justificativa interna.

@@ -285,6 +285,13 @@ function toMappingHistoryEntry(row: MappingHistoryRow): MappingHistoryEntry {
               email: row.mappingAssignee.email,
               jobTitle: row.mappingAssignee.jobTitle,
             },
+      appointmentStatus: row.appointment_status,
+      confirmedAt: toIsoSeconds(row.confirmed_at),
+      cancelledAt: toIsoSeconds(row.cancelled_at),
+      cancellationReason: row.cancellation_reason,
+      rescheduledFromId: row.rescheduled_from_id,
+      rescheduledAt: toIsoSeconds(row.rescheduled_at),
+      rescheduleReason: row.reschedule_reason,
     },
     occurredAt: row.occurred_at.toISOString(),
   };

@@ -5,9 +5,9 @@
 ## Resumo
 
 - Arquivos-fonte analisados: **213**.
-- Tipos nomeados: **424** — 296 interfaces, 125 aliases `type`, 3 classes e 0 enums.
-- Declarações sem anotação explícita: **2632** — 1893 variáveis, 367 parâmetros e 372 retornos de funções/métodos.
-- Declarações com tipo efetivo `any` detectado pelo checker: **50**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
+- Tipos nomeados: **439** — 306 interfaces, 130 aliases `type`, 3 classes e 0 enums.
+- Declarações sem anotação explícita: **2760** — 1998 variáveis, 380 parâmetros e 382 retornos de funções/métodos.
+- Declarações com tipo efetivo `any` detectado pelo checker: **51**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **165**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
@@ -912,7 +912,19 @@ export interface ChangeProfileStatusResponse {
 export type MappingModality = "REMOTE" | "IN_PERSON";
 ```
 
-#### L16 — interface MappingParticipant
+#### L12 — alias MappingAppointmentStatus
+
+```ts
+export type MappingAppointmentStatus = "SCHEDULED" | "CONFIRMED" | "CANCELLED" | "RESCHEDULED";
+```
+
+#### L15 — alias MappingAppointmentEventAction
+
+```ts
+export type MappingAppointmentEventAction = "CREATED" | "CONFIRMED" | "CANCELLED" | "RESCHEDULED";
+```
+
+#### L22 — interface MappingParticipant
 
 ```ts
 export interface MappingParticipant {
@@ -922,7 +934,7 @@ export interface MappingParticipant {
 }
 ```
 
-#### L27 — interface MappingParticipantInput
+#### L33 — interface MappingParticipantInput
 
 ```ts
 export interface MappingParticipantInput {
@@ -932,7 +944,7 @@ export interface MappingParticipantInput {
 }
 ```
 
-#### L34 — interface MappingValues
+#### L40 — interface MappingValues
 
 ```ts
 export interface MappingValues {
@@ -945,7 +957,7 @@ export interface MappingValues {
 }
 ```
 
-#### L44 — interface ResolvedParticipant
+#### L50 — interface ResolvedParticipant
 
 ```ts
 export interface ResolvedParticipant {
@@ -955,7 +967,7 @@ export interface ResolvedParticipant {
 }
 ```
 
-#### L60 — interface MappingAssignee
+#### L66 — interface MappingAssignee
 
 ```ts
 export interface MappingAssignee {
@@ -967,7 +979,7 @@ export interface MappingAssignee {
 }
 ```
 
-#### L72 — interface MappingResponseDTO
+#### L78 — interface MappingResponseDTO
 
 ```ts
 export interface MappingResponseDTO {
@@ -984,10 +996,108 @@ export interface MappingResponseDTO {
   justification?: string | null;
   lastTechnicalMessage?: string | null;
   mappingAssignee: MappingAssignee | null;
+  appointmentStatus: MappingAppointmentStatus | null;
+  confirmedAt: string | null;
+  cancelledAt: string | null;
+  cancellationReason: string | null;
+  rescheduledFromId: string | null;
+  rescheduledAt: string | null;
+  rescheduleReason: string | null;
 }
 ```
 
-#### L102 — interface MappingPayloadDTO
+#### L106 — interface MappingAppointment
+
+```ts
+export interface MappingAppointment {
+  id: string;
+  status: MappingAppointmentStatus;
+  scheduledFor: string;
+  durationMinutes: number;
+  modality: MappingModality;
+  meetingLink: string | null;
+  location: string | null;
+  participants: MappingParticipant[];
+  notes: string | null;
+  mappingAssignee: MappingAssignee | null;
+  confirmedAt: string | null;
+  cancelledAt: string | null;
+  cancellationReason: string | null;
+  rescheduledFromId: string | null;
+  rescheduledAt: string | null;
+  rescheduleReason: string | null;
+  createdAt: string;
+  updatedAt: string | null;
+}
+```
+
+#### L128 — interface MappingAppointmentHistoryEntry
+
+```ts
+export interface MappingAppointmentHistoryEntry {
+  id: string;
+  appointmentId: string;
+  action: MappingAppointmentEventAction;
+  scheduledFor: string | null;
+  reason: string | null;
+  actor: {
+    id: string | null;
+    name: string | null;
+  } | null;
+  occurredAt: string;
+}
+```
+
+#### L142 — interface MappingAppointmentsResponseDTO
+
+```ts
+export interface MappingAppointmentsResponseDTO {
+  protocol: string;
+  appointments: MappingAppointment[];
+  history: MappingAppointmentHistoryEntry[];
+}
+```
+
+#### L149 — interface CreateMappingAppointmentPayload
+
+```ts
+export interface CreateMappingAppointmentPayload {
+  scheduledFor: string;
+  durationMinutes: number;
+  modality: MappingModality;
+  meetingLink?: string | null;
+  location?: string | null;
+  participants?: MappingParticipantInput[];
+  notes?: string | null;
+  mappingAssigneeId?: string | null;
+}
+```
+
+#### L161 — interface CancelMappingAppointmentPayload
+
+```ts
+export interface CancelMappingAppointmentPayload {
+  reason: string;
+}
+```
+
+#### L169 — interface RescheduleMappingAppointmentPayload
+
+```ts
+export interface RescheduleMappingAppointmentPayload {
+  scheduledFor: string;
+  durationMinutes?: number;
+  modality?: MappingModality;
+  meetingLink?: string | null;
+  location?: string | null;
+  participants?: MappingParticipantInput[];
+  notes?: string | null;
+  mappingAssigneeId?: string | null;
+  reason?: string;
+}
+```
+
+#### L195 — interface MappingPayloadDTO
 
 ```ts
 export interface MappingPayloadDTO {
@@ -1008,7 +1118,7 @@ export interface MappingPayloadDTO {
 }
 ```
 
-#### L119 — alias MappingActor
+#### L212 — alias MappingActor
 
 ```ts
 export type MappingActor = PermissionActor;
@@ -2145,7 +2255,7 @@ export interface ProfileActor {
 
 ### [src/modules/queue/mapping.repository.ts](../src/modules/queue/mapping.repository.ts)
 
-#### L19 — interface MappingRow
+#### L24 — interface MappingRow
 
 ```ts
 export interface MappingRow {
@@ -2163,12 +2273,34 @@ export interface MappingRow {
   notes: string | null;
   is_concluded: boolean;
   concluded_at: Date | string | null;
+  appointment_status: MappingAppointmentStatus | null;
+  confirmed_at: Date | string | null;
+  cancelled_at: Date | string | null;
+  cancellation_reason: string | null;
+  rescheduled_from_id: string | null;
+  rescheduled_at: Date | string | null;
+  reschedule_reason: string | null;
   created_at: Date | string;
   updated_at: Date | string | null;
 }
 ```
 
-#### L43 — interface MappingParticipantRow
+#### L51 — interface MappingAppointmentEventRow
+
+```ts
+export interface MappingAppointmentEventRow {
+  event_id: string;
+  mapping_id: string;
+  action: MappingAppointmentEventAction;
+  scheduled_for: Date | string | null;
+  reason: string | null;
+  actor_user_id: number | null;
+  actor_name: string | null;
+  created_at: Date | string;
+}
+```
+
+#### L67 — interface MappingParticipantRow
 
 ```ts
 export interface MappingParticipantRow {
@@ -2178,7 +2310,7 @@ export interface MappingParticipantRow {
 }
 ```
 
-#### L50 — interface MappingRequestContext
+#### L74 — interface MappingRequestContext
 
 ```ts
 export interface MappingRequestContext {
@@ -2201,7 +2333,7 @@ export interface MappingRequestContext {
 }
 ```
 
-#### L70 — interface MappingAssigneeCandidate
+#### L94 — interface MappingAssigneeCandidate
 
 ```ts
 export interface MappingAssigneeCandidate {
@@ -2217,7 +2349,7 @@ export interface MappingAssigneeCandidate {
 }
 ```
 
-#### L130 — interface MappingTargetRow
+#### L155 — interface MappingTargetRow
 
 ```ts
 export interface MappingTargetRow {
@@ -2227,12 +2359,80 @@ export interface MappingTargetRow {
 }
 ```
 
+#### L626 — interface MappingAppointmentUpdate
+
+```ts
+export interface MappingAppointmentUpdate {
+  status?: MappingAppointmentStatus;
+  confirmedAt?: Date | string | null;
+  cancelledAt?: Date | string | null;
+  cancellationReason?: string | null;
+  rescheduledAt?: Date | string | null;
+  rescheduleReason?: string | null;
+  rescheduledFromId?: string | null;
+}
+```
+
 ### [src/modules/queue/mapping.schemas.ts](../src/modules/queue/mapping.schemas.ts)
 
-#### L123 — alias MappingPayload
+#### L137 — alias MappingPayload
 
 ```ts
 export type MappingPayload = z.infer<typeof mappingPayloadSchema>;
+```
+
+#### L168 — alias CreateMappingAppointmentPayloadInput
+
+```ts
+export type CreateMappingAppointmentPayloadInput = z.infer<
+  typeof createMappingAppointmentPayloadSchema
+>;
+```
+
+#### L171 — alias CancelMappingAppointmentPayloadInput
+
+```ts
+export type CancelMappingAppointmentPayloadInput = z.infer<
+  typeof cancelMappingAppointmentPayloadSchema
+>;
+```
+
+#### L174 — alias RescheduleMappingAppointmentPayloadInput
+
+```ts
+export type RescheduleMappingAppointmentPayloadInput = z.infer<
+  typeof rescheduleMappingAppointmentPayloadSchema
+>;
+```
+
+### [src/modules/queue/mapping.service.ts](../src/modules/queue/mapping.service.ts)
+
+#### L56 — interface UpsertMappingOptions
+
+```ts
+export interface UpsertMappingOptions {
+  /**
+   * Criação dedicada de agendamento (POST): exige que não exista agendamento
+   * vigente e impede que uma conclusão concorrente vire reagendamento
+   * implícito. No `PUT` legado, a conclusão para o Status 6 continua criando o
+   * agendamento e, se já existir um vigente, o anterior é reagendado.
+   */
+  createAppointment?: boolean;
+}
+```
+
+#### L411 — interface AppointmentResponseFields
+
+```ts
+interface AppointmentResponseFields {
+  status: MappingAppointmentStatus | null;
+  confirmedAt: string | null;
+  cancelledAt: string | null;
+  cancellationReason: string | null;
+  rescheduledFromId: string | null;
+  rescheduledAt: string | null;
+  rescheduleReason: string | null;
+}
 ```
 
 ### [src/modules/queue/queue.filters.ts](../src/modules/queue/queue.filters.ts)
@@ -3105,26 +3305,26 @@ export interface AccessDeniedAttempt {
 
 ### [src/shared/audit/auditCatalog.ts](../src/shared/audit/auditCatalog.ts)
 
-#### L74 — alias AuditEntityType
+#### L82 — alias AuditEntityType
 
 ```ts
 export type AuditEntityType = keyof typeof auditCatalog;
 ```
 
-#### L82 — alias ChangeOrigin
+#### L90 — alias ChangeOrigin
 
 ```ts
 export type ChangeOrigin =
   "user" | "admin" | "system" | "requester" | "manual" | "internal" | "self";
 ```
 
-#### L86 — alias AuditActionOf
+#### L94 — alias AuditActionOf
 
 ```ts
 export type AuditActionOf<E extends AuditEntityType> = (typeof auditCatalog)[E]["actions"][number];
 ```
 
-#### L89 — alias ComposedAuditAction
+#### L97 — alias ComposedAuditAction
 
 ```ts
 export type ComposedAuditAction<E extends AuditEntityType> = `${E}.${AuditActionOf<E>}`;
@@ -3932,6 +4132,13 @@ export interface MappingHistoryRow {
   target_status_id: number | null;
   justification: string | null;
   last_technical_message: string | null;
+  appointment_status: "SCHEDULED" | "CONFIRMED" | "CANCELLED" | "RESCHEDULED" | null;
+  confirmed_at: Date | string | null;
+  cancelled_at: Date | string | null;
+  cancellation_reason: string | null;
+  rescheduled_from_id: string | null;
+  rescheduled_at: Date | string | null;
+  reschedule_reason: string | null;
   occurred_at: Date;
   participants: MappingHistoryParticipant[];
   mappingAssignee: MappingHistoryAssignee | null;
@@ -5003,12 +5210,13 @@ interface GroupedIssues {
 ### [src/docs/components/parameters.ts](../src/docs/components/parameters.ts)
 
 - L3 — variável: `protocolParam`
-- L11 — variável: `searchParam`
-- L24 — variável: `createdFromParam`
-- L34 — variável: `createdToParam`
-- L43 — variável: `departmentParam`
-- L52 — variável: `sortByParam`
-- L65 — variável: `sortOrderParam`
+- L11 — variável: `appointmentIdParam`
+- L19 — variável: `searchParam`
+- L32 — variável: `createdFromParam`
+- L42 — variável: `createdToParam`
+- L51 — variável: `departmentParam`
+- L60 — variável: `sortByParam`
+- L73 — variável: `sortOrderParam`
 
 ### [src/docs/components/responses.ts](../src/docs/components/responses.ts)
 
@@ -5102,7 +5310,7 @@ interface GroupedIssues {
 
 ### [src/docs/schemas/index.ts](../src/docs/schemas/index.ts)
 
-- L195 — variável: `schemas`
+- L201 — variável: `schemas`
 
 ### [src/docs/schemas/internalNotes.ts](../src/docs/schemas/internalNotes.ts)
 
@@ -5199,8 +5407,14 @@ interface GroupedIssues {
 - L95 — variável: `MappingParticipantInput`
 - L109 — variável: `MappingAssignee`
 - L125 — variável: `MappingResponse`
-- L171 — variável: `MappingHistoryResponse`
-- L192 — variável: `MappingPayload`
+- L196 — variável: `MappingHistoryResponse`
+- L217 — variável: `MappingPayload`
+- L270 — variável: `MappingAppointment`
+- L324 — variável: `MappingAppointmentHistoryEntry`
+- L349 — variável: `MappingAppointmentsResponse`
+- L367 — variável: `CreateMappingAppointmentPayload`
+- L394 — variável: `CancelMappingAppointmentPayload`
+- L407 — variável: `RescheduleMappingAppointmentPayload`
 
 ### [src/docs/schemas/reports.ts](../src/docs/schemas/reports.ts)
 
@@ -5578,31 +5792,31 @@ interface GroupedIssues {
 - L231 — variável: `latestAudit`
 - L240 — variável: `rows`
 - L242 — retorno da função: `<anônima>()`
-- L268 — parâmetro: `row`
-- L268 — retorno da função: `<anônima>()`
-- L268 — variável: `mappingIds`
-- L269 — variável: `professionalIds`
-- L270 — parâmetro: `id`
-- L270 — parâmetro: `row`
-- L270 — retorno da função: `<anônima>()`
-- L273 — variável: `[participantRows, assigneeRows]`
-- L300 — variável: `participantsByMapping`
-- L301 — variável: `participant`
-- L302 — variável: `list`
-- L311 — parâmetro: `assignee`
-- L311 — retorno da função: `<anônima>()`
-- L311 — variável: `assigneeById`
-- L313 — parâmetro: `row`
-- L313 — retorno da função: `<anônima>()`
-- L330 — parâmetro: `row`
-- L330 — retorno da função: `<anônima>()`
-- L338 — variável: `rows`
-- L342 — parâmetro: `row`
-- L342 — retorno da função: `<anônima>()`
-- L359 — parâmetro: `row`
-- L359 — retorno da função: `<anônima>()`
-- L376 — variável: `rows`
-- L386 — variável: `row`
+- L275 — parâmetro: `row`
+- L275 — retorno da função: `<anônima>()`
+- L275 — variável: `mappingIds`
+- L276 — variável: `professionalIds`
+- L277 — parâmetro: `id`
+- L277 — parâmetro: `row`
+- L277 — retorno da função: `<anônima>()`
+- L280 — variável: `[participantRows, assigneeRows]`
+- L307 — variável: `participantsByMapping`
+- L308 — variável: `participant`
+- L309 — variável: `list`
+- L318 — parâmetro: `assignee`
+- L318 — retorno da função: `<anônima>()`
+- L318 — variável: `assigneeById`
+- L320 — parâmetro: `row`
+- L320 — retorno da função: `<anônima>()`
+- L337 — parâmetro: `row`
+- L337 — retorno da função: `<anônima>()`
+- L345 — variável: `rows`
+- L349 — parâmetro: `row`
+- L349 — retorno da função: `<anônima>()`
+- L366 — parâmetro: `row`
+- L366 — retorno da função: `<anônima>()`
+- L383 — variável: `rows`
+- L393 — variável: `row`
 
 ### [src/modules/internalNotes/internalNotes.router.ts](../src/modules/internalNotes/internalNotes.router.ts)
 
@@ -5647,28 +5861,28 @@ interface GroupedIssues {
 - L226 — variável: `date`
 - L270 — parâmetro: `participant`
 - L270 — retorno da função: `<anônima>()`
-- L294 — variável: `userIds`
-- L295 — variável: `professionalIds`
-- L296 — variável: `statusIds`
-- L298 — variável: `row`
-- L300 — variável: `userId`
-- L305 — variável: `statusId`
-- L314 — variável: `[userNames, professionalNames, statusNames]`
-- L320 — parâmetro: `row`
-- L320 — retorno da função: `<anônima>()`
-- L343 — variável: `requestId`
-- L344 — variável: `cursor`
-- L345 — variável: `pageLimit`
-- L347 — variável: `readState`
-- L349 — variável: `[noteRows, eventRows, unseenCount, triageRows, mappingRows]`
-- L357 — variável: `events`
-- L358 — variável: `notes`
-- L359 — variável: `{ items, nextCursor }`
-- L376 — variável: `requestId`
-- L377 — variável: `internalNoteId`
-- L382 — variável: `note`
-- L396 — variável: `requestId`
-- L397 — variável: `note`
+- L301 — variável: `userIds`
+- L302 — variável: `professionalIds`
+- L303 — variável: `statusIds`
+- L305 — variável: `row`
+- L307 — variável: `userId`
+- L312 — variável: `statusId`
+- L321 — variável: `[userNames, professionalNames, statusNames]`
+- L327 — parâmetro: `row`
+- L327 — retorno da função: `<anônima>()`
+- L350 — variável: `requestId`
+- L351 — variável: `cursor`
+- L352 — variável: `pageLimit`
+- L354 — variável: `readState`
+- L356 — variável: `[noteRows, eventRows, unseenCount, triageRows, mappingRows]`
+- L364 — variável: `events`
+- L365 — variável: `notes`
+- L366 — variável: `{ items, nextCursor }`
+- L383 — variável: `requestId`
+- L384 — variável: `internalNoteId`
+- L389 — variável: `note`
+- L403 — variável: `requestId`
+- L404 — variável: `note`
 
 ### [src/modules/notifications/notifications.controller.ts](../src/modules/notifications/notifications.controller.ts)
 
@@ -6521,120 +6735,241 @@ interface GroupedIssues {
 
 ### [src/modules/queue/mapping.controller.ts](../src/modules/queue/mapping.controller.ts)
 
-- L13 — variável: `protocol`
-- L22 — variável: `getMappingController`
-- L23 — variável: `protocol`
-- L30 — variável: `putMappingController`
-- L31 — variável: `protocol`
-- L35 — variável: `actor`
-- L42 — variável: `parsed`
-- L44 — variável: `{ message, fields }`
-- L48 — variável: `response`
+- L27 — variável: `protocol`
+- L36 — variável: `getMappingController`
+- L37 — variável: `protocol`
+- L44 — variável: `putMappingController`
+- L45 — variável: `protocol`
+- L49 — variável: `actor`
+- L56 — variável: `parsed`
+- L58 — variável: `{ message, fields }`
+- L62 — variável: `response`
+- L69 — variável: `appointmentId`
+- L70 — variável: `parsed`
+- L85 — variável: `listMappingAppointmentsController`
+- L89 — variável: `protocol`
+- L96 — variável: `createMappingAppointmentController`
+- L100 — variável: `protocol`
+- L101 — variável: `actor`
+- L105 — variável: `parsed`
+- L107 — variável: `{ message, fields }`
+- L116 — variável: `confirmMappingAppointmentController`
+- L120 — variável: `protocol`
+- L121 — variável: `appointmentId`
+- L122 — variável: `actor`
+- L129 — variável: `cancelMappingAppointmentController`
+- L133 — variável: `protocol`
+- L134 — variável: `appointmentId`
+- L135 — variável: `actor`
+- L139 — variável: `parsed`
+- L141 — variável: `{ message, fields }`
+- L152 — variável: `rescheduleMappingAppointmentController`
+- L156 — variável: `protocol`
+- L157 — variável: `appointmentId`
+- L158 — variável: `actor`
+- L162 — variável: `parsed`
+- L164 — variável: `{ message, fields }`
 
 ### [src/modules/queue/mapping.repository.ts](../src/modules/queue/mapping.repository.ts)
 
-- L93 — variável: `findMappingRequestContext`
-- L97 — variável: `row`
-- L136 — variável: `resolveMappingTarget`
-- L146 — retorno da função: `<anônima>()`
-- L158 — variável: `findMappingAssigneeCandidate`
-- L166 — variável: `row`
-- L185 — retorno da função: `currentMappingRows()`
-- L192 — parâmetro: `query`
-- L192 — retorno da função: `<anônima>()`
-- L212 — variável: `findCurrentMapping`
-- L216 — variável: `row`
-- L225 — variável: `findLatestOpenMapping`
-- L229 — variável: `row`
-- L239 — variável: `findMappingById`
-- L244 — variável: `row`
-- L258 — variável: `findMappingParticipants`
-- L280 — variável: `resolveParticipantUsers`
-- L288 — variável: `rows`
-- L299 — parâmetro: `id`
-- L299 — retorno da função: `<anônima>()`
-- L299 — variável: `invalid`
-- L300 — parâmetro: `r`
-- L300 — retorno da função: `<anônima>()`
-- L300 — variável: `row`
-- L309 — parâmetro: `row`
-- L309 — retorno da função: `<anônima>()`
-- L316 — variável: `insertMapping`
-- L328 — variável: `[row]`
-- L349 — variável: `updateMapping`
-- L387 — variável: `clearRequestMappingAssignee`
-- L400 — variável: `replaceMappingParticipants`
-- L412 — parâmetro: `participant`
-- L412 — retorno da função: `<anônima>()`
+- L117 — variável: `findMappingRequestContext`
+- L121 — variável: `row`
+- L161 — variável: `resolveMappingTarget`
+- L171 — retorno da função: `<anônima>()`
+- L183 — variável: `findMappingAssigneeCandidate`
+- L191 — variável: `row`
+- L210 — retorno da função: `currentMappingRows()`
+- L217 — parâmetro: `query`
+- L217 — retorno da função: `<anônima>()`
+- L237 — variável: `findCurrentMapping`
+- L241 — variável: `row`
+- L250 — variável: `findLatestOpenMapping`
+- L254 — variável: `row`
+- L264 — variável: `findMappingById`
+- L269 — variável: `row`
+- L280 — variável: `findLatestActiveAppointment`
+- L285 — variável: `query`
+- L294 — variável: `row`
+- L299 — variável: `findAppointmentById`
+- L305 — variável: `query`
+- L321 — variável: `listAppointments`
+- L332 — variável: `listAppointmentHistory`
+- L365 — variável: `findMappingParticipants`
+- L385 — variável: `findMappingParticipantsByMappingIds`
+- L389 — variável: `result`
+- L394 — variável: `rows`
+- L406 — variável: `row`
+- L407 — variável: `list`
+- L419 — variável: `findMappingAssigneesByProfessionalIds`
+- L423 — variável: `uniqueIds`
+- L428 — variável: `rows`
+- L444 — parâmetro: `row`
+- L444 — retorno da função: `<anônima>()`
+- L453 — variável: `resolveParticipantUsers`
+- L461 — variável: `rows`
+- L472 — parâmetro: `id`
+- L472 — retorno da função: `<anônima>()`
+- L472 — variável: `invalid`
+- L473 — parâmetro: `r`
+- L473 — retorno da função: `<anônima>()`
+- L473 — variável: `row`
+- L482 — parâmetro: `row`
+- L482 — retorno da função: `<anônima>()`
+- L489 — variável: `insertMapping`
+- L503 — variável: `[row]`
+- L533 — variável: `updateMapping`
+- L570 — variável: `updateRequestMappingMeeting`
+- L591 — variável: `clearRequestMappingAssignee`
+- L604 — variável: `replaceMappingParticipants`
+- L616 — parâmetro: `participant`
+- L616 — retorno da função: `<anônima>()`
+- L641 — variável: `updateMappingAppointment`
+- L668 — variável: `insertMappingAppointmentEvent`
 
 ### [src/modules/queue/mapping.schemas.ts](../src/modules/queue/mapping.schemas.ts)
 
-- L20 — variável: `participantIdSchema`
-- L30 — parâmetro: `value`
-- L30 — retorno da função: `<anônima>()`
-- L33 — parâmetro: `value`
-- L33 — retorno da função: `<anônima>()`
-- L35 — variável: `mappingParticipantSchema`
-- L41 — variável: `noDuplicateParticipants`
-- L42 — variável: `seen`
-- L44 — variável: `participant`
-- L48 — variável: `key`
-- L62 — variável: `mappingPayloadSchema`
+- L30 — variável: `participantIdSchema`
+- L40 — parâmetro: `value`
+- L40 — retorno da função: `<anônima>()`
+- L43 — parâmetro: `value`
+- L43 — retorno da função: `<anônima>()`
+- L45 — variável: `mappingParticipantSchema`
+- L51 — variável: `noDuplicateParticipants`
+- L52 — variável: `seen`
+- L54 — variável: `participant`
+- L58 — variável: `key`
+- L72 — variável: `mappingAssigneeIdSchema`
+- L78 — variável: `scheduledForSchema`
+- L83 — variável: `durationMinutesSchema`
+- L89 — variável: `modalitySchema`
+- L93 — variável: `meetingLinkSchema`
+- L94 — variável: `locationSchema`
+- L95 — variável: `notesSchema`
+- L97 — variável: `participantsSchema`
+- L105 — variável: `mappingPayloadSchema`
+- L139 — variável: `createMappingAppointmentPayloadSchema`
+- L150 — variável: `cancelMappingAppointmentPayloadSchema`
+- L154 — variável: `rescheduleMappingAppointmentPayloadSchema`
 
 ### [src/modules/queue/mapping.service.ts](../src/modules/queue/mapping.service.ts)
 
-- L122 — variável: `date`
-- L185 — parâmetro: `participant`
-- L185 — retorno da função: `<anônima>()`
-- L217 — parâmetro: `participant`
-- L217 — retorno da função: `<anônima>()`
-- L248 — variável: `textField`
-- L249 — variável: `next`
-- L250 — variável: `normalized`
-- L297 — parâmetro: `participant`
-- L297 — retorno da função: `<anônima>()`
-- L297 — variável: `userIds`
-- L301 — variável: `usersById`
-- L303 — parâmetro: `participant`
-- L303 — variável: `resolved`
-- L308 — variável: `user`
-- L315 — variável: `seenEmails`
-- L316 — variável: `seenUserIds`
-- L317 — variável: `participant`
-- L318 — variável: `emailKey`
-- L346 — variável: `getMappingService`
-- L351 — variável: `context`
-- L368 — variável: `mapping`
-- L373 — variável: `[participants, assigneeCandidate]`
-- L386 — variável: `upsertMappingService`
-- L392 — variável: `result`
-- L398 — parâmetro: `trx`
-- L398 — retorno da função: `<anônima>()`
-- L401 — variável: `context`
-- L452 — variável: `mapping`
-- L463 — variável: `previousProfessionalId`
-- L470 — variável: `explicitDesignation`
-- L471 — variável: `isNullOnCreate`
-- L472 — variável: `designationAction`
-- L476 — variável: `contentAction`
-- L513 — variável: `candidate`
-- L546 — variável: `currentValues`
-- L547 — variável: `values`
-- L549 — variável: `concluding`
-- L559 — variável: `target`
-- L590 — variável: `missing`
-- L600 — variável: `resolvedParticipants`
-- L607 — variável: `designationChanged`
-- L642 — variável: `changeOrigin`
-- L646 — variável: `previousAuditValues`
-- L653 — variável: `nextAuditValues`
-- L665 — variável: `mappingAuditId`
-- L750 — parâmetro: `participant`
-- L750 — retorno da função: `<anônima>()`
-- L757 — variável: `assigneeCandidate`
-- L767 — variável: `scheduledAt`
-- L768 — variável: `committedNotifications`
-- L782 — variável: `response`
+- L205 — parâmetro: `trx`
+- L205 — retorno da função: `<anônima>()`
+- L205 — variável: `result`
+- L207 — variável: `context`
+- L212 — variável: `denied`
+- L273 — parâmetro: `participant`
+- L273 — retorno da função: `<anônima>()`
+- L311 — retorno da função: `<anônima>()`
+- L311 — variável: `textField`
+- L331 — variável: `date`
+- L394 — parâmetro: `participant`
+- L394 — retorno da função: `<anônima>()`
+- L456 — parâmetro: `participant`
+- L456 — retorno da função: `<anônima>()`
+- L501 — variável: `textField`
+- L502 — variável: `next`
+- L503 — variável: `normalized`
+- L550 — parâmetro: `participant`
+- L550 — retorno da função: `<anônima>()`
+- L550 — variável: `userIds`
+- L554 — variável: `usersById`
+- L556 — parâmetro: `participant`
+- L556 — variável: `resolved`
+- L561 — variável: `user`
+- L568 — variável: `seenEmails`
+- L569 — variável: `seenUserIds`
+- L570 — variável: `participant`
+- L571 — variável: `emailKey`
+- L599 — variável: `getMappingService`
+- L604 — variável: `context`
+- L621 — variável: `mapping`
+- L626 — variável: `[participants, assigneeCandidate]`
+- L639 — variável: `upsertMappingService`
+- L646 — variável: `result`
+- L652 — parâmetro: `trx`
+- L652 — retorno da função: `<anônima>()`
+- L655 — variável: `context`
+- L660 — variável: `denied`
+- L667 — variável: `activeAppointment`
+- L676 — variável: `mapping`
+- L687 — variável: `previousProfessionalId`
+- L694 — variável: `explicitDesignation`
+- L695 — variável: `isNullOnCreate`
+- L696 — variável: `designationAction`
+- L700 — variável: `contentAction`
+- L737 — variável: `candidate`
+- L770 — variável: `currentValues`
+- L771 — variável: `values`
+- L773 — variável: `concluding`
+- L783 — variável: `target`
+- L814 — variável: `missing`
+- L834 — variável: `resolvedParticipants`
+- L841 — variável: `designationChanged`
+- L880 — variável: `appointment`
+- L882 — variável: `now`
+- L926 — variável: `changeOrigin`
+- L930 — variável: `previousAuditValues`
+- L937 — variável: `nextAuditValues`
+- L949 — variável: `mappingAuditId`
+- L974 — variável: `scheduling`
+- L1040 — parâmetro: `participant`
+- L1040 — retorno da função: `<anônima>()`
+- L1047 — variável: `assigneeCandidate`
+- L1057 — variável: `scheduledAt`
+- L1058 — variável: `committedNotifications`
+- L1072 — variável: `response`
+- L1099 — variável: `createMappingAppointmentService`
+- L1119 — variável: `listMappingAppointmentsService`
+- L1124 — variável: `context`
+- L1141 — variável: `[appointments, history]`
+- L1146 — parâmetro: `appointment`
+- L1146 — retorno da função: `<anônima>()`
+- L1146 — variável: `professionals`
+- L1149 — variável: `[participantsByMapping, assignees]`
+- L1152 — parâmetro: `appointment`
+- L1152 — retorno da função: `<anônima>()`
+- L1159 — parâmetro: `appointment`
+- L1159 — retorno da função: `<anônima>()`
+- L1181 — variável: `[participants, assigneeCandidate]`
+- L1194 — variável: `confirmMappingAppointmentService`
+- L1204 — parâmetro: `context`
+- L1204 — parâmetro: `trx`
+- L1204 — retorno da função: `<anônima>()`
+- L1205 — variável: `appointment`
+- L1229 — variável: `now`
+- L1253 — variável: `updated`
+- L1263 — variável: `cancelMappingAppointmentService`
+- L1274 — parâmetro: `context`
+- L1274 — parâmetro: `trx`
+- L1274 — retorno da função: `<anônima>()`
+- L1275 — variável: `appointment`
+- L1296 — variável: `reason`
+- L1297 — variável: `now`
+- L1332 — variável: `updated`
+- L1343 — variável: `rescheduleMappingAppointmentService`
+- L1350 — variável: `result`
+- L1353 — parâmetro: `context`
+- L1353 — parâmetro: `trx`
+- L1353 — retorno da função: `<anônima>()`
+- L1354 — variável: `appointment`
+- L1375 — variável: `currentValues`
+- L1376 — variável: `values`
+- L1378 — variável: `missing`
+- L1385 — variável: `professionalId`
+- L1386 — variável: `designationChanged`
+- L1408 — variável: `candidate`
+- L1429 — variável: `participants`
+- L1433 — parâmetro: `participant`
+- L1440 — variável: `now`
+- L1441 — variável: `reason`
+- L1442 — variável: `changeOrigin`
+- L1458 — variável: `newMappingId`
+- L1469 — variável: `previousAuditValues`
+- L1475 — variável: `nextAuditValues`
+- L1497 — variável: `mappingAuditId`
+- L1535 — variável: `scheduledAt`
+- L1536 — variável: `committed`
 
 ### [src/modules/queue/queue.controller.ts](../src/modules/queue/queue.controller.ts)
 
@@ -6696,7 +7031,7 @@ interface GroupedIssues {
 
 ### [src/modules/queue/queue.router.ts](../src/modules/queue/queue.router.ts)
 
-- L7 — variável: `queueRoutes`
+- L15 — variável: `queueRoutes`
 
 ### [src/modules/queue/queue.schemas.ts](../src/modules/queue/queue.schemas.ts)
 
@@ -7562,7 +7897,7 @@ interface GroupedIssues {
 
 ### [src/shared/access/currentMapping.ts](../src/shared/access/currentMapping.ts)
 
-- L13 — variável: `CURRENT_MAPPING_ASSIGNEE_JOIN`
+- L15 — variável: `CURRENT_MAPPING_ASSIGNEE_JOIN`
 
 ### [src/shared/access/custody.ts](../src/shared/access/custody.ts)
 
@@ -7606,8 +7941,8 @@ interface GroupedIssues {
 ### [src/shared/audit/auditCatalog.ts](../src/shared/audit/auditCatalog.ts)
 
 - L13 — variável: `auditCatalog`
-- L102 — parâmetro: `action`
-- L102 — retorno da função: `<anônima>()`
+- L110 — parâmetro: `action`
+- L110 — retorno da função: `<anônima>()`
 
 ### [src/shared/audit/auditLogger.ts](../src/shared/audit/auditLogger.ts)
 
@@ -8149,15 +8484,16 @@ interface GroupedIssues {
 
 ### [src/modules/queue/mapping.repository.ts](../src/modules/queue/mapping.repository.ts)
 
-- L97 — variável: `row`
-- L166 — variável: `row`
-- L216 — variável: `row`
-- L229 — variável: `row`
-- L244 — variável: `row`
-- L300 — parâmetro: `r`
-- L300 — variável: `row`
-- L309 — parâmetro: `row`
-- L328 — variável: `[row]`
+- L121 — variável: `row`
+- L191 — variável: `row`
+- L241 — variável: `row`
+- L254 — variável: `row`
+- L269 — variável: `row`
+- L294 — variável: `row`
+- L473 — parâmetro: `r`
+- L473 — variável: `row`
+- L482 — parâmetro: `row`
+- L503 — variável: `[row]`
 
 ### [src/modules/queue/queue.repository.ts](../src/modules/queue/queue.repository.ts)
 
