@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { FIELD_KEYS } from "../../src/shared/catalog/fieldCatalog.ts";
 import { makeRequestPayload } from "../helpers/factories.ts";
 import { startTestServer, TestClient, type TestServer } from "../helpers/http.ts";
 import {
@@ -40,6 +41,25 @@ async function insertRequestAttachment(requestId: string, fileName = "evidencia.
     file_path: `private/${attachmentId}.pdf`,
     content_type: "application/pdf",
     size_bytes: 1024,
+    uploaded_by: "triagem@example.invalid",
+  });
+  return attachmentId;
+}
+
+async function insertPendingAttachment(
+  requestId: string,
+  pendingItemId: string,
+  fileName = "pendencia.pdf",
+) {
+  const attachmentId = randomUUID();
+  await testDb("attachments").insert({
+    attachment_id: attachmentId,
+    request_id: requestId,
+    pending_item_id: pendingItemId,
+    file_name: fileName,
+    file_path: `private/${attachmentId}.pdf`,
+    content_type: "application/pdf",
+    size_bytes: 2048,
     uploaded_by: "triagem@example.invalid",
   });
   return attachmentId;
@@ -244,6 +264,72 @@ describe("Conversa — Referências # (Postgres real)", () => {
     expect(audit.new_value).not.toContain("evidencia.pdf");
   });
 
+  it("cobre protocolo, status, agendamento e anexo de Pendência", async () => {
+    const pendingAttachmentId = await insertPendingAttachment(
+      fixture.requestId,
+      fixture.pendingItemId,
+    );
+    await testDb("requests")
+      .where({ request_id: fixture.requestId })
+      .update({
+        meeting_scheduled_for: new Date("2099-12-31T14:00:00.000Z"),
+        meeting_link: "https://meet.example.invalid/sala",
+      });
+
+    const client = await login(fixture.triage.email);
+    const created = await client.post(messagesPath(fixture.protocol), {
+      content: "Protocolo, status, agendamento e anexo da pendência.",
+      references: [
+        { type: "field", targetId: "request.protocol" },
+        { type: "field", targetId: "request.status" },
+        { type: "field", targetId: "request.meeting" },
+        { type: "attachment", targetId: pendingAttachmentId },
+      ],
+    });
+
+    expect(created.status).toBe(201);
+    const references = (created.body as MessageBody).references;
+    expect(references).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "field",
+          targetId: "request.protocol",
+          name: "Protocolo",
+          value: fixture.protocol,
+        }),
+        expect.objectContaining({
+          type: "field",
+          targetId: "request.status",
+          name: "Status",
+          value: "Solicitação enviada",
+        }),
+        expect.objectContaining({
+          type: "field",
+          targetId: "request.meeting",
+          name: "Agendamento",
+          value: "2099-12-31T14:00:00.000Z",
+        }),
+        expect.objectContaining({
+          type: "attachment",
+          targetId: pendingAttachmentId,
+          name: "pendencia.pdf",
+          available: true,
+        }),
+      ]),
+    );
+
+    const history = await client.get(conversationPath(fixture.protocol));
+    const catalog = (history.body as ConversationBody).referenceCatalog;
+    expect(catalog).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ targetId: "request.protocol" }),
+        expect.objectContaining({ targetId: "request.status" }),
+        expect.objectContaining({ targetId: "request.meeting" }),
+        expect.objectContaining({ type: "attachment", targetId: pendingAttachmentId }),
+      ]),
+    );
+  });
+
   it("recusa Referência de outra solicitação e dado interno, sem criar Mensagem", async () => {
     const otherRequester = await insertUser({
       profileName: "solicitante",
@@ -362,8 +448,96 @@ describe("Conversa — Referências # (Postgres real)", () => {
     expect((cleared.body as MessageBody).references).toEqual([]);
   });
 
+  it("preserva as Referências quando o PATCH envia apenas o conteúdo", async () => {
+    const client = await login(fixture.triage.email);
+    const references: ReferenceBody[] = [
+      { type: "field", targetId: "demand.category" },
+      { type: "attachment", targetId: fixture.attachmentId },
+    ];
+    const created = await client.post(messagesPath(fixture.protocol), {
+      content: "Texto original.",
+      references,
+    });
+    expect(created.status).toBe(201);
+    const messageId = (created.body as MessageBody).id;
+
+    const edited = await client.patch(messagePath(fixture.protocol, messageId), {
+      content: "Texto novo sem tocar nas Referências.",
+    });
+    expect(edited.status).toBe(200);
+    expect((edited.body as MessageBody).references).toEqual(
+      expect.arrayContaining(references.map((reference) => expect.objectContaining(reference))),
+    );
+
+    const stored = await testDb("conversation_message_references")
+      .where({ message_id: messageId })
+      .orderBy("reference_id", "asc")
+      .select("reference_type", "target_id");
+    expect(stored).toEqual(
+      references.map((reference) => ({
+        reference_type: reference.type,
+        target_id: reference.targetId,
+      })),
+    );
+
+    const audit = await testDb("audit_history")
+      .where({ action_type: "conversation_message.edit" })
+      .first();
+    const next = JSON.parse(audit.new_value) as { references: ReferenceBody[] };
+    expect(next.references).toEqual(references);
+  });
+
+  it("aceita 20 Referências, recusa 21 e deduplica alvo repetido", async () => {
+    const client = await login(fixture.triage.email);
+
+    const twenty = FIELD_KEYS.slice(0, 20).map((targetId) => ({
+      type: "field" as const,
+      targetId,
+    }));
+    const atLimit = await client.post(messagesPath(fixture.protocol), {
+      content: "No limite de Referências.",
+      references: twenty,
+    });
+    expect(atLimit.status).toBe(201);
+    expect((atLimit.body as MessageBody).references).toHaveLength(20);
+
+    const aboveLimit = await client.post(messagesPath(fixture.protocol), {
+      content: "Acima do limite.",
+      references: FIELD_KEYS.slice(0, 21).map((targetId) => ({ type: "field", targetId })),
+    });
+    expect(aboveLimit.status).toBe(400);
+    expect((aboveLimit.body as { message?: string }).message).toMatch(/20/);
+
+    const deduplicated = await client.post(messagesPath(fixture.protocol), {
+      content: "Alvos repetidos.",
+      references: [
+        { type: "field", targetId: "request.protocol" },
+        { type: "field", targetId: "request.protocol" },
+        { type: "field", targetId: "request.status" },
+      ],
+    });
+    expect(deduplicated.status).toBe(201);
+    expect((deduplicated.body as MessageBody).references).toHaveLength(2);
+
+    const deduplicatedId = (deduplicated.body as MessageBody).id;
+    await expect(
+      testDb("conversation_message_references").where({ message_id: deduplicatedId }),
+    ).resolves.toHaveLength(2);
+  });
+
   it("não cria Notificação nem trata @ como Referência", async () => {
     const client = await login(fixture.triage.email);
+
+    // Baseline não vazio: a Mensagem com Referência não pode acrescentar linha.
+    await testDb("notifications").insert({
+      recipient_user_id: fixture.requester.user_id,
+      event_type: "status_changed",
+      request_id: fixture.requestId,
+      payload: JSON.stringify({ protocol: fixture.protocol, title: "Baseline" }),
+      dedup_key: `baseline:${fixture.requestId}`,
+    });
+    const before = await testDb("notifications").count<{ total: string }>("* as total").first();
+    expect(Number(before?.total)).toBe(1);
 
     const created = await client.post(messagesPath(fixture.protocol), {
       content: "@fulano veja #categoria",
@@ -371,13 +545,18 @@ describe("Conversa — Referências # (Postgres real)", () => {
     });
     expect(created.status).toBe(201);
     expect((created.body as MessageBody).references).toHaveLength(1);
+    expect((created.body as MessageBody).content).toContain("@fulano");
+
+    const after = await testDb("notifications").count<{ total: string }>("* as total").first();
+    expect(Number(after?.total)).toBe(1);
+    await expect(
+      testDb("notifications").whereLike("event_type", "conversation%"),
+    ).resolves.toHaveLength(0);
 
     const mention = await client.post(messagesPath(fixture.protocol), {
       content: "Tentativa de menção",
       references: [{ type: "mention", targetId: "fulano" }],
     });
     expect(mention.status).toBe(400);
-
-    await expect(testDb("notifications")).resolves.toHaveLength(0);
   });
 });
