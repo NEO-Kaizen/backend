@@ -332,6 +332,34 @@ describe("Anexos da Conversa (Postgres real)", () => {
     expect((bigImage.body as MessageBody).attachments[0]?.sizeBytes).toBe(11 * MEGABYTE);
   });
 
+  it("aceita CSV em UTF-8 e Windows-1252 e recusa CSV binário", async () => {
+    const triage = await login(fixture.triage.email);
+    const rows = "nome;cidade\nJosé;São Paulo";
+
+    for (const [label, bytes] of [
+      ["UTF-8", Buffer.from(rows, "utf8")],
+      ["Windows-1252", Buffer.from(rows, "latin1")],
+    ] as const) {
+      const response = await triage.request("POST", messagesPath(), {
+        rawBody: messageForm(undefined, [
+          { name: `dados-${label}.csv`, mimeType: "text/csv", bytes },
+        ]),
+      });
+      expect(response.status).toBe(201);
+      expect((response.body as MessageBody).attachments).toHaveLength(1);
+    }
+
+    const binaryCsv = await triage.request("POST", messagesPath(), {
+      rawBody: messageForm(undefined, [
+        { name: "binario.csv", mimeType: "text/csv", bytes: Buffer.from([0x00, 0x01, 0x02]) },
+      ]),
+    });
+    expectErrorEnvelope(binaryCsv, {
+      statusCode: 400,
+      message: /conteúdo do arquivo não corresponde/,
+    });
+  });
+
   it("limita 5 anexos por Mensagem e 50MB no total", async () => {
     const triage = await login(fixture.triage.email);
 

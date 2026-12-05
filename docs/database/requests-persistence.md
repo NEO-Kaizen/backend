@@ -421,7 +421,7 @@ Metadados dos anexos derivados no servidor.
 - A aplicação valida a assinatura do conteúdo além de extensão + MIME: PDF,
   PNG, JPEG, GIF e WEBP pela assinatura do formato; OOXML/ODF pelo container
   ZIP; DOC/XLS/PPT pelo container OLE2; RTF pelo cabeçalho e CSV como texto
-  UTF-8 sem NUL. Um arquivo renomeado não atravessa a allowlist.
+  UTF-8 ou Windows-1252 sem NUL. Um arquivo renomeado não atravessa a allowlist.
 - O `down` da migration `20261205150000_add_conversation_message_attachments`
   é fail-closed, alinhado ao ADR 0008: se houver anexo de Mensagem ou Mensagem
   só-anexo, recusa o rollback e orienta exportar/remover os dados antes; não

@@ -69,21 +69,26 @@ function startsWith(buffer: Buffer, signature: Buffer): boolean {
   );
 }
 
-function isUtf8Text(buffer: Buffer): boolean {
-  if (buffer.includes(0x00)) return false;
-
-  try {
-    new TextDecoder("utf-8", { fatal: true }).decode(buffer);
-    return true;
-  } catch {
-    return false;
+/**
+ * CSV não tem assinatura binária. Aceita texto em UTF-8 ou Windows-1252 (export
+ * comum do Excel pt-BR), recusando NUL e controles C0 que indicam binário.
+ */
+function isPlainTextWithoutNul(buffer: Buffer): boolean {
+  for (const byte of buffer) {
+    if (byte === 0x00 || byte === 0x7f) return false;
+    if (byte < 0x20 && byte !== 0x09 && byte !== 0x0a && byte !== 0x0c && byte !== 0x0d) {
+      return false;
+    }
   }
+
+  return true;
 }
 
 /**
  * Assinatura mínima do conteúdo, por formato. Para OOXML/ODF basta o container
- * ZIP; para DOC/XLS/PPT, o container OLE2. CSV é texto UTF-8 sem NUL. A
- * checagem impede que um HTML/executável renomeado atravesse a allowlist.
+ * ZIP; para DOC/XLS/PPT, o container OLE2. CSV é texto UTF-8 ou Windows-1252
+ * sem NUL. A checagem impede que um HTML/executável renomeado atravesse a
+ * allowlist.
  */
 function hasValidSignature(extension: string, buffer: Buffer): boolean {
   if (extension === ".pdf") {
@@ -103,7 +108,7 @@ function hasValidSignature(extension: string, buffer: Buffer): boolean {
     return startsWith(buffer, OLE2_SIGNATURE);
   }
   if (extension === ".csv") {
-    return isUtf8Text(buffer);
+    return isPlainTextWithoutNul(buffer);
   }
   if (extension === ".png") {
     return startsWith(buffer, PNG_SIGNATURE);

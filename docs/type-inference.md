@@ -6,7 +6,7 @@
 
 - Arquivos-fonte analisados: **226**.
 - Tipos nomeados: **431** — 294 interfaces, 134 aliases `type`, 3 classes e 0 enums.
-- Declarações sem anotação explícita: **2759** — 2010 variáveis, 374 parâmetros e 375 retornos de funções/métodos.
+- Declarações sem anotação explícita: **2760** — 2011 variáveis, 374 parâmetros e 375 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **52**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **177**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -351,7 +351,7 @@ export type ListConversationQuery = z.infer<typeof listConversationQuerySchema>;
 
 ### [src/modules/conversations/conversations.service.ts](../src/modules/conversations/conversations.service.ts)
 
-#### L576 — alias MessageDeletionMode
+#### L571 — alias MessageDeletionMode
 
 ```ts
 type MessageDeletionMode = "delete" | "moderate";
@@ -5691,104 +5691,104 @@ interface GroupedIssues {
 - L46 — variável: `MESSAGE_DELETED`
 - L47 — variável: `MESSAGE_NOT_FOUND`
 - L65 — variável: `id`
-- L95 — variável: `responsavelId`
-- L107 — variável: `responsavelId`
-- L156 — variável: `awaiting`
-- L213 — variável: `context`
-- L259 — variável: `createdAt`
-- L264 — variável: `deletedAt`
-- L291 — parâmetro: `attachment`
-- L291 — retorno da função: `<anônima>()`
-- L292 — parâmetro: `attachment`
-- L292 — retorno da função: `<anônima>()`
-- L318 — variável: `context`
-- L319 — variável: `rows`
-- L325 — variável: `hasMore`
-- L326 — variável: `pageRows`
-- L327 — variável: `oldest`
-- L328 — parâmetro: `row`
-- L328 — retorno da função: `<anônima>()`
-- L328 — variável: `attachments`
-- L331 — parâmetro: `row`
-- L331 — retorno da função: `<anônima>()`
-- L331 — variável: `items`
-- L349 — variável: `attachments`
-- L355 — parâmetro: `attachment`
-- L355 — retorno da função: `<anônima>()`
-- L382 — variável: `text`
-- L390 — variável: `context`
-- L396 — variável: `writeVinculo`
-- L397 — variável: `replier`
-- L414 — variável: `saved`
-- L415 — variável: `committed`
-- L418 — variável: `created`
-- L419 — parâmetro: `trx`
-- L420 — variável: `locked`
-- L425 — variável: `reloaded`
-- L436 — variável: `authorKind`
-- L438 — variável: `message`
-- L475 — variável: `attachments`
-- L477 — variável: `error`
-- L488 — variável: `message`
-- L562 — variável: `blocked`
-- L589 — variável: `isAuthor`
-- L590 — variável: `isModerator`
-- L608 — variável: `blocked`
-- L634 — variável: `contentProvided`
-- L646 — variável: `context`
-- L652 — variável: `message`
-- L655 — variável: `saved`
-- L656 — variável: `committed`
-- L659 — variável: `updated`
-- L660 — parâmetro: `trx`
-- L661 — variável: `locked`
-- L666 — variável: `reloaded`
-- L673 — variável: `current`
-- L676 — variável: `currentAttachments`
-- L677 — parâmetro: `attachment`
-- L677 — retorno da função: `<anônima>()`
-- L677 — variável: `activeIds`
-- L678 — variável: `uniqueRemoveIds`
-- L680 — parâmetro: `attachmentId`
-- L680 — retorno da função: `<anônima>()`
-- L688 — variável: `finalAttachmentCount`
-- L698 — variável: `keptIds`
+- L90 — variável: `responsavelId`
+- L102 — variável: `responsavelId`
+- L151 — variável: `awaiting`
+- L208 — variável: `context`
+- L254 — variável: `createdAt`
+- L259 — variável: `deletedAt`
+- L286 — parâmetro: `attachment`
+- L286 — retorno da função: `<anônima>()`
+- L287 — parâmetro: `attachment`
+- L287 — retorno da função: `<anônima>()`
+- L313 — variável: `context`
+- L314 — variável: `rows`
+- L320 — variável: `hasMore`
+- L321 — variável: `pageRows`
+- L322 — variável: `oldest`
+- L323 — parâmetro: `row`
+- L323 — retorno da função: `<anônima>()`
+- L323 — variável: `attachments`
+- L326 — parâmetro: `row`
+- L326 — retorno da função: `<anônima>()`
+- L326 — variável: `items`
+- L344 — variável: `attachments`
+- L350 — parâmetro: `attachment`
+- L350 — retorno da função: `<anônima>()`
+- L377 — variável: `text`
+- L385 — variável: `context`
+- L391 — variável: `writeVinculo`
+- L392 — variável: `replier`
+- L409 — variável: `saved`
+- L410 — variável: `committed`
+- L413 — variável: `created`
+- L414 — parâmetro: `trx`
+- L415 — variável: `locked`
+- L420 — variável: `reloaded`
+- L431 — variável: `authorKind`
+- L433 — variável: `message`
+- L470 — variável: `attachments`
+- L472 — variável: `error`
+- L483 — variável: `message`
+- L557 — variável: `blocked`
+- L584 — variável: `isAuthor`
+- L585 — variável: `isModerator`
+- L603 — variável: `blocked`
+- L629 — variável: `contentProvided`
+- L641 — variável: `context`
+- L647 — variável: `message`
+- L650 — variável: `saved`
+- L651 — variável: `committed`
+- L654 — variável: `updated`
+- L655 — parâmetro: `trx`
+- L656 — variável: `locked`
+- L661 — variável: `reloaded`
+- L668 — variável: `current`
+- L671 — variável: `currentAttachments`
+- L672 — parâmetro: `attachment`
+- L672 — retorno da função: `<anônima>()`
+- L672 — variável: `activeIds`
+- L673 — variável: `uniqueRemoveIds`
+- L675 — parâmetro: `attachmentId`
+- L675 — retorno da função: `<anônima>()`
+- L683 — variável: `finalAttachmentCount`
+- L693 — variável: `keptIds`
+- L695 — parâmetro: `attachment`
+- L695 — retorno da função: `<anônima>()`
+- L696 — parâmetro: `attachment`
+- L696 — retorno da função: `<anônima>()`
+- L698 — variável: `keptBytes`
+- L699 — parâmetro: `attachment`
+- L699 — retorno da função: `<anônima>()`
 - L700 — parâmetro: `attachment`
+- L700 — parâmetro: `total`
 - L700 — retorno da função: `<anônima>()`
 - L701 — parâmetro: `attachment`
+- L701 — parâmetro: `total`
 - L701 — retorno da função: `<anônima>()`
-- L703 — variável: `keptBytes`
-- L704 — parâmetro: `attachment`
-- L704 — retorno da função: `<anônima>()`
-- L705 — parâmetro: `attachment`
-- L705 — parâmetro: `total`
-- L705 — retorno da função: `<anônima>()`
-- L706 — parâmetro: `attachment`
-- L706 — parâmetro: `total`
-- L706 — retorno da função: `<anônima>()`
-- L706 — variável: `savedBytes`
-- L716 — variável: `text`
-- L728 — variável: `previousSnapshot`
-- L742 — variável: `edited`
-- L765 — variável: `attachments`
-- L767 — variável: `error`
-- L779 — variável: `context`
-- L785 — variável: `message`
-- L788 — parâmetro: `trx`
-- L788 — variável: `deleted`
-- L789 — variável: `locked`
-- L794 — variável: `reloaded`
-- L799 — variável: `current`
-- L800 — variável: `currentMode`
-- L802 — variável: `previousSnapshot`
-- L804 — variável: `tombstone`
-- L842 — parâmetro: `responseLocked`
-- L857 — variável: `context`
-- L882 — parâmetro: `trx`
-- L882 — variável: `state`
-- L883 — variável: `locked`
-- L888 — variável: `reloaded`
-- L897 — variável: `previousLocked`
+- L701 — variável: `savedBytes`
+- L711 — variável: `text`
+- L723 — variável: `previousSnapshot`
+- L737 — variável: `edited`
+- L760 — variável: `attachments`
+- L762 — variável: `error`
+- L774 — variável: `context`
+- L780 — variável: `message`
+- L783 — parâmetro: `trx`
+- L783 — variável: `deleted`
+- L784 — variável: `locked`
+- L789 — variável: `reloaded`
+- L794 — variável: `current`
+- L795 — variável: `currentMode`
+- L797 — variável: `previousSnapshot`
+- L799 — variável: `tombstone`
+- L837 — parâmetro: `responseLocked`
+- L852 — variável: `context`
+- L877 — parâmetro: `trx`
+- L877 — variável: `state`
+- L878 — variável: `locked`
+- L883 — variável: `reloaded`
+- L892 — variável: `previousLocked`
 
 ### [src/modules/DTOs/users/UpdateProfileRequest.dto.ts](../src/modules/DTOs/users/UpdateProfileRequest.dto.ts)
 
@@ -7739,14 +7739,15 @@ interface GroupedIssues {
 - L54 — variável: `JPEG_SIGNATURE`
 - L56 — variável: `ZIP_BASED_EXTENSIONS`
 - L57 — variável: `OLE2_EXTENSIONS`
-- L93 — variável: `withoutBom`
-- L115 — variável: `header`
-- L134 — variável: `extension`
-- L135 — variável: `allowedMimes`
-- L162 — variável: `totalBytes`
-- L164 — variável: `file`
-- L165 — variável: `extension`
-- L175 — variável: `maxBytes`
+- L77 — variável: `byte`
+- L98 — variável: `withoutBom`
+- L120 — variável: `header`
+- L139 — variável: `extension`
+- L140 — variável: `allowedMimes`
+- L167 — variável: `totalBytes`
+- L169 — variável: `file`
+- L170 — variável: `extension`
+- L180 — variável: `maxBytes`
 
 ### [src/shared/audit/accessDenied.ts](../src/shared/audit/accessDenied.ts)
 
