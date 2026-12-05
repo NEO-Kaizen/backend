@@ -74,15 +74,10 @@ function isRequester(actor: PermissionActor, context: repository.ConversationCon
 }
 
 /**
- * Leitura: `conversation:read` sob a custódia do Responsável da fase ativa ou,
- * para o Solicitante autenticado, a posse de `request:track`.
- *
- * Custódia `all` (Admin/Admin Root/Visualizador) lê qualquer conversa, mesmo
- * sem Responsável designado.
- */
-/**
  * Leitura da Conversa, compartilhada com o download de anexos: `conversation:read`
  * sob a custódia do Responsável da fase ativa ou a posse de `request:track`.
+ * Custódia `all` (Admin/Admin Root/Visualizador) lê qualquer conversa, mesmo
+ * sem Responsável designado.
  */
 export function canReadConversation(
   context: repository.ConversationContextRow,
