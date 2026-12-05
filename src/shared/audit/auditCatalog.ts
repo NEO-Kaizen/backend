@@ -68,6 +68,22 @@ export const auditCatalog = {
     label: "Perfis",
     actions: ["create", "update", "activate", "deactivate", "duplicate"],
   },
+  sla_policy: {
+    label: "Política de SLA",
+    actions: ["create", "activate"],
+  },
+  sla_calendar: {
+    label: "Calendário oficial",
+    actions: ["update"],
+  },
+  sla_holiday: {
+    label: "Feriados de SLA",
+    actions: ["create", "remove"],
+  },
+  sla_alert_rule: {
+    label: "Gatilhos de consumo",
+    actions: ["update"],
+  },
 } as const;
 
 /** Nome de entidade auditável — ex.: "user". */

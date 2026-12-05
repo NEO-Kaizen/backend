@@ -79,6 +79,8 @@ const Config = {
   CACHE_TTL_RBAC_MS: positiveIntegerEnv("CACHE_TTL_RBAC_MS", 5 * 60_000),
   /** Configuração pública do portal — invalidada em todo PATCH. */
   CACHE_TTL_PORTAL_MS: positiveIntegerEnv("CACHE_TTL_PORTAL_MS", 5 * 60_000),
+  /** Versão vigente da Política de SLA — invalidada após escrita confirmada. */
+  CACHE_TTL_SLA_MS: positiveIntegerEnv("CACHE_TTL_SLA_MS", 5 * 60_000),
   /** Janela de inatividade da sessão autenticada (RF23). */
   SESSION_IDLE_TIMEOUT_SECONDS: sessionIdle.idleTimeoutSeconds,
   SESSION_IDLE_TIMEOUT_MS: sessionIdle.idleTimeoutSeconds * 1000,

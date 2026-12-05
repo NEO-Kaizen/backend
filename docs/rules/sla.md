@@ -1,9 +1,13 @@
 # Política de SLA
 
 Esta regra descreve **o que a política de SLA decide**, no escopo da RF10. O
-formato do fio está no [contrato proposto](../contracts/rf10-sla-policy.md);
-quando a implementação acontecer, ele passa a viver em `src/docs/` e no contrato
-materializado em `docs/openapi.json`.
+formato do fio da leitura vigente está em `src/docs/paths/slaPolicy.ts` e no
+contrato materializado em `docs/openapi.json`; as demais rotas seguem no
+[contrato proposto](../contracts/rf10-sla-policy.md) até as fatias #294/#295.
+
+**Status (05/12/2026):** a fundação da #293 entrega o schema, a migration de
+dados de fábrica e `GET /sla-policy`. A gestão de versões (#294) e a configuração de calendário,
+feriados e gatilhos (#295) ainda estão pendentes.
 
 A RF10 configura e gestiona a política. O **motor** de SLA — abertura e
 encerramento de ciclos, relógio, pausa, espera, decisão, cálculo de horas úteis e
@@ -133,7 +137,7 @@ ou situação interna.
 
 **RN-SLA-23**: o ajuste manual da _Prioridade_ de uma solicitação exige autor e
 justificativa e usa o mecanismo existente de 10 critérios. Ele não muda a matriz
-da política, não sobrescreve override de meta e não cria endpoint nesta proposta.
+da política, não sobrescreve override de meta e não cria endpoint nesta entrega.
 É regra de fronteira entre a RF10 e a priorização existente, não parte do payload
 versionado.
 
@@ -156,4 +160,5 @@ anteriores e novos de toda alteração.
   mensageria externa.
 - Cálculo e exibição da _Previsão de conclusão_ em produção.
 - Etapas customizadas e modos de SLA por Status (semântica de `slaMode`).
-- Criação de endpoints reais, migrations aplicadas ou alteração de `src/docs/`.
+- Nesta entrega, a escrita/ativação de versões (#294) e a configuração de
+  calendário, feriados e gatilhos (#295).

@@ -1,9 +1,12 @@
 # RF10 — Criar Política de SLA parametrizável
 
-Índice e plano de implementação futura da RF10. **Esta entrega é de
-planejamento**: não há código, migration, seed, endpoint real nem alteração de
-`src/docs/`. A issue de rastreabilidade é
-[#278](https://github.com/NEO-Kaizen/backend/issues/278).
+Índice e plano de implementação da RF10. O planejamento foi entregue na
+[#278](https://github.com/NEO-Kaizen/backend/issues/278). A fundação (schema,
+RBAC, auditoria, migration de dados de fábrica e `GET /sla-policy`) foi entregue na
+[#293](https://github.com/NEO-Kaizen/backend/issues/293); a gestão de versões
+([#294](https://github.com/NEO-Kaizen/backend/issues/294)) e o calendário e os
+gatilhos ([#295](https://github.com/NEO-Kaizen/backend/issues/295)) seguem
+pendentes.
 
 ## Requisito
 
@@ -71,16 +74,17 @@ não foi inventado aqui.
 
 ## Artefatos deste plano
 
-| Artefato                                                                                                 | Conteúdo                                                |
-| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| [`rules/sla.md`](rules/sla.md)                                                                           | Regras de negócio RN-SLA-01…25 e fronteiras do escopo   |
-| [`database/sla-persistence.md`](database/sla-persistence.md)                                             | Modelo de persistência proposto e migrations planejadas |
-| [`contracts/rf10-sla-policy.md`](contracts/rf10-sla-policy.md)                                           | Contrato HTTP proposto, payloads e códigos de erro      |
-| [`adr/0014-versao-imutavel-da-politica-de-sla.md`](adr/0014-versao-imutavel-da-politica-de-sla.md)       | Versão imutável, ativação e grandfathering              |
-| [`adr/0015-calendario-e-feriados-versionados.md`](adr/0015-calendario-e-feriados-versionados.md)         | Calendário e feriados na versão, datas concretas        |
-| [`adr/0016-gatilhos-de-consumo-como-notificacoes.md`](adr/0016-gatilhos-de-consumo-como-notificacoes.md) | Gatilhos como Notificação interna                       |
-| `GLOSSARY.md`                                                                                            | Termos canônicos do domínio de SLA                      |
-| [`rules/README.md`](rules/README.md)                                                                     | Índice das regras atualizado                            |
+| Artefato                                                                                                               | Conteúdo                                                    |
+| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| [`rules/sla.md`](rules/sla.md)                                                                                         | Regras de negócio RN-SLA-01…25 e fronteiras do escopo       |
+| [`database/sla-persistence.md`](database/sla-persistence.md)                                                           | Persistência implementada: schema, factory e auditoria      |
+| [`contracts/rf10-sla-policy.md`](contracts/rf10-sla-policy.md)                                                         | Contrato HTTP parcial: `GET /sla-policy`; demais propostas  |
+| [`adr/0014-versao-imutavel-da-politica-de-sla.md`](adr/0014-versao-imutavel-da-politica-de-sla.md)                     | Versão imutável, ativação e grandfathering                  |
+| [`adr/0015-calendario-e-feriados-versionados.md`](adr/0015-calendario-e-feriados-versionados.md)                       | Calendário e feriados na versão, datas concretas            |
+| [`adr/0016-gatilhos-de-consumo-como-notificacoes.md`](adr/0016-gatilhos-de-consumo-como-notificacoes.md)               | Gatilhos como Notificação interna                           |
+| [`adr/0017-estado-da-versao-de-fabrica-e-grandfathering.md`](adr/0017-estado-da-versao-de-fabrica-e-grandfathering.md) | Versão de fábrica ativa e grandfathering deferido a Produto |
+| `GLOSSARY.md`                                                                                                          | Termos canônicos do domínio de SLA                          |
+| [`rules/README.md`](rules/README.md)                                                                                   | Índice das regras atualizado                                |
 
 ## Plano de implementação futura
 

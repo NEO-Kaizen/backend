@@ -141,7 +141,7 @@ Toda chave termina em um destes verbos. O verbo é parte do contrato: `export` n
 | `reply`           | responder na Conversa da própria solicitação                    | `conversation:reply`                       |
 | `manage`          | criar, editar, ativar ou desativar uma entidade ou configuração | `user:manage`, `profile:manage`            |
 
-## 3. Catálogo das 40 chaves
+## 3. Catálogo das 42 chaves
 
 A coluna **Custódia** diz se a chave depende da linha. A coluna **O que permite** descreve a capability, não o perfil: quem recebe a chave é decisão da matriz da § 4.
 
@@ -225,7 +225,16 @@ A coluna **Custódia** diz se a chave depende da linha. A coluna **O que permite
 | `conversation:write` | conversation | write | `custodial` | Enviar, liberar/bloquear a resposta e moderar Mensagens; custódia do Responsável da fase ativa                |
 | `conversation:reply` | conversation | reply | `custodial` | Responder na própria Conversa quando a resposta está liberada; custódia fixa em `own` e exige `request:track` |
 
-**Totais:** 40 chaves em doze verbos. **22 `custodial`** e **18 `global`**. As chaves `form:read` e `form:manage` existiram até a Rodada 01 e foram removidas por não terem rota nem consumidor.
+### 3.9 Política de SLA
+
+| Chave               | Recurso    | Ação   | Custódia | O que permite                                                                            |
+| ------------------- | ---------- | ------ | -------- | ---------------------------------------------------------------------------------------- |
+| `sla_policy:read`   | sla_policy | read   | `global` | Ler a versão vigente e o histórico de versões da Política de SLA                         |
+| `sla_policy:manage` | sla_policy | manage | `global` | Criar versão, ativar, alterar o Calendário oficial e os feriados e gerenciar os Gatilhos |
+
+**Totais:** 42 chaves em doze verbos. **22 `custodial`** e **20 `global`**. As chaves `form:read` e `form:manage` existiram até a Rodada 01 e foram removidas por não terem rota nem consumidor.
+
+> O catálogo em código (`src/shared/catalog/permissionCatalog.ts`) tem 39 chaves: as três `conversation:*` já fazem parte deste contrato e da matriz, mas entram no catálogo quando a Conversa for mergeada. As duas chaves `sla_policy:*` desta fatia estão no código e na matriz.
 
 Detalhes que costumam gerar bug:
 
@@ -237,7 +246,7 @@ Detalhes que costumam gerar bug:
 - `assignee_directory:read` não é `user:read`: é o diretório de quem pode receber solicitações — extensão de profissional, flag, predicado e conta ativa —, não a lista de usuários.
 - `queue:read` e `queue:export` são a própria Fila do ator: `assigned` inclui o Responsável da solicitação ou do Mapeamento corrente; `all` dispensa o filtro.
 - `audit:read` tem uma porta por domínio: `request:read` lê a solicitação; `triage:read`, `mapping:read`, `pending_item:read`, `internal_note:read` e `audit:read` leem as suas; `audit:read` também lê a Auditoria da Conversa, com o Conteúdo original e os anexos.
-- A Auditoria da Conversa usa `audit:read`; não existe chave `conversation:audit`, e os totais continuam 40 chaves em doze verbos.
+- A Auditoria da Conversa usa `audit:read`; não existe chave `conversation:audit`, e os totais continuam 42 chaves em doze verbos.
 - `theme` cobre tema e assets. `portal_setting` cobre modo de acesso e identidade (nome da plataforma e máscara do protocolo).
 - `conversation:read` lê e baixa anexos, mas não envia; `conversation:write` inclui envio, liberação/bloqueio e moderação. Edição/exclusão do autor é regra da Mensagem, não uma chave.
 - `conversation:reply` é a porta do Solicitante; a liberação da resposta é um gate separado da chave. Ter a chave não permite enviar enquanto a resposta está bloqueada.
@@ -315,6 +324,8 @@ Legenda: `—` = o perfil não tem a chave; `global` = chave global; `own` = pos
 | 38  | `conversation:read`            | —           | assigned | all          | all           | all        |
 | 39  | `conversation:write`           | —           | assigned | —            | all           | all        |
 | 40  | `conversation:reply`           | own         | own      | own          | own           | own        |
+| 41  | `sla_policy:read`              | —           | —        | global       | global        | global     |
+| 42  | `sla_policy:manage`            | —           | —        | —            | global        | global     |
 
 **Contagem por perfil**
 
@@ -322,9 +333,9 @@ Legenda: `—` = o perfil não tem a chave; `global` = chave global; `own` = pos
 | ------------- | ------ | ----------- | -------- |
 | Solicitante   | 4      | 3           | 1        |
 | Analista      | 21     | 19          | 2        |
-| Visualizador  | 16     | 13          | 3        |
-| Administrador | 40     | 22          | 18       |
-| Admin Root    | 40     | 22          | 18       |
+| Visualizador  | 17     | 13          | 4        |
+| Administrador | 42     | 22          | 20       |
+| Admin Root    | 42     | 22          | 20       |
 
 Todo perfil base recebe `request:track`, `pending_item:respond` e `conversation:reply` em `own`: qualquer usuário autenticado é também um Solicitante. `own` é posse; `assigned` é custódia; autoria nunca vira custódia interna.
 
@@ -446,6 +457,7 @@ sem mudar a permissão.
 | `POST /requests/:protocol/internal-notes`                                                             | `internal_note:write` + custódia                                                                                                                                                                                                                             |
 | `PUT /requests/:protocol/internal-notes/read`                                                         | `internal_note:read` + custódia                                                                                                                                                                                                                              |
 | `GET /audit-history`, `GET /audit-history/:id`                                                        | `audit:read` + custódia                                                                                                                                                                                                                                      |
+| `GET /sla-policy`                                                                                     | `sla_policy:read`                                                                                                                                                                                                                                            |
 | `GET /audit-logs/:protocol`                                                                           | `request:read` + custódia do Responsável da triagem **ou** do mapeamento corrente (timeline da solicitação)                                                                                                                                                  |
 | `GET /users`, `GET /users/:id`, `GET /users/metrics`                                                  | `user:read`                                                                                                                                                                                                                                                  |
 | `POST /users`, `PUT /users/:id`, `PATCH /users/:id/status`, `POST /users/:id/reset-password`          | `user:manage` + matriz de contas                                                                                                                                                                                                                             |
