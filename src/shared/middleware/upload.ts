@@ -1,6 +1,12 @@
 import type { NextFunction, Request, Response } from "express";
 import multer, { MulterError } from "multer";
 import path from "node:path";
+import {
+  CONVERSATION_ATTACHMENT_FORMATS_MESSAGE,
+  isConversationAttachmentAllowed,
+  MAX_CONVERSATION_ATTACHMENTS_PER_MESSAGE,
+  MAX_CONVERSATION_IMAGE_BYTES,
+} from "../attachments/attachmentRules.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 
 export const ALLOWED_MIMES = new Set([
@@ -70,4 +76,75 @@ export function uploadFields(req: Request, res: Response, next: NextFunction): v
     }
     next(err);
   });
+}
+
+const conversationUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: MAX_CONVERSATION_IMAGE_BYTES,
+    files: MAX_CONVERSATION_ATTACHMENTS_PER_MESSAGE,
+    fieldSize: 16 * 1024,
+  },
+  fileFilter: (_req, file, cb) => {
+    if (!isConversationAttachmentAllowed(file)) {
+      cb(
+        new AppError(
+          `Formato de arquivo não permitido. ${CONVERSATION_ATTACHMENT_FORMATS_MESSAGE}`,
+          400,
+        ),
+      );
+      return;
+    }
+    cb(null, true);
+  },
+});
+
+const conversationMulterFields = conversationUpload.fields([
+  { name: "content", maxCount: 1 },
+  { name: "removeAttachmentIds", maxCount: 1 },
+  { name: "attachments", maxCount: MAX_CONVERSATION_ATTACHMENTS_PER_MESSAGE },
+]);
+
+const CONVERSATION_MULTIPART_ERROR_MESSAGES: Record<string, string> = {
+  LIMIT_FILE_SIZE: "Cada anexo deve ter no máximo 30MB.",
+  LIMIT_FILE_COUNT: `Uma Mensagem aceita no máximo ${MAX_CONVERSATION_ATTACHMENTS_PER_MESSAGE} anexos.`,
+  LIMIT_UNEXPECTED_FILE: "Parte de arquivo inesperada na requisição.",
+};
+
+/**
+ * Aceita JSON (texto puro) ou multipart (texto + arquivos) na mesma rota da
+ * Conversa. O multer só roda em multipart; JSON segue para o `express.json`.
+ */
+export function uploadConversationFiles(req: Request, res: Response, next: NextFunction): void {
+  if (!req.is("multipart/form-data")) {
+    next();
+    return;
+  }
+
+  conversationMulterFields(req, res, (err) => {
+    if (!err) {
+      next();
+      return;
+    }
+    if (err instanceof MulterError) {
+      next(
+        new AppError(
+          CONVERSATION_MULTIPART_ERROR_MESSAGES[err.code] ??
+            "Erro ao processar o upload dos anexos.",
+          400,
+        ),
+      );
+      return;
+    }
+    next(err);
+  });
+}
+
+export function conversationFilesFromRequest(req: Request): Express.Multer.File[] {
+  const files = req.files;
+
+  if (!files) return [];
+  if (Array.isArray(files)) return files;
+
+  return files.attachments ?? [];
 }

@@ -9,6 +9,14 @@ const messageIdParam = {
   schema: { type: "string", pattern: "^[1-9]\\d*$", example: "12" },
 };
 
+const conversationAttachmentIdParam = {
+  name: "attachmentId",
+  in: "path",
+  required: true,
+  description: "Identificador do anexo da Conversa.",
+  schema: { type: "string", format: "uuid", example: "9b2c1d8e-7f6a-4c5b-8a90-123456789abc" },
+};
+
 export default {
   "/requests/{protocol}/conversation": {
     get: {
@@ -107,11 +115,38 @@ export default {
           "application/json": {
             schema: { $ref: "#/components/schemas/CreateConversationMessageRequest" },
           },
+          "multipart/form-data": {
+            schema: {
+              type: "object",
+              description:
+                "Mensagem só de anexo, só de texto ou ambos. Ao menos uma parte " +
+                "(`content` ou `attachments`) é obrigatória.",
+              properties: {
+                content: {
+                  type: "string",
+                  maxLength: 2000,
+                  description: "Texto simples; omita para Mensagem só de anexo.",
+                },
+                attachments: {
+                  type: "array",
+                  items: { type: "string", format: "binary" },
+                  maxItems: 5,
+                  description:
+                    "0 a 5 arquivos. Documento até 10MB, imagem até 30MB e total " +
+                    "de 50MB por Mensagem. Formatos: PDF, DOC, DOCX, ODT, RTF, XLS, " +
+                    "XLSX, CSV, ODS, PPT, PPTX, PNG, JPG/JPEG, WEBP e GIF.",
+                },
+              },
+            },
+          },
         },
       },
       responses: {
         "201": { description: "Mensagem criada.", ...json("ConversationMessage") },
-        "400": error("Texto vazio ou acima de 2.000 caracteres."),
+        "400": error(
+          "Mensagem vazia, texto acima de 2.000 caracteres, formato não permitido, " +
+            "limite de anexos/tamanho ou limite de 50 anexos da solicitação.",
+        ),
         "401": error("Sem sessão ou token inválido."),
         "403": error("Sem `conversation:write` nem `conversation:reply`."),
         "404": error("Solicitação não encontrada, fora da Custódia ou fora da Posse."),
@@ -141,11 +176,43 @@ export default {
           "application/json": {
             schema: { $ref: "#/components/schemas/UpdateConversationMessageRequest" },
           },
+          "multipart/form-data": {
+            schema: {
+              type: "object",
+              description:
+                "Edita texto e/ou anexos. Omitir `content` preserva o texto atual; " +
+                "omitir `attachments` não adiciona arquivos. `removeAttachmentIds` " +
+                'recebe um array JSON serializado, por exemplo `["<uuid>"]`.',
+              properties: {
+                content: {
+                  type: "string",
+                  maxLength: 2000,
+                  description: "Novo texto; vazio limpa o texto e exige anexo restante.",
+                },
+                attachments: {
+                  type: "array",
+                  items: { type: "string", format: "binary" },
+                  maxItems: 5,
+                  description:
+                    "Arquivos a adicionar. O total final da Mensagem continua em " +
+                    "no máximo 5 anexos e 50MB.",
+                },
+                removeAttachmentIds: {
+                  type: "string",
+                  description: "Array JSON de UUIDs dos anexos atuais a remover.",
+                  example: '["9b2c1d8e-7f6a-4c5b-8a90-123456789abc"]',
+                },
+              },
+            },
+          },
         },
       },
       responses: {
         "200": { description: "Mensagem atualizada.", ...json("ConversationMessage") },
-        "400": error("Payload inválido ou identificador de Mensagem inválido."),
+        "400": error(
+          "Payload inválido, Mensagem que ficaria vazia, anexo inválido ou limite " +
+            "de anexos/tamanho.",
+        ),
         "401": error("Sem sessão ou token inválido."),
         "403": error("Sem `conversation:write` nem `conversation:reply`."),
         "404": error("Solicitação ou Mensagem não encontrada, ou fora da autoria/Custódia."),
@@ -179,6 +246,36 @@ export default {
           "Conversa aguardando Responsável, terminal sem moderação, resposta bloqueada para o " +
             "autor, Mensagem já removida, marcador de sistema ou janela de 15 minutos encerrada.",
         ),
+      },
+    },
+  },
+
+  "/requests/{protocol}/conversation/attachments/{attachmentId}": {
+    get: {
+      tags: ["Conversa"],
+      summary: "Baixar anexo da Conversa",
+      description:
+        "Serve o binário de um anexo ativo de Mensagem. A sessão interna passa pelas " +
+        "mesmas regras de leitura da Conversa (`conversation:read` sob a Custódia do " +
+        "Responsável da fase ativa ou `request:track` do Solicitante). O anônimo usa a " +
+        "identidade pública do acompanhamento (protocolo + nome + e-mail) no modo " +
+        "`PUBLIC`. Anexo de Mensagem removida responde 404 e só é recuperável pela rota " +
+        "de Auditoria do #262. O arquivo nunca é servido pelo estático público.",
+      operationId: "downloadConversationAttachment",
+      security: [{ cookieAuth: [] }, { requesterIdentity: [] }],
+      parameters: [protocolParam, conversationAttachmentIdParam],
+      responses: {
+        "200": {
+          description: "Binário do anexo.",
+          content: {
+            "application/octet-stream": { schema: { type: "string", format: "binary" } },
+          },
+        },
+        "400": error("Protocolo ou identificador de anexo inválido."),
+        "401": error("Identidade pública divergente ou ausente."),
+        "403": error("Sem `conversation:read`/`request:track` ou modo fora de `PUBLIC`."),
+        "404": error("Solicitação, anexo ou Mensagem ativa não encontrados."),
+        "429": error("Muitas tentativas de identidade pública."),
       },
     },
   },

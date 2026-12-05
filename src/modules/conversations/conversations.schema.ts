@@ -9,6 +9,11 @@ export const conversationMessageParamsSchema = z.object({
   messageId: z.string().regex(/^[1-9]\d*$/, "Mensagem inválida."),
 });
 
+export const conversationAttachmentParamsSchema = z.object({
+  protocol: z.string().trim().min(1, "Protocolo é obrigatório."),
+  attachmentId: z.string().uuid("Anexo inválido."),
+});
+
 const cursorPayloadSchema = z.object({
   id: z.string().regex(/^[1-9]\d*$/, "Cursor inválido."),
 });
@@ -57,23 +62,60 @@ export const listConversationQuerySchema = z.object({
     }),
 });
 
+/**
+ * Texto da Mensagem. Opcional porque a Mensagem pode ser só anexo; o service
+ * recusa texto vazio sem anexo. O multipart entrega o campo `content` como
+ * string e o JSON como string também.
+ */
+const messageContentSchema = z
+  .string()
+  .trim()
+  .max(2000, "A mensagem deve ter no máximo 2.000 caracteres.");
+
+const requiredMessageContentSchema = messageContentSchema.min(
+  1,
+  "A mensagem não pode estar vazia.",
+);
+
 export const createConversationMessageSchema = z
   .object({
-    content: z
-      .string()
-      .trim()
-      .min(1, "A mensagem não pode estar vazia.")
-      .max(2000, "A mensagem deve ter no máximo 2.000 caracteres."),
+    content: requiredMessageContentSchema.optional(),
   })
   .strict();
 
+/**
+ * Lista de anexos a remover na edição. No JSON vem como array; no multipart o
+ * cliente envia `removeAttachmentIds` como JSON serializado em um campo de
+ * texto (`["<uuid>"]`).
+ */
+const removeAttachmentIdsSchema = z
+  .union([z.array(z.string().uuid("Identificador de anexo inválido.")), z.string()])
+  .optional()
+  .transform((value, ctx): string[] => {
+    if (value === undefined) return [];
+    if (Array.isArray(value)) return value;
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      ctx.addIssue({ code: "custom", message: "removeAttachmentIds inválido." });
+      return z.NEVER;
+    }
+
+    const ids = z.array(z.string().uuid("Identificador de anexo inválido.")).safeParse(parsed);
+    if (!ids.success) {
+      ctx.addIssue({ code: "custom", message: "removeAttachmentIds inválido." });
+      return z.NEVER;
+    }
+
+    return ids.data;
+  });
+
 export const updateConversationMessageSchema = z
   .object({
-    content: z
-      .string()
-      .trim()
-      .min(1, "A mensagem não pode estar vazia.")
-      .max(2000, "A mensagem deve ter no máximo 2.000 caracteres."),
+    content: messageContentSchema.optional(),
+    removeAttachmentIds: removeAttachmentIdsSchema,
   })
   .strict();
 

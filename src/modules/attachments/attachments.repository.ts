@@ -1,5 +1,7 @@
+import type { Knex } from "knex";
 import { z } from "zod";
 import db from "../../database/conection.ts";
+import type { SavedAttachment } from "../../shared/storage/fileStorage.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 
 const requestAccessRowSchema = z.object({
@@ -22,6 +24,26 @@ const attachmentRowSchema = z.object({
 });
 
 export type AttachmentRow = z.infer<typeof attachmentRowSchema>;
+
+const conversationAttachmentRowSchema = z.object({
+  attachment_id: z.string().uuid(),
+  conversation_message_id: z.string().min(1),
+  file_name: z.string().min(1),
+  file_path: z.string().min(1),
+  content_type: z.string().min(1),
+  size_bytes: z.union([z.string().min(1), z.number().int()]).transform((value) => Number(value)),
+  removed_at: z.union([z.date(), z.string()]).nullable(),
+});
+
+export type ConversationAttachmentRow = z.infer<typeof conversationAttachmentRowSchema>;
+
+export interface ConversationAttachmentSummaryRow {
+  attachment_id: string;
+  conversation_message_id: string;
+  file_name: string;
+  content_type: string;
+  size_bytes: string | number;
+}
 
 function parseRow<Row>(schema: z.ZodType<Row>, row: Record<string, unknown>): Row {
   const parsed = schema.safeParse(row);
@@ -66,11 +88,14 @@ export async function findAttachmentByRequest(
   attachmentId: string,
   requestId: string,
 ): Promise<AttachmentRow | null> {
-  // A rota atual serve as origens `request` e `pending_item`. A Conversa (#249)
-  // deve validar a audiência da Mensagem e excluir anexos removidos, que só
-  // podem ser baixados pela rota de auditoria do #262.
+  // A rota de anexos da solicitação serve apenas as origens `request` e
+  // `pending_item`. Anexos de Mensagem da Conversa — inclusive removidos —
+  // respondem 404 aqui e só saem pela rota autorizada da Conversa ou, quando
+  // removidos, pela Auditoria (#262).
   const row = await db("attachments")
     .where({ attachment_id: attachmentId, request_id: requestId })
+    .whereNull("conversation_message_id")
+    .whereNull("removed_at")
     .first<Record<string, unknown>>(
       "attachment_id",
       "pending_item_id",
@@ -80,4 +105,142 @@ export async function findAttachmentByRequest(
     );
 
   return row ? parseRow(attachmentRowSchema, row) : null;
+}
+
+/**
+ * Anexo ativo de uma Mensagem da Conversa. A mensagem removida também deixa
+ * seus anexos inacessíveis pela porta da Conversa; o original fica na
+ * Auditoria.
+ */
+export async function findConversationAttachment(
+  attachmentId: string,
+  requestId: string,
+): Promise<ConversationAttachmentRow | null> {
+  const row = await db("attachments as attachment")
+    .join(
+      "conversation_messages as message",
+      "message.message_id",
+      "attachment.conversation_message_id",
+    )
+    .where({
+      "attachment.attachment_id": attachmentId,
+      "attachment.request_id": requestId,
+    })
+    .whereNull("attachment.removed_at")
+    .whereNull("message.deleted_at")
+    .first<Record<string, unknown>>({
+      attachment_id: "attachment.attachment_id",
+      conversation_message_id: "attachment.conversation_message_id",
+      file_name: "attachment.file_name",
+      file_path: "attachment.file_path",
+      content_type: "attachment.content_type",
+      size_bytes: "attachment.size_bytes",
+      removed_at: "attachment.removed_at",
+    });
+
+  return row ? parseRow(conversationAttachmentRowSchema, row) : null;
+}
+
+/** Anexos ativos de uma página de Mensagens, em uma única consulta. */
+export async function listConversationAttachments(
+  messageIds: readonly string[],
+  source: Knex | Knex.Transaction = db,
+): Promise<ConversationAttachmentSummaryRow[]> {
+  if (messageIds.length === 0) return [];
+
+  return source("attachments")
+    .whereIn("conversation_message_id", messageIds)
+    .whereNull("removed_at")
+    .orderBy("uploaded_at", "asc")
+    .select("attachment_id", "conversation_message_id", "file_name", "content_type", "size_bytes");
+}
+
+export async function insertConversationAttachments(
+  trx: Knex.Transaction,
+  input: {
+    requestId: string;
+    messageId: string;
+    uploadedBy: string;
+    attachments: readonly SavedAttachment[];
+  },
+): Promise<ConversationAttachmentSummaryRow[]> {
+  if (input.attachments.length === 0) return [];
+
+  const rows = input.attachments.map((attachment) => ({
+    request_id: input.requestId,
+    conversation_message_id: input.messageId,
+    file_name: attachment.fileName,
+    file_path: attachment.storageKey,
+    content_type: attachment.mimeType,
+    size_bytes: attachment.sizeBytes,
+    uploaded_by: input.uploadedBy,
+    uploaded_at: trx.fn.now(),
+  }));
+
+  return trx("attachments")
+    .insert(rows)
+    .returning([
+      "attachment_id",
+      "conversation_message_id",
+      "file_name",
+      "content_type",
+      "size_bytes",
+    ]);
+}
+
+/**
+ * Marca como removidos os anexos indicados da Mensagem. A linha e o arquivo
+ * permanecem; só saem da Conversa, das listagens e do limite global.
+ */
+export async function removeConversationAttachments(
+  trx: Knex.Transaction,
+  input: { messageId: string; attachmentIds: readonly string[] },
+): Promise<number> {
+  if (input.attachmentIds.length === 0) return 0;
+
+  const updated = await trx("attachments")
+    .where({ conversation_message_id: input.messageId })
+    .whereIn("attachment_id", input.attachmentIds)
+    .whereNull("removed_at")
+    .update({ removed_at: trx.fn.now() });
+
+  return updated;
+}
+
+/** A exclusão da Mensagem remove logicamente todos os seus anexos ativos. */
+export async function markConversationMessageAttachmentsRemoved(
+  trx: Knex.Transaction,
+  messageId: string,
+): Promise<void> {
+  await trx("attachments")
+    .where({ conversation_message_id: messageId })
+    .whereNull("removed_at")
+    .update({ removed_at: trx.fn.now() });
+}
+
+/**
+ * Contagem global de anexos ativos da solicitação. Anexos de Mensagem removida
+ * e anexos substituídos não contam.
+ */
+export async function countActiveAttachmentsByRequestId(
+  requestId: string,
+  source: Knex | Knex.Transaction = db,
+): Promise<number> {
+  const row = await source("attachments as attachment")
+    .leftJoin(
+      "conversation_messages as message",
+      "message.message_id",
+      "attachment.conversation_message_id",
+    )
+    .where("attachment.request_id", requestId)
+    .whereNull("attachment.removed_at")
+    .andWhere((builder) => {
+      builder.whereNull("attachment.conversation_message_id").orWhere((conversationBuilder) => {
+        conversationBuilder.whereNotNull("message.message_id").whereNull("message.deleted_at");
+      });
+    })
+    .count("* as total")
+    .first<{ total: string | number }>();
+
+  return Number(row?.total ?? 0);
 }

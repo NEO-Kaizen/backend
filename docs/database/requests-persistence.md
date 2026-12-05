@@ -389,24 +389,42 @@ Armazena pendências por campo/observação. As regras de ciclo de vida estão e
 
 Metadados dos anexos derivados no servidor.
 
-| Campo             | Tipo          | Obrigatório | Restrição / Default           | Finalidade                 |
-| ----------------- | ------------- | ----------- | ----------------------------- | -------------------------- |
-| `attachment_id`   | UUID          | Sim         | PK, `gen_random_uuid()`       | Identificador do anexo     |
-| `request_id`      | BIGINT        | Sim         | FK `requests` (CASCADE)       | Solicitação associada      |
-| `pending_item_id` | UUID          | Não         | FK `pending_items` (SET NULL) | Pendência associada        |
-| `file_name`       | VARCHAR(255)  | Sim         | NOT NULL                      | Nome original              |
-| `file_path`       | VARCHAR(1000) | Sim         | NOT NULL                      | Chave no diretório privado |
-| `content_type`    | VARCHAR(100)  | Sim         | CHECK de formato              | MIME do anexo              |
-| `size_bytes`      | BIGINT        | Sim         | CHECK 1..10MB                 | Tamanho em bytes           |
-| `uploaded_by`     | VARCHAR(254)  | Não         | NULL permitido                | Usuário/e-mail do envio    |
-| `uploaded_at`     | TIMESTAMPTZ   | Sim         | DEFAULT `CURRENT_TIMESTAMP`   | Data e hora do envio       |
+| Campo                     | Tipo          | Obrigatório | Restrição / Default                  | Finalidade                 |
+| ------------------------- | ------------- | ----------- | ------------------------------------ | -------------------------- |
+| `attachment_id`           | UUID          | Sim         | PK, `gen_random_uuid()`              | Identificador do anexo     |
+| `request_id`              | BIGINT        | Sim         | FK `requests` (CASCADE)              | Solicitação associada      |
+| `pending_item_id`         | UUID          | Não         | FK `pending_items` (SET NULL)        | Pendência associada        |
+| `conversation_message_id` | BIGINT        | Não         | FK `conversation_messages` (CASCADE) | Mensagem da Conversa       |
+| `file_name`               | VARCHAR(255)  | Sim         | NOT NULL                             | Nome original              |
+| `file_path`               | VARCHAR(1000) | Sim         | NOT NULL                             | Chave no diretório privado |
+| `content_type`            | VARCHAR(100)  | Sim         | CHECK de formato                     | MIME do anexo              |
+| `size_bytes`              | BIGINT        | Sim         | CHECK 1..30MB                        | Tamanho em bytes           |
+| `uploaded_by`             | VARCHAR(254)  | Não         | NULL permitido                       | Usuário/e-mail do envio    |
+| `uploaded_at`             | TIMESTAMPTZ   | Sim         | DEFAULT `CURRENT_TIMESTAMP`          | Data e hora do envio       |
+| `removed_at`              | TIMESTAMPTZ   | Não         | NULL permitido                       | Remoção lógica do anexo    |
 
-- `content_type` restrito a PDF, DOCX, XLSX, PNG e JPG
-  (`ck_attachments_content_type`).
+- As origens são mutuamente exclusivas (`ck_attachments_single_origin`):
+  solicitação (`request_id` apenas), Pendência (`pending_item_id`) ou
+  Mensagem da Conversa (`conversation_message_id`). `request_id` existe em
+  todas para a contagem global e a autorização por protocolo.
+- `content_type` cobre a allowlist da Conversa: PDF, DOC, DOCX, ODT, RTF, XLS,
+  XLSX, CSV, ODS, PPT, PPTX, PNG, JPG/JPEG, WEBP e GIF
+  (`ck_attachments_content_type`). Solicitação e Pendência continuam aceitando
+  só PDF, DOCX, XLSX, PNG e JPG pela validação da aplicação.
+- `size_bytes` aceita até 30MB (`ck_attachments_size_bytes`); a aplicação
+  impõe 10MB para documento, 30MB para imagem da Conversa e mantém 10MB para
+  solicitação e Pendência. A Mensagem aceita 5 anexos e 50MB no total; a
+  solicitação aceita 50 anexos ativos somando as três origens.
+- `removed_at` marca o anexo substituído ou de Mensagem removida. A linha e os
+  bytes permanecem no armazenamento privado para a Auditoria (#262), mas o
+  anexo sai da Conversa, das listagens públicas e do limite global.
 - `file_path` é uma chave relativa a `ATTACHMENT_DIR` (default
   `UPLOAD_DIR/private`), nunca uma URL pública. A rota estática `/uploads`
   serve apenas `portal/` e `avatars/`; o binário só sai pela rota autorizada
-  `GET /requests/:protocol/attachments/:attachmentId`.
+  `GET /requests/:protocol/attachments/:attachmentId` (solicitação/Pendência)
+  ou `GET /requests/:protocol/conversation/attachments/:attachmentId`
+  (Conversa). Anexos da Conversa respondem 404 na rota da solicitação.
+- Índice `idx_attachments_conversation_message` atende a listagem por Mensagem.
 - A migration `20261203120000_private_attachment_storage` move os arquivos
   existentes para o diretório privado e normaliza `file_path`. O `up` registra
   o caminho original de cada linha em um manifesto oculto dentro do
@@ -593,7 +611,7 @@ ausência da Conversa é uma inconsistência, não um estado válido.
 | `conversation_id`    | BIGINT      | Sim         | FK `request_conversations` (CASCADE)                             | Conversa             |
 | `author_user_id`     | INTEGER     | Sim         | FK `users` (RESTRICT)                                            | Autor da Mensagem    |
 | `author_kind`        | ENUM        | Sim         | `responsible`/`requester`/`system`                               | Lado do autor        |
-| `content`            | TEXT        | Sim         | CHECK 1..2000 (após `btrim`)                                     | Texto simples        |
+| `content`            | TEXT        | Sim         | CHECK 0..2000 (após `btrim`)                                     | Texto simples        |
 | `created_at`         | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`                                      | Criação              |
 | `edited_at`          | TIMESTAMPTZ | Não         | NULL permitido                                                   | Última edição        |
 | `deleted_at`         | TIMESTAMPTZ | Não         | NULL permitido                                                   | Remoção lógica       |
@@ -621,8 +639,10 @@ ausência da Conversa é uma inconsistência, não um estado válido.
 - A janela de 15 minutos conta de `created_at` e é comparada no PostgreSQL com
   `now()`, não com o relógio da aplicação; a moderação do
   Responsável/Administrador não tem janela e vale no Status terminal.
-- `conversation_message_references`, anexos e seus limites entram nas issues
-  #249 e #250.
+- `content` vazio representa Mensagem só de anexo; a aplicação exige ao menos
+  um anexo ativo nesse caso. Anexos vinculados por
+  `attachments.conversation_message_id` entram na issue #249.
+- `conversation_message_references` entra na issue #250.
 
 ## Protocolo
 

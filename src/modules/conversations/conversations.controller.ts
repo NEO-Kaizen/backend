@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { permissionActorFromRequest } from "../../shared/access/requestAccess.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
+import { conversationFilesFromRequest } from "../../shared/middleware/upload.ts";
 import { formatZodIssues } from "../../shared/validation/zodErrors.ts";
 import {
   conversationMessageParamsSchema,
@@ -54,7 +55,8 @@ export async function createConversationMessage(req: Request, res: Response): Pr
 
   const message = await service.createConversationMessage(
     protocol,
-    body.data.content,
+    body.data.content ?? null,
+    conversationFilesFromRequest(req),
     permissionActorFromRequest(req),
     req.ip,
   );
@@ -90,6 +92,8 @@ export async function updateConversationMessage(req: Request, res: Response): Pr
     protocol,
     messageId,
     body.data.content,
+    body.data.removeAttachmentIds ?? [],
+    conversationFilesFromRequest(req),
     permissionActorFromRequest(req),
     req.ip,
   );
