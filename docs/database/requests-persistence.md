@@ -39,7 +39,9 @@ O domínio de solicitações é composto por estas tabelas:
 - `request_internal_notes`: observações internas imutáveis;
 - `request_internal_note_read_states`: checkpoint de leitura por usuário;
 - `request_conversations`: cabeçalho 1:1 da Conversa (estado da resposta);
-- `conversation_messages`: Mensagens da Conversa.
+- `conversation_messages`: Mensagens da Conversa;
+- `conversation_message_references`: Referências `#` de cada Mensagem (campo,
+  anexo ou Pendência).
 
 Tabelas fora deste domínio: `profiles`, `users`, `audit_history`,
 `prioritization_evaluations`, `criteria`, `system_themes` e `system_settings`.
@@ -74,6 +76,7 @@ erDiagram
     REQUESTS ||--o| REQUEST_CONVERSATIONS : has
     REQUEST_CONVERSATIONS ||--o{ CONVERSATION_MESSAGES : contains
     USERS ||--o{ CONVERSATION_MESSAGES : authors
+    CONVERSATION_MESSAGES ||--o{ CONVERSATION_MESSAGE_REFERENCES : references
 ```
 
 `PK` = Primary Key; `FK` = Foreign Key; `UK` = Unique Key.
@@ -663,8 +666,9 @@ ausência da Conversa é uma inconsistência, não um estado válido.
 
 - UK `uk_conversation_message_references_target` (`message_id`,
   `reference_type`, `target_id`) impede a Referência duplicada na mesma
-  Mensagem; `idx_conversation_message_references_lookup` atende a consulta por
-  alvo.
+  Mensagem. O índice por alvo não existe porque a leitura atual busca por
+  `message_id` (atendido pelo prefixo da UK); uma consulta por alvo, se surgir na
+  Auditoria (#262), pode criar o índice próprio.
 - A tabela guarda apenas a identidade (`reference_type` + `target_id`), sem nome
   nem valor: a projeção resolve o valor atual no catálogo do acompanhamento. O
   alvo removido continua vinculado e vira “Indisponível” na leitura.

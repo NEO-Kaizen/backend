@@ -148,8 +148,10 @@ As chaves e a matriz estão em [`../rbac.md`](../rbac.md). Em resumo:
 ## Referências
 
 - O `#` referencia apenas detalhes visíveis ao Solicitante no acompanhamento:
-  protocolo, status público, categoria, demanda, descrição, problema, resultado
-  esperado, justificativa, impactos, agendamento, anexos e Pendências.
+  protocolo, Status público, agendamento, os campos do formulário de abertura
+  (identificação do Solicitante, demanda, operacional e complementar), anexos e
+  Pendências. O conjunto de campos é o mesmo `FIELD_KEYS` usado nas Pendências;
+  o catálogo deriva do DTO de tracking autenticado.
 - O catálogo exato acompanha o DTO de tracking; o Responsável usa o mesmo
   conjunto. Dados internos (triagem, priorização, Notas internas) ficam fora.
 - Cada Mensagem aceita até 20 Referências; a identidade do alvo é validada
