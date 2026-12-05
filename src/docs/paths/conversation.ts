@@ -1,6 +1,8 @@
 import { protocolParam } from "../components/parameters.ts";
 import { error, json } from "../components/responses.ts";
 
+const binaryAttachment = { schema: { type: "string", format: "binary" } };
+
 const messageIdParam = {
   name: "messageId",
   in: "path",
@@ -266,9 +268,37 @@ export default {
       parameters: [protocolParam, conversationAttachmentIdParam],
       responses: {
         "200": {
-          description: "Binário do anexo.",
+          description:
+            "Conteúdo binário do anexo. O `Content-Type` é o MIME persistido da " +
+            "allowlist e `Content-Disposition` usa o nome original.",
+          headers: {
+            "Content-Disposition": {
+              description: 'Sempre `attachment; filename="..."`.',
+              schema: { type: "string" },
+            },
+            "Cache-Control": { schema: { type: "string", example: "private, no-store" } },
+            "X-Content-Type-Options": { schema: { type: "string", example: "nosniff" } },
+          },
           content: {
-            "application/octet-stream": { schema: { type: "string", format: "binary" } },
+            "application/pdf": binaryAttachment,
+            "application/msword": binaryAttachment,
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+              binaryAttachment,
+            "application/vnd.oasis.opendocument.text": binaryAttachment,
+            "application/rtf": binaryAttachment,
+            "text/rtf": binaryAttachment,
+            "application/vnd.ms-excel": binaryAttachment,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": binaryAttachment,
+            "text/csv": binaryAttachment,
+            "application/csv": binaryAttachment,
+            "application/vnd.oasis.opendocument.spreadsheet": binaryAttachment,
+            "application/vnd.ms-powerpoint": binaryAttachment,
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation":
+              binaryAttachment,
+            "image/png": binaryAttachment,
+            "image/jpeg": binaryAttachment,
+            "image/webp": binaryAttachment,
+            "image/gif": binaryAttachment,
           },
         },
         "400": error("Protocolo ou identificador de anexo inválido."),

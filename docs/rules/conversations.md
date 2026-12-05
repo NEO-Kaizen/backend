@@ -128,10 +128,13 @@ As chaves e a matriz estão em [`../rbac.md`](../rbac.md). Em resumo:
   anexos de Pendências; os anexos da Conversa ficam na Conversa. O `#` lista
   todos, com o rótulo da origem.
 - O upload da Mensagem é `multipart/form-data` com `content` e até 5
-  `attachments`; a Mensagem pode ser só texto, só anexo ou ambos. Na edição, o
-  `PATCH` aceita `content`, novos `attachments` e `removeAttachmentIds`; anexo
-  removido ou substituído mantém a linha e os bytes no armazenamento privado,
-  mas sai da Conversa e do limite global.
+  `attachments`; a Mensagem pode ser só texto, só anexo ou ambos. `content`
+  vazio com anexos equivale a omitir o texto. Na edição, o `PATCH` aceita
+  `content`, novos `attachments` e `removeAttachmentIds`; anexo removido ou
+  substituído mantém a linha e os bytes no armazenamento privado, mas sai da
+  Conversa e do limite global.
+- A allowlist valida extensão, MIME e assinatura do conteúdo. Formatos legados
+  podem conter macro; o sistema não executa nem serve o arquivo inline.
 - O download passa por
   `GET /requests/:protocol/conversation/attachments/:attachmentId`, com a mesma
   audiência da leitura: sessão interna com `conversation:read`/custódia ou o

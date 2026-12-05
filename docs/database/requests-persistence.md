@@ -418,6 +418,14 @@ Metadados dos anexos derivados no servidor.
 - `removed_at` marca o anexo substituído ou de Mensagem removida. A linha e os
   bytes permanecem no armazenamento privado para a Auditoria (#262), mas o
   anexo sai da Conversa, das listagens públicas e do limite global.
+- A aplicação valida a assinatura do conteúdo além de extensão + MIME: PDF,
+  PNG, JPEG, GIF e WEBP pela assinatura do formato; OOXML/ODF pelo container
+  ZIP; DOC/XLS/PPT pelo container OLE2; RTF pelo cabeçalho e CSV como texto
+  UTF-8 sem NUL. Um arquivo renomeado não atravessa a allowlist.
+- O `down` da migration `20261205150000_add_conversation_message_attachments`
+  é fail-closed, alinhado ao ADR 0008: se houver anexo de Mensagem ou Mensagem
+  só-anexo, recusa o rollback e orienta exportar/remover os dados antes; não
+  apaga linhas, bytes nem Auditoria automaticamente.
 - `file_path` é uma chave relativa a `ATTACHMENT_DIR` (default
   `UPLOAD_DIR/private`), nunca uma URL pública. A rota estática `/uploads`
   serve apenas `portal/` e `avatars/`; o binário só sai pela rota autorizada

@@ -8070,9 +8070,45 @@
         ],
         "responses": {
           "200": {
-            "description": "Binário do anexo.",
+            "description": "Conteúdo binário do anexo. O `Content-Type` é o MIME persistido da allowlist e `Content-Disposition` usa o nome original.",
+            "headers": {
+              "Content-Disposition": {
+                "description": "Sempre `attachment; filename=\"...\"`.",
+                "schema": { "type": "string" }
+              },
+              "Cache-Control": { "schema": { "type": "string", "example": "private, no-store" } },
+              "X-Content-Type-Options": { "schema": { "type": "string", "example": "nosniff" } }
+            },
             "content": {
-              "application/octet-stream": { "schema": { "type": "string", "format": "binary" } }
+              "application/pdf": { "schema": { "type": "string", "format": "binary" } },
+              "application/msword": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": { "type": "string", "format": "binary" }
+              },
+              "application/vnd.oasis.opendocument.text": {
+                "schema": { "type": "string", "format": "binary" }
+              },
+              "application/rtf": { "schema": { "type": "string", "format": "binary" } },
+              "text/rtf": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.ms-excel": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": { "type": "string", "format": "binary" }
+              },
+              "text/csv": { "schema": { "type": "string", "format": "binary" } },
+              "application/csv": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.oasis.opendocument.spreadsheet": {
+                "schema": { "type": "string", "format": "binary" }
+              },
+              "application/vnd.ms-powerpoint": {
+                "schema": { "type": "string", "format": "binary" }
+              },
+              "application/vnd.openxmlformats-officedocument.presentationml.presentation": {
+                "schema": { "type": "string", "format": "binary" }
+              },
+              "image/png": { "schema": { "type": "string", "format": "binary" } },
+              "image/jpeg": { "schema": { "type": "string", "format": "binary" } },
+              "image/webp": { "schema": { "type": "string", "format": "binary" } },
+              "image/gif": { "schema": { "type": "string", "format": "binary" } }
             }
           },
           "400": {
