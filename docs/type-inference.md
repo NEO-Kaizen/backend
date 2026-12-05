@@ -366,7 +366,7 @@ export interface ConversationMessageReferenceRow {
 
 ### [src/modules/conversations/conversations.schema.ts](../src/modules/conversations/conversations.schema.ts)
 
-#### L173 — alias ListConversationQuery
+#### L177 — alias ListConversationQuery
 
 ```ts
 export type ListConversationQuery = z.infer<typeof listConversationQuerySchema>;
@@ -5765,14 +5765,14 @@ interface GroupedIssues {
 - L99 — variável: `conversationReferencesSchema`
 - L102 — parâmetro: `ctx`
 - L102 — parâmetro: `value`
-- L114 — variável: `references`
-- L123 — variável: `createConversationMessageSchema`
-- L135 — variável: `removeAttachmentIdsSchema`
-- L138 — parâmetro: `ctx`
-- L138 — parâmetro: `value`
-- L150 — variável: `ids`
-- L159 — variável: `updateConversationMessageSchema`
-- L167 — variável: `updateConversationResponseSchema`
+- L115 — variável: `references`
+- L127 — variável: `createConversationMessageSchema`
+- L139 — variável: `removeAttachmentIdsSchema`
+- L142 — parâmetro: `ctx`
+- L142 — parâmetro: `value`
+- L154 — variável: `ids`
+- L163 — variável: `updateConversationMessageSchema`
+- L171 — variável: `updateConversationResponseSchema`
 
 ### [src/modules/conversations/conversations.service.ts](../src/modules/conversations/conversations.service.ts)
 

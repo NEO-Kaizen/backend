@@ -97,23 +97,27 @@ const conversationReferencesArraySchema = z
  * campo de texto (`[{"type":"field","targetId":"demand.category"}]`).
  */
 const conversationReferencesSchema = z
-  .union([conversationReferencesArraySchema, z.string()])
+  .unknown()
   .optional()
   .transform((value, ctx): z.infer<typeof conversationReferencesArraySchema> | undefined => {
     if (value === undefined) return undefined;
-    if (Array.isArray(value)) return value;
 
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(value);
-    } catch {
-      ctx.addIssue({ code: "custom", message: "Referências inválidas." });
-      return z.NEVER;
+    let parsed: unknown = value;
+    if (typeof value === "string") {
+      try {
+        parsed = JSON.parse(value);
+      } catch {
+        ctx.addIssue({ code: "custom", message: "Referências inválidas." });
+        return z.NEVER;
+      }
     }
 
     const references = conversationReferencesArraySchema.safeParse(parsed);
     if (!references.success) {
-      ctx.addIssue({ code: "custom", message: "Referências inválidas." });
+      ctx.addIssue({
+        code: "custom",
+        message: references.error.issues[0]?.message ?? "Referências inválidas.",
+      });
       return z.NEVER;
     }
 
