@@ -590,10 +590,11 @@ export interface SchedulePreferenceRow {
 
 export async function findInternalRequestByProtocol(
   protocol: string,
+  source: Knex | Knex.Transaction = db,
 ): Promise<InternalRequestRow | null> {
-  const hasMapping = await db.schema.hasColumn("requests", "mapping_professional_id");
+  const hasMapping = await source.schema.hasColumn("requests", "mapping_professional_id");
 
-  let query = db("requests")
+  let query = source("requests")
     .where({ "requests.protocol": protocol })
     .leftJoin("requesters", "requesters.requester_id", "requests.requester_id")
     .leftJoin("categories", "categories.category_id", "requests.category_id")
@@ -633,7 +634,7 @@ export async function findInternalRequestByProtocol(
     "requests.requester_user_id",
     "requests.status_id",
     "requests.closure_ref",
-    hasHistoricalTriage(db),
+    hasHistoricalTriage(source),
     "requests.reopen_ref",
 
     "requests.protocol",
@@ -677,7 +678,7 @@ export async function findInternalRequestByProtocol(
     "requests.updated_at",
     "categories.name as category",
     "statuses.name as status",
-    db.raw(
+    source.raw(
       "CASE WHEN statuses.is_public = TRUE THEN statuses.name ELSE COALESCE(public_status.name, (SELECT fallback.name FROM statuses AS fallback WHERE fallback.status_id = 1)) END as public_status",
     ),
     "priorities.level as priority",
@@ -700,10 +701,10 @@ export async function findInternalRequestByProtocol(
         "mapping_user.email as mapping_email",
       ]
     : [
-        db.raw("NULL::uuid as mapping_professional_id"),
-        db.raw("NULL::int as mapping_user_id"),
-        db.raw("NULL::text as mapping_name"),
-        db.raw("NULL::text as mapping_email"),
+        source.raw("NULL::uuid as mapping_professional_id"),
+        source.raw("NULL::int as mapping_user_id"),
+        source.raw("NULL::text as mapping_name"),
+        source.raw("NULL::text as mapping_email"),
       ];
 
   const request: InternalRequestRow | undefined = await query
@@ -715,10 +716,11 @@ export async function findInternalRequestByProtocol(
 
 export async function findAttachmentsByRequestId(
   requestId: string,
+  source: Knex | Knex.Transaction = db,
 ): Promise<RequestAttachmentRow[]> {
   // Somente origens `request` e `pending_item`. Anexos de Mensagem da Conversa
   // ficam na própria Conversa, inclusive os removidos.
-  const rows: RequestAttachmentRow[] = await db("attachments")
+  const rows: RequestAttachmentRow[] = await source("attachments")
     .where({ request_id: requestId })
     .whereNull("conversation_message_id")
     .whereNull("removed_at")

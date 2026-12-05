@@ -256,31 +256,6 @@ export async function softDeleteConversationMessage(
   return message;
 }
 
-/**
- * Anexos visíveis no acompanhamento: origem `request` ou `pending_item`, sem
- * vínculo com Mensagem e sem marca de remoção. É o mesmo recorte do catálogo
- * de Referências.
- */
-export async function listReferenceAttachments(
-  requestId: string,
-  source: ConversationDbSource = db,
-): Promise<
-  Array<{
-    attachment_id: string;
-    pending_item_id: string | null;
-    file_name: string;
-    content_type: string;
-    size_bytes: string;
-  }>
-> {
-  return source("attachments")
-    .where({ request_id: requestId })
-    .whereNull("conversation_message_id")
-    .whereNull("removed_at")
-    .select("attachment_id", "pending_item_id", "file_name", "content_type", "size_bytes")
-    .orderBy("uploaded_at", "asc");
-}
-
 export async function insertConversationMessageReferences(
   trx: Knex.Transaction,
   messageId: string,

@@ -17,8 +17,6 @@ import { AppError } from "../../shared/errors/AppError.ts";
 import { removeFiles, saveFiles } from "../../shared/storage/fileStorage.ts";
 import { conversationAttachmentDownloadUrl } from "../../shared/utils/attachmentUrl.ts";
 import { normalizeIsoDate } from "../../shared/utils/date.ts";
-import { lockRequestForWrite } from "../requests/requests.repository.ts";
-import type { InternalRequestRow } from "../../shared/types/requests.ts";
 import type {
   ConversationAttachmentDTO,
   ConversationMessageDTO,
@@ -36,7 +34,11 @@ import {
   removeConversationAttachments,
 } from "../attachments/attachments.repository.ts";
 import { findPendingItemsByRequestId } from "../pendingItems/pendingItems.repository.ts";
-import { findInternalRequestByProtocol } from "../requests/requests.repository.ts";
+import {
+  findAttachmentsByRequestId,
+  findInternalRequestByProtocol,
+  lockRequestForWrite,
+} from "../requests/requests.repository.ts";
 import * as repository from "./conversations.repository.ts";
 import {
   assertReferencesInCatalog,
@@ -332,17 +334,15 @@ export function assertConversationMessageMutable(
 async function conversationReferenceCatalog(
   context: repository.ConversationContextRow,
   source: repository.ConversationDbSource = db,
-  requestRow?: InternalRequestRow,
 ): Promise<ConversationReferenceDTO[]> {
-  const request = requestRow ?? (await findInternalRequestByProtocol(context.protocol));
+  // A mesma conexão da transação não executa queries concorrentes; a leitura
+  // com `trx` revalida a solicitação que pode ter mudado antes do lock.
+  const request = await findInternalRequestByProtocol(context.protocol, source);
+  const attachments = await findAttachmentsByRequestId(context.request_id, source);
+  const pendencies = await findPendingItemsByRequestId(context.request_id, source);
   if (!request) {
     throw new AppError("Solicitação não encontrada", 404, "request_not_found");
   }
-
-  const [attachments, pendencies] = await Promise.all([
-    repository.listReferenceAttachments(context.request_id, source),
-    findPendingItemsByRequestId(context.request_id, source),
-  ]);
 
   return buildReferenceCatalog({
     protocol: context.protocol,
@@ -470,17 +470,9 @@ export async function createConversationMessage(
 
   assertMessageAllowed(context, actor);
 
-  const requestRow = await findInternalRequestByProtocol(context.protocol);
-  if (!requestRow) {
-    throw new AppError("Solicitação não encontrada", 404, "request_not_found");
-  }
-
   // Falha cedo, antes de gravar bytes; a validação é repetida na transação.
   if (referenceInput.length > 0) {
-    assertReferencesInCatalog(
-      referenceInput,
-      await conversationReferenceCatalog(context, db, requestRow),
-    );
+    assertReferencesInCatalog(referenceInput, await conversationReferenceCatalog(context));
   }
 
   // Bytes só entram depois da validação; falha no banco remove o que foi salvo.
@@ -525,7 +517,7 @@ export async function createConversationMessage(
         if (referenceInput.length > 0) {
           assertReferencesInCatalog(
             referenceInput,
-            await conversationReferenceCatalog(reloaded, trx, requestRow),
+            await conversationReferenceCatalog(reloaded, trx),
           );
           await repository.insertConversationMessageReferences(
             trx,
@@ -561,7 +553,7 @@ export async function createConversationMessage(
     const [attachments, referenceRows, referenceCatalog] = await Promise.all([
       listConversationAttachments(messageIds),
       repository.listConversationMessageReferences(messageIds),
-      conversationReferenceCatalog(context, db, requestRow),
+      conversationReferenceCatalog(context),
     ]);
     return toMessage(created, attachments, referenceRows, referenceCatalog, protocol);
   } catch (error) {
@@ -750,16 +742,8 @@ export async function updateConversationMessage(
   const message = await findMessageInConversation(context, messageId);
   assertAuthorCanEditMessage(context, actor, message);
 
-  const requestRow = await findInternalRequestByProtocol(context.protocol);
-  if (!requestRow) {
-    throw new AppError("Solicitação não encontrada", 404, "request_not_found");
-  }
-
   if (referenceInput !== undefined && referenceInput.length > 0) {
-    assertReferencesInCatalog(
-      referenceInput,
-      await conversationReferenceCatalog(context, db, requestRow),
-    );
+    assertReferencesInCatalog(referenceInput, await conversationReferenceCatalog(context));
   }
 
   const saved = files.length > 0 ? await saveFiles(files) : [];
@@ -852,7 +836,7 @@ export async function updateConversationMessage(
         if (referenceInput !== undefined) {
           assertReferencesInCatalog(
             referenceInput,
-            await conversationReferenceCatalog(reloaded, trx, requestRow),
+            await conversationReferenceCatalog(reloaded, trx),
           );
           await repository.replaceConversationMessageReferences(trx, messageId, referenceInput);
         }
@@ -884,7 +868,7 @@ export async function updateConversationMessage(
     const [attachments, referenceRows, referenceCatalog] = await Promise.all([
       listConversationAttachments(messageIds),
       repository.listConversationMessageReferences(messageIds),
-      conversationReferenceCatalog(context, db, requestRow),
+      conversationReferenceCatalog(context),
     ]);
     return toMessage(updated, attachments, referenceRows, referenceCatalog, protocol);
   } catch (error) {
