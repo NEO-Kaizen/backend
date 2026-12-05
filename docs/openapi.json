@@ -2029,13 +2029,14 @@
       },
       "ConversationMessage": {
         "type": "object",
-        "description": "Mensagem de um participante ou marcador de sistema da própria Conversa (liberação/bloqueio da resposta), exibido na mesma timeline.",
-        "required": ["id", "content", "author", "createdAt"],
+        "description": "Mensagem de um participante ou marcador de sistema da própria Conversa (liberação/bloqueio da resposta), exibido na mesma timeline. Mensagem removida aparece como tombstone: `content` nulo, `deletedAt`/`deletedBy` preenchidos e nenhum conteúdo original devolvido.",
+        "required": ["id", "content", "author", "createdAt", "editedAt", "deletedAt", "deletedBy"],
         "properties": {
           "id": { "type": "string", "example": "12" },
           "content": {
             "type": "string",
-            "description": "Texto simples, com quebras de linha; sem Markdown.",
+            "nullable": true,
+            "description": "Texto simples, com quebras de linha; sem Markdown. `null` quando a Mensagem foi removida (o original fica na Auditoria).",
             "example": "Bom dia! Podemos agendar o mapeamento?"
           },
           "author": { "$ref": "#/components/schemas/ConversationAuthor" },
@@ -2043,6 +2044,25 @@
             "type": "string",
             "format": "date-time",
             "example": "2026-12-03T14:00:00.000Z"
+          },
+          "editedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Momento da última edição; `null` quando nunca foi editada.",
+            "example": null
+          },
+          "deletedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Momento da remoção lógica; `null` enquanto a Mensagem está visível.",
+            "example": null
+          },
+          "deletedBy": {
+            "allOf": [{ "$ref": "#/components/schemas/ConversationAuthor" }],
+            "nullable": true,
+            "description": "Quem removeu a Mensagem (autor ou moderador); `null` enquanto a Mensagem está visível."
           }
         }
       },
@@ -2117,6 +2137,20 @@
             "maxLength": 2000,
             "description": "Texto simples, não vazio, com até 2.000 caracteres. Espaços nas bordas são removidos antes da validação (whitespace-only é recusado).",
             "example": "Bom dia! Podemos agendar o mapeamento?"
+          }
+        }
+      },
+      "UpdateConversationMessageRequest": {
+        "type": "object",
+        "required": ["content"],
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Novo texto simples, não vazio, com até 2.000 caracteres. Espaços nas bordas são removidos antes da validação.",
+            "example": "Bom dia! Podemos reagendar o mapeamento?"
           }
         }
       },
@@ -7586,7 +7620,7 @@
       "get": {
         "tags": ["Conversa"],
         "summary": "Ler o estado e o histórico da Conversa",
-        "description": "Devolve o estado da resposta e o histórico paginado, com Mensagens e marcadores de sistema (`author.kind = system`) de liberação/bloqueio, cada um com autor e momento. Leitura interna exige `conversation:read` sob a Custódia do Responsável da fase ativa; o Solicitante autenticado lê a própria Conversa por `request:track`. Antes da designação do Responsável, `awaitingResponsible` é `true` e ninguém envia.",
+        "description": "Devolve o estado da resposta e o histórico paginado, com Mensagens e marcadores de sistema (`author.kind = system`) de liberação/bloqueio, cada um com autor e momento. Mensagem editada traz `editedAt`; Mensagem removida aparece como tombstone, com `content` nulo e `deletedAt`/`deletedBy` preenchidos. Leitura interna exige `conversation:read` sob a Custódia do Responsável da fase ativa; o Solicitante autenticado lê a própria Conversa por `request:track`. Antes da designação do Responsável, `awaitingResponsible` é `true` e ninguém envia.",
         "operationId": "getConversation",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -7772,6 +7806,142 @@
           },
           "409": {
             "description": "Conversa aguardando Responsável, solicitação terminal ou resposta bloqueada.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/conversation/messages/{messageId}": {
+      "patch": {
+        "tags": ["Conversa"],
+        "summary": "Editar a própria Mensagem da Conversa",
+        "description": "O autor edita o texto da própria Mensagem em até 15 minutos do envio. Exige a Conversa ativa: no Status terminal a edição é recusada, e o Solicitante também é recusado com a resposta bloqueada. A operação grava `conversation_message.edit` na mesma transação, com o snapshot anterior e o novo; a Mensagem passa a exibir `editedAt` (marcador “editada”). Marcadores de sistema não são editáveis.",
+        "operationId": "updateConversationMessage",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "description": "Identificador da Mensagem da Conversa.",
+            "schema": { "type": "string", "pattern": "^[1-9]\\d*$", "example": "12" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpdateConversationMessageRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Mensagem atualizada.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ConversationMessage" }
+              }
+            }
+          },
+          "400": {
+            "description": "Payload inválido ou identificador de Mensagem inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `conversation:write` nem `conversation:reply`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Solicitação ou Mensagem não encontrada, ou fora da autoria/Custódia.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Conversa aguardando Responsável, terminal, resposta bloqueada, Mensagem removida, marcador de sistema ou janela de 15 minutos encerrada.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["Conversa"],
+        "summary": "Excluir uma Mensagem da Conversa",
+        "description": "O autor exclui a própria Mensagem em até 15 minutos; o Responsável da fase ativa ou o Administrador/Admin Root com `conversation:write` modera qualquer Mensagem, a qualquer tempo, inclusive no Status terminal e com a resposta bloqueada. A exclusão é lógica: a Mensagem vira tombstone (`content` nulo, `deletedAt` e `deletedBy` preenchidos) e o original fica na Auditoria. A ação grava `conversation_message.delete` (autor) ou `conversation_message.moderate` (moderação) na mesma transação. Marcadores de sistema não são removíveis.",
+        "operationId": "deleteConversationMessage",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "description": "Identificador da Mensagem da Conversa.",
+            "schema": { "type": "string", "pattern": "^[1-9]\\d*$", "example": "12" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Mensagem removida (tombstone).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ConversationMessage" }
+              }
+            }
+          },
+          "400": {
+            "description": "Identificador de Mensagem inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `conversation:write` nem `conversation:reply`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Solicitação ou Mensagem não encontrada, ou fora da autoria/Custódia.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Conversa aguardando Responsável, terminal sem moderação, resposta bloqueada para o autor, Mensagem já removida, marcador de sistema ou janela de 15 minutos encerrada.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

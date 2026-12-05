@@ -26,6 +26,11 @@ const TERMINAL_CONVERSATION_MESSAGE =
   "A Conversa está somente leitura porque a solicitação foi encerrada.";
 const RESPONSE_LOCKED_MESSAGE =
   "A resposta da Conversa está bloqueada pelo Responsável da fase ativa.";
+const MESSAGE_EDIT_WINDOW_MS = 15 * 60 * 1000;
+const MESSAGE_EDIT_WINDOW_EXPIRED =
+  "A Mensagem só pode ser editada ou excluída pelo autor em até 15 minutos após o envio.";
+const MESSAGE_DELETED = "A Mensagem da Conversa foi removida.";
+const MESSAGE_NOT_FOUND = "Mensagem da Conversa não encontrada.";
 
 /**
  * Identificador do usuário do Responsável da fase ativa.
@@ -83,6 +88,18 @@ function canWrite(context: repository.ConversationContextRow, actor: PermissionA
     return false;
   }
   return hasAnyResponsibleCustody(actor, "conversation:write", [responsavelId]);
+}
+
+/**
+ * Moderação é a exceção de escrita no Status terminal: o Responsável corrente
+ * remove qualquer Mensagem, inclusive fora da janela do autor. O Administrador
+ * com `conversation:write` em `all` mantém o override mesmo sem designação.
+ */
+function canModerate(context: repository.ConversationContextRow, actor: PermissionActor): boolean {
+  if (custodyFor(actor, "conversation:write") === "all") {
+    return true;
+  }
+  return hasDesignatedResponsible(context) && canWrite(context, actor);
 }
 
 /**
@@ -193,9 +210,11 @@ function toMessage(row: repository.ConversationMessageRow): ConversationMessageD
     throw new AppError("Data da Mensagem da Conversa inválida.", 500);
   }
 
+  const deletedAt = normalizeIsoDate(row.deleted_at);
+
   return {
     id: String(row.message_id),
-    content: row.content,
+    content: deletedAt ? null : row.content,
     author: {
       id: String(row.author_user_id),
       name: row.author_name,
@@ -203,6 +222,17 @@ function toMessage(row: repository.ConversationMessageRow): ConversationMessageD
       kind: row.author_kind,
     },
     createdAt,
+    editedAt: normalizeIsoDate(row.edited_at),
+    deletedAt,
+    deletedBy:
+      deletedAt && row.deleted_by_user_id !== null && row.deleted_by_kind !== null
+        ? {
+            id: String(row.deleted_by_user_id),
+            name: row.deleted_by_name ?? "",
+            avatarUrl: row.deleted_by_avatar_url,
+            kind: row.deleted_by_kind,
+          }
+        : null,
   };
 }
 
@@ -254,17 +284,24 @@ export async function getConversation(
   };
 }
 
-function messageSnapshot(
-  message: repository.ConversationMessageRow,
-  actor: PermissionActor,
-): string {
+function messageSnapshot(message: repository.ConversationMessageRow): string {
   return JSON.stringify({
     messageId: String(message.message_id),
-    author: { id: String(actor.id), kind: message.author_kind },
+    author: { id: String(message.author_user_id), kind: message.author_kind },
     text: message.content,
     attachments: [],
     references: [],
   });
+}
+
+function messageChangeOrigin(
+  context: repository.ConversationContextRow,
+  actor: PermissionActor,
+): "requester" | "admin" | "internal" {
+  if (isRequester(actor, context)) {
+    return "requester";
+  }
+  return hasAdministrativeAuditOrigin(actor.permissions) ? "admin" : "internal";
 }
 
 export async function createConversationMessage(
@@ -326,7 +363,7 @@ export async function createConversationMessage(
       actionType: "conversation_message.create",
       userId: actor.id,
       previousValue: null,
-      newValue: messageSnapshot(message, actor),
+      newValue: messageSnapshot(message),
       note: "Mensagem da Conversa criada",
       ipAddress,
       changeOrigin:
@@ -341,6 +378,264 @@ export async function createConversationMessage(
   });
 
   return toMessage(created);
+}
+
+async function findMessageInConversation(
+  context: repository.ConversationContextRow,
+  messageId: string,
+  source?: Parameters<typeof repository.findConversationMessage>[1],
+): Promise<repository.ConversationMessageRow> {
+  const message = await repository.findConversationMessage(messageId, source);
+  if (!message || message.conversation_id !== context.conversation_id) {
+    throw new AppError(MESSAGE_NOT_FOUND, 404, "conversation_message_not_found");
+  }
+  return message;
+}
+
+function isMessageEditWindowOpen(message: repository.ConversationMessageRow): boolean {
+  const createdAt = new Date(message.created_at).getTime();
+  return Number.isFinite(createdAt) && Date.now() - createdAt <= MESSAGE_EDIT_WINDOW_MS;
+}
+
+function assertMessageEditWindow(message: repository.ConversationMessageRow): void {
+  if (!isMessageEditWindowOpen(message)) {
+    throw new AppError(
+      MESSAGE_EDIT_WINDOW_EXPIRED,
+      409,
+      "conversation_message_edit_window_expired",
+    );
+  }
+}
+
+function messageNotFoundError(): AppError {
+  return new AppError(MESSAGE_NOT_FOUND, 404, "conversation_message_not_found");
+}
+
+/**
+ * Motivo pelo qual o autor não pode editar/excluir agora, ou `null` quando a
+ * Conversa está ativa e o autor tem a custódia/posse da operação.
+ */
+function authorMutationBlock(
+  context: repository.ConversationContextRow,
+  actor: PermissionActor,
+  authorKind: repository.ConversationMessageRow["author_kind"],
+): AppError | null {
+  if (context.status_is_terminal) {
+    return new AppError(TERMINAL_CONVERSATION_MESSAGE, 409, "conversation_read_only");
+  }
+
+  if (!hasDesignatedResponsible(context)) {
+    if (
+      custodyFor(actor, "conversation:write") === "all" ||
+      (authorKind === "requester" && canReply(context, actor))
+    ) {
+      return new AppError(AWAITING_RESPONSIBLE_MESSAGE, 409, "conversation_awaiting_responsible");
+    }
+    return messageNotFoundError();
+  }
+
+  if (authorKind === "requester") {
+    if (!canReply(context, actor)) {
+      return messageNotFoundError();
+    }
+    return context.response_locked
+      ? new AppError(RESPONSE_LOCKED_MESSAGE, 409, "conversation_response_locked")
+      : null;
+  }
+
+  return canWrite(context, actor) ? null : messageNotFoundError();
+}
+
+/**
+ * Edição é regra do autor: só ele altera o texto, dentro da janela e com a
+ * Conversa ativa. O bloqueio da resposta impede o Solicitante; o terminal
+ * também impede o autor, mas não a moderação por exclusão.
+ */
+function assertAuthorCanEditMessage(
+  context: repository.ConversationContextRow,
+  actor: PermissionActor,
+  message: repository.ConversationMessageRow,
+): void {
+  assertConversationMessageMutable(message);
+
+  if (message.deleted_at !== null) {
+    throw new AppError(MESSAGE_DELETED, 409, "conversation_message_deleted");
+  }
+
+  if (message.author_user_id !== actor.id) {
+    throw messageNotFoundError();
+  }
+
+  const blocked = authorMutationBlock(context, actor, message.author_kind);
+  if (blocked) {
+    throw blocked;
+  }
+
+  assertMessageEditWindow(message);
+}
+
+type MessageDeletionMode = "delete" | "moderate";
+
+/**
+ * Decide entre a exclusão do autor (janela + Conversa ativa) e a moderação
+ * (Responsável/Administrador, sem janela e inclusive no terminal). O autor
+ * tem prioridade; quando a janela fecha, ele só consegue remover como
+ * moderador, se tiver `conversation:write`.
+ */
+function resolveMessageDeletionMode(
+  context: repository.ConversationContextRow,
+  actor: PermissionActor,
+  message: repository.ConversationMessageRow,
+): MessageDeletionMode {
+  assertConversationMessageMutable(message);
+
+  if (message.deleted_at !== null) {
+    throw new AppError(MESSAGE_DELETED, 409, "conversation_message_deleted");
+  }
+
+  if (message.author_user_id === actor.id) {
+    const blocked = authorMutationBlock(context, actor, message.author_kind);
+
+    if (!blocked && isMessageEditWindowOpen(message)) {
+      return "delete";
+    }
+
+    if (canModerate(context, actor)) {
+      return "moderate";
+    }
+
+    if (blocked) {
+      throw blocked;
+    }
+
+    throw new AppError(
+      MESSAGE_EDIT_WINDOW_EXPIRED,
+      409,
+      "conversation_message_edit_window_expired",
+    );
+  }
+
+  if (canModerate(context, actor)) {
+    return "moderate";
+  }
+
+  throw messageNotFoundError();
+}
+
+export async function updateConversationMessage(
+  protocol: string,
+  messageId: string,
+  content: string,
+  actor: PermissionActor,
+  ipAddress: string | undefined,
+): Promise<ConversationMessageDTO> {
+  const context = await repository.findConversationContext(protocol);
+
+  if (!context) {
+    return denyRequestAccess(protocol, actor.id, ipAddress, "conversation sem solicitação");
+  }
+
+  const message = await findMessageInConversation(context, messageId);
+  assertAuthorCanEditMessage(context, actor, message);
+
+  const updated = await db.transaction(async (trx): Promise<repository.ConversationMessageRow> => {
+    const locked = await lockRequestForWrite(trx, context.request_id);
+    if (!locked) {
+      throw new AppError("Solicitação não encontrada", 404, "request_not_found");
+    }
+
+    const reloaded = await repository.findConversationContext(protocol, trx);
+    if (!reloaded) {
+      throw new AppError("Solicitação não encontrada", 404, "request_not_found");
+    }
+
+    // Revalida dentro da transação: autoria, janela, Status e o gate da
+    // resposta podem ter mudado entre a leitura e o lock da linha.
+    const current = await findMessageInConversation(reloaded, messageId, trx);
+    assertAuthorCanEditMessage(reloaded, actor, current);
+
+    const edited = await repository.updateConversationMessageContent(trx, {
+      messageId,
+      content,
+    });
+
+    await recordAudit(trx, {
+      entityType: "conversation_message",
+      entityId: messageId,
+      actionType: "conversation_message.edit",
+      userId: actor.id,
+      previousValue: messageSnapshot(current),
+      newValue: messageSnapshot(edited),
+      note: "Mensagem da Conversa editada pelo autor",
+      ipAddress,
+      changeOrigin: messageChangeOrigin(reloaded, actor),
+    });
+
+    return edited;
+  });
+
+  return toMessage(updated);
+}
+
+export async function deleteConversationMessage(
+  protocol: string,
+  messageId: string,
+  actor: PermissionActor,
+  ipAddress: string | undefined,
+): Promise<ConversationMessageDTO> {
+  const context = await repository.findConversationContext(protocol);
+
+  if (!context) {
+    return denyRequestAccess(protocol, actor.id, ipAddress, "conversation sem solicitação");
+  }
+
+  const message = await findMessageInConversation(context, messageId);
+  resolveMessageDeletionMode(context, actor, message);
+
+  const deleted = await db.transaction(async (trx): Promise<repository.ConversationMessageRow> => {
+    const locked = await lockRequestForWrite(trx, context.request_id);
+    if (!locked) {
+      throw new AppError("Solicitação não encontrada", 404, "request_not_found");
+    }
+
+    const reloaded = await repository.findConversationContext(protocol, trx);
+    if (!reloaded) {
+      throw new AppError("Solicitação não encontrada", 404, "request_not_found");
+    }
+
+    const current = await findMessageInConversation(reloaded, messageId, trx);
+    const currentMode = resolveMessageDeletionMode(reloaded, actor, current);
+
+    const tombstone = await repository.softDeleteConversationMessage(trx, {
+      messageId,
+      actorUserId: actor.id,
+      actorKind: isRequester(actor, reloaded) ? "requester" : "responsible",
+    });
+
+    await recordAudit(trx, {
+      entityType: "conversation_message",
+      entityId: messageId,
+      actionType:
+        currentMode === "moderate"
+          ? "conversation_message.moderate"
+          : "conversation_message.delete",
+      userId: actor.id,
+      previousValue: messageSnapshot(current),
+      newValue: null,
+      note:
+        currentMode === "moderate"
+          ? "Mensagem da Conversa removida por moderação"
+          : "Mensagem da Conversa excluída pelo autor",
+      ipAddress,
+      changeOrigin: messageChangeOrigin(reloaded, actor),
+    });
+
+    return tombstone;
+  });
+
+  // A decisão de dentro da transação é a que vale; o pré-check só evita abrir
+  // uma transação para um pedido já negado.
+  return toMessage(deleted);
 }
 
 function toState(

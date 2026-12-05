@@ -121,6 +121,7 @@ import {
   ConversationStateResponse,
   UpdateConversationResponseRequest,
   CreateConversationMessageRequest,
+  UpdateConversationMessageRequest,
 } from "./conversation.ts";
 
 import {
@@ -323,6 +324,7 @@ export const schemas = {
   ConversationStateResponse,
   UpdateConversationResponseRequest,
   CreateConversationMessageRequest,
+  UpdateConversationMessageRequest,
 
   // Audit history
   AuditActor,

@@ -80,12 +80,17 @@ As chaves e a matriz estão em [`../rbac.md`](../rbac.md). Em resumo:
 - A Mensagem pode ter só texto, só anexo ou ambos; não pode ser vazia.
 - Cada Mensagem exibe autor, nome de exibição, avatar, momento e os marcadores
   de editada/removida.
-- O autor edita ou exclui as próprias Mensagens em até 15 minutos.
+- O autor edita ou exclui as próprias Mensagens em até 15 minutos, contados da
+  criação; uma edição não reinicia a janela.
 - Edição mostra o marcador “editada” e passa a exibir o texto atual; a versão
   anterior fica na Auditoria.
 - Exclusão é lógica: a Mensagem vira **Mensagem removida**, com autor, momento e
   quem removeu. Texto, anexos e Referências originais ficam na Auditoria; a
   Conversa não devolve esse conteúdo.
+- A exclusão pelo próprio autor grava `conversation_message.delete`; a remoção
+  por moderação grava `conversation_message.moderate`. Se o autor também for
+  moderador, a exclusão dentro da janela e com a Conversa ativa usa a ação de
+  autor; fora da janela ou no terminal, usa a moderação.
 - O Responsável corrente (ou Administrador/Admin Root com `conversation:write`)
   pode remover qualquer Mensagem por moderação, a qualquer tempo, inclusive no
   Status terminal.

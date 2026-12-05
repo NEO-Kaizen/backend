@@ -587,14 +587,18 @@ ausência da Conversa é uma inconsistência, não um estado válido.
 
 ### `conversation_messages`
 
-| Campo             | Tipo        | Obrigatório | Restrição / Default                  | Finalidade        |
-| ----------------- | ----------- | ----------- | ------------------------------------ | ----------------- |
-| `message_id`      | BIGSERIAL   | Sim         | PK                                   | Identificador     |
-| `conversation_id` | BIGINT      | Sim         | FK `request_conversations` (CASCADE) | Conversa          |
-| `author_user_id`  | INTEGER     | Sim         | FK `users` (RESTRICT)                | Autor da Mensagem |
-| `author_kind`     | ENUM        | Sim         | `responsible`/`requester`/`system`   | Lado do autor     |
-| `content`         | TEXT        | Sim         | CHECK 1..2000 (após `btrim`)         | Texto simples     |
-| `created_at`      | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`          | Criação           |
+| Campo                | Tipo        | Obrigatório | Restrição / Default                  | Finalidade           |
+| -------------------- | ----------- | ----------- | ------------------------------------ | -------------------- |
+| `message_id`         | BIGSERIAL   | Sim         | PK                                   | Identificador        |
+| `conversation_id`    | BIGINT      | Sim         | FK `request_conversations` (CASCADE) | Conversa             |
+| `author_user_id`     | INTEGER     | Sim         | FK `users` (RESTRICT)                | Autor da Mensagem    |
+| `author_kind`        | ENUM        | Sim         | `responsible`/`requester`/`system`   | Lado do autor        |
+| `content`            | TEXT        | Sim         | CHECK 1..2000 (após `btrim`)         | Texto simples        |
+| `created_at`         | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`          | Criação              |
+| `edited_at`          | TIMESTAMPTZ | Não         | NULL permitido                       | Última edição        |
+| `deleted_at`         | TIMESTAMPTZ | Não         | NULL permitido                       | Remoção lógica       |
+| `deleted_by_user_id` | INTEGER     | Não         | FK `users` (SET NULL)                | Quem removeu         |
+| `deleted_by_kind`    | ENUM        | Não         | `requester`/`responsible`            | Lado de quem removeu |
 
 - `author_kind = 'system'` identifica o marcador de liberação/bloqueio da
   resposta: `content` é “Resposta liberada”/“Resposta bloqueada”,
@@ -602,9 +606,19 @@ ausência da Conversa é uma inconsistência, não um estado válido.
   timeline paginada e não emite `conversation_message.create`; o evento do gate
   fica em `conversation.unlock`/`conversation.lock`.
 - `idx_conversation_messages_history` (`conversation_id`, `message_id`) atende a
-  paginação por cursor.
-- A edição/exclusão lógica e os anexos entram nas issues #248 e #249; esta
-  migration entrega o núcleo de texto do #246 e os marcadores de sistema do #247.
+  paginação por cursor. `idx_conversation_messages_deleted_at`
+  (`conversation_id`, `deleted_at`) apoia a leitura de tombstones.
+- A edição marca `edited_at` e grava `conversation_message.edit` com o snapshot
+  anterior e o novo. A exclusão lógica preenche `deleted_at`,
+  `deleted_by_user_id` e `deleted_by_kind`; a projeção devolve `content: null`
+  e o marcador, enquanto o texto original fica em `conversation_message.delete`
+  ou `conversation_message.moderate` (ADR 0011). A linha não é apagada.
+- A janela de 15 minutos conta de `created_at`; a moderação do
+  Responsável/Administrador não tem janela e vale no Status terminal. O
+  `deleted_by_kind` registra o lado de quem removeu para exibir o autor/momento
+  do tombstone.
+- `conversation_message_references`, anexos e seus limites entram nas issues
+  #249 e #250.
 
 ## Protocolo
 

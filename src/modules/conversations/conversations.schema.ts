@@ -4,6 +4,11 @@ export const protocolParamsSchema = z.object({
   protocol: z.string().trim().min(1, "Protocolo é obrigatório."),
 });
 
+export const conversationMessageParamsSchema = z.object({
+  protocol: z.string().trim().min(1, "Protocolo é obrigatório."),
+  messageId: z.string().regex(/^[1-9]\d*$/, "Mensagem inválida."),
+});
+
 const cursorPayloadSchema = z.object({
   id: z.string().regex(/^[1-9]\d*$/, "Cursor inválido."),
 });

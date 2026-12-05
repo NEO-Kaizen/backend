@@ -3,6 +3,7 @@ import { permissionActorFromRequest } from "../../shared/access/requestAccess.ts
 import { AppError } from "../../shared/errors/AppError.ts";
 import { formatZodIssues } from "../../shared/validation/zodErrors.ts";
 import {
+  conversationMessageParamsSchema,
   createConversationMessageSchema,
   listConversationQuerySchema,
   protocolParamsSchema,
@@ -16,6 +17,14 @@ function protocolFromRequest(req: Request): string {
     throw new AppError(formatZodIssues(parsed.error, "params"), 400);
   }
   return parsed.data.protocol;
+}
+
+function messageParamsFromRequest(req: Request): { protocol: string; messageId: string } {
+  const parsed = conversationMessageParamsSchema.safeParse(req.params);
+  if (!parsed.success) {
+    throw new AppError(formatZodIssues(parsed.error, "params"), 400);
+  }
+  return parsed.data;
 }
 
 export async function getConversation(req: Request, res: Response): Promise<Response> {
@@ -67,4 +76,35 @@ export async function updateConversationResponse(req: Request, res: Response): P
   );
 
   return res.status(200).json(result);
+}
+
+export async function updateConversationMessage(req: Request, res: Response): Promise<Response> {
+  const { protocol, messageId } = messageParamsFromRequest(req);
+  const body = createConversationMessageSchema.safeParse(req.body);
+  if (!body.success) {
+    throw new AppError(formatZodIssues(body.error, "body"), 400);
+  }
+
+  const message = await service.updateConversationMessage(
+    protocol,
+    messageId,
+    body.data.content,
+    permissionActorFromRequest(req),
+    req.ip,
+  );
+
+  return res.status(200).json(message);
+}
+
+export async function deleteConversationMessage(req: Request, res: Response): Promise<Response> {
+  const { protocol, messageId } = messageParamsFromRequest(req);
+
+  const message = await service.deleteConversationMessage(
+    protocol,
+    messageId,
+    permissionActorFromRequest(req),
+    req.ip,
+  );
+
+  return res.status(200).json(message);
 }

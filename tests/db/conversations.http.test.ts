@@ -119,6 +119,10 @@ function responsePath(fixture: Fixture): string {
   return `${conversationPath(fixture)}/response`;
 }
 
+function messagePath(fixture: Fixture, messageId: string): string {
+  return `${messagesPath(fixture)}/${messageId}`;
+}
+
 function requestFieldsSnapshot(protocol: string) {
   return testDb("requests")
     .where({ protocol })
@@ -829,5 +833,444 @@ describe("Conversa — gate de resposta (Postgres real)", () => {
     expect(JSON.parse(unlock.new_value)).toEqual({ responseLocked: false });
     expect(JSON.parse(lock.previous_value)).toEqual({ responseLocked: false });
     expect(JSON.parse(lock.new_value)).toEqual({ responseLocked: true });
+  });
+});
+
+describe("Conversa — ciclo da Mensagem (Postgres real)", () => {
+  it("o autor edita a própria Mensagem e a Auditoria guarda o original", async () => {
+    await assignTriage(fixture);
+    const triage = await login(fixture.triage.email);
+    const requester = await login(fixture.requester.email);
+
+    const created = await triage.post(messagesPath(fixture), { content: "Texto original" });
+    expect(created.status).toBe(201);
+    const messageId = (created.body as { id: string }).id;
+
+    const edited = await triage.patch(messagePath(fixture, messageId), {
+      content: "  Texto corrigido  ",
+    });
+    expect(edited.status).toBe(200);
+    expect(edited.body).toMatchObject({
+      id: messageId,
+      content: "Texto corrigido",
+      author: { id: String(fixture.triage.user_id), kind: "responsible" },
+      editedAt: expect.any(String),
+      deletedAt: null,
+      deletedBy: null,
+    });
+
+    const history = await requester.get(conversationPath(fixture));
+    expect(history.body).toMatchObject({
+      items: [
+        {
+          id: messageId,
+          content: "Texto corrigido",
+          editedAt: expect.any(String),
+          deletedAt: null,
+        },
+      ],
+    });
+
+    const audit = await testDb("audit_history")
+      .where({ action_type: "conversation_message.edit" })
+      .first();
+    expect(audit).toMatchObject({
+      entity_type: "conversation_message",
+      entity_id: messageId,
+      user_id: fixture.triage.user_id,
+      change_origin: "internal",
+    });
+    expect(JSON.parse(audit.previous_value)).toEqual({
+      messageId,
+      author: { id: String(fixture.triage.user_id), kind: "responsible" },
+      text: "Texto original",
+      attachments: [],
+      references: [],
+    });
+    expect(JSON.parse(audit.new_value)).toEqual({
+      messageId,
+      author: { id: String(fixture.triage.user_id), kind: "responsible" },
+      text: "Texto corrigido",
+      attachments: [],
+      references: [],
+    });
+  });
+
+  it("o autor exclui a própria Mensagem e o tombstone não devolve o conteúdo", async () => {
+    await assignTriage(fixture);
+    const triage = await login(fixture.triage.email);
+    const requester = await login(fixture.requester.email);
+
+    const created = await requester.post(messagesPath(fixture), { content: "Conteúdo sigiloso" });
+    expect(created.status).toBe(409);
+
+    const unlock = await triage.patch(responsePath(fixture), { unlocked: true });
+    expect(unlock.status).toBe(200);
+
+    const requesterMessage = await requester.post(messagesPath(fixture), {
+      content: "Conteúdo sigiloso",
+    });
+    expect(requesterMessage.status).toBe(201);
+    const messageId = (requesterMessage.body as { id: string }).id;
+
+    const deleted = await requester.del(messagePath(fixture, messageId));
+    expect(deleted.status).toBe(200);
+    expect(deleted.body).toMatchObject({
+      id: messageId,
+      content: null,
+      author: { id: String(fixture.requester.user_id), kind: "requester" },
+      deletedAt: expect.any(String),
+      deletedBy: {
+        id: String(fixture.requester.user_id),
+        name: fixture.requester.full_name,
+        kind: "requester",
+      },
+    });
+
+    const history = await triage.get(conversationPath(fixture));
+    expect(history.status).toBe(200);
+    expect(history.text).not.toContain("Conteúdo sigiloso");
+    expect(history.body).toMatchObject({
+      items: [
+        expect.objectContaining({ content: "Resposta liberada" }),
+        expect.objectContaining({
+          id: messageId,
+          content: null,
+          deletedAt: expect.any(String),
+          deletedBy: expect.objectContaining({ id: String(fixture.requester.user_id) }),
+        }),
+      ],
+    });
+
+    const audit = await testDb("audit_history")
+      .where({ action_type: "conversation_message.delete" })
+      .first();
+    expect(audit).toMatchObject({
+      entity_type: "conversation_message",
+      entity_id: messageId,
+      user_id: fixture.requester.user_id,
+      change_origin: "requester",
+      new_value: null,
+    });
+    expect(JSON.parse(audit.previous_value)).toEqual({
+      messageId,
+      author: { id: String(fixture.requester.user_id), kind: "requester" },
+      text: "Conteúdo sigiloso",
+      attachments: [],
+      references: [],
+    });
+
+    expectErrorEnvelope(await requester.del(messagePath(fixture, messageId)), {
+      statusCode: 409,
+    });
+    expectErrorEnvelope(
+      await requester.patch(messagePath(fixture, messageId), { content: "Tentar editar" }),
+      { statusCode: 409 },
+    );
+  });
+
+  it("o Responsável modera a Mensagem do Solicitante no Status terminal", async () => {
+    await assignTriage(fixture);
+    const triage = await login(fixture.triage.email);
+    const requester = await login(fixture.requester.email);
+
+    expect((await triage.patch(responsePath(fixture), { unlocked: true })).status).toBe(200);
+    const created = await requester.post(messagesPath(fixture), { content: "Mensagem abusiva" });
+    expect(created.status).toBe(201);
+    const messageId = (created.body as { id: string }).id;
+
+    await updateRequestStatusForTest(fixture.protocol, STATUS_IDS.completed, {
+      userId: fixture.admin.user_id,
+    });
+
+    const moderated = await triage.del(messagePath(fixture, messageId));
+    expect(moderated.status).toBe(200);
+    expect(moderated.body).toMatchObject({
+      id: messageId,
+      content: null,
+      author: { id: String(fixture.requester.user_id), kind: "requester" },
+      deletedAt: expect.any(String),
+      deletedBy: {
+        id: String(fixture.triage.user_id),
+        name: fixture.triage.full_name,
+        kind: "responsible",
+      },
+    });
+
+    const history = await triage.get(conversationPath(fixture));
+    expect(history.text).not.toContain("Mensagem abusiva");
+    expect(history.body).toMatchObject({
+      state: { isTerminal: true },
+      items: [
+        expect.objectContaining({ content: "Resposta liberada" }),
+        expect.objectContaining({ id: messageId, content: null }),
+      ],
+    });
+
+    const audit = await testDb("audit_history")
+      .where({ action_type: "conversation_message.moderate" })
+      .first();
+    expect(audit).toMatchObject({
+      entity_type: "conversation_message",
+      entity_id: messageId,
+      user_id: fixture.triage.user_id,
+      change_origin: "internal",
+      new_value: null,
+    });
+    expect(JSON.parse(audit.previous_value)).toEqual({
+      messageId,
+      author: { id: String(fixture.requester.user_id), kind: "requester" },
+      text: "Mensagem abusiva",
+      attachments: [],
+      references: [],
+    });
+  });
+
+  it("o bloqueio impede edição e exclusão do Solicitante, mas não a moderação", async () => {
+    await assignTriage(fixture);
+    const triage = await login(fixture.triage.email);
+    const requester = await login(fixture.requester.email);
+
+    expect((await triage.patch(responsePath(fixture), { unlocked: true })).status).toBe(200);
+    const created = await requester.post(messagesPath(fixture), { content: "Antes do bloqueio" });
+    expect(created.status).toBe(201);
+    const messageId = (created.body as { id: string }).id;
+
+    expect((await triage.patch(responsePath(fixture), { unlocked: false })).status).toBe(200);
+
+    expectErrorEnvelope(
+      await requester.patch(messagePath(fixture, messageId), { content: "Editar bloqueado" }),
+      { statusCode: 409, message: /bloqueada/ },
+    );
+    expectErrorEnvelope(await requester.del(messagePath(fixture, messageId)), {
+      statusCode: 409,
+      message: /bloqueada/,
+    });
+
+    // A moderação não depende do gate da resposta.
+    const moderated = await triage.del(messagePath(fixture, messageId));
+    expect(moderated.status).toBe(200);
+    expect(
+      (await testDb("audit_history").where({ action_type: "conversation_message.moderate" }))
+        .length,
+    ).toBe(1);
+  });
+
+  it("a janela de 15 minutos conta da criação e a moderação não tem janela", async () => {
+    await assignTriage(fixture);
+    const triage = await login(fixture.triage.email);
+    const requester = await login(fixture.requester.email);
+
+    expect((await triage.patch(responsePath(fixture), { unlocked: true })).status).toBe(200);
+    const created = await requester.post(messagesPath(fixture), { content: "Fora da janela" });
+    expect(created.status).toBe(201);
+    const messageId = (created.body as { id: string }).id;
+
+    await testDb("conversation_messages")
+      .where({ message_id: messageId })
+      .update({ created_at: testDb.raw("now() - interval '16 minutes'") });
+
+    expectErrorEnvelope(
+      await requester.patch(messagePath(fixture, messageId), { content: "Tarde demais" }),
+      { statusCode: 409, message: /15 minutos/ },
+    );
+    expectErrorEnvelope(await requester.del(messagePath(fixture, messageId)), {
+      statusCode: 409,
+      message: /15 minutos/,
+    });
+
+    const moderated = await triage.del(messagePath(fixture, messageId));
+    expect(moderated.status).toBe(200);
+    expect(moderated.body).toMatchObject({ content: null, deletedAt: expect.any(String) });
+  });
+
+  it("só o autor edita; terceiros e o Visualizador não alteram a Mensagem", async () => {
+    await assignTriage(fixture);
+    const triage = await login(fixture.triage.email);
+    const requester = await login(fixture.requester.email);
+    const visualizador = await login(fixture.visualizador.email);
+
+    const created = await triage.post(messagesPath(fixture), { content: "Do Responsável" });
+    expect(created.status).toBe(201);
+    const messageId = (created.body as { id: string }).id;
+
+    expectErrorEnvelope(
+      await requester.patch(messagePath(fixture, messageId), { content: "Edição alheia" }),
+      { statusCode: 404 },
+    );
+    expectErrorEnvelope(await visualizador.del(messagePath(fixture, messageId)), {
+      statusCode: 404,
+    });
+    expectErrorEnvelope(
+      await visualizador.patch(messagePath(fixture, messageId), { content: "Edição alheia" }),
+      { statusCode: 404 },
+    );
+
+    const stored = await testDb("conversation_messages")
+      .where({ message_id: messageId })
+      .first("content", "edited_at", "deleted_at");
+    expect(stored).toMatchObject({
+      content: "Do Responsável",
+      edited_at: null,
+      deleted_at: null,
+    });
+  });
+
+  it("marcadores de sistema não são editáveis, excluíveis nem moderáveis", async () => {
+    await assignTriage(fixture);
+    const triage = await login(fixture.triage.email);
+    const admin = await login(fixture.admin.email);
+
+    expect((await triage.patch(responsePath(fixture), { unlocked: true })).status).toBe(200);
+    const history = await triage.get(conversationPath(fixture));
+    const systemMessage = (
+      history.body as { items: Array<{ id: string; author: { kind: string } }> }
+    ).items.find((item) => item.author.kind === "system");
+    if (!systemMessage) throw new Error("Fixture sem marcador de sistema.");
+
+    expectErrorEnvelope(
+      await triage.patch(messagePath(fixture, systemMessage.id), { content: "Editar marcador" }),
+      { statusCode: 409, message: /marcador de sistema/i },
+    );
+    expectErrorEnvelope(await triage.del(messagePath(fixture, systemMessage.id)), {
+      statusCode: 409,
+      message: /marcador de sistema/i,
+    });
+    expectErrorEnvelope(await admin.del(messagePath(fixture, systemMessage.id)), {
+      statusCode: 409,
+      message: /marcador de sistema/i,
+    });
+  });
+
+  it("o Solicitante não exclui no terminal, mas o Administrador modera com override", async () => {
+    await assignTriage(fixture);
+    const triage = await login(fixture.triage.email);
+    const requester = await login(fixture.requester.email);
+    const admin = await login(fixture.admin.email);
+
+    expect((await triage.patch(responsePath(fixture), { unlocked: true })).status).toBe(200);
+    const created = await requester.post(messagesPath(fixture), { content: "No terminal" });
+    expect(created.status).toBe(201);
+    const messageId = (created.body as { id: string }).id;
+
+    await updateRequestStatusForTest(fixture.protocol, STATUS_IDS.completed, {
+      userId: fixture.admin.user_id,
+    });
+
+    expectErrorEnvelope(await requester.del(messagePath(fixture, messageId)), {
+      statusCode: 409,
+      message: /somente leitura/,
+    });
+
+    const moderated = await admin.del(messagePath(fixture, messageId));
+    expect(moderated.status).toBe(200);
+    const audit = await testDb("audit_history")
+      .where({ action_type: "conversation_message.moderate" })
+      .first();
+    expect(audit).toMatchObject({
+      user_id: fixture.admin.user_id,
+      change_origin: "admin",
+    });
+  });
+
+  it("valida o payload de edição e o identificador da Mensagem", async () => {
+    await assignTriage(fixture);
+    const triage = await login(fixture.triage.email);
+    const created = await triage.post(messagesPath(fixture), { content: "Válida" });
+    const messageId = (created.body as { id: string }).id;
+
+    expectErrorEnvelope(await triage.patch(messagePath(fixture, messageId), { content: "   " }), {
+      statusCode: 400,
+      message: /não pode estar vazia/,
+    });
+    expectErrorEnvelope(
+      await triage.patch(messagePath(fixture, messageId), { content: "a".repeat(2001) }),
+      { statusCode: 400, message: /2\.000/ },
+    );
+    expectErrorEnvelope(
+      await triage.patch(messagePath(fixture, messageId), { content: "ok", extra: true }),
+      { statusCode: 400 },
+    );
+    expectErrorEnvelope(await triage.patch(messagePath(fixture, "abc"), { content: "ok" }), {
+      statusCode: 400,
+    });
+    expectErrorEnvelope(await triage.del(messagePath(fixture, "0")), { statusCode: 400 });
+    expectErrorEnvelope(
+      await triage.patch(messagePath(fixture, "999999999"), { content: "Inexistente" }),
+      { statusCode: 404 },
+    );
+  });
+
+  it("faz rollback da edição e da moderação quando a auditoria falha", async () => {
+    await assignTriage(fixture);
+    const triage = await login(fixture.triage.email);
+    const requester = await login(fixture.requester.email);
+
+    expect((await triage.patch(responsePath(fixture), { unlocked: true })).status).toBe(200);
+    const created = await requester.post(messagesPath(fixture), { content: "Original" });
+    const messageId = (created.body as { id: string }).id;
+
+    await failAuditWrites();
+    try {
+      expectErrorEnvelope(
+        await requester.patch(messagePath(fixture, messageId), { content: "Sem auditoria" }),
+        { statusCode: 500 },
+      );
+      expectErrorEnvelope(await triage.del(messagePath(fixture, messageId)), {
+        statusCode: 500,
+      });
+    } finally {
+      await restoreAuditWrites();
+    }
+
+    const stored = await testDb("conversation_messages")
+      .where({ message_id: messageId })
+      .first("content", "edited_at", "deleted_at");
+    expect(stored).toMatchObject({
+      content: "Original",
+      edited_at: null,
+      deleted_at: null,
+    });
+    expect(
+      await testDb("audit_history").whereIn("action_type", [
+        "conversation_message.edit",
+        "conversation_message.moderate",
+      ]),
+    ).toHaveLength(0);
+  });
+
+  it("reabertura restaura o estado liberado e volta a permitir a edição do autor", async () => {
+    await assignTriage(fixture);
+    const triage = await login(fixture.triage.email);
+    const requester = await login(fixture.requester.email);
+
+    expect((await triage.patch(responsePath(fixture), { unlocked: true })).status).toBe(200);
+    const created = await requester.post(messagesPath(fixture), { content: "Antes de encerrar" });
+    const messageId = (created.body as { id: string }).id;
+
+    await updateRequestStatusForTest(fixture.protocol, STATUS_IDS.completed, {
+      userId: fixture.admin.user_id,
+    });
+    const closure = await testDb("requests")
+      .where({ protocol: fixture.protocol })
+      .first("closure_ref");
+    if (typeof closure?.closure_ref !== "string") throw new Error("Fixture sem encerramento.");
+
+    const reopened = await requester.post(`/requests/${fixture.protocol}/reopen`, {
+      justification: "Corrigir a Mensagem após reabrir.",
+      closureRef: closure.closure_ref,
+    });
+    expect(reopened.status).toBe(200);
+    await assignTriage(fixture);
+
+    const edited = await requester.patch(messagePath(fixture, messageId), {
+      content: "Corrigida após reabrir",
+    });
+    expect(edited.status).toBe(200);
+    expect(edited.body).toMatchObject({
+      id: messageId,
+      content: "Corrigida após reabrir",
+      deletedAt: null,
+    });
   });
 });
