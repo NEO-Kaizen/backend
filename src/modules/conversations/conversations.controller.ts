@@ -7,6 +7,7 @@ import {
   createConversationMessageSchema,
   listConversationQuerySchema,
   protocolParamsSchema,
+  updateConversationMessageSchema,
   updateConversationResponseSchema,
 } from "./conversations.schema.ts";
 import * as service from "./conversations.service.ts";
@@ -80,7 +81,7 @@ export async function updateConversationResponse(req: Request, res: Response): P
 
 export async function updateConversationMessage(req: Request, res: Response): Promise<Response> {
   const { protocol, messageId } = messageParamsFromRequest(req);
-  const body = createConversationMessageSchema.safeParse(req.body);
+  const body = updateConversationMessageSchema.safeParse(req.body);
   if (!body.success) {
     throw new AppError(formatZodIssues(body.error, "body"), 400);
   }

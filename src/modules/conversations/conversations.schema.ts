@@ -67,6 +67,16 @@ export const createConversationMessageSchema = z
   })
   .strict();
 
+export const updateConversationMessageSchema = z
+  .object({
+    content: z
+      .string()
+      .trim()
+      .min(1, "A mensagem não pode estar vazia.")
+      .max(2000, "A mensagem deve ter no máximo 2.000 caracteres."),
+  })
+  .strict();
+
 export const updateConversationResponseSchema = z
   .object({
     unlocked: z.boolean("Informe unlocked (true ou false)."),
