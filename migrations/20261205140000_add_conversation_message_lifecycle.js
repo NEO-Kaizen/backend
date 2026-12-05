@@ -19,19 +19,12 @@ export async function up(knex) {
     ALTER TABLE "conversation_messages"
       ADD COLUMN IF NOT EXISTS "deleted_by_kind" "conversation_message_author_kind"
   `);
-
-  await knex.raw(`
-    CREATE INDEX IF NOT EXISTS "idx_conversation_messages_deleted_at"
-      ON "conversation_messages" ("conversation_id", "deleted_at")
-  `);
 }
 
 /**
  * @param {import("knex").Knex} knex
  */
 export async function down(knex) {
-  await knex.raw(`DROP INDEX IF EXISTS "idx_conversation_messages_deleted_at"`);
-
   await knex.schema.alterTable("conversation_messages", (table) => {
     table.dropColumn("deleted_by_kind");
     table.dropColumn("deleted_by_user_id");
