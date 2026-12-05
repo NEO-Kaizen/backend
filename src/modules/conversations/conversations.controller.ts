@@ -48,7 +48,21 @@ export async function getConversation(req: Request, res: Response): Promise<Resp
 
 export async function createConversationMessage(req: Request, res: Response): Promise<Response> {
   const protocol = protocolFromRequest(req);
-  const body = createConversationMessageSchema.safeParse(req.body);
+  const files = conversationFilesFromRequest(req);
+  const bodyInput = { ...(req.body as Record<string, unknown>) };
+
+  // No multipart, um campo `content` vazio com anexos equivale a omitir o
+  // texto: a Mensagem é só de anexo. Sem anexos, o schema continua recusando.
+  if (
+    req.is("multipart/form-data") &&
+    files.length > 0 &&
+    typeof bodyInput.content === "string" &&
+    bodyInput.content.trim() === ""
+  ) {
+    delete bodyInput.content;
+  }
+
+  const body = createConversationMessageSchema.safeParse(bodyInput);
   if (!body.success) {
     throw new AppError(formatZodIssues(body.error, "body"), 400);
   }
@@ -56,7 +70,7 @@ export async function createConversationMessage(req: Request, res: Response): Pr
   const message = await service.createConversationMessage(
     protocol,
     body.data.content ?? null,
-    conversationFilesFromRequest(req),
+    files,
     permissionActorFromRequest(req),
     req.ip,
   );
