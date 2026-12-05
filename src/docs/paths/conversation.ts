@@ -1,6 +1,14 @@
 import { protocolParam } from "../components/parameters.ts";
 import { error, json } from "../components/responses.ts";
 
+const messageIdParam = {
+  name: "messageId",
+  in: "path",
+  required: true,
+  description: "Identificador da Mensagem da Conversa.",
+  schema: { type: "string", pattern: "^[1-9]\\d*$", example: "12" },
+};
+
 export default {
   "/requests/{protocol}/conversation": {
     get: {
@@ -9,6 +17,8 @@ export default {
       description:
         "Devolve o estado da resposta e o histórico paginado, com Mensagens e marcadores de " +
         "sistema (`author.kind = system`) de liberação/bloqueio, cada um com autor e momento. " +
+        "Mensagem editada traz `editedAt`; Mensagem removida aparece como tombstone, com " +
+        "`content` nulo e `deletedAt`/`deletedBy` preenchidos. " +
         "Leitura interna exige `conversation:read` sob a Custódia do Responsável da fase ativa; " +
         "o Solicitante autenticado lê a própria Conversa por `request:track`. " +
         "Antes da designação do Responsável, `awaitingResponsible` é `true` e ninguém envia.",
@@ -107,6 +117,67 @@ export default {
         "404": error("Solicitação não encontrada, fora da Custódia ou fora da Posse."),
         "409": error(
           "Conversa aguardando Responsável, solicitação terminal ou resposta bloqueada.",
+        ),
+      },
+    },
+  },
+
+  "/requests/{protocol}/conversation/messages/{messageId}": {
+    patch: {
+      tags: ["Conversa"],
+      summary: "Editar a própria Mensagem da Conversa",
+      description:
+        "O autor edita o texto da própria Mensagem em até 15 minutos do envio. Exige a Conversa " +
+        "ativa: no Status terminal a edição é recusada, e o Solicitante também é recusado com a " +
+        "resposta bloqueada. A operação grava `conversation_message.edit` na mesma transação, com " +
+        "o snapshot anterior e o novo; a Mensagem passa a exibir `editedAt` (marcador “editada”). " +
+        "Marcadores de sistema não são editáveis.",
+      operationId: "updateConversationMessage",
+      security: [{ cookieAuth: [] }],
+      parameters: [protocolParam, messageIdParam],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/UpdateConversationMessageRequest" },
+          },
+        },
+      },
+      responses: {
+        "200": { description: "Mensagem atualizada.", ...json("ConversationMessage") },
+        "400": error("Payload inválido ou identificador de Mensagem inválido."),
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Sem `conversation:write` nem `conversation:reply`."),
+        "404": error("Solicitação ou Mensagem não encontrada, ou fora da autoria/Custódia."),
+        "409": error(
+          "Conversa aguardando Responsável, terminal, resposta bloqueada, Mensagem removida, " +
+            "marcador de sistema ou janela de 15 minutos encerrada.",
+        ),
+      },
+    },
+    delete: {
+      tags: ["Conversa"],
+      summary: "Excluir uma Mensagem da Conversa",
+      description:
+        "O autor exclui a própria Mensagem em até 15 minutos; o Responsável da fase ativa ou o " +
+        "Administrador/Admin Root com `conversation:write` modera qualquer Mensagem, a qualquer " +
+        "tempo, inclusive no Status terminal e com a resposta bloqueada. A exclusão é lógica: a " +
+        "Mensagem vira tombstone (`content` nulo, `deletedAt` e `deletedBy` preenchidos) e o " +
+        "original fica na Auditoria. A ação grava `conversation_message.delete` (autor) ou " +
+        "`conversation_message.moderate` (moderação) na mesma transação. Marcadores de sistema não " +
+        "são removíveis.",
+      operationId: "deleteConversationMessage",
+      security: [{ cookieAuth: [] }],
+      parameters: [protocolParam, messageIdParam],
+      responses: {
+        "200": { description: "Mensagem removida (tombstone).", ...json("ConversationMessage") },
+        "400": error("Identificador de Mensagem inválido."),
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Sem `conversation:write` nem `conversation:reply`."),
+        "404": error("Solicitação ou Mensagem não encontrada, ou fora da autoria/Custódia."),
+        "409": error(
+          "Conversa aguardando Responsável, terminal sem moderação, resposta bloqueada para o " +
+            "autor, Mensagem já removida, marcador de sistema ou janela de 15 minutos encerrada.",
         ),
       },
     },

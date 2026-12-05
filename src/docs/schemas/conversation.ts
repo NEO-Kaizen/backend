@@ -21,17 +21,42 @@ export const ConversationMessage = {
   type: "object",
   description:
     "Mensagem de um participante ou marcador de sistema da própria Conversa " +
-    "(liberação/bloqueio da resposta), exibido na mesma timeline.",
-  required: ["id", "content", "author", "createdAt"],
+    "(liberação/bloqueio da resposta), exibido na mesma timeline. Mensagem " +
+    "removida aparece como tombstone: `content` nulo, `deletedAt`/`deletedBy` " +
+    "preenchidos e nenhum conteúdo original devolvido.",
+  required: ["id", "content", "author", "createdAt", "editedAt", "deletedAt", "deletedBy"],
   properties: {
     id: { type: "string", example: "12" },
     content: {
       type: "string",
-      description: "Texto simples, com quebras de linha; sem Markdown.",
+      nullable: true,
+      description:
+        "Texto simples, com quebras de linha; sem Markdown. `null` quando a " +
+        "Mensagem foi removida (o original fica na Auditoria).",
       example: "Bom dia! Podemos agendar o mapeamento?",
     },
     author: { $ref: "#/components/schemas/ConversationAuthor" },
     createdAt: { type: "string", format: "date-time", example: "2026-12-03T14:00:00.000Z" },
+    editedAt: {
+      type: "string",
+      format: "date-time",
+      nullable: true,
+      description: "Momento da última edição; `null` quando nunca foi editada.",
+      example: null,
+    },
+    deletedAt: {
+      type: "string",
+      format: "date-time",
+      nullable: true,
+      description: "Momento da remoção lógica; `null` enquanto a Mensagem está visível.",
+      example: null,
+    },
+    deletedBy: {
+      allOf: [{ $ref: "#/components/schemas/ConversationAuthor" }],
+      nullable: true,
+      description:
+        "Quem removeu a Mensagem (autor ou moderador); `null` enquanto a Mensagem está visível.",
+    },
   },
 };
 
@@ -116,6 +141,23 @@ export const CreateConversationMessageRequest = {
         "Texto simples, não vazio, com até 2.000 caracteres. " +
         "Espaços nas bordas são removidos antes da validação (whitespace-only é recusado).",
       example: "Bom dia! Podemos agendar o mapeamento?",
+    },
+  },
+};
+
+export const UpdateConversationMessageRequest = {
+  type: "object",
+  required: ["content"],
+  additionalProperties: false,
+  properties: {
+    content: {
+      type: "string",
+      minLength: 1,
+      maxLength: 2000,
+      description:
+        "Novo texto simples, não vazio, com até 2.000 caracteres. " +
+        "Espaços nas bordas são removidos antes da validação.",
+      example: "Bom dia! Podemos reagendar o mapeamento?",
     },
   },
 };

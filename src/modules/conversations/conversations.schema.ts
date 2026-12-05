@@ -4,6 +4,11 @@ export const protocolParamsSchema = z.object({
   protocol: z.string().trim().min(1, "Protocolo é obrigatório."),
 });
 
+export const conversationMessageParamsSchema = z.object({
+  protocol: z.string().trim().min(1, "Protocolo é obrigatório."),
+  messageId: z.string().regex(/^[1-9]\d*$/, "Mensagem inválida."),
+});
+
 const cursorPayloadSchema = z.object({
   id: z.string().regex(/^[1-9]\d*$/, "Cursor inválido."),
 });
@@ -53,6 +58,16 @@ export const listConversationQuerySchema = z.object({
 });
 
 export const createConversationMessageSchema = z
+  .object({
+    content: z
+      .string()
+      .trim()
+      .min(1, "A mensagem não pode estar vazia.")
+      .max(2000, "A mensagem deve ter no máximo 2.000 caracteres."),
+  })
+  .strict();
+
+export const updateConversationMessageSchema = z
   .object({
     content: z
       .string()

@@ -6,7 +6,9 @@ import {
 } from "../../shared/middleware/requirePermission.ts";
 import {
   createConversationMessage,
+  deleteConversationMessage,
   getConversation,
+  updateConversationMessage,
   updateConversationResponse,
 } from "./conversations.controller.ts";
 
@@ -28,6 +30,16 @@ conversationsRoutes.post(
   "/messages",
   requireAnyPermission(["conversation:write", "conversation:reply"]),
   createConversationMessage,
+);
+conversationsRoutes.patch(
+  "/messages/:messageId",
+  requireAnyPermission(["conversation:write", "conversation:reply"]),
+  updateConversationMessage,
+);
+conversationsRoutes.delete(
+  "/messages/:messageId",
+  requireAnyPermission(["conversation:write", "conversation:reply"]),
+  deleteConversationMessage,
 );
 
 export default conversationsRoutes;

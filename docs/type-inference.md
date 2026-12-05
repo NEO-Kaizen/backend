@@ -5,10 +5,10 @@
 ## Resumo
 
 - Arquivos-fonte analisados: **225**.
-- Tipos nomeados: **425** — 292 interfaces, 130 aliases `type`, 3 classes e 0 enums.
-- Declarações sem anotação explícita: **2587** — 1897 variáveis, 339 parâmetros e 351 retornos de funções/métodos.
+- Tipos nomeados: **426** — 292 interfaces, 131 aliases `type`, 3 classes e 0 enums.
+- Declarações sem anotação explícita: **2626** — 1933 variáveis, 341 parâmetros e 352 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **51**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
-- Arquivos com pelo menos uma declaração sem anotação: **175**; arquivos sem ocorrências são omitidos das seções 2 e 3.
+- Arquivos com pelo menos uma declaração sem anotação: **176**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
 ## Como interpretar
@@ -290,16 +290,25 @@ export interface ConversationContextRow {
 ```ts
 export interface ConversationMessageRow {
   message_id: string;
+  conversation_id: string;
   content: string;
   created_at: Date | string;
+  edited_at: Date | string | null;
+  deleted_at: Date | string | null;
+  deleted_by_user_id: number | null;
+  deleted_by_name: string | null;
+  deleted_by_avatar_url: string | null;
+  deleted_by_kind: ConversationAuthorKind | null;
   author_user_id: number;
   author_name: string;
   author_avatar_url: string | null;
   author_kind: ConversationAuthorKind;
+  /** A janela do autor é avaliada no relógio do banco, na própria consulta. */
+  edit_window_open: boolean;
 }
 ```
 
-#### L35 — alias ConversationDbSource
+#### L44 — alias ConversationDbSource
 
 ```ts
 type ConversationDbSource = Knex | Knex.Transaction;
@@ -307,10 +316,18 @@ type ConversationDbSource = Knex | Knex.Transaction;
 
 ### [src/modules/conversations/conversations.schema.ts](../src/modules/conversations/conversations.schema.ts)
 
-#### L71 — alias ListConversationQuery
+#### L86 — alias ListConversationQuery
 
 ```ts
 export type ListConversationQuery = z.infer<typeof listConversationQuerySchema>;
+```
+
+### [src/modules/conversations/conversations.service.ts](../src/modules/conversations/conversations.service.ts)
+
+#### L477 — alias MessageDeletionMode
+
+```ts
+type MessageDeletionMode = "delete" | "moderate";
 ```
 
 ### [src/modules/DTOs/auditHistory/AuditHistory.dto.ts](../src/modules/DTOs/auditHistory/AuditHistory.dto.ts)
@@ -499,13 +516,16 @@ export interface ConversationAuthorDTO {
 ```ts
 export interface ConversationMessageDTO {
   id: string;
-  content: string;
+  content: string | null;
   author: ConversationAuthorDTO;
   createdAt: string;
+  editedAt: string | null;
+  deletedAt: string | null;
+  deletedBy: ConversationAuthorDTO | null;
 }
 ```
 
-#### L20 — interface ConversationStateDTO
+#### L23 — interface ConversationStateDTO
 
 ```ts
 export interface ConversationStateDTO {
@@ -515,7 +535,7 @@ export interface ConversationStateDTO {
 }
 ```
 
-#### L27 — interface ConversationResponseDTO
+#### L30 — interface ConversationResponseDTO
 
 ```ts
 export interface ConversationResponseDTO {
@@ -526,7 +546,7 @@ export interface ConversationResponseDTO {
 }
 ```
 
-#### L35 — interface ConversationStateResponseDTO
+#### L38 — interface ConversationStateResponseDTO
 
 ```ts
 export interface ConversationStateResponseDTO {
@@ -4974,6 +4994,10 @@ interface GroupedIssues {
 
 - L5 — variável: `auditEntityTypes`
 
+### [src/docs/paths/conversation.ts](../src/docs/paths/conversation.ts)
+
+- L4 — variável: `messageIdParam`
+
 ### [src/docs/paths/index.ts](../src/docs/paths/index.ts)
 
 - L15 — variável: `paths`
@@ -5049,15 +5073,16 @@ interface GroupedIssues {
 
 - L1 — variável: `ConversationAuthor`
 - L20 — variável: `ConversationMessage`
-- L38 — variável: `ConversationState`
-- L60 — variável: `ConversationResponse`
-- L82 — variável: `ConversationStateResponse`
-- L91 — variável: `UpdateConversationResponseRequest`
-- L106 — variável: `CreateConversationMessageRequest`
+- L63 — variável: `ConversationState`
+- L85 — variável: `ConversationResponse`
+- L107 — variável: `ConversationStateResponse`
+- L116 — variável: `UpdateConversationResponseRequest`
+- L131 — variável: `CreateConversationMessageRequest`
+- L148 — variável: `UpdateConversationMessageRequest`
 
 ### [src/docs/schemas/index.ts](../src/docs/schemas/index.ts)
 
-- L204 — variável: `schemas`
+- L205 — variável: `schemas`
 
 ### [src/docs/schemas/internalNotes.ts](../src/docs/schemas/internalNotes.ts)
 
@@ -5515,79 +5540,116 @@ interface GroupedIssues {
 
 ### [src/modules/conversations/conversations.controller.ts](../src/modules/conversations/conversations.controller.ts)
 
-- L14 — variável: `parsed`
-- L22 — variável: `protocol`
-- L23 — variável: `query`
-- L28 — variável: `result`
-- L39 — variável: `protocol`
-- L40 — variável: `body`
-- L45 — variável: `message`
-- L56 — variável: `protocol`
-- L57 — variável: `body`
-- L62 — variável: `result`
+- L16 — variável: `parsed`
+- L24 — variável: `parsed`
+- L32 — variável: `protocol`
+- L33 — variável: `query`
+- L38 — variável: `result`
+- L49 — variável: `protocol`
+- L50 — variável: `body`
+- L55 — variável: `message`
+- L66 — variável: `protocol`
+- L67 — variável: `body`
+- L72 — variável: `result`
+- L83 — variável: `{ protocol, messageId }`
+- L84 — variável: `body`
+- L89 — variável: `message`
+- L101 — variável: `{ protocol, messageId }`
+- L103 — variável: `message`
 
 ### [src/modules/conversations/conversations.repository.ts](../src/modules/conversations/conversations.repository.ts)
 
-- L41 — variável: `row`
-- L69 — retorno da função: `messageWithAuthor()`
-- L77 — variável: `MESSAGE_COLUMNS`
-- L97 — variável: `query`
-- L114 — variável: `row`
-- L158 — variável: `[inserted]`
-- L167 — variável: `messageId`
-- L172 — variável: `message`
+- L50 — variável: `row`
+- L78 — retorno da função: `messageWithAuthor()`
+- L84 — variável: `MESSAGE_COLUMNS`
+- L105 — retorno da função: `messageColumns()`
+- L122 — variável: `query`
+- L139 — variável: `row`
+- L184 — variável: `[inserted]`
+- L193 — variável: `messageId`
+- L198 — variável: `message`
+- L218 — variável: `message`
+- L241 — variável: `message`
 
 ### [src/modules/conversations/conversations.router.ts](../src/modules/conversations/conversations.router.ts)
 
-- L13 — variável: `conversationsRoutes`
+- L15 — variável: `conversationsRoutes`
 
 ### [src/modules/conversations/conversations.schema.ts](../src/modules/conversations/conversations.schema.ts)
 
 - L3 — variável: `protocolParamsSchema`
-- L7 — variável: `cursorPayloadSchema`
-- L15 — variável: `listConversationQuerySchema`
-- L26 — parâmetro: `ctx`
-- L26 — parâmetro: `raw`
-- L39 — variável: `payload`
-- L45 — variável: `idNum`
-- L55 — variável: `createConversationMessageSchema`
-- L65 — variável: `updateConversationResponseSchema`
+- L7 — variável: `conversationMessageParamsSchema`
+- L12 — variável: `cursorPayloadSchema`
+- L20 — variável: `listConversationQuerySchema`
+- L31 — parâmetro: `ctx`
+- L31 — parâmetro: `raw`
+- L44 — variável: `payload`
+- L50 — variável: `idNum`
+- L60 — variável: `createConversationMessageSchema`
+- L70 — variável: `updateConversationMessageSchema`
+- L80 — variável: `updateConversationResponseSchema`
 
 ### [src/modules/conversations/conversations.service.ts](../src/modules/conversations/conversations.service.ts)
 
 - L23 — variável: `AWAITING_RESPONSIBLE_MESSAGE`
 - L25 — variável: `TERMINAL_CONVERSATION_MESSAGE`
 - L27 — variável: `RESPONSE_LOCKED_MESSAGE`
-- L46 — variável: `id`
-- L69 — variável: `responsavelId`
-- L81 — variável: `responsavelId`
-- L118 — variável: `awaiting`
-- L175 — variável: `context`
-- L191 — variável: `createdAt`
-- L231 — variável: `context`
-- L232 — variável: `rows`
-- L238 — variável: `hasMore`
-- L239 — variável: `pageRows`
-- L240 — variável: `oldest`
-- L243 — parâmetro: `row`
-- L243 — retorno da função: `<anônima>()`
-- L243 — variável: `items`
-- L276 — variável: `context`
-- L282 — variável: `writeVinculo`
-- L283 — variável: `replier`
-- L299 — parâmetro: `trx`
-- L299 — variável: `created`
-- L300 — variável: `locked`
-- L305 — variável: `reloaded`
-- L314 — variável: `authorKind`
-- L316 — variável: `message`
-- L348 — parâmetro: `responseLocked`
-- L363 — variável: `context`
-- L388 — parâmetro: `trx`
-- L388 — variável: `state`
-- L389 — variável: `locked`
-- L394 — variável: `reloaded`
-- L403 — variável: `previousLocked`
+- L29 — variável: `MESSAGE_EDIT_WINDOW_EXPIRED`
+- L31 — variável: `MESSAGE_DELETED`
+- L32 — variável: `MESSAGE_NOT_FOUND`
+- L50 — variável: `id`
+- L73 — variável: `responsavelId`
+- L85 — variável: `responsavelId`
+- L134 — variável: `awaiting`
+- L191 — variável: `context`
+- L207 — variável: `createdAt`
+- L212 — variável: `deletedAt`
+- L260 — variável: `context`
+- L261 — variável: `rows`
+- L267 — variável: `hasMore`
+- L268 — variável: `pageRows`
+- L269 — variável: `oldest`
+- L272 — parâmetro: `row`
+- L272 — retorno da função: `<anônima>()`
+- L272 — variável: `items`
+- L314 — variável: `context`
+- L320 — variável: `writeVinculo`
+- L321 — variável: `replier`
+- L337 — parâmetro: `trx`
+- L337 — variável: `created`
+- L338 — variável: `locked`
+- L343 — variável: `reloaded`
+- L352 — variável: `authorKind`
+- L354 — variável: `message`
+- L389 — variável: `message`
+- L463 — variável: `blocked`
+- L490 — variável: `isAuthor`
+- L491 — variável: `isModerator`
+- L509 — variável: `blocked`
+- L533 — variável: `context`
+- L539 — variável: `message`
+- L542 — parâmetro: `trx`
+- L542 — variável: `updated`
+- L543 — variável: `locked`
+- L548 — variável: `reloaded`
+- L555 — variável: `current`
+- L558 — variável: `edited`
+- L587 — variável: `context`
+- L593 — variável: `message`
+- L596 — parâmetro: `trx`
+- L596 — variável: `deleted`
+- L597 — variável: `locked`
+- L602 — variável: `reloaded`
+- L607 — variável: `current`
+- L608 — variável: `currentMode`
+- L610 — variável: `tombstone`
+- L644 — parâmetro: `responseLocked`
+- L659 — variável: `context`
+- L684 — parâmetro: `trx`
+- L684 — variável: `state`
+- L685 — variável: `locked`
+- L690 — variável: `reloaded`
+- L699 — variável: `previousLocked`
 
 ### [src/modules/DTOs/users/UpdateProfileRequest.dto.ts](../src/modules/DTOs/users/UpdateProfileRequest.dto.ts)
 
@@ -8042,7 +8104,7 @@ interface GroupedIssues {
 
 ### [src/modules/conversations/conversations.repository.ts](../src/modules/conversations/conversations.repository.ts)
 
-- L158 — variável: `[inserted]`
+- L184 — variável: `[inserted]`
 
 ### [src/modules/pendingItems/pendingItems.repository.ts](../src/modules/pendingItems/pendingItems.repository.ts)
 

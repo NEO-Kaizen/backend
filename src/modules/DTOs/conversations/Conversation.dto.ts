@@ -11,9 +11,12 @@ export interface ConversationAuthorDTO {
 /** Mensagem atual da Conversa (sem conteúdo removido ou versão anterior). */
 export interface ConversationMessageDTO {
   id: string;
-  content: string;
+  content: string | null;
   author: ConversationAuthorDTO;
   createdAt: string;
+  editedAt: string | null;
+  deletedAt: string | null;
+  deletedBy: ConversationAuthorDTO | null;
 }
 
 /** Estado canônico da resposta e da solicitação. */
