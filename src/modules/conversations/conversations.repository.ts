@@ -338,11 +338,22 @@ export async function countUnreadMessages(
   };
 }
 
+/** Transições reais de recibo produzidas por uma leitura de checkpoint. */
+export interface ConversationReceiptTransitions {
+  readonly deliveredMessageIds: string[];
+  readonly readMessageIds: string[];
+}
+
 /**
  * Marca entrega (ou entrega + leitura) das Mensagens do lado oposto para o
  * destinatário atual. O destinatário é sempre resolvido pelo service a partir
  * do contexto da Conversa; leitores internos que não são o Responsável
  * corrente não geram recibo.
+ *
+ * As duas transições são INSERT ... ON CONFLICT atômicos com `WHERE` na coluna
+ * de destino: só atualiza/retorna a Mensagem cujo `delivered_at`/`read_at` era
+ * nulo. Isso evita reemitir recibo e fecha a corrida entre GETs concorrentes do
+ * mesmo usuário sem depender de leitura prévia em memória.
  */
 export async function markConversationMessagesDeliveredOrRead(
   source: ConversationDbSource,
@@ -354,7 +365,7 @@ export async function markConversationMessagesDeliveredOrRead(
     lastMessageId?: string;
     markRead: boolean;
   },
-): Promise<void> {
+): Promise<ConversationReceiptTransitions> {
   const bindings: (string | number)[] = [
     input.recipientUserId,
     input.conversationId,
@@ -364,40 +375,58 @@ export async function markConversationMessagesDeliveredOrRead(
   let messageFilter = "";
 
   if (input.messageIds !== undefined) {
-    if (input.messageIds.length === 0) return;
-    messageFilter = ` AND m.message_id IN (${input.messageIds.map(() => "?").join(", ")})`;
+    if (input.messageIds.length === 0) {
+      return { deliveredMessageIds: [], readMessageIds: [] };
+    }
+    messageFilter = ` AND m."message_id" IN (${input.messageIds.map(() => "?").join(", ")})`;
     bindings.push(...input.messageIds);
   }
 
   if (input.lastMessageId !== undefined) {
-    messageFilter += " AND m.message_id <= ?";
+    messageFilter += ' AND m."message_id" <= ?';
     bindings.push(input.lastMessageId);
   }
 
-  await source.raw(
-    `
-      INSERT INTO "conversation_message_receipts"
-        ("message_id", "recipient_user_id", "delivered_at", "read_at")
-      SELECT m."message_id", ?, now(), ${input.markRead ? "now()" : "NULL"}
-      FROM "conversation_messages" m
-      WHERE m."conversation_id" = ?
-        AND m."author_user_id" <> ?
-        AND m."author_kind" = ?
-        AND m."deleted_at" IS NULL
-        ${messageFilter}
-      ON CONFLICT ("message_id", "recipient_user_id") DO UPDATE
-      SET "delivered_at" = COALESCE(
-            "conversation_message_receipts"."delivered_at",
-            EXCLUDED."delivered_at"
-          ),
-          "read_at" = COALESCE(
-            "conversation_message_receipts"."read_at",
-            EXCLUDED."read_at"
-          ),
-          "updated_at" = now()
-    `,
-    bindings,
-  );
+  const markReceipt = async (mode: "delivered" | "read"): Promise<string[]> => {
+    const selectReadAt = mode === "read" ? "now()" : "NULL";
+    const updateClause =
+      mode === "read"
+        ? `SET "delivered_at" = COALESCE(
+             "conversation_message_receipts"."delivered_at",
+             EXCLUDED."delivered_at"
+           ),
+           "read_at" = EXCLUDED."read_at",
+           "updated_at" = now()
+           WHERE "conversation_message_receipts"."read_at" IS NULL`
+        : `SET "delivered_at" = EXCLUDED."delivered_at",
+           "updated_at" = now()
+           WHERE "conversation_message_receipts"."delivered_at" IS NULL`;
+
+    const result = (await source.raw(
+      `
+        INSERT INTO "conversation_message_receipts"
+          ("message_id", "recipient_user_id", "delivered_at", "read_at")
+        SELECT m."message_id", ?, now(), ${selectReadAt}
+        FROM "conversation_messages" m
+        WHERE m."conversation_id" = ?
+          AND m."author_user_id" <> ?
+          AND m."author_kind" = ?
+          AND m."deleted_at" IS NULL
+          ${messageFilter}
+        ON CONFLICT ("message_id", "recipient_user_id") DO UPDATE
+        ${updateClause}
+        RETURNING "message_id"
+      `,
+      bindings,
+    )) as { rows: Array<{ message_id: string | number }> };
+
+    return result.rows.map((row) => String(row.message_id));
+  };
+
+  const deliveredMessageIds = await markReceipt("delivered");
+  const readMessageIds = input.markRead ? await markReceipt("read") : [];
+
+  return { deliveredMessageIds, readMessageIds };
 }
 
 /** Atualiza o checkpoint de leitura somente para frente. */

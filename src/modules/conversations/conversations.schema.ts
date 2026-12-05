@@ -184,6 +184,33 @@ export const markConversationReadSchema = z
   })
   .strict();
 
+/**
+ * Mensagens cliente→servidor do WebSocket da Conversa. O envio de Mensagem
+ * continua por HTTP; o socket só assina a solicitação e propaga “digitando”.
+ */
+export const conversationSocketClientMessageSchema = z.discriminatedUnion("type", [
+  z
+    .object({
+      type: z.literal("subscribe"),
+      protocol: z.string().trim().min(1, "Protocolo é obrigatório."),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("unsubscribe"),
+      protocol: z.string().trim().min(1, "Protocolo é obrigatório."),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("typing"),
+      protocol: z.string().trim().min(1, "Protocolo é obrigatório."),
+    })
+    .strict(),
+]);
+
+export type ConversationSocketClientMessage = z.infer<typeof conversationSocketClientMessageSchema>;
+
 export type MarkConversationReadInput = z.infer<typeof markConversationReadSchema>;
 
 export type ListConversationQuery = z.infer<typeof listConversationQuerySchema>;
