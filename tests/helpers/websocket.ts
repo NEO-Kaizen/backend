@@ -2,9 +2,20 @@ import WebSocket from "ws";
 
 export type ConversationSocketEvent = Record<string, unknown> & { type: string };
 
+export interface ConversationSocketClose {
+  readonly code: number;
+  readonly reason: string;
+}
+
 interface Waiter {
   predicate: (event: ConversationSocketEvent) => boolean;
   resolve: (event: ConversationSocketEvent) => void;
+  reject: (error: Error) => void;
+  timer: NodeJS.Timeout;
+}
+
+interface CloseWaiter {
+  resolve: (close: ConversationSocketClose) => void;
   reject: (error: Error) => void;
   timer: NodeJS.Timeout;
 }
@@ -19,6 +30,8 @@ export class TestConversationSocket {
   private readonly socket: WebSocket;
   private readonly queue: ConversationSocketEvent[] = [];
   private readonly waiters: Waiter[] = [];
+  private readonly closeWaiters: CloseWaiter[] = [];
+  private closeResult: ConversationSocketClose | null = null;
   private isClosed = false;
 
   private constructor(socket: WebSocket) {
@@ -45,11 +58,18 @@ export class TestConversationSocket {
       this.queue.push(event);
     });
 
-    socket.on("close", () => {
+    socket.on("close", (code, reason) => {
       this.isClosed = true;
+      this.closeResult = { code, reason: reason.toString() };
+
       for (const waiter of this.waiters.splice(0)) {
         clearTimeout(waiter.timer);
         waiter.reject(new Error("WebSocket fechado antes do evento esperado."));
+      }
+
+      for (const waiter of this.closeWaiters.splice(0)) {
+        clearTimeout(waiter.timer);
+        waiter.resolve(this.closeResult);
       }
     });
   }
@@ -120,6 +140,25 @@ export class TestConversationSocket {
     await new Promise<void>((resolve) => {
       socket.once("close", () => resolve());
       socket.close();
+    });
+  }
+
+  /** Espera o fechamento iniciado pelo servidor e devolve código/motivo. */
+  waitForClose(timeoutMs = 5_000): Promise<ConversationSocketClose> {
+    if (this.closeResult) return Promise.resolve(this.closeResult);
+
+    return new Promise<ConversationSocketClose>((resolve, reject) => {
+      const waiter: CloseWaiter = {
+        resolve,
+        reject,
+        timer: setTimeout(() => {
+          const index = this.closeWaiters.indexOf(waiter);
+          if (index >= 0) this.closeWaiters.splice(index, 1);
+          reject(new Error(`Tempo esgotado esperando o fechamento do WebSocket (${timeoutMs}ms).`));
+        }, timeoutMs),
+      };
+
+      this.closeWaiters.push(waiter);
     });
   }
 }

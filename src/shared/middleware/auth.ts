@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { AppError } from "../errors/AppError.ts";
 import Config from "../../configs.ts";
-import { authenticateSessionToken } from "../../modules/auth/sessionAuth.ts";
+import { authenticateSessionToken } from "../../modules/auth/auth.session.ts";
 
 const COOKIE_NAME = Config.COOKIE_NAME;
 

@@ -261,9 +261,19 @@ async function advanceConversationCheckpoint(
   participant: ConversationParticipant,
   actor: PermissionActor,
   newestMessageId: string,
-): Promise<{ unread: ConversationUnreadDTO; receiptMessageIds: string[] }> {
+): Promise<{
+  unread: ConversationUnreadDTO;
+  deliveredMessageIds: string[];
+  readMessageIds: string[];
+}> {
   return db.transaction(
-    async (trx): Promise<{ unread: ConversationUnreadDTO; receiptMessageIds: string[] }> => {
+    async (
+      trx,
+    ): Promise<{
+      unread: ConversationUnreadDTO;
+      deliveredMessageIds: string[];
+      readMessageIds: string[];
+    }> => {
       await repository.upsertConversationReadState(trx, {
         conversationId: context.conversation_id,
         userId: actor.id,
@@ -276,10 +286,13 @@ async function advanceConversationCheckpoint(
         trx,
       );
 
-      let receiptMessageIds: string[] = [];
+      let transitions: repository.ConversationReceiptTransitions = {
+        deliveredMessageIds: [],
+        readMessageIds: [],
+      };
 
       if (readState) {
-        receiptMessageIds = await repository.markConversationMessagesDeliveredOrRead(trx, {
+        transitions = await repository.markConversationMessagesDeliveredOrRead(trx, {
           conversationId: context.conversation_id,
           recipientUserId: actor.id,
           counterpartKind: participant.counterpartKind,
@@ -299,7 +312,8 @@ async function advanceConversationCheckpoint(
 
       return {
         unread: await conversationUnread(context, participant, actor.id, trx),
-        receiptMessageIds,
+        deliveredMessageIds: transitions.deliveredMessageIds,
+        readMessageIds: transitions.readMessageIds,
       };
     },
   );
@@ -432,7 +446,7 @@ function assertCanControlResponse(
   }
 }
 
-async function requireReadableConversation(
+export async function requireReadableConversation(
   protocol: string,
   actor: PermissionActor,
   ipAddress: string | undefined,
@@ -572,21 +586,49 @@ async function conversationReferenceCatalog(
 }
 
 /**
- * Publica entrega e leitura logo depois do commit do checkpoint. O evento é
- * por Mensagem (os ids vêm do próprio `RETURNING` dos recibos) e carrega o
- * destinatário, para que o remetente atualize os marcadores por usuário.
+ * Publica os recibos que realmente transicionaram depois do commit. A entrega
+ * vem antes da leitura para o remetente observar “entregue” e depois “lida”,
+ * ainda que o GET que abre a Conversa registre as duas transições. O `PUT` de
+ * leitura publica apenas leitura.
  */
 function publishReceiptEvents(
   protocol: string,
   userId: number,
-  messageIds: readonly string[],
+  transitions: repository.ConversationReceiptTransitions,
 ): void {
+  const at = new Date().toISOString();
+
+  if (transitions.deliveredMessageIds.length > 0) {
+    publishConversationEvent({
+      type: "message.delivered",
+      protocol,
+      messageIds: transitions.deliveredMessageIds,
+      userId: String(userId),
+      at,
+    });
+  }
+
+  if (transitions.readMessageIds.length > 0) {
+    publishConversationEvent({
+      type: "message.read",
+      protocol,
+      messageIds: transitions.readMessageIds,
+      userId: String(userId),
+      at,
+    });
+  }
+}
+
+function publishReadEvents(protocol: string, userId: number, messageIds: readonly string[]): void {
   if (messageIds.length === 0) return;
 
-  const at = new Date().toISOString();
-  const base = { protocol, messageIds, userId: String(userId), at };
-  publishConversationEvent({ type: "message.delivered", ...base });
-  publishConversationEvent({ type: "message.read", ...base });
+  publishConversationEvent({
+    type: "message.read",
+    protocol,
+    messageIds,
+    userId: String(userId),
+    at: new Date().toISOString(),
+  });
 }
 
 export async function getConversation(
@@ -615,7 +657,11 @@ export async function getConversation(
   // Página vazia não avança o checkpoint, mas ainda calcula as não lidas.
   const checkpoint =
     participant === null
-      ? { unread: { count: 0, hasUnread: false, lastUnreadAt: null }, receiptMessageIds: [] }
+      ? {
+          unread: { count: 0, hasUnread: false, lastUnreadAt: null },
+          deliveredMessageIds: [],
+          readMessageIds: [],
+        }
       : newestPageMessage !== undefined
         ? await advanceConversationCheckpoint(
             context,
@@ -625,7 +671,8 @@ export async function getConversation(
           )
         : {
             unread: await conversationUnread(context, participant, actor.id),
-            receiptMessageIds: [],
+            deliveredMessageIds: [],
+            readMessageIds: [],
           };
   const { unread } = checkpoint;
 
@@ -641,7 +688,7 @@ export async function getConversation(
     .reverse()
     .map((row) => toMessage(row, attachments, referenceRows, referenceCatalog, context.protocol));
 
-  publishReceiptEvents(context.protocol, actor.id, checkpoint.receiptMessageIds);
+  publishReceiptEvents(context.protocol, actor.id, checkpoint);
 
   return {
     protocol: context.protocol,
@@ -683,14 +730,19 @@ export async function readConversation(
   await findMessageInConversation(context, lastMessageId);
 
   const result = await db.transaction(
-    async (trx): Promise<{ unread: ConversationUnreadDTO; receiptMessageIds: string[] }> => {
+    async (
+      trx,
+    ): Promise<{
+      unread: ConversationUnreadDTO;
+      transitions: repository.ConversationReceiptTransitions;
+    }> => {
       await repository.upsertConversationReadState(trx, {
         conversationId: context.conversation_id,
         userId: actor.id,
         lastReadMessageId: lastMessageId,
       });
 
-      const receiptMessageIds = await repository.markConversationMessagesDeliveredOrRead(trx, {
+      const transitions = await repository.markConversationMessagesDeliveredOrRead(trx, {
         conversationId: context.conversation_id,
         recipientUserId: actor.id,
         counterpartKind: participant.counterpartKind,
@@ -719,12 +771,14 @@ export async function readConversation(
 
       return {
         unread: await conversationUnread(context, participant, actor.id, trx),
-        receiptMessageIds,
+        transitions,
       };
     },
   );
 
-  publishReceiptEvents(context.protocol, actor.id, result.receiptMessageIds);
+  // O PUT é o ato explícito de leitura: publica só leitura, mesmo que o recibo
+  // de entrega também tenha sido materializado para a Mensagem.
+  publishReadEvents(context.protocol, actor.id, result.transitions.readMessageIds);
 
   return { unread: result.unread };
 }

@@ -2,7 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import { AppError } from "../errors/AppError.ts";
 import type { EffectivePermission, PermissionKey } from "../catalog/permissionCatalog.ts";
 import { recordAccessDeniedAttempt } from "../audit/accessDenied.ts";
-import { resolveSessionPermissions } from "../../modules/auth/permissionResolution.ts";
+import { resolveSessionPermissions } from "../../modules/auth/auth.permissions.ts";
 
 /**
  * Exceção consciente ao grafo `shared → modules` (CODING_STANDARDS §2): o gate

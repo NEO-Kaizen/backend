@@ -338,11 +338,21 @@ export async function countUnreadMessages(
   };
 }
 
+/** Transições reais de recibo produzidas por uma leitura de checkpoint. */
+export interface ConversationReceiptTransitions {
+  readonly deliveredMessageIds: string[];
+  readonly readMessageIds: string[];
+}
+
 /**
  * Marca entrega (ou entrega + leitura) das Mensagens do lado oposto para o
  * destinatário atual. O destinatário é sempre resolvido pelo service a partir
  * do contexto da Conversa; leitores internos que não são o Responsável
  * corrente não geram recibo.
+ *
+ * Devolve apenas as Mensagens cujo `delivered_at`/`read_at` passou de nulo para
+ * preenchido nesta operação. O `ON CONFLICT` atualiza a linha, mas reemitir o
+ * recibo a cada GET/PUT faria o cliente repetir eventos já confirmados.
  */
 export async function markConversationMessagesDeliveredOrRead(
   source: ConversationDbSource,
@@ -354,53 +364,79 @@ export async function markConversationMessagesDeliveredOrRead(
     lastMessageId?: string;
     markRead: boolean;
   },
-): Promise<string[]> {
-  const bindings: (string | number)[] = [
-    input.recipientUserId,
-    input.conversationId,
-    input.recipientUserId,
-    input.counterpartKind,
-  ];
-  let messageFilter = "";
+): Promise<ConversationReceiptTransitions> {
+  const candidateQuery = source("conversation_messages as message")
+    .where("message.conversation_id", input.conversationId)
+    .where("message.author_user_id", "<>", input.recipientUserId)
+    .where("message.author_kind", input.counterpartKind)
+    .whereNull("message.deleted_at");
 
   if (input.messageIds !== undefined) {
-    if (input.messageIds.length === 0) return [];
-    messageFilter = ` AND m.message_id IN (${input.messageIds.map(() => "?").join(", ")})`;
-    bindings.push(...input.messageIds);
+    if (input.messageIds.length === 0) {
+      return { deliveredMessageIds: [], readMessageIds: [] };
+    }
+    candidateQuery.whereIn("message.message_id", input.messageIds);
   }
 
   if (input.lastMessageId !== undefined) {
-    messageFilter += " AND m.message_id <= ?";
-    bindings.push(input.lastMessageId);
+    candidateQuery.where("message.message_id", "<=", input.lastMessageId);
   }
 
-  const result = (await source.raw(
-    `
-      INSERT INTO "conversation_message_receipts"
-        ("message_id", "recipient_user_id", "delivered_at", "read_at")
-      SELECT m."message_id", ?, now(), ${input.markRead ? "now()" : "NULL"}
-      FROM "conversation_messages" m
-      WHERE m."conversation_id" = ?
-        AND m."author_user_id" <> ?
-        AND m."author_kind" = ?
-        AND m."deleted_at" IS NULL
-        ${messageFilter}
-      ON CONFLICT ("message_id", "recipient_user_id") DO UPDATE
-      SET "delivered_at" = COALESCE(
-            "conversation_message_receipts"."delivered_at",
-            EXCLUDED."delivered_at"
-          ),
-          "read_at" = COALESCE(
-            "conversation_message_receipts"."read_at",
-            EXCLUDED."read_at"
-          ),
-          "updated_at" = now()
-      RETURNING "message_id"
-    `,
-    bindings,
-  )) as { rows: Array<{ message_id: string | number }> };
+  const candidates = (await candidateQuery
+    .orderBy("message.message_id", "asc")
+    .select("message.message_id")) as Array<{ message_id: string | number }>;
 
-  return result.rows.map((row) => String(row.message_id));
+  const messageIds = candidates.map((row) => String(row.message_id));
+  if (messageIds.length === 0) {
+    return { deliveredMessageIds: [], readMessageIds: [] };
+  }
+
+  const previousReceipts = (await source("conversation_message_receipts")
+    .where({ recipient_user_id: input.recipientUserId })
+    .whereIn("message_id", messageIds)
+    .select("message_id", "delivered_at", "read_at")) as Array<{
+    message_id: string | number;
+    delivered_at: Date | string | null;
+    read_at: Date | string | null;
+  }>;
+  const previousByMessage = new Map(previousReceipts.map((row) => [String(row.message_id), row]));
+
+  const deliveredMessageIds = messageIds.filter((messageId) => {
+    const previous = previousByMessage.get(messageId);
+    return previous === undefined || previous.delivered_at === null;
+  });
+  const readMessageIds = input.markRead
+    ? messageIds.filter((messageId) => {
+        const previous = previousByMessage.get(messageId);
+        return previous === undefined || previous.read_at === null;
+      })
+    : [];
+
+  if (deliveredMessageIds.length === 0 && readMessageIds.length === 0) {
+    return { deliveredMessageIds: [], readMessageIds: [] };
+  }
+
+  await source("conversation_message_receipts")
+    .insert(
+      messageIds.map((messageId) => ({
+        message_id: messageId,
+        recipient_user_id: input.recipientUserId,
+        delivered_at: source.fn.now(),
+        read_at: input.markRead ? source.fn.now() : null,
+      })),
+    )
+    .onConflict(["message_id", "recipient_user_id"])
+    .merge({
+      delivered_at: source.raw(
+        'COALESCE("conversation_message_receipts"."delivered_at", EXCLUDED."delivered_at")',
+      ),
+      read_at: source.raw(
+        'COALESCE("conversation_message_receipts"."read_at", EXCLUDED."read_at")',
+      ),
+      updated_at: source.fn.now(),
+    });
+
+  return { deliveredMessageIds, readMessageIds };
 }
 
 /** Atualiza o checkpoint de leitura somente para frente. */

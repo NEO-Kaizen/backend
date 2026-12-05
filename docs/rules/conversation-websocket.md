@@ -17,8 +17,17 @@ ws://<host>/ws/conversation
 - Não existe WebSocket anônimo. O Solicitante anônimo usa o acompanhamento
   público com polling.
 - A conexão pode assinar mais de uma solicitação, mas cada `subscribe` é
-  autorizado individualmente. A autorização é refeita a cada assinatura com as
-  Permissões vigentes e a custódia da solicitação.
+  autorizado individualmente. A sessão, as Permissões e a custódia são
+  revalidadas a cada assinatura **e antes de cada evento entregue**. Quem perde
+  a custódia ou a Permissão de leitura sai daquela sala e recebe
+  `request_not_found`; sessão desativada ou senha trocada encerram o socket com
+  código `4401`.
+- Origin: quando o cabeçalho `Origin` está presente, precisa estar na allowlist
+  de `CORS_ORIGINS`; caso contrário o upgrade é recusado com `403`. Clientes
+  fora do navegador podem omitir o cabeçalho.
+- Limites: frames cliente→servidor de até 16 KiB (`maxPayload`); o servidor
+  envia ping a cada 30 s e derruba conexões sem pong. O protocolo não aceita
+  binário nem envio de Mensagem pelo socket.
 - Múltiplas abas/dispositivos do mesmo usuário mantêm conexões independentes;
   a leitura é por usuário, não por conexão.
 
@@ -111,12 +120,17 @@ entra no histórico.
 }
 ```
 
-Entrega e leitura são por Mensagem e do destinatário atual. Os eventos são
-publicados quando o checkpoint avança (`GET /requests/:protocol/conversation` ou
-`PUT /requests/:protocol/conversation/read`) e `userId` identifica quem leu.
-Outros leitores internos não geram recibo. O evento é entregue a todas as
-conexões assinadas, inclusive às do remetente, para atualizar enviada,
-entregue e lida nas múltiplas abas.
+Entrega e leitura são por Mensagem e do destinatário atual. Os eventos só são
+publicados quando o estado realmente transiciona: `message.delivered` quando
+`delivered_at` passa de nulo para preenchido, e `message.read` apenas quando o
+checkpoint de leitura avança. Um `GET` que abre a Conversa registra e publica
+entrega e, em seguida, leitura; repetir o `GET` não republica nada. O
+`PUT /requests/:protocol/conversation/read` é o ato explícito de leitura e
+publica apenas `message.read` (um id antigo não avança o checkpoint e não
+reemite). `userId` identifica quem recebeu/leu. Outros leitores internos não
+geram recibo. O evento é entregue a todas as conexões assinadas, inclusive às do
+remetente, para atualizar entregue e lida nas múltiplas abas; o envio dos frames
+preserva a ordem `delivered` antes de `read`.
 
 ```json
 {
@@ -161,6 +175,9 @@ o mesmo pacote como cliente real.
   vê eventos publicados em outra.
 - O `GET /notifications/stream` (SSE) continua sendo o transporte das
   Notificações; o WebSocket da Conversa não o substitui.
+- A recusa de assinatura ou de entrega reutiliza a autorização de leitura do
+  HTTP e entra na trilha de acesso negado (`request.access_denied`), como as
+  demais rotas custodiais.
 - “Digitando” não é auditado nem persistido. Leitura, entrega e Notificações
   também não entram na Auditoria.
 - A UI/frontend não faz parte deste repositório; este documento é a fronteira.

@@ -40,5 +40,13 @@ export function onConversationEvent(listener: (event: ConversationEvent) => void
 }
 
 export function publishConversationEvent(event: ConversationEvent): void {
-  emitter.emit(CONVERSATION_EVENT, event);
+  // O evento é emitido depois do commit. Um listener com defeito não pode
+  // transformar uma escrita já persistida em erro para o cliente HTTP.
+  for (const listener of emitter.listeners(CONVERSATION_EVENT)) {
+    try {
+      (listener as (value: ConversationEvent) => void)(event);
+    } catch (error) {
+      console.error("[conversations] falha ao entregar evento da Conversa", error);
+    }
+  }
 }

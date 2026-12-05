@@ -19,6 +19,9 @@ vi.mock("../../src/database/conection.ts", async () => {
 });
 
 const { registerRequest } = await import("../../src/modules/requests/requests.service.ts");
+const { invalidateAuthState } = await import("../../src/modules/auth/auth.cache.ts");
+const { onConversationEvent, publishConversationEvent } =
+  await import("../../src/modules/conversations/conversations.events.ts");
 
 let server: TestServer;
 let sockets: TestConversationSocket[] = [];
@@ -27,8 +30,12 @@ interface Fixture {
   protocol: string;
   requester: Awaited<ReturnType<typeof insertUser>>;
   triage: Awaited<ReturnType<typeof insertUser>>;
+  replacement: Awaited<ReturnType<typeof insertUser>>;
+  admin: Awaited<ReturnType<typeof insertUser>>;
   outsider: Awaited<ReturnType<typeof insertUser>>;
+  visualizador: Awaited<ReturnType<typeof insertUser>>;
   triageProfessionalId: string;
+  replacementProfessionalId: string;
 }
 
 let fixture: Fixture;
@@ -44,19 +51,40 @@ async function makeFixture(): Promise<Fixture> {
     email: "triagem@example.invalid",
     fullName: "Ana Triagem",
   });
+  const replacement = await insertUser({
+    profileName: "analista",
+    email: "substituto@example.invalid",
+    fullName: "Novo Responsável",
+  });
+  const admin = await insertAdmin({ email: "admin@example.invalid" });
   const outsider = await insertUser({
     profileName: "solicitante",
     email: "outro@example.invalid",
     fullName: "Outro Solicitante",
   });
-  await insertAdmin({ email: "admin@example.invalid" });
+  const visualizador = await insertUser({
+    profileName: "visualizador",
+    email: "visualizador@example.invalid",
+    fullName: "Vera Visualizadora",
+  });
 
   const triageProfessionalId = await insertProfessional(triage.user_id, "Analista");
+  const replacementProfessionalId = await insertProfessional(replacement.user_id, "Analista");
   const { protocol } = await registerRequest(makeRequestPayload(), [], requester.user_id);
 
   await testDb("requests").where({ protocol }).update({ professional_id: triageProfessionalId });
 
-  return { protocol, requester, triage, outsider, triageProfessionalId };
+  return {
+    protocol,
+    requester,
+    triage,
+    replacement,
+    admin,
+    outsider,
+    visualizador,
+    triageProfessionalId,
+    replacementProfessionalId,
+  };
 }
 
 async function login(email: string): Promise<TestClient> {
@@ -93,16 +121,15 @@ async function connect(client: TestClient): Promise<TestConversationSocket> {
   return socket;
 }
 
-function expectEventType(event: ConversationSocketEvent, type: string): void {
-  expect(event.type).toBe(type);
-}
-
-async function waitForAnonymousRejection(url: string): Promise<number> {
+async function waitForUpgradeRejection(
+  url: string,
+  headers: Record<string, string> = {},
+): Promise<number> {
   return new Promise<number>((resolve, reject) => {
-    const socket = new WebSocket(url);
+    const socket = new WebSocket(url, { headers });
     const timer = setTimeout(() => {
       socket.terminate();
-      reject(new Error("O upgrade anônimo não foi recusado."));
+      reject(new Error("O upgrade não foi recusado."));
     }, 5_000);
 
     socket.once("unexpected-response", (_request, response) => {
@@ -116,13 +143,24 @@ async function waitForAnonymousRejection(url: string): Promise<number> {
     socket.once("open", () => {
       clearTimeout(timer);
       socket.terminate();
-      reject(new Error("O WebSocket aceitou uma conexão sem sessão."));
+      reject(new Error("O WebSocket aceitou uma conexão que deveria ser recusada."));
     });
 
     socket.once("error", () => {
       // O `unexpected-response` traz o status; o erro é esperado no handshake.
     });
   });
+}
+
+function eventMessageId(event: ConversationSocketEvent): string | null {
+  const message = event.message;
+  if (typeof message !== "object" || message === null || !("id" in message)) return null;
+  return typeof message.id === "string" ? message.id : null;
+}
+
+function eventMessageIds(event: ConversationSocketEvent): string[] {
+  const messageIds = event.messageIds;
+  return Array.isArray(messageIds) ? messageIds.map(String) : [];
 }
 
 beforeAll(async () => {
@@ -145,11 +183,19 @@ afterAll(async () => {
 });
 
 describe("WebSocket da Conversa (servidor HTTP + PostgreSQL reais)", () => {
-  it("recusa o upgrade sem sessão", async () => {
-    await expect(waitForAnonymousRejection(server.wsUrl)).resolves.toBe(401);
+  it("recusa o upgrade sem sessão e com Origin fora da allowlist", async () => {
+    await expect(waitForUpgradeRejection(server.wsUrl)).resolves.toBe(401);
+
+    const triage = await login(fixture.triage.email);
+    await expect(
+      waitForUpgradeRejection(server.wsUrl, {
+        cookie: triage.cookieHeader,
+        origin: "https://evil.example",
+      }),
+    ).resolves.toBe(403);
   });
 
-  it("autoriza a assinatura por solicitação", async () => {
+  it("autoriza a assinatura por solicitação e audita a recusa", async () => {
     const outsider = await login(fixture.outsider.email);
     const socket = await TestConversationSocket.connect(server.wsUrl, outsider.cookieHeader);
     sockets.push(socket);
@@ -158,6 +204,11 @@ describe("WebSocket da Conversa (servidor HTTP + PostgreSQL reais)", () => {
 
     const event = await socket.nextEvent((item) => item.type === "error");
     expect(event).toMatchObject({ type: "error", code: "request_not_found" });
+
+    const denied = await testDb("audit_history")
+      .where({ action_type: "request.access_denied", entity_id: fixture.protocol })
+      .first();
+    expect(denied).toBeDefined();
   });
 
   it("persiste antes do broadcast e entrega a múltiplas abas dos dois lados", async () => {
@@ -180,8 +231,8 @@ describe("WebSocket da Conversa (servidor HTTP + PostgreSQL reais)", () => {
     ]);
 
     for (const event of events) {
-      expectEventType(event, "message.created");
       expect(event).toMatchObject({
+        type: "message.created",
         protocol: fixture.protocol,
         message: { id: created.body.id, content: "Mensagem persistida" },
       });
@@ -199,7 +250,7 @@ describe("WebSocket da Conversa (servidor HTTP + PostgreSQL reais)", () => {
     );
   });
 
-  it("entrega as Mensagens na ordem crescente de id", async () => {
+  it("entrega as Mensagens na ordem de chegada por id", async () => {
     const triage = await login(fixture.triage.email);
     const requester = await login(fixture.requester.email);
     const requesterSocket = await connect(requester);
@@ -209,16 +260,15 @@ describe("WebSocket da Conversa (servidor HTTP + PostgreSQL reais)", () => {
     const second = await triage.post<{ id: string }>(messagesPath(), { content: "Segunda" });
     expect(second.status).toBe(201);
 
-    const firstEvent = await requesterSocket.nextEvent(
-      (event) => event.type === "message.created" && eventRequiresId(event, first.body.id),
-    );
-    const secondEvent = await requesterSocket.nextEvent(
-      (event) => event.type === "message.created" && eventRequiresId(event, second.body.id),
-    );
+    // Sem predicado: prova a ordem em que os frames chegaram ao cliente.
+    const firstEvent = await requesterSocket.nextEvent();
+    const secondEvent = await requesterSocket.nextEvent();
 
-    const firstId = Number((firstEvent.message as { id: string }).id);
-    const secondId = Number((secondEvent.message as { id: string }).id);
-    expect(firstId).toBeLessThan(secondId);
+    expect(firstEvent.type).toBe("message.created");
+    expect(secondEvent.type).toBe("message.created");
+    expect(eventMessageId(firstEvent)).toBe(first.body.id);
+    expect(eventMessageId(secondEvent)).toBe(second.body.id);
+    expect(Number(eventMessageId(firstEvent))).toBeLessThan(Number(eventMessageId(secondEvent)));
   });
 
   it("propaga edição e exclusão depois do commit", async () => {
@@ -229,9 +279,7 @@ describe("WebSocket da Conversa (servidor HTTP + PostgreSQL reais)", () => {
 
     const created = await triage.post<{ id: string }>(messagesPath(), { content: "Original" });
     expect(created.status).toBe(201);
-    await requesterSocket.nextEvent(
-      (event) => event.type === "message.created" && eventRequiresId(event, created.body.id),
-    );
+    await requesterSocket.nextEvent((event) => event.type === "message.created");
 
     const edited = await triage.patch<{ id: string; content: string; editedAt: string | null }>(
       `${messagesPath()}/${created.body.id}`,
@@ -250,12 +298,12 @@ describe("WebSocket da Conversa (servidor HTTP + PostgreSQL reais)", () => {
     const deleted = await triage.del(`${messagesPath()}/${created.body.id}`);
     expect(deleted.status).toBe(200);
 
-    const deletedEvent = await Promise.all([
+    const deletedEvents = await Promise.all([
       triageSocket.nextEvent((event) => event.type === "message.deleted"),
       requesterSocket.nextEvent((event) => event.type === "message.deleted"),
     ]);
 
-    for (const event of deletedEvent) {
+    for (const event of deletedEvents) {
       expect(event).toMatchObject({
         type: "message.deleted",
         message: { id: created.body.id, content: null },
@@ -296,11 +344,11 @@ describe("WebSocket da Conversa (servidor HTTP + PostgreSQL reais)", () => {
     });
   });
 
-  it("propaga entrega e leitura ao Solicitante e mantém o recibo por usuário", async () => {
+  it("emite entrega e depois leitura só quando o recibo transiciona", async () => {
     const triage = await login(fixture.triage.email);
     const requester = await login(fixture.requester.email);
     const triageSocket = await connect(triage);
-    const requesterSocket = await connect(requester);
+    await connect(requester);
 
     const created = await triage.post<{ id: string }>(messagesPath(), {
       content: "Preciso da confirmação",
@@ -311,13 +359,77 @@ describe("WebSocket da Conversa (servidor HTTP + PostgreSQL reais)", () => {
     const history = await requester.get(conversationPath());
     expect(history.status).toBe(200);
 
-    const delivered = await triageSocket.nextEvent((event) => event.type === "message.delivered");
-    expect(delivered).toMatchObject({
+    const firstReceipt = await triageSocket.nextEvent(
+      (event) => event.type === "message.delivered" || event.type === "message.read",
+    );
+    expect(firstReceipt).toMatchObject({
       type: "message.delivered",
       protocol: fixture.protocol,
       messageIds: expect.arrayContaining([created.body.id]),
       userId: String(fixture.requester.user_id),
     });
+
+    const secondReceipt = await triageSocket.nextEvent(
+      (event) => event.type === "message.delivered" || event.type === "message.read",
+    );
+    expect(secondReceipt).toMatchObject({
+      type: "message.read",
+      messageIds: expect.arrayContaining([created.body.id]),
+      userId: String(fixture.requester.user_id),
+    });
+
+    // GET repetido não avança o checkpoint e não republica recibo.
+    await requester.get(conversationPath());
+    await expect(
+      triageSocket.nextEvent(
+        (event) => event.type === "message.delivered" || event.type === "message.read",
+        500,
+      ),
+    ).rejects.toThrow(/Tempo esgotado/);
+  });
+
+  it("não reemite leitura para PUT com checkpoint antigo", async () => {
+    const triage = await login(fixture.triage.email);
+    const requester = await login(fixture.requester.email);
+    const triageSocket = await connect(triage);
+    await connect(requester);
+
+    const first = await triage.post<{ id: string }>(messagesPath(), { content: "Primeira" });
+    expect(first.status).toBe(201);
+    const second = await triage.post<{ id: string }>(messagesPath(), { content: "Segunda" });
+    expect(second.status).toBe(201);
+    await triageSocket.nextEvent((event) => event.type === "message.created");
+
+    const history = await requester.get(conversationPath());
+    expect(history.status).toBe(200);
+    await triageSocket.nextEvent(
+      (event) =>
+        event.type === "message.delivered" && eventMessageIds(event).includes(second.body.id),
+    );
+    await triageSocket.nextEvent(
+      (event) => event.type === "message.read" && eventMessageIds(event).includes(second.body.id),
+    );
+
+    const oldRead = await requester.put(readPath(), { lastMessageId: first.body.id });
+    expect(oldRead.status).toBe(200);
+
+    await expect(
+      triageSocket.nextEvent((event) => event.type === "message.read", 500),
+    ).rejects.toThrow(/Tempo esgotado/);
+  });
+
+  it("publica leitura, sem entrega, quando o PUT é o primeiro acesso", async () => {
+    const triage = await login(fixture.triage.email);
+    const requester = await login(fixture.requester.email);
+    const triageSocket = await connect(triage);
+    await connect(requester);
+
+    const created = await triage.post<{ id: string }>(messagesPath(), { content: "Lida no PUT" });
+    expect(created.status).toBe(201);
+    await triageSocket.nextEvent((event) => event.type === "message.created");
+
+    const readResponse = await requester.put(readPath(), { lastMessageId: created.body.id });
+    expect(readResponse.status).toBe(200);
 
     const read = await triageSocket.nextEvent((event) => event.type === "message.read");
     expect(read).toMatchObject({
@@ -326,13 +438,9 @@ describe("WebSocket da Conversa (servidor HTTP + PostgreSQL reais)", () => {
       userId: String(fixture.requester.user_id),
     });
 
-    const readResponse = await requester.put(readPath(), { lastMessageId: created.body.id });
-    expect(readResponse.status).toBe(200);
-
-    const explicitRead = await requesterSocket.nextEvent(
-      (event) => event.type === "message.read" && eventRequiresIds(event, [created.body.id]),
-    );
-    expect(explicitRead).toMatchObject({ type: "message.read" });
+    await expect(
+      triageSocket.nextEvent((event) => event.type === "message.delivered", 500),
+    ).rejects.toThrow(/Tempo esgotado/);
   });
 
   it("mantém digitando efêmero e não o devolve ao próprio autor", async () => {
@@ -354,7 +462,7 @@ describe("WebSocket da Conversa (servidor HTTP + PostgreSQL reais)", () => {
       author: { id: String(fixture.triage.user_id), name: "Ana Triagem", kind: "responsible" },
     });
 
-    await expect(triageTabTwo.nextEvent((event) => event.type === "typing", 300)).rejects.toThrow(
+    await expect(triageTabTwo.nextEvent((event) => event.type === "typing", 500)).rejects.toThrow(
       /Tempo esgotado/,
     );
 
@@ -362,7 +470,55 @@ describe("WebSocket da Conversa (servidor HTTP + PostgreSQL reais)", () => {
     expect(after.body.items).toHaveLength(before.body.items.length);
   });
 
-  it("busca no histórico o que perdeu durante a reconexão, sem duplicar por id", async () => {
+  it("não entrega typing nem recibo para leitor interno", async () => {
+    const triage = await login(fixture.triage.email);
+    const visualizador = await login(fixture.visualizador.email);
+    const triageSocket = await connect(triage);
+    const viewerSocket = await connect(visualizador);
+
+    viewerSocket.send({ type: "typing", protocol: fixture.protocol });
+    await expect(triageSocket.nextEvent((event) => event.type === "typing", 500)).rejects.toThrow(
+      /Tempo esgotado/,
+    );
+
+    const created = await triage.post<{ id: string }>(messagesPath(), {
+      content: "Somente leitura interna",
+    });
+    expect(created.status).toBe(201);
+    await triageSocket.nextEvent((event) => event.type === "message.created");
+    await viewerSocket.nextEvent((event) => event.type === "message.created");
+
+    const history = await visualizador.get(conversationPath());
+    expect(history.status).toBe(200);
+
+    await expect(
+      triageSocket.nextEvent(
+        (event) => event.type === "message.delivered" || event.type === "message.read",
+        500,
+      ),
+    ).rejects.toThrow(/Tempo esgotado/);
+  });
+
+  it("para de entregar eventos depois de unsubscribe", async () => {
+    const triage = await login(fixture.triage.email);
+    const requester = await login(fixture.requester.email);
+    const requesterSocket = await connect(requester);
+
+    requesterSocket.send({ type: "unsubscribe", protocol: fixture.protocol });
+    const unsubscribed = await requesterSocket.nextEvent((event) => event.type === "unsubscribed");
+    expect(unsubscribed).toMatchObject({ protocol: fixture.protocol });
+
+    const created = await triage.post<{ id: string }>(messagesPath(), {
+      content: "Depois do unsubscribe",
+    });
+    expect(created.status).toBe(201);
+
+    await expect(
+      requesterSocket.nextEvent((event) => event.type === "message.created", 500),
+    ).rejects.toThrow(/Tempo esgotado/);
+  });
+
+  it("recupera o que perdeu e deduplica evento e histórico por id", async () => {
     const triage = await login(fixture.triage.email);
     const requester = await login(fixture.requester.email);
 
@@ -370,27 +526,103 @@ describe("WebSocket da Conversa (servidor HTTP + PostgreSQL reais)", () => {
     await firstSocket.close();
     sockets = sockets.filter((socket) => socket !== firstSocket);
 
-    const created = await triage.post<{ id: string }>(messagesPath(), {
+    const offline = await triage.post<{ id: string }>(messagesPath(), {
       content: "Mensagem enquanto offline",
+    });
+    expect(offline.status).toBe(201);
+
+    const reconnected = await connect(requester);
+    const afterReconnect = await requester.get<{ items: Array<{ id: string }> }>(
+      conversationPath(),
+    );
+    expect(afterReconnect.status).toBe(200);
+    expect(afterReconnect.body.items.map((item) => item.id)).toContain(offline.body.id);
+
+    const live = await triage.post<{ id: string }>(messagesPath(), { content: "Mensagem ao vivo" });
+    expect(live.status).toBe(201);
+    const liveEvent = await reconnected.nextEvent((event) => event.type === "message.created");
+    expect(eventMessageId(liveEvent)).toBe(live.body.id);
+
+    const merged = await requester.get<{ items: Array<{ id: string }> }>(conversationPath());
+    expect(merged.status).toBe(200);
+
+    // O mesmo id pode chegar pelo evento e pelo histórico; o cliente deduplica.
+    const deduped = new Map(merged.body.items.map((item) => [item.id, item]));
+    deduped.set(eventMessageId(liveEvent) ?? "", liveEvent.message as { id: string });
+
+    expect(deduped.size).toBe(merged.body.items.length);
+    expect(merged.body.items.filter((item) => item.id === offline.body.id)).toHaveLength(1);
+    expect(merged.body.items.filter((item) => item.id === live.body.id)).toHaveLength(1);
+  });
+
+  it("remove a assinatura quando o Responsável perde a custódia", async () => {
+    const triage = await login(fixture.triage.email);
+    const admin = await login(fixture.admin.email);
+    const triageSocket = await connect(triage);
+    const adminSocket = await connect(admin);
+
+    await testDb("requests")
+      .where({ protocol: fixture.protocol })
+      .update({ professional_id: fixture.replacementProfessionalId });
+
+    const created = await admin.post<{ id: string }>(messagesPath(), {
+      content: "Mensagem do novo responsável",
     });
     expect(created.status).toBe(201);
 
-    await connect(requester);
+    const adminEvent = await adminSocket.nextEvent((event) => event.type === "message.created");
+    expect(eventMessageId(adminEvent)).toBe(created.body.id);
 
-    const conversation = await requester.get<{ items: Array<{ id: string }> }>(conversationPath());
-    expect(conversation.status).toBe(200);
+    const denied = await triageSocket.nextEvent((event) => event.type === "error");
+    expect(denied).toMatchObject({ type: "error", code: "request_not_found" });
 
-    const matching = conversation.body.items.filter((item) => item.id === created.body.id);
-    expect(matching).toHaveLength(1);
+    await expect(
+      triageSocket.nextEvent((event) => event.type === "message.created", 500),
+    ).rejects.toThrow(/Tempo esgotado/);
+  });
+
+  it("encerra o socket quando a sessão é revogada", async () => {
+    const triage = await login(fixture.triage.email);
+    const triageSocket = await connect(triage);
+
+    await testDb("users").where({ user_id: fixture.triage.user_id }).update({ is_active: false });
+    invalidateAuthState(fixture.triage.user_id);
+
+    const admin = await login(fixture.admin.email);
+    const created = await admin.post<{ id: string }>(messagesPath(), {
+      content: "Mensagem após revogação",
+    });
+    expect(created.status).toBe(201);
+
+    const closed = await triageSocket.waitForClose();
+    expect(closed.code).toBe(4401);
+  });
+
+  it("isola exceção de listener e mantém a escrita HTTP respondendo", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let delivered = false;
+    const removeThrower = onConversationEvent(() => {
+      throw new Error("listener com defeito");
+    });
+    const removeListener = onConversationEvent(() => {
+      delivered = true;
+    });
+
+    try {
+      expect(() =>
+        publishConversationEvent({
+          type: "message.read",
+          protocol: "MAAT-TEST-0000",
+          messageIds: ["1"],
+          userId: "1",
+          at: new Date().toISOString(),
+        }),
+      ).not.toThrow();
+      expect(delivered).toBe(true);
+    } finally {
+      removeThrower();
+      removeListener();
+      consoleError.mockRestore();
+    }
   });
 });
-
-function eventRequiresId(event: ConversationSocketEvent, id: string): boolean {
-  const message = event.message;
-  return typeof message === "object" && message !== null && "id" in message && message.id === id;
-}
-
-function eventRequiresIds(event: ConversationSocketEvent, ids: readonly string[]): boolean {
-  const messageIds = event.messageIds;
-  return Array.isArray(messageIds) && ids.every((id) => messageIds.includes(id));
-}

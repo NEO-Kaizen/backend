@@ -4,10 +4,9 @@ import { WebSocket, WebSocketServer } from "ws";
 import Config from "../../configs.ts";
 import type { NamedPermissionActor } from "../../shared/access/permissionActor.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
-import { authenticateSessionToken } from "../auth/sessionAuth.ts";
-import { resolveSessionPermissions } from "../auth/permissionResolution.ts";
-import * as repository from "./conversations.repository.ts";
-import { conversationTypingKind, canReadConversation } from "./conversations.service.ts";
+import { authenticateSessionToken } from "../auth/auth.session.ts";
+import { resolveSessionPermissions } from "../auth/auth.permissions.ts";
+import { conversationTypingKind, requireReadableConversation } from "./conversations.service.ts";
 import {
   conversationSocketClientMessageSchema,
   type ConversationSocketClientMessage,
@@ -16,9 +15,19 @@ import { onConversationEvent, type ConversationEvent } from "./conversations.eve
 
 export const CONVERSATION_WS_PATH = "/ws/conversation";
 
+/** O protocolo cliente→servidor só carrega `type` e `protocol`. */
+const MAX_CLIENT_PAYLOAD_BYTES = 16 * 1_024;
+const HEARTBEAT_INTERVAL_MS = 30_000;
+const WS_CLOSE_SESSION_REVOKED = 4401;
+
 interface SocketClientState {
-  readonly actor: NamedPermissionActor;
+  actor: NamedPermissionActor;
+  readonly token: string;
+  readonly ipAddress: string | undefined;
   readonly subscriptions: Set<string>;
+  /** Serializa a revalidação e a entrega para preservar a ordem dos eventos. */
+  deliveryChain: Promise<void>;
+  isAlive: boolean;
 }
 
 export interface ConversationWebSocketServer {
@@ -48,6 +57,13 @@ function readCookie(header: string | undefined, name: string): string | null {
   return null;
 }
 
+function isAllowedOrigin(origin: string | undefined): boolean {
+  // Navegadores sempre enviam Origin; clientes fora do navegador podem omitir.
+  // Quando presente, precisa estar na mesma allowlist do CORS (defesa CSWSH).
+  if (origin === undefined) return true;
+  return Config.CORS_ORIGINS.includes(origin);
+}
+
 function rejectUpgrade(socket: Duplex, statusCode: number, message: string): void {
   if (socket.destroyed) return;
 
@@ -71,14 +87,85 @@ function send(socket: WebSocket, payload: unknown): void {
  * WebSocket dedicado da Conversa (ADR 0012).
  *
  * A autenticação acontece no upgrade, pelo mesmo cookie de sessão do HTTP. Cada
- * `subscribe` resolve a solicitação e aplica a autorização de leitura da
- * Conversa (`conversation:read` sob custódia ou a posse de `request:track`).
- * O gateway é só transporte: Mensagens e estados chegam pelo mesmo service e
- * são publicados depois do commit; “digitando” é efêmero e não toca o banco.
+ * assinatura e cada entrega de evento revalidam sessão, Permissões e custódia
+ * da solicitação; quem perde o vínculo deixa a sala e quem tem a sessão
+ * revogada tem a conexão fechada. O gateway é só transporte: Mensagens e
+ * estados chegam pelo mesmo service e são publicados depois do commit;
+ * “digitando” é efêmero e não toca o banco.
  */
 export function attachConversationWebSocket(httpServer: HttpServer): ConversationWebSocketServer {
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: MAX_CLIENT_PAYLOAD_BYTES,
+  });
   const clients = new Map<WebSocket, SocketClientState>();
+
+  async function refreshActor(state: SocketClientState): Promise<NamedPermissionActor> {
+    const principal = await authenticateSessionToken(state.token);
+
+    if (principal.scope !== "session") {
+      throw new AppError("Token inválido ou expirado", 401);
+    }
+
+    const permissions = await resolveSessionPermissions({
+      id: principal.id,
+      profileId: principal.profileId,
+    });
+
+    state.actor = {
+      id: principal.id,
+      name: principal.name,
+      email: principal.email,
+      permissions,
+    };
+
+    return state.actor;
+  }
+
+  /**
+   * Revalida a autorização da sala no momento do uso. A recusa passa pelo mesmo
+   * `requireReadableConversation` do HTTP, inclusive `denyRequestAccess` para a
+   * trilha de acesso negado. Sessão inválida encerra o socket; perda de
+   * custódia apenas remove a assinatura daquela solicitação.
+   */
+  async function authorizedContext(
+    socket: WebSocket,
+    state: SocketClientState,
+    protocol: string,
+  ): Promise<Awaited<ReturnType<typeof requireReadableConversation>> | null> {
+    try {
+      const actor = await refreshActor(state);
+      return await requireReadableConversation(protocol, actor, state.ipAddress);
+    } catch (error) {
+      if (error instanceof AppError && (error.statusCode === 401 || error.statusCode === 403)) {
+        state.subscriptions.clear();
+        send(socket, {
+          type: "error",
+          code: "session_revoked",
+          message: error.message,
+        });
+        socket.close(WS_CLOSE_SESSION_REVOKED, "Sessão encerrada");
+        return null;
+      }
+
+      if (error instanceof AppError) {
+        state.subscriptions.delete(protocol);
+        send(socket, {
+          type: "error",
+          code: "request_not_found",
+          message: "Solicitação não encontrada",
+        });
+        return null;
+      }
+
+      send(socket, {
+        type: "error",
+        code: "internal_error",
+        message: "Não foi possível validar o acesso à Conversa.",
+      });
+      return null;
+    }
+  }
 
   const broadcastEvent = (event: ConversationEvent): void => {
     const payload = JSON.stringify(event);
@@ -87,7 +174,19 @@ export function attachConversationWebSocket(httpServer: HttpServer): Conversatio
       if (socket.readyState !== WebSocket.OPEN) continue;
       if (!state.subscriptions.has(event.protocol)) continue;
 
-      socket.send(payload);
+      state.deliveryChain = state.deliveryChain
+        .then(async (): Promise<void> => {
+          if (socket.readyState !== WebSocket.OPEN) return;
+          if (!state.subscriptions.has(event.protocol)) return;
+
+          const context = await authorizedContext(socket, state, event.protocol);
+          if (!context) return;
+
+          socket.send(payload);
+        })
+        .catch((error: unknown) => {
+          console.error("[conversations] falha ao entregar evento no WebSocket", error);
+        });
     }
   };
 
@@ -110,7 +209,19 @@ export function attachConversationWebSocket(httpServer: HttpServer): Conversatio
       // Não devolve o “digitando” para as abas do próprio autor.
       if (state.actor.id === author.id) continue;
 
-      socket.send(payload);
+      state.deliveryChain = state.deliveryChain
+        .then(async (): Promise<void> => {
+          if (socket.readyState !== WebSocket.OPEN) return;
+          if (!state.subscriptions.has(protocol)) return;
+
+          const context = await authorizedContext(socket, state, protocol);
+          if (!context) return;
+
+          socket.send(payload);
+        })
+        .catch((error: unknown) => {
+          console.error("[conversations] falha ao entregar digitando no WebSocket", error);
+        });
     }
   };
 
@@ -142,18 +253,8 @@ export function attachConversationWebSocket(httpServer: HttpServer): Conversatio
     }
 
     const message: ConversationSocketClientMessage = parsed.data;
-    const context = await repository.findConversationContext(message.protocol);
-
-    // Anti-enumeração: solicitação inexistente e solicitação fora da custódia
-    // devolvem o mesmo erro e não assinam a sala.
-    if (!context || !canReadConversation(context, state.actor)) {
-      send(socket, {
-        type: "error",
-        code: "request_not_found",
-        message: "Solicitação não encontrada",
-      });
-      return;
-    }
+    const context = await authorizedContext(socket, state, message.protocol);
+    if (!context) return;
 
     if (message.type === "subscribe") {
       state.subscriptions.add(context.protocol);
@@ -190,6 +291,12 @@ export function attachConversationWebSocket(httpServer: HttpServer): Conversatio
         return;
       }
 
+      const origin = request.headers.origin;
+      if (!isAllowedOrigin(typeof origin === "string" ? origin : undefined)) {
+        rejectUpgrade(socket, 403, "Origem não permitida");
+        return;
+      }
+
       try {
         const token = readCookie(request.headers.cookie, Config.COOKIE_NAME);
         if (!token) {
@@ -215,9 +322,25 @@ export function attachConversationWebSocket(httpServer: HttpServer): Conversatio
           permissions,
         };
 
+        const ipAddress =
+          typeof request.socket.remoteAddress === "string"
+            ? request.socket.remoteAddress
+            : undefined;
+
         wss.handleUpgrade(request, socket, head, (webSocket) => {
-          const clientState: SocketClientState = { actor, subscriptions: new Set() };
+          const clientState: SocketClientState = {
+            actor,
+            token,
+            ipAddress,
+            subscriptions: new Set(),
+            deliveryChain: Promise.resolve(),
+            isAlive: true,
+          };
           clients.set(webSocket, clientState);
+
+          webSocket.on("pong", () => {
+            clientState.isAlive = true;
+          });
 
           webSocket.on("message", (raw) => {
             void handleClientMessage(webSocket, clientState, raw as Buffer).catch(() =>
@@ -241,6 +364,23 @@ export function attachConversationWebSocket(httpServer: HttpServer): Conversatio
 
   httpServer.on("upgrade", handleUpgrade);
 
+  const heartbeat = setInterval(() => {
+    for (const socket of wss.clients) {
+      const state = clients.get(socket);
+      if (!state) continue;
+
+      if (!state.isAlive) {
+        socket.terminate();
+        clients.delete(socket);
+        continue;
+      }
+
+      state.isAlive = false;
+      socket.ping();
+    }
+  }, HEARTBEAT_INTERVAL_MS);
+  heartbeat.unref();
+
   let closed = false;
   return {
     path: CONVERSATION_WS_PATH,
@@ -248,6 +388,7 @@ export function attachConversationWebSocket(httpServer: HttpServer): Conversatio
       if (closed) return;
       closed = true;
 
+      clearInterval(heartbeat);
       unsubscribeEvents();
       httpServer.off("upgrade", handleUpgrade);
 
