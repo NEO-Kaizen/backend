@@ -27,7 +27,8 @@ ws://<host>/ws/conversation
   fora do navegador podem omitir o cabeçalho.
 - Limites: frames cliente→servidor de até 16 KiB (`maxPayload`); o servidor
   envia ping a cada 30 s e derruba conexões sem pong. O protocolo não aceita
-  binário nem envio de Mensagem pelo socket.
+  frames binários nem envio de Mensagem pelo socket; um frame binário recebe
+  `invalid_message`.
 - Múltiplas abas/dispositivos do mesmo usuário mantêm conexões independentes;
   a leitura é por usuário, não por conexão.
 
@@ -146,6 +147,25 @@ preserva a ordem `delivered` antes de `read`.
   "code": "not_subscribed",
   "message": "Assine a Conversa antes de enviar eventos."
 }
+```
+
+## Erros do socket
+
+- `invalid_message`: JSON inválido, tipo desconhecido, payload fora do schema ou
+  frame binário. A assinatura atual é preservada.
+- `request_not_found`: solicitação inexistente, fora da custódia ou com a
+  Permissão de leitura revogada. A sala daquela solicitação é removida e a
+  recusa entra na trilha de acesso negado.
+- `not_subscribed`: evento efêmero enviado sem `subscribe`.
+- `session_revoked`: token inválido/expirado, conta desativada ou senha trocada.
+  O servidor envia o frame e fecha o socket com código `4401`; o cliente precisa
+  autenticar de novo antes de reconectar.
+- `internal_error`: falha inesperada ao validar a autorização ou processar o
+  evento. O servidor registra a causa e mantém a conexão para nova tentativa.
+
+```json
+{ "type": "error", "code": "session_revoked", "message": "Token inválido ou expirado" }
+{ "type": "error", "code": "internal_error", "message": "Não foi possível validar o acesso à Conversa." }
 ```
 
 ## Reconexão, ordem e deduplicação

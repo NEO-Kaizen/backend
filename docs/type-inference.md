@@ -6,7 +6,7 @@
 
 - Arquivos-fonte analisados: **233**.
 - Tipos nomeados: **463** — 316 interfaces, 144 aliases `type`, 3 classes e 0 enums.
-- Declarações sem anotação explícita: **2986** — 2160 variáveis, 415 parâmetros e 411 retornos de funções/métodos.
+- Declarações sem anotação explícita: **2977** — 2158 variáveis, 412 parâmetros e 407 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **53**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **183**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -6066,27 +6066,18 @@ interface GroupedIssues {
 - L300 — variável: `row`
 - L320 — variável: `query`
 - L332 — variável: `row`
-- L368 — variável: `candidateQuery`
-- L385 — variável: `candidates`
-- L389 — parâmetro: `row`
-- L389 — retorno da função: `<anônima>()`
-- L389 — variável: `messageIds`
-- L394 — variável: `previousReceipts`
-- L402 — parâmetro: `row`
-- L402 — retorno da função: `<anônima>()`
-- L402 — variável: `previousByMessage`
-- L404 — parâmetro: `messageId`
-- L404 — retorno da função: `<anônima>()`
-- L404 — variável: `deliveredMessageIds`
-- L405 — variável: `previous`
-- L408 — variável: `readMessageIds`
-- L409 — parâmetro: `messageId`
-- L409 — retorno da função: `<anônima>()`
-- L410 — variável: `previous`
-- L421 — parâmetro: `messageId`
-- L421 — retorno da função: `<anônima>()`
-- L508 — parâmetro: `reference`
-- L508 — retorno da função: `<anônima>()`
+- L375 — variável: `messageFilter`
+- L381 — retorno da função: `<anônima>()`
+- L390 — variável: `markReceipt`
+- L391 — variável: `selectReadAt`
+- L392 — variável: `updateClause`
+- L405 — variável: `result`
+- L423 — parâmetro: `row`
+- L423 — retorno da função: `<anônima>()`
+- L426 — variável: `deliveredMessageIds`
+- L427 — variável: `readMessageIds`
+- L498 — parâmetro: `reference`
+- L498 — retorno da função: `<anônima>()`
 
 ### [src/modules/conversations/conversations.router.ts](../src/modules/conversations/conversations.router.ts)
 
@@ -6294,47 +6285,47 @@ interface GroupedIssues {
 - L110 — variável: `permissions`
 - L137 — variável: `actor`
 - L139 — variável: `error`
-- L170 — variável: `broadcastEvent`
-- L171 — variável: `payload`
-- L173 — variável: `[socket, state]`
+- L171 — variável: `enqueueDelivery`
 - L182 — variável: `context`
-- L187 — retorno da função: `<anônima>()`
-- L193 — variável: `unsubscribeEvents`
-- L195 — variável: `broadcastTyping`
-- L200 — variável: `payload`
-- L206 — variável: `[socket, state]`
-- L217 — variável: `context`
-- L222 — retorno da função: `<anônima>()`
-- L228 — variável: `handleClientMessage`
-- L245 — variável: `parsed`
-- L256 — variável: `context`
-- L280 — variável: `kind`
-- L286 — variável: `handleUpgrade`
-- L288 — variável: `pathname`
-- L294 — variável: `origin`
-- L301 — variável: `token`
-- L307 — variável: `principal`
-- L313 — variável: `permissions`
-- L325 — variável: `ipAddress`
-- L330 — parâmetro: `webSocket`
-- L330 — retorno da função: `<anônima>()`
-- L341 — retorno da função: `<anônima>()`
-- L345 — parâmetro: `raw`
-- L345 — retorno da função: `<anônima>()`
-- L346 — retorno da função: `<anônima>()`
-- L355 — retorno da função: `<anônima>()`
-- L356 — retorno da função: `<anônima>()`
-- L358 — variável: `error`
-- L359 — variável: `statusCode`
+- L192 — retorno da função: `<anônima>()`
+- L197 — variável: `broadcastEvent`
+- L198 — variável: `payload`
+- L200 — variável: `[socket, state]`
+- L208 — variável: `unsubscribeEvents`
+- L210 — variável: `broadcastTyping`
+- L215 — variável: `payload`
+- L221 — variável: `[socket, state]`
+- L231 — variável: `handleClientMessage`
+- L248 — variável: `parsed`
+- L259 — variável: `context`
+- L283 — variável: `kind`
+- L289 — variável: `handleUpgrade`
+- L291 — variável: `pathname`
+- L297 — variável: `origin`
+- L304 — variável: `token`
+- L310 — variável: `principal`
+- L316 — variável: `permissions`
+- L328 — variável: `ipAddress`
+- L333 — parâmetro: `webSocket`
+- L333 — retorno da função: `<anônima>()`
+- L344 — retorno da função: `<anônima>()`
+- L348 — parâmetro: `isBinary`
+- L348 — parâmetro: `raw`
+- L348 — retorno da função: `<anônima>()`
+- L358 — retorno da função: `<anônima>()`
 - L367 — retorno da função: `<anônima>()`
-- L367 — variável: `heartbeat`
-- L368 — variável: `socket`
-- L369 — variável: `state`
-- L384 — variável: `closed`
-- L395 — variável: `socket`
-- L399 — parâmetro: `resolve`
-- L399 — retorno da função: `<anônima>()`
-- L400 — retorno da função: `<anônima>()`
+- L368 — retorno da função: `<anônima>()`
+- L370 — variável: `error`
+- L371 — variável: `statusCode`
+- L379 — retorno da função: `<anônima>()`
+- L379 — variável: `heartbeat`
+- L380 — variável: `socket`
+- L381 — variável: `state`
+- L396 — variável: `closed`
+- L407 — variável: `socket`
+- L411 — parâmetro: `resolve`
+- L411 — retorno da função: `<anônima>()`
+- L412 — retorno da função: `<anônima>()`
 
 ### [src/modules/DTOs/users/UpdateProfileRequest.dto.ts](../src/modules/DTOs/users/UpdateProfileRequest.dto.ts)
 

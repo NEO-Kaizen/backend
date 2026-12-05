@@ -158,6 +158,7 @@ export function attachConversationWebSocket(httpServer: HttpServer): Conversatio
         return null;
       }
 
+      console.error("[conversations] falha ao autorizar acesso ao WebSocket", error);
       send(socket, {
         type: "error",
         code: "internal_error",
@@ -167,6 +168,32 @@ export function attachConversationWebSocket(httpServer: HttpServer): Conversatio
     }
   }
 
+  const enqueueDelivery = (
+    socket: WebSocket,
+    state: SocketClientState,
+    protocol: string,
+    payload: string,
+  ): void => {
+    state.deliveryChain = state.deliveryChain
+      .then(async (): Promise<void> => {
+        if (socket.readyState !== WebSocket.OPEN) return;
+        if (!state.subscriptions.has(protocol)) return;
+
+        const context = await authorizedContext(socket, state, protocol);
+        if (!context) return;
+
+        // A assinatura pode ter sido removida (ou o socket fechado) durante a
+        // revalidação; recheca antes de entregar o frame já enfileirado.
+        if (socket.readyState !== WebSocket.OPEN) return;
+        if (!state.subscriptions.has(protocol)) return;
+
+        socket.send(payload);
+      })
+      .catch((error: unknown) => {
+        console.error("[conversations] falha ao entregar evento no WebSocket", error);
+      });
+  };
+
   const broadcastEvent = (event: ConversationEvent): void => {
     const payload = JSON.stringify(event);
 
@@ -174,19 +201,7 @@ export function attachConversationWebSocket(httpServer: HttpServer): Conversatio
       if (socket.readyState !== WebSocket.OPEN) continue;
       if (!state.subscriptions.has(event.protocol)) continue;
 
-      state.deliveryChain = state.deliveryChain
-        .then(async (): Promise<void> => {
-          if (socket.readyState !== WebSocket.OPEN) return;
-          if (!state.subscriptions.has(event.protocol)) return;
-
-          const context = await authorizedContext(socket, state, event.protocol);
-          if (!context) return;
-
-          socket.send(payload);
-        })
-        .catch((error: unknown) => {
-          console.error("[conversations] falha ao entregar evento no WebSocket", error);
-        });
+      enqueueDelivery(socket, state, event.protocol, payload);
     }
   };
 
@@ -209,19 +224,7 @@ export function attachConversationWebSocket(httpServer: HttpServer): Conversatio
       // Não devolve o “digitando” para as abas do próprio autor.
       if (state.actor.id === author.id) continue;
 
-      state.deliveryChain = state.deliveryChain
-        .then(async (): Promise<void> => {
-          if (socket.readyState !== WebSocket.OPEN) return;
-          if (!state.subscriptions.has(protocol)) return;
-
-          const context = await authorizedContext(socket, state, protocol);
-          if (!context) return;
-
-          socket.send(payload);
-        })
-        .catch((error: unknown) => {
-          console.error("[conversations] falha ao entregar digitando no WebSocket", error);
-        });
+      enqueueDelivery(socket, state, protocol, payload);
     }
   };
 
@@ -342,7 +345,16 @@ export function attachConversationWebSocket(httpServer: HttpServer): Conversatio
             clientState.isAlive = true;
           });
 
-          webSocket.on("message", (raw) => {
+          webSocket.on("message", (raw, isBinary) => {
+            if (isBinary) {
+              send(webSocket, {
+                type: "error",
+                code: "invalid_message",
+                message: "Frames binários não são aceitos.",
+              });
+              return;
+            }
+
             void handleClientMessage(webSocket, clientState, raw as Buffer).catch(() =>
               send(webSocket, {
                 type: "error",

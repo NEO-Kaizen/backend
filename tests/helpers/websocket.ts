@@ -98,6 +98,10 @@ export class TestConversationSocket {
     this.socket.send(JSON.stringify(payload));
   }
 
+  sendBinary(payload: unknown): void {
+    this.socket.send(Buffer.from(JSON.stringify(payload)));
+  }
+
   nextEvent(
     predicate: (event: ConversationSocketEvent) => boolean = () => true,
     timeoutMs = 5_000,

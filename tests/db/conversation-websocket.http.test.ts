@@ -389,6 +389,52 @@ describe("WebSocket da Conversa (servidor HTTP + PostgreSQL reais)", () => {
     ).rejects.toThrow(/Tempo esgotado/);
   });
 
+  it("não duplica recibo em GETs concorrentes do mesmo destinatário", async () => {
+    const triage = await login(fixture.triage.email);
+    const requester = await login(fixture.requester.email);
+    const triageSocket = await connect(triage);
+
+    const created = await triage.post<{ id: string }>(messagesPath(), {
+      content: "Duas abas abrindo juntas",
+    });
+    expect(created.status).toBe(201);
+    await triageSocket.nextEvent((event) => event.type === "message.created");
+
+    const [firstRead, secondRead] = await Promise.all([
+      requester.get(conversationPath()),
+      requester.get(conversationPath()),
+    ]);
+    expect(firstRead.status).toBe(200);
+    expect(secondRead.status).toBe(200);
+
+    const delivered = await triageSocket.nextEvent((event) => event.type === "message.delivered");
+    expect(eventMessageIds(delivered)).toEqual([created.body.id]);
+
+    const read = await triageSocket.nextEvent((event) => event.type === "message.read");
+    expect(eventMessageIds(read)).toEqual([created.body.id]);
+
+    await expect(
+      triageSocket.nextEvent(
+        (event) => event.type === "message.delivered" || event.type === "message.read",
+        500,
+      ),
+    ).rejects.toThrow(/Tempo esgotado/);
+  });
+
+  it("recusa frame binário no WebSocket", async () => {
+    const requester = await login(fixture.requester.email);
+    const requesterSocket = await connect(requester);
+
+    requesterSocket.sendBinary({ type: "typing", protocol: fixture.protocol });
+
+    const error = await requesterSocket.nextEvent((event) => event.type === "error");
+    expect(error).toMatchObject({
+      type: "error",
+      code: "invalid_message",
+      message: "Frames binários não são aceitos.",
+    });
+  });
+
   it("não reemite leitura para PUT com checkpoint antigo", async () => {
     const triage = await login(fixture.triage.email);
     const requester = await login(fixture.requester.email);
@@ -629,7 +675,7 @@ describe("WebSocket da Conversa (servidor HTTP + PostgreSQL reais)", () => {
     expect(closed.code).toBe(4401);
   });
 
-  it("isola exceção de listener e mantém a escrita HTTP respondendo", async () => {
+  it("isola exceção de listener sem derrubar a publicação", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     let delivered = false;
     const removeThrower = onConversationEvent(() => {
