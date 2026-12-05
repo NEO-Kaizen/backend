@@ -592,13 +592,19 @@ ausência da Conversa é uma inconsistência, não um estado válido.
 | `message_id`      | BIGSERIAL   | Sim         | PK                                   | Identificador     |
 | `conversation_id` | BIGINT      | Sim         | FK `request_conversations` (CASCADE) | Conversa          |
 | `author_user_id`  | INTEGER     | Sim         | FK `users` (RESTRICT)                | Autor da Mensagem |
+| `author_kind`     | ENUM        | Sim         | `responsible`/`requester`/`system`   | Lado do autor     |
 | `content`         | TEXT        | Sim         | CHECK 1..2000 (após `btrim`)         | Texto simples     |
 | `created_at`      | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`          | Criação           |
 
+- `author_kind = 'system'` identifica o marcador de liberação/bloqueio da
+  resposta: `content` é “Resposta liberada”/“Resposta bloqueada”,
+  `author_user_id` é o ator e `created_at` é o momento. O marcador entra na
+  timeline paginada e não emite `conversation_message.create`; o evento do gate
+  fica em `conversation.unlock`/`conversation.lock`.
 - `idx_conversation_messages_history` (`conversation_id`, `message_id`) atende a
   paginação por cursor.
 - A edição/exclusão lógica e os anexos entram nas issues #248 e #249; esta
-  migration entrega apenas o núcleo de texto do #246.
+  migration entrega o núcleo de texto do #246 e os marcadores de sistema do #247.
 
 ## Protocolo
 

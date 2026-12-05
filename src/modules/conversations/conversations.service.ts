@@ -103,22 +103,38 @@ function canReply(context: repository.ConversationContextRow, actor: PermissionA
  * Responsável, custódia de escrita e o gate da resposta do Solicitante.
  * Lança 404 para ausência de custódia (anti-enumeração) e 409 para os estados.
  */
-function assertMessageAllowed(
+function assertConversationActive(
   context: repository.ConversationContextRow,
   actor: PermissionActor,
+  awaitingForReplier: boolean,
 ): void {
   if (context.status_is_terminal) {
     throw new AppError(TERMINAL_CONVERSATION_MESSAGE, 409, "conversation_read_only");
   }
 
   if (!hasDesignatedResponsible(context)) {
-    // O Admin (all) tem a chave, mas não há Responsável para controlar; o
+    // O Admin (`all`) tem a chave, mas não há Responsável para controlar; o
     // Solicitante dono também recebe o estado, não um 404.
-    if (custodyFor(actor, "conversation:write") === "all" || canReply(context, actor)) {
+    const awaiting =
+      custodyFor(actor, "conversation:write") === "all" ||
+      (awaitingForReplier && canReply(context, actor));
+    if (awaiting) {
       throw new AppError(AWAITING_RESPONSIBLE_MESSAGE, 409, "conversation_awaiting_responsible");
     }
     throw new AppError("Solicitação não encontrada", 404, "request_not_found");
   }
+}
+
+/**
+ * Valida o envio: solicitação ativa/designada, custódia de escrita e o gate da
+ * resposta do Solicitante. Lança 404 para ausência de custódia (anti-enumeração)
+ * e 409 para os estados.
+ */
+function assertMessageAllowed(
+  context: repository.ConversationContextRow,
+  actor: PermissionActor,
+): void {
+  assertConversationActive(context, actor, true);
 
   // Responsável da fase ativa e Admin/Admin Root com `all` escrevem mesmo com
   // a resposta bloqueada.
@@ -137,23 +153,14 @@ function assertMessageAllowed(
 }
 
 /**
- * Valida o controle da resposta dentro da transação: solicitação não terminal,
- * Responsável designado e custódia de `conversation:write` sobre ele.
+ * Valida o controle da resposta: solicitação ativa, Responsável designado e
+ * custódia de `conversation:write` sobre ele.
  */
 function assertCanControlResponse(
   context: repository.ConversationContextRow,
   actor: PermissionActor,
 ): void {
-  if (context.status_is_terminal) {
-    throw new AppError(TERMINAL_CONVERSATION_MESSAGE, 409, "conversation_read_only");
-  }
-
-  if (!hasDesignatedResponsible(context)) {
-    if (custodyFor(actor, "conversation:write") === "all") {
-      throw new AppError(AWAITING_RESPONSIBLE_MESSAGE, 409, "conversation_awaiting_responsible");
-    }
-    throw new AppError("Solicitação não encontrada", 404, "request_not_found");
-  }
+  assertConversationActive(context, actor, false);
 
   if (!canWrite(context, actor)) {
     throw new AppError("Solicitação não encontrada", 404, "request_not_found");
@@ -197,6 +204,22 @@ function toMessage(row: repository.ConversationMessageRow): ConversationMessageD
     },
     createdAt,
   };
+}
+
+/**
+ * Marcadores de sistema pertencem à própria Conversa e não são Mensagens:
+ * não podem ser editados, excluídos nem moderados (#248 usa esta guarda).
+ */
+export function assertConversationMessageMutable(
+  message: Pick<repository.ConversationMessageRow, "author_kind">,
+): void {
+  if (message.author_kind === "system") {
+    throw new AppError(
+      "Marcador de sistema da Conversa não pode ser editado ou removido.",
+      409,
+      "conversation_message_system_read_only",
+    );
+  }
 }
 
 export async function getConversation(
@@ -333,7 +356,7 @@ function toState(
 
 export async function updateConversationResponse(
   protocol: string,
-  unlocked: boolean,
+  isUnlocked: boolean,
   actor: PermissionActor,
   ipAddress: string | undefined,
 ): Promise<ConversationStateResponseDTO> {
@@ -378,24 +401,34 @@ export async function updateConversationResponse(
     assertCanControlResponse(reloaded, actor);
 
     const previousLocked = reloaded.response_locked;
-    if (previousLocked === !unlocked) {
+    // Idempotente: repetir o estado atual não grava marcador nem evento.
+    if (previousLocked === !isUnlocked) {
       return toState(reloaded);
     }
 
     await repository.updateConversationResponseState(trx, {
       conversationId: reloaded.conversation_id,
-      unlocked,
+      isUnlocked,
       actorUserId: actor.id,
+    });
+
+    // Marcador de sistema na timeline, com o ator e o momento do evento. Ele
+    // não emite conversation_message.create; a Auditoria registra o gate.
+    await repository.insertConversationMessage(trx, {
+      conversationId: reloaded.conversation_id,
+      authorUserId: actor.id,
+      authorKind: "system",
+      content: isUnlocked ? "Resposta liberada" : "Resposta bloqueada",
     });
 
     await recordAudit(trx, {
       entityType: "conversation",
       entityId: String(reloaded.conversation_id),
-      actionType: unlocked ? "conversation.unlock" : "conversation.lock",
+      actionType: isUnlocked ? "conversation.unlock" : "conversation.lock",
       userId: actor.id,
       previousValue: JSON.stringify({ responseLocked: previousLocked }),
       newValue: JSON.stringify({ responseLocked: !previousLocked }),
-      note: unlocked ? "Resposta da Conversa liberada" : "Resposta da Conversa bloqueada",
+      note: isUnlocked ? "Resposta da Conversa liberada" : "Resposta da Conversa bloqueada",
       ipAddress,
       changeOrigin: hasAdministrativeAuditOrigin(actor.permissions) ? "admin" : "internal",
     });

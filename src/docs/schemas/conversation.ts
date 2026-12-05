@@ -7,8 +7,11 @@ export const ConversationAuthor = {
     avatarUrl: { type: "string", nullable: true, example: null },
     kind: {
       type: "string",
-      enum: ["responsible", "requester"],
-      description: "Lado do participante que escreveu a Mensagem.",
+      enum: ["responsible", "requester", "system"],
+      description:
+        "Lado do participante que escreveu a Mensagem. `system` identifica um " +
+        "marcador da própria Conversa (liberação/bloqueio), com o ator em `id`/`name` " +
+        "e o momento em `createdAt`; não é editável, excluível nem moderável.",
       example: "responsible",
     },
   },
@@ -16,6 +19,9 @@ export const ConversationAuthor = {
 
 export const ConversationMessage = {
   type: "object",
+  description:
+    "Mensagem de um participante ou marcador de sistema da própria Conversa " +
+    "(liberação/bloqueio da resposta), exibido na mesma timeline.",
   required: ["id", "content", "author", "createdAt"],
   properties: {
     id: { type: "string", example: "12" },
@@ -59,7 +65,9 @@ export const ConversationResponse = {
     state: { $ref: "#/components/schemas/ConversationState" },
     items: {
       type: "array",
-      description: "Página em ordem cronológica ascendente.",
+      description:
+        "Página em ordem cronológica ascendente, com Mensagens e marcadores de sistema " +
+        "(`author.kind = system`) de liberação/bloqueio.",
       items: { $ref: "#/components/schemas/ConversationMessage" },
     },
     nextCursor: {

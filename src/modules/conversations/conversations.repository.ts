@@ -127,16 +127,16 @@ export async function updateConversationResponseState(
   trx: Knex.Transaction,
   input: {
     conversationId: string;
-    unlocked: boolean;
+    isUnlocked: boolean;
     actorUserId: number;
   },
 ): Promise<void> {
   const updates: Record<string, unknown> = {
-    response_locked: !input.unlocked,
+    response_locked: !input.isUnlocked,
     updated_at: trx.fn.now(),
   };
 
-  if (input.unlocked) {
+  if (input.isUnlocked) {
     updates.response_unlocked_at = trx.fn.now();
     updates.response_unlocked_by_user_id = input.actorUserId;
   }

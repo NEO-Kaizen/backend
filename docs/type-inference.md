@@ -6,7 +6,7 @@
 
 - Arquivos-fonte analisados: **225**.
 - Tipos nomeados: **425** — 292 interfaces, 130 aliases `type`, 3 classes e 0 enums.
-- Declarações sem anotação explícita: **2586** — 1896 variáveis, 339 parâmetros e 351 retornos de funções/métodos.
+- Declarações sem anotação explícita: **2587** — 1897 variáveis, 339 parâmetros e 351 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **51**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **175**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -480,7 +480,7 @@ export interface MeResponseDTO {
 #### L1 — alias ConversationAuthorKind
 
 ```ts
-export type ConversationAuthorKind = "responsible" | "requester";
+export type ConversationAuthorKind = "responsible" | "requester" | "system";
 ```
 
 #### L4 — interface ConversationAuthorDTO
@@ -5048,12 +5048,12 @@ interface GroupedIssues {
 ### [src/docs/schemas/conversation.ts](../src/docs/schemas/conversation.ts)
 
 - L1 — variável: `ConversationAuthor`
-- L17 — variável: `ConversationMessage`
-- L32 — variável: `ConversationState`
-- L54 — variável: `ConversationResponse`
-- L74 — variável: `ConversationStateResponse`
-- L83 — variável: `UpdateConversationResponseRequest`
-- L98 — variável: `CreateConversationMessageRequest`
+- L20 — variável: `ConversationMessage`
+- L38 — variável: `ConversationState`
+- L60 — variável: `ConversationResponse`
+- L82 — variável: `ConversationStateResponse`
+- L91 — variável: `UpdateConversationResponseRequest`
+- L106 — variável: `CreateConversationMessageRequest`
 
 ### [src/docs/schemas/index.ts](../src/docs/schemas/index.ts)
 
@@ -5561,32 +5561,33 @@ interface GroupedIssues {
 - L46 — variável: `id`
 - L69 — variável: `responsavelId`
 - L81 — variável: `responsavelId`
-- L168 — variável: `context`
-- L184 — variável: `createdAt`
-- L208 — variável: `context`
-- L209 — variável: `rows`
-- L215 — variável: `hasMore`
-- L216 — variável: `pageRows`
-- L217 — variável: `oldest`
-- L220 — parâmetro: `row`
-- L220 — retorno da função: `<anônima>()`
-- L220 — variável: `items`
-- L253 — variável: `context`
-- L259 — variável: `writeVinculo`
-- L260 — variável: `replier`
-- L276 — parâmetro: `trx`
-- L276 — variável: `created`
-- L277 — variável: `locked`
-- L282 — variável: `reloaded`
-- L291 — variável: `authorKind`
-- L293 — variável: `message`
-- L325 — parâmetro: `responseLocked`
-- L340 — variável: `context`
-- L365 — parâmetro: `trx`
-- L365 — variável: `state`
-- L366 — variável: `locked`
-- L371 — variável: `reloaded`
-- L380 — variável: `previousLocked`
+- L118 — variável: `awaiting`
+- L175 — variável: `context`
+- L191 — variável: `createdAt`
+- L231 — variável: `context`
+- L232 — variável: `rows`
+- L238 — variável: `hasMore`
+- L239 — variável: `pageRows`
+- L240 — variável: `oldest`
+- L243 — parâmetro: `row`
+- L243 — retorno da função: `<anônima>()`
+- L243 — variável: `items`
+- L276 — variável: `context`
+- L282 — variável: `writeVinculo`
+- L283 — variável: `replier`
+- L299 — parâmetro: `trx`
+- L299 — variável: `created`
+- L300 — variável: `locked`
+- L305 — variável: `reloaded`
+- L314 — variável: `authorKind`
+- L316 — variável: `message`
+- L348 — parâmetro: `responseLocked`
+- L363 — variável: `context`
+- L388 — parâmetro: `trx`
+- L388 — variável: `state`
+- L389 — variável: `locked`
+- L394 — variável: `reloaded`
+- L403 — variável: `previousLocked`
 
 ### [src/modules/DTOs/users/UpdateProfileRequest.dto.ts](../src/modules/DTOs/users/UpdateProfileRequest.dto.ts)
 

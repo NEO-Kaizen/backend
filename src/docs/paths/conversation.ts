@@ -7,7 +7,8 @@ export default {
       tags: ["Conversa"],
       summary: "Ler o estado e o histórico da Conversa",
       description:
-        "Devolve o estado da resposta, o histórico paginado e o autor de cada Mensagem. " +
+        "Devolve o estado da resposta e o histórico paginado, com Mensagens e marcadores de " +
+        "sistema (`author.kind = system`) de liberação/bloqueio, cada um com autor e momento. " +
         "Leitura interna exige `conversation:read` sob a Custódia do Responsável da fase ativa; " +
         "o Solicitante autenticado lê a própria Conversa por `request:track`. " +
         "Antes da designação do Responsável, `awaitingResponsible` é `true` e ninguém envia.",
@@ -48,7 +49,9 @@ export default {
         "em `all`, libera (`unlocked: true`) ou bloqueia (`unlocked: false`) a resposta do " +
         "Solicitante. Exige designação prévia do Responsável e solicitação não terminal. " +
         "Cada mudança grava `conversation.unlock`/`conversation.lock` na mesma transação, com " +
-        "ator, momento e estado anterior/novo.",
+        "ator, momento e estado anterior/novo, e insere um marcador de sistema na timeline " +
+        "(`author.kind = system`, `Resposta liberada`/`Resposta bloqueada`). Repetir o estado " +
+        "atual é idempotente e não cria marcador nem evento.",
       operationId: "updateConversationResponse",
       security: [{ cookieAuth: [] }],
       parameters: [protocolParam],

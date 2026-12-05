@@ -503,13 +503,79 @@ describe("Conversa — gate de resposta (Postgres real)", () => {
     expect((await requester.post(messagesPath(fixture), { content: "Liberado" })).status).toBe(201);
 
     const history = await requester.get(conversationPath(fixture));
-    expect(history.body).toMatchObject({
-      state: { responseLocked: false },
-      items: [
-        { content: "Resposta do Solicitante", author: { kind: "requester" } },
-        { content: "Liberado", author: { kind: "requester" } },
-      ],
+    expect(history.body).toMatchObject({ state: { responseLocked: false } });
+    const items = (history.body as { items: Array<{ content: string; author: { kind: string } }> })
+      .items;
+    expect(
+      items.filter((item) => item.author.kind !== "system").map((item) => item.content),
+    ).toEqual(["Resposta do Solicitante", "Liberado"]);
+    expect(
+      items.filter((item) => item.author.kind === "system").map((item) => item.content),
+    ).toEqual(["Resposta liberada", "Resposta bloqueada", "Resposta liberada"]);
+  });
+
+  it("deixa marcador de sistema com autor e momento no histórico do Solicitante", async () => {
+    await assignTriage(fixture);
+    const triage = await login(fixture.triage.email);
+    const requester = await login(fixture.requester.email);
+
+    expect((await triage.patch(responsePath(fixture), { unlocked: true })).status).toBe(200);
+    const afterUnlock = await requester.get(conversationPath(fixture));
+    const unlockItems = (
+      afterUnlock.body as {
+        items: Array<{
+          id: string;
+          content: string;
+          createdAt: string;
+          author: { id: string; name: string; avatarUrl: string | null; kind: string };
+        }>;
+      }
+    ).items;
+
+    expect(unlockItems).toHaveLength(1);
+    expect(unlockItems[0]).toMatchObject({
+      content: "Resposta liberada",
+      author: {
+        id: String(fixture.triage.user_id),
+        name: fixture.triage.full_name,
+        avatarUrl: null,
+        kind: "system",
+      },
     });
+    expect(unlockItems[0]?.createdAt).toMatch(/Z$/);
+
+    // No-op é idempotente: repetir o estado atual não grava marcador nem evento.
+    expect((await triage.patch(responsePath(fixture), { unlocked: true })).status).toBe(200);
+    expect(
+      await testDb("audit_history").where({ action_type: "conversation.unlock" }),
+    ).toHaveLength(1);
+    expect(await testDb("conversation_messages").where({ author_kind: "system" })).toHaveLength(1);
+
+    const message = await requester.post(messagesPath(fixture), {
+      content: "Mensagem do Solicitante",
+    });
+    expect(message.status).toBe(201);
+    expect((await triage.patch(responsePath(fixture), { unlocked: false })).status).toBe(200);
+
+    const afterLock = await requester.get(conversationPath(fixture));
+    const items = (
+      afterLock.body as {
+        items: Array<{ id: string; content: string; createdAt: string; author: { kind: string } }>;
+      }
+    ).items;
+    expect(items.map((item) => item.content)).toEqual([
+      "Resposta liberada",
+      "Mensagem do Solicitante",
+      "Resposta bloqueada",
+    ]);
+    expect(items.map((item) => item.author.kind)).toEqual(["system", "requester", "system"]);
+    expect(Number(items[0]?.id)).toBeLessThan(Number(items[1]?.id));
+    expect(Number(items[1]?.id)).toBeLessThan(Number(items[2]?.id));
+    expect(items[2]).toMatchObject({
+      content: "Resposta bloqueada",
+      author: { id: String(fixture.triage.user_id), kind: "system" },
+    });
+    expect(items[2]?.createdAt).toMatch(/Z$/);
   });
 
   it("antes da designação o Solicitante e o Administrador não liberam nem enviam", async () => {
@@ -561,6 +627,9 @@ describe("Conversa — gate de resposta (Postgres real)", () => {
         .where({ request_id: fixture.requestId })
         .first("response_locked");
       expect(stored).toMatchObject({ response_locked: true });
+      expect(await testDb("conversation_messages").where({ author_kind: "system" })).toHaveLength(
+        0,
+      );
     } finally {
       await restoreAuditWrites();
     }
@@ -734,7 +803,9 @@ describe("Conversa — gate de resposta (Postgres real)", () => {
       new Date(before.updated_at as Date).getTime(),
     );
 
-    // Os eventos da Conversa são a interação para o RF01, sem tocar a solicitação.
+    // RF01 não tem projeção própria de “tempo sem movimentação” neste
+    // repositório: a trilha de auditoria (Mensagem, liberação e bloqueio) é a
+    // fonte de interação consumida pelo RF01. A solicitação permanece intocada.
     const actions = await testDb("audit_history")
       .whereIn("action_type", [
         "conversation_message.create",
