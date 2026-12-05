@@ -330,6 +330,39 @@ describe("Conversa — Referências # (Postgres real)", () => {
     );
   });
 
+  it("não inclui anexos da Conversa no catálogo de Referências", async () => {
+    const client = await login(fixture.triage.email);
+    const form = new FormData();
+    form.append("content", "Mensagem com anexo próprio.");
+    form.append(
+      "attachments",
+      new File([new Uint8Array(Buffer.from("%PDF-1.4 conversa"))], "conversa.pdf", {
+        type: "application/pdf",
+      }),
+    );
+
+    const created = await client.request("POST", messagesPath(fixture.protocol), {
+      rawBody: form,
+    });
+    expect(created.status).toBe(201);
+    const conversationAttachmentId = (created.body as { attachments: Array<{ id: string }> })
+      .attachments[0]?.id;
+    expect(conversationAttachmentId).toEqual(expect.any(String));
+
+    const history = await client.get(conversationPath(fixture.protocol));
+    const catalog = (history.body as ConversationBody).referenceCatalog;
+    expect(catalog.some((entry) => entry.targetId === conversationAttachmentId)).toBe(false);
+
+    const invalidReference = await client.post(messagesPath(fixture.protocol), {
+      content: "Tentativa de referenciar anexo da Conversa.",
+      references: [{ type: "attachment", targetId: conversationAttachmentId }],
+    });
+    expect(invalidReference.status).toBe(400);
+    expect((invalidReference.body as { code?: string }).code).toBe(
+      "conversation_reference_invalid",
+    );
+  });
+
   it("recusa Referência de outra solicitação e dado interno, sem criar Mensagem", async () => {
     const otherRequester = await insertUser({
       profileName: "solicitante",
