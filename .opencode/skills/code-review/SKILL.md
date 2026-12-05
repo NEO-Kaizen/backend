@@ -14,6 +14,8 @@ Both axes run as **parallel sub-agents** so they don't pollute each other's cont
 
 O tracker é o GitHub deste repositório. Leia `docs/agents/issue-tracker.md` e `docs/agents/triage-labels.md`.
 
+Em fluxo co-working (canal Backend — Fluxo de Issues), leia a skill `coworking`. O Revisor posta o relatório como comentário na issue, com o fixed point/base informado no handoff, e não edita código.
+
 ## Process
 
 ### 1. Pin the fixed point

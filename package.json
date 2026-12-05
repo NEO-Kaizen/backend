@@ -42,7 +42,8 @@
     "docker:seed:run": "docker compose exec app npm run seed:run",
     "docker:seed:scenarios:run": "docker compose exec app npm run seed:scenarios:run --",
     "docker:db:reset": "docker compose down -v",
-    "docker:db:setup": "docker compose down -v && docker compose up -d --wait --build && npm run docker:migrate:latest && npm run docker:seed:run"
+    "docker:db:setup": "docker compose down -v && docker compose up -d --wait --build && npm run docker:migrate:latest && npm run docker:seed:run",
+    "openbot:setup": "node scripts/openbot/setup-team.mjs"
   },
   "repository": {
     "type": "git",

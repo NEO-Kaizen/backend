@@ -1,0 +1,5 @@
+interface:
+  display_name: "Manual Test"
+  short_description: "Verify the backend against a disposable stack"
+policy:
+  allow_implicit_invocation: false

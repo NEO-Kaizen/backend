@@ -21,6 +21,12 @@ Issues e specs vivem no GitHub em `NEO-Kaizen/backend`, operadas com a CLI `gh`.
 
 Apenas `pronto-para-agente` e `pronto-para-humano` são labels de triagem; as demais funções usam o estado da issue ou um comentário. Veja `docs/agents/triage-labels.md`.
 
+### Fluxo co-working
+
+O ciclo completo de uma sub-issue `pronto-para-agente` — implementar → code-review → comentar na issue → corrigir → re-revisar → teste manual → PR/merge → fechar → próxima — está em `docs/agents/coworking.md` e na skill `.opencode/skills/coworking/SKILL.md`. O teste manual usa a skill `.opencode/skills/manual-test/SKILL.md`.
+
+O auto-merge das sub-issues desse fluxo foi autorizado pelo mantenedor em 2026-12-05, somente com `npm run verify` verde, CI verde e teste manual `PASS`; registre a autorização na PR. A PR final da epic para `homolog` continua exigindo revisão humana.
+
 ### Domain docs
 
 Contexto único: `GLOSSARY.md`, `docs/rules/` e `docs/adr/` na raiz do repositório. Veja `docs/agents/domain.md`.

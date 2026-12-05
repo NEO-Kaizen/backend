@@ -13,6 +13,17 @@ Output language: Portuguese. The PR title is the exception: write it in English.
 
 This skill defines how to open, describe, and prepare a pull request in this repository.
 
+## Fluxo co-working
+
+No fluxo co-working (canal Backend — Fluxo de Issues), a base do PR é a declarada na
+issue (por exemplo, `feat/244-rf21-chat`), não necessariamente `main`. Leia a skill
+`coworking`.
+
+O mantenedor autorizou auto-merge para as sub-issues desse fluxo somente quando:
+`npm run verify` estiver verde, o CI da PR estiver verde e o teste manual estiver
+`PASS`. Registre a autorização no corpo da PR. Fora do fluxo co-working, vale a
+regra de aprovação por outra pessoa.
+
 ## Before opening
 
 Open the PR when:
@@ -474,7 +485,7 @@ Comment on the change, not the person.
 Merge only when:
 
 - the PR is not a Draft;
-- another person has approved it;
+- another person has approved it, or the co-working auto-merge exception above applies;
 - there are no pending comments;
 - there is no conflict with the base;
 - the applicable validations are green;

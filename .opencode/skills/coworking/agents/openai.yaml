@@ -1,0 +1,5 @@
+interface:
+  display_name: "Coworking"
+  short_description: "Run the OpenBot coworking issue loop"
+policy:
+  allow_implicit_invocation: false
