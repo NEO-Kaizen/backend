@@ -75,3 +75,30 @@ it("recusa o rollback com dados da feature sem apagar as linhas", async () => {
     true,
   );
 });
+
+it("recusa o rollback quando só há Mensagem com texto vazio", async () => {
+  const author = await insertUser({ profileName: "analista", email: "vazio@example.invalid" });
+  const { protocol } = await registerRequest(makeRequestPayload(), []);
+  const request = await testDb("requests").where({ protocol }).first("request_id");
+  if (!request) throw new Error("Solicitação não criada.");
+
+  const conversation = await testDb("request_conversations")
+    .where({ request_id: request.request_id })
+    .first("conversation_id");
+  if (!conversation) throw new Error("Conversa não criada.");
+
+  const [message] = await testDb("conversation_messages")
+    .insert({
+      conversation_id: conversation.conversation_id,
+      author_user_id: author.user_id,
+      author_kind: "responsible",
+      content: "",
+    })
+    .returning("message_id");
+
+  await expect(testDb.migrate.down(MIGRATION)).rejects.toThrow(/Mensagem\(ns\) só-anexo/);
+
+  await expect(
+    testDb("conversation_messages").where({ message_id: message.message_id }).first(),
+  ).resolves.toBeTruthy();
+});
