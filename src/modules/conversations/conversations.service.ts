@@ -284,6 +284,8 @@ export async function getConversation(
 }
 
 function messageSnapshot(message: repository.ConversationMessageRow): string {
+  // `attachments`/`references` são o ponto de extensão dos tickets #249/#250;
+  // até lá o snapshot audita o texto e mantém os arrays vazios.
   return JSON.stringify({
     messageId: String(message.message_id),
     author: { id: String(message.author_user_id), kind: message.author_kind },

@@ -72,6 +72,13 @@ As chaves e a matriz estão em [`../rbac.md`](../rbac.md). Em resumo:
   avaliado na operação.
 - O Solicitante autenticado lê pela projeção de `request:track` e responde por
   `conversation:reply`.
+- Após reatribuição, o autor interno que perdeu a custódia corrente também perde
+  a edição/exclusão da própria Mensagem, mesmo dentro dos 15 minutos: a custódia
+  `assigned` do Responsável da fase ativa prevalece sobre a autoria. O novo
+  Responsável controla a Conversa e pode moderar; a autoria original continua no
+  tombstone e na Auditoria. O Solicitante não é afetado por essa regra: a
+  edição/exclusão dele é a regra da Mensagem, pela posse de `request:track` e
+  `conversation:reply`, e continua sujeita ao bloqueio da resposta.
 
 ## Mensagens
 
@@ -201,6 +208,10 @@ para a decisão de transporte.
   editada ou removida é recuperável na Auditoria; a Conversa mostra o estado
   atual ou o marcador. Ver
   [`../adr/0011-conversa-auditavel.md`](../adr/0011-conversa-auditavel.md).
+- Enquanto os anexos (#249) e as Referências (#250) não entram na Conversa, o
+  snapshot auditado usa arrays vazios para esses campos; os dois tickets
+  estendem esse mesmo ponto de auditoria, sem mudar o contrato de
+  `conversation_message.create/edit/delete/moderate`.
 - Leitura, entrega, “digitando” e Notificações não entram na Auditoria.
 - A Auditoria da Conversa é lida pela trilha existente, filtrada por solicitação,
   com `audit:read` + custódia. O Solicitante não lê a Auditoria; não há aba
