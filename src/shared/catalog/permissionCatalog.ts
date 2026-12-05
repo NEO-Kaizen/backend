@@ -277,6 +277,12 @@ export const PERMISSION_CATALOG = [
     allowedCustodies: ["assigned", "all"],
     dependencies: [],
   },
+  {
+    key: "conversation:reply",
+    custodyType: "custodial",
+    allowedCustodies: ["own"],
+    dependencies: ["request:track"],
+  },
 ] as const satisfies readonly PermissionDefinition[];
 
 export type PermissionKey = (typeof PERMISSION_CATALOG)[number]["key"];

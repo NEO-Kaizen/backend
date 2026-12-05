@@ -14,6 +14,8 @@ import { lockRequestForWrite } from "../requests/requests.repository.ts";
 import type {
   ConversationMessageDTO,
   ConversationResponseDTO,
+  ConversationStateDTO,
+  ConversationStateResponseDTO,
 } from "../DTOs/conversations/Conversation.dto.ts";
 import * as repository from "./conversations.repository.ts";
 import { encodeConversationCursor, type ListConversationQuery } from "./conversations.schema.ts";
@@ -22,6 +24,8 @@ const AWAITING_RESPONSIBLE_MESSAGE =
   "A Conversa aguarda a designação do Responsável para receber Mensagens.";
 const TERMINAL_CONVERSATION_MESSAGE =
   "A Conversa está somente leitura porque a solicitação foi encerrada.";
+const RESPONSE_LOCKED_MESSAGE =
+  "A resposta da Conversa está bloqueada pelo Responsável da fase ativa.";
 
 /**
  * Identificador do usuário do Responsável da fase ativa.
@@ -82,19 +86,77 @@ function canWrite(context: repository.ConversationContextRow, actor: PermissionA
 }
 
 /**
- * Valida os pré-requisitos de escrita dentro da transação: custódia,
- * designação do Responsável e solicitação não terminal. Lança 404 para
- * ausência de custódia (anti-enumeração) e 409 para designação/terminal.
+ * O Solicitante autenticado responde pela posse de `conversation:reply`, que
+ * exige `request:track`. A chave não vence o bloqueio: o estado é avaliado na
+ * operação.
  */
-function assertWritable(context: repository.ConversationContextRow, actor: PermissionActor): void {
-  if (!canWrite(context, actor)) {
-    throw new AppError("Solicitação não encontrada", 404, "request_not_found");
-  }
-  if (!hasDesignatedResponsible(context)) {
-    throw new AppError(AWAITING_RESPONSIBLE_MESSAGE, 409, "conversation_awaiting_responsible");
-  }
+function canReply(context: repository.ConversationContextRow, actor: PermissionActor): boolean {
+  return (
+    isRequester(actor, context) &&
+    custodyFor(actor, "conversation:reply") === "own" &&
+    custodyFor(actor, "request:track") === "own"
+  );
+}
+
+/**
+ * Valida o envio dentro da transação: Status terminal, designação do
+ * Responsável, custódia de escrita e o gate da resposta do Solicitante.
+ * Lança 404 para ausência de custódia (anti-enumeração) e 409 para os estados.
+ */
+function assertMessageAllowed(
+  context: repository.ConversationContextRow,
+  actor: PermissionActor,
+): void {
   if (context.status_is_terminal) {
     throw new AppError(TERMINAL_CONVERSATION_MESSAGE, 409, "conversation_read_only");
+  }
+
+  if (!hasDesignatedResponsible(context)) {
+    // O Admin (all) tem a chave, mas não há Responsável para controlar; o
+    // Solicitante dono também recebe o estado, não um 404.
+    if (custodyFor(actor, "conversation:write") === "all" || canReply(context, actor)) {
+      throw new AppError(AWAITING_RESPONSIBLE_MESSAGE, 409, "conversation_awaiting_responsible");
+    }
+    throw new AppError("Solicitação não encontrada", 404, "request_not_found");
+  }
+
+  // Responsável da fase ativa e Admin/Admin Root com `all` escrevem mesmo com
+  // a resposta bloqueada.
+  if (canWrite(context, actor)) {
+    return;
+  }
+
+  if (canReply(context, actor)) {
+    if (context.response_locked) {
+      throw new AppError(RESPONSE_LOCKED_MESSAGE, 409, "conversation_response_locked");
+    }
+    return;
+  }
+
+  throw new AppError("Solicitação não encontrada", 404, "request_not_found");
+}
+
+/**
+ * Valida o controle da resposta dentro da transação: solicitação não terminal,
+ * Responsável designado e custódia de `conversation:write` sobre ele.
+ */
+function assertCanControlResponse(
+  context: repository.ConversationContextRow,
+  actor: PermissionActor,
+): void {
+  if (context.status_is_terminal) {
+    throw new AppError(TERMINAL_CONVERSATION_MESSAGE, 409, "conversation_read_only");
+  }
+
+  if (!hasDesignatedResponsible(context)) {
+    if (custodyFor(actor, "conversation:write") === "all") {
+      throw new AppError(AWAITING_RESPONSIBLE_MESSAGE, 409, "conversation_awaiting_responsible");
+    }
+    throw new AppError("Solicitação não encontrada", 404, "request_not_found");
+  }
+
+  if (!canWrite(context, actor)) {
+    throw new AppError("Solicitação não encontrada", 404, "request_not_found");
   }
 }
 
@@ -182,7 +244,7 @@ function messageSnapshot(
   });
 }
 
-export async function createResponsibleMessage(
+export async function createConversationMessage(
   protocol: string,
   content: string,
   actor: PermissionActor,
@@ -191,38 +253,25 @@ export async function createResponsibleMessage(
   const context = await repository.findConversationContext(protocol);
 
   if (!context) {
-    return denyRequestAccess(protocol, actor.id, ipAddress, "conversation:write sem solicitação");
+    return denyRequestAccess(protocol, actor.id, ipAddress, "conversation sem solicitação");
   }
 
-  // 1. O ator precisa da chave conversation:write (qualquer vínculo).
   const writeVinculo = custodyFor(actor, "conversation:write");
-  if (!writeVinculo) {
-    return denyRequestAccess(protocol, actor.id, ipAddress, "conversation:write sem custódia", [
-      "conversation:write",
-    ]);
-  }
+  const replier = canReply(context, actor);
 
-  // 2. Solicitação terminal: somente leitura para envio, independente de
-  //    Responsável ou custódia.
-  if (context.status_is_terminal) {
-    throw new AppError(TERMINAL_CONVERSATION_MESSAGE, 409, "conversation_read_only");
-  }
-
-  // 3. Antes da designação do Responsável, ninguém envia.
-  //    Vínculo `all` (Admin/Admin Root) → 409 (tem a chave, mas não há responsável).
-  //    Vínculo `assigned` sem linha → 404 (não tem custódia sobre qualquer linha).
-  const responsavelId = responsavelFaseAtiva(context);
-  if (responsavelId === null) {
-    if (writeVinculo === "all") {
+  // Sem `conversation:write`, só o Solicitante com `conversation:reply` em
+  // `own` pode chegar ao envio. Qualquer outro ator recebe 404 uniforme.
+  if (!canWrite(context, actor) && !replier) {
+    // O Admin (`all`) tem a chave, mas antes da designação não há Responsável.
+    if (writeVinculo === "all" && !hasDesignatedResponsible(context)) {
       throw new AppError(AWAITING_RESPONSIBLE_MESSAGE, 409, "conversation_awaiting_responsible");
     }
-    return denyRequestAccess(protocol, actor.id, ipAddress, "conversation:write sem custódia", [
+    return denyRequestAccess(protocol, actor.id, ipAddress, "conversation sem custódia", [
       "conversation:write",
     ]);
   }
 
-  // 4. Custódia sobre o Responsável da fase ativa.
-  assertWritable(context, actor);
+  assertMessageAllowed(context, actor);
 
   const created = await db.transaction(async (trx): Promise<repository.ConversationMessageRow> => {
     const locked = await lockRequestForWrite(trx, context.request_id);
@@ -235,14 +284,16 @@ export async function createResponsibleMessage(
       throw new AppError("Solicitação não encontrada", 404, "request_not_found");
     }
 
-    // Revalida dentro da transação: designação, custódia e Status podem ter
-    // mudado entre a leitura e o lock da linha.
-    assertWritable(reloaded, actor);
+    // Revalida dentro da transação: designação, custódia, Status e o gate da
+    // resposta podem ter mudado entre a leitura e o lock da linha.
+    assertMessageAllowed(reloaded, actor);
+
+    const authorKind = isRequester(actor, reloaded) ? "requester" : "responsible";
 
     const message = await repository.insertConversationMessage(trx, {
       conversationId: reloaded.conversation_id,
       authorUserId: actor.id,
-      authorKind: isRequester(actor, reloaded) ? "requester" : "responsible",
+      authorKind,
       content,
     });
 
@@ -255,11 +306,102 @@ export async function createResponsibleMessage(
       newValue: messageSnapshot(message, actor),
       note: "Mensagem da Conversa criada",
       ipAddress,
-      changeOrigin: hasAdministrativeAuditOrigin(actor.permissions) ? "admin" : "internal",
+      changeOrigin:
+        authorKind === "requester"
+          ? "requester"
+          : hasAdministrativeAuditOrigin(actor.permissions)
+            ? "admin"
+            : "internal",
     });
 
     return message;
   });
 
   return toMessage(created);
+}
+
+function toState(
+  context: repository.ConversationContextRow,
+  responseLocked = context.response_locked,
+): ConversationStateDTO {
+  return {
+    responseLocked,
+    awaitingResponsible: !hasDesignatedResponsible(context),
+    isTerminal: context.status_is_terminal,
+  };
+}
+
+export async function updateConversationResponse(
+  protocol: string,
+  unlocked: boolean,
+  actor: PermissionActor,
+  ipAddress: string | undefined,
+): Promise<ConversationStateResponseDTO> {
+  const context = await repository.findConversationContext(protocol);
+
+  if (!context) {
+    return denyRequestAccess(protocol, actor.id, ipAddress, "conversation sem solicitação");
+  }
+
+  if (!custodyFor(actor, "conversation:write")) {
+    return denyRequestAccess(protocol, actor.id, ipAddress, "conversation:write sem custódia", [
+      "conversation:write",
+    ]);
+  }
+
+  if (!canWrite(context, actor)) {
+    // O Admin (`all`) tem a chave, mas antes da designação não há Responsável
+    // para controlar; os demais caem no 404 uniforme, inclusive no terminal.
+    if (!hasDesignatedResponsible(context) && custodyFor(actor, "conversation:write") === "all") {
+      throw new AppError(AWAITING_RESPONSIBLE_MESSAGE, 409, "conversation_awaiting_responsible");
+    }
+    return denyRequestAccess(protocol, actor.id, ipAddress, "conversation:write sem custódia", [
+      "conversation:write",
+    ]);
+  }
+
+  assertCanControlResponse(context, actor);
+
+  const state = await db.transaction(async (trx): Promise<ConversationStateDTO> => {
+    const locked = await lockRequestForWrite(trx, context.request_id);
+    if (!locked) {
+      throw new AppError("Solicitação não encontrada", 404, "request_not_found");
+    }
+
+    const reloaded = await repository.findConversationContext(protocol, trx);
+    if (!reloaded) {
+      throw new AppError("Solicitação não encontrada", 404, "request_not_found");
+    }
+
+    // Revalida dentro da transação: Status, designação e custódia podem ter
+    // mudado entre a leitura e o lock da linha.
+    assertCanControlResponse(reloaded, actor);
+
+    const previousLocked = reloaded.response_locked;
+    if (previousLocked === !unlocked) {
+      return toState(reloaded);
+    }
+
+    await repository.updateConversationResponseState(trx, {
+      conversationId: reloaded.conversation_id,
+      unlocked,
+      actorUserId: actor.id,
+    });
+
+    await recordAudit(trx, {
+      entityType: "conversation",
+      entityId: String(reloaded.conversation_id),
+      actionType: unlocked ? "conversation.unlock" : "conversation.lock",
+      userId: actor.id,
+      previousValue: JSON.stringify({ responseLocked: previousLocked }),
+      newValue: JSON.stringify({ responseLocked: !previousLocked }),
+      note: unlocked ? "Resposta da Conversa liberada" : "Resposta da Conversa bloqueada",
+      ipAddress,
+      changeOrigin: hasAdministrativeAuditOrigin(actor.permissions) ? "admin" : "internal",
+    });
+
+    return toState(reloaded, !previousLocked);
+  });
+
+  return { protocol: context.protocol, state };
 }

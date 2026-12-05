@@ -30,3 +30,9 @@ export interface ConversationResponseDTO {
   items: ConversationMessageDTO[];
   nextCursor: string | null;
 }
+
+/** Confirmação da liberação/bloqueio com o estado vigente. */
+export interface ConversationStateResponseDTO {
+  protocol: string;
+  state: ConversationStateDTO;
+}

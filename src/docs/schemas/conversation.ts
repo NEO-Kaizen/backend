@@ -71,6 +71,30 @@ export const ConversationResponse = {
   },
 };
 
+export const ConversationStateResponse = {
+  type: "object",
+  required: ["protocol", "state"],
+  properties: {
+    protocol: { type: "string", example: "MAAT-8K3P-9X2M" },
+    state: { $ref: "#/components/schemas/ConversationState" },
+  },
+};
+
+export const UpdateConversationResponseRequest = {
+  type: "object",
+  required: ["unlocked"],
+  additionalProperties: false,
+  properties: {
+    unlocked: {
+      type: "boolean",
+      description:
+        "`true` libera a resposta do Solicitante; `false` bloqueia. " +
+        "Cada mudança grava `conversation.unlock` ou `conversation.lock` na Auditoria.",
+      example: true,
+    },
+  },
+};
+
 export const CreateConversationMessageRequest = {
   type: "object",
   required: ["content"],

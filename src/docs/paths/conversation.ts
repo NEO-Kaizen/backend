@@ -39,15 +39,52 @@ export default {
     },
   },
 
+  "/requests/{protocol}/conversation/response": {
+    patch: {
+      tags: ["Conversa"],
+      summary: "Liberar ou bloquear a resposta do Solicitante",
+      description:
+        "O Responsável da fase ativa, ou o Administrador/Admin Root com `conversation:write` " +
+        "em `all`, libera (`unlocked: true`) ou bloqueia (`unlocked: false`) a resposta do " +
+        "Solicitante. Exige designação prévia do Responsável e solicitação não terminal. " +
+        "Cada mudança grava `conversation.unlock`/`conversation.lock` na mesma transação, com " +
+        "ator, momento e estado anterior/novo.",
+      operationId: "updateConversationResponse",
+      security: [{ cookieAuth: [] }],
+      parameters: [protocolParam],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/UpdateConversationResponseRequest" },
+          },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Estado da resposta após a operação.",
+          ...json("ConversationStateResponse"),
+        },
+        "400": error("Payload inválido."),
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Sem `conversation:write`."),
+        "404": error("Solicitação não encontrada ou fora da Custódia."),
+        "409": error("Conversa aguardando Responsável ou solicitação terminal."),
+      },
+    },
+  },
+
   "/requests/{protocol}/conversation/messages": {
     post: {
       tags: ["Conversa"],
-      summary: "Enviar Mensagem do Responsável",
+      summary: "Enviar Mensagem na Conversa",
       description:
         "Cria uma Mensagem de texto simples em nome do Responsável da fase ativa (ou do " +
-        "Administrador/Admin Root com `conversation:write`). Exige designação prévia do " +
-        "Responsável e solicitação não terminal. A criação é auditada na mesma transação " +
-        "como `conversation_message.create`, com snapshot do texto, anexos e Referências.",
+        "Administrador/Admin Root com `conversation:write`), que envia mesmo com a resposta " +
+        "bloqueada. O Solicitante autenticado envia pela posse de `conversation:reply`, que " +
+        "exige `request:track`, somente quando a resposta está liberada. Exige designação " +
+        "prévia do Responsável e solicitação não terminal. A criação é auditada na mesma " +
+        "transação como `conversation_message.create`, com snapshot do texto, anexos e Referências.",
       operationId: "createConversationMessage",
       security: [{ cookieAuth: [] }],
       parameters: [protocolParam],
@@ -63,9 +100,11 @@ export default {
         "201": { description: "Mensagem criada.", ...json("ConversationMessage") },
         "400": error("Texto vazio ou acima de 2.000 caracteres."),
         "401": error("Sem sessão ou token inválido."),
-        "403": error("Sem `conversation:write`."),
-        "404": error("Solicitação não encontrada ou fora da Custódia."),
-        "409": error("Conversa aguardando Responsável ou solicitação terminal."),
+        "403": error("Sem `conversation:write` nem `conversation:reply`."),
+        "404": error("Solicitação não encontrada, fora da Custódia ou fora da Posse."),
+        "409": error(
+          "Conversa aguardando Responsável, solicitação terminal ou resposta bloqueada.",
+        ),
       },
     },
   },

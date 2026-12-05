@@ -6,6 +6,7 @@ import {
   createConversationMessageSchema,
   listConversationQuerySchema,
   protocolParamsSchema,
+  updateConversationResponseSchema,
 } from "./conversations.schema.ts";
 import * as service from "./conversations.service.ts";
 
@@ -41,7 +42,7 @@ export async function createConversationMessage(req: Request, res: Response): Pr
     throw new AppError(formatZodIssues(body.error, "body"), 400);
   }
 
-  const message = await service.createResponsibleMessage(
+  const message = await service.createConversationMessage(
     protocol,
     body.data.content,
     permissionActorFromRequest(req),
@@ -49,4 +50,21 @@ export async function createConversationMessage(req: Request, res: Response): Pr
   );
 
   return res.status(201).json(message);
+}
+
+export async function updateConversationResponse(req: Request, res: Response): Promise<Response> {
+  const protocol = protocolFromRequest(req);
+  const body = updateConversationResponseSchema.safeParse(req.body);
+  if (!body.success) {
+    throw new AppError(formatZodIssues(body.error, "body"), 400);
+  }
+
+  const result = await service.updateConversationResponse(
+    protocol,
+    body.data.unlocked,
+    permissionActorFromRequest(req),
+    req.ip,
+  );
+
+  return res.status(200).json(result);
 }

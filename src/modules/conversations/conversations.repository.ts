@@ -118,6 +118,34 @@ export async function findConversationMessage(
   return row ?? null;
 }
 
+/**
+ * Atualiza o gate da resposta no cabeçalho da Conversa. Em uma liberação,
+ * grava também o ator e o momento; em um bloqueio, preserva a última liberação
+ * como referência (`docs/database/requests-persistence.md`).
+ */
+export async function updateConversationResponseState(
+  trx: Knex.Transaction,
+  input: {
+    conversationId: string;
+    unlocked: boolean;
+    actorUserId: number;
+  },
+): Promise<void> {
+  const updates: Record<string, unknown> = {
+    response_locked: !input.unlocked,
+    updated_at: trx.fn.now(),
+  };
+
+  if (input.unlocked) {
+    updates.response_unlocked_at = trx.fn.now();
+    updates.response_unlocked_by_user_id = input.actorUserId;
+  }
+
+  await trx("request_conversations")
+    .where({ conversation_id: input.conversationId })
+    .update(updates);
+}
+
 export async function insertConversationMessage(
   trx: Knex.Transaction,
   input: {

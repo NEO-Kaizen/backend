@@ -62,6 +62,12 @@ export const createConversationMessageSchema = z
   })
   .strict();
 
+export const updateConversationResponseSchema = z
+  .object({
+    unlocked: z.boolean("Informe unlocked (true ou false)."),
+  })
+  .strict();
+
 export type ListConversationQuery = z.infer<typeof listConversationQuerySchema>;
 
 /** Codifica o cursor opaco a partir da Mensagem mais antiga de uma página. */

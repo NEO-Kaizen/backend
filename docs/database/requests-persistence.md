@@ -578,6 +578,10 @@ ausência da Conversa é uma inconsistência, não um estado válido.
 | `updated_at`                   | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP` | Última alteração do cabeçalho     |
 
 - UK `uk_request_conversations_request` (`request_id`) garante a relação 1:1.
+- `response_unlocked_at` e `response_unlocked_by_user_id` guardam a última
+  liberação; o bloqueio muda apenas `response_locked` e preserva esses campos.
+- Cada liberação/bloqueio grava `conversation.unlock`/`conversation.lock` na
+  mesma transação, com ator, momento e estado anterior/novo (ADR 0011).
 - `ON DELETE CASCADE` acompanha a remoção da solicitação (as Mensagens também
   caem), sem apagar a Auditoria, que guarda o evento e o snapshot.
 
