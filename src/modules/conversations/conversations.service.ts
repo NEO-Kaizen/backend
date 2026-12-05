@@ -454,12 +454,6 @@ function assertAuthorCanEditMessage(
   actor: PermissionActor,
   message: repository.ConversationMessageRow,
 ): void {
-  assertConversationMessageMutable(message);
-
-  if (message.deleted_at !== null) {
-    throw new AppError(MESSAGE_DELETED, 409, "conversation_message_deleted");
-  }
-
   if (message.author_user_id !== actor.id) {
     throw messageNotFoundError();
   }
@@ -467,6 +461,12 @@ function assertAuthorCanEditMessage(
   const blocked = authorMutationBlock(context, actor, message.author_kind);
   if (blocked) {
     throw blocked;
+  }
+
+  assertConversationMessageMutable(message);
+
+  if (message.deleted_at !== null) {
+    throw new AppError(MESSAGE_DELETED, 409, "conversation_message_deleted");
   }
 
   assertMessageEditWindow(message);
@@ -485,39 +485,40 @@ function resolveMessageDeletionMode(
   actor: PermissionActor,
   message: repository.ConversationMessageRow,
 ): MessageDeletionMode {
+  const isAuthor = message.author_user_id === actor.id;
+  const isModerator = canModerate(context, actor);
+
+  // Autoria ou custódia antes de revelar o estado da Mensagem: ator sem
+  // vínculo recebe sempre 404, inclusive para marcador ou Mensagem removida.
+  if (!isAuthor && !isModerator) {
+    throw messageNotFoundError();
+  }
+
   assertConversationMessageMutable(message);
 
   if (message.deleted_at !== null) {
     throw new AppError(MESSAGE_DELETED, 409, "conversation_message_deleted");
   }
 
-  if (message.author_user_id === actor.id) {
-    const blocked = authorMutationBlock(context, actor, message.author_kind);
-
-    if (!blocked && isMessageEditWindowOpen(message)) {
-      return "delete";
-    }
-
-    if (canModerate(context, actor)) {
-      return "moderate";
-    }
-
-    if (blocked) {
-      throw blocked;
-    }
-
-    throw new AppError(
-      MESSAGE_EDIT_WINDOW_EXPIRED,
-      409,
-      "conversation_message_edit_window_expired",
-    );
-  }
-
-  if (canModerate(context, actor)) {
+  if (!isAuthor) {
     return "moderate";
   }
 
-  throw messageNotFoundError();
+  const blocked = authorMutationBlock(context, actor, message.author_kind);
+
+  if (!blocked && isMessageEditWindowOpen(message)) {
+    return "delete";
+  }
+
+  if (isModerator) {
+    return "moderate";
+  }
+
+  if (blocked) {
+    throw blocked;
+  }
+
+  throw new AppError(MESSAGE_EDIT_WINDOW_EXPIRED, 409, "conversation_message_edit_window_expired");
 }
 
 export async function updateConversationMessage(

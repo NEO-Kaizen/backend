@@ -1149,6 +1149,43 @@ describe("Conversa — ciclo da Mensagem (Postgres real)", () => {
     });
   });
 
+  it("ator sem vínculo recebe 404 uniforme para marcador e Mensagem removida", async () => {
+    await assignTriage(fixture);
+    const triage = await login(fixture.triage.email);
+    const requester = await login(fixture.requester.email);
+    const stranger = await insertUser({
+      profileName: "solicitante",
+      email: "sem-vinculo@example.invalid",
+    });
+    const strangerClient = await login(stranger.email);
+
+    expect((await triage.patch(responsePath(fixture), { unlocked: true })).status).toBe(200);
+    const history = await triage.get(conversationPath(fixture));
+    const systemMessage = (
+      history.body as { items: Array<{ id: string; author: { kind: string } }> }
+    ).items.find((item) => item.author.kind === "system");
+    if (!systemMessage) throw new Error("Fixture sem marcador de sistema.");
+
+    const created = await requester.post(messagesPath(fixture), { content: "Mensagem removida" });
+    const messageId = (created.body as { id: string }).id;
+    expect((await requester.del(messagePath(fixture, messageId))).status).toBe(200);
+
+    expectErrorEnvelope(
+      await strangerClient.patch(messagePath(fixture, systemMessage.id), { content: "Editar" }),
+      { statusCode: 404 },
+    );
+    expectErrorEnvelope(await strangerClient.del(messagePath(fixture, systemMessage.id)), {
+      statusCode: 404,
+    });
+    expectErrorEnvelope(
+      await strangerClient.patch(messagePath(fixture, messageId), { content: "Editar" }),
+      { statusCode: 404 },
+    );
+    expectErrorEnvelope(await strangerClient.del(messagePath(fixture, messageId)), {
+      statusCode: 404,
+    });
+  });
+
   it("o Solicitante não exclui no terminal, mas o Administrador modera com override", async () => {
     await assignTriage(fixture);
     const triage = await login(fixture.triage.email);
