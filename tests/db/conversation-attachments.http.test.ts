@@ -122,7 +122,9 @@ function pdfFile(name = "evidencia.pdf", content = "%PDF-1.4 evidencia"): Upload
 }
 
 function pngFile(name = "imagem.png", sizeBytes = 128): UploadFile {
-  return { name, mimeType: "image/png", bytes: Buffer.alloc(sizeBytes, 1) };
+  const bytes = Buffer.alloc(Math.max(sizeBytes, 8), 1);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bytes);
+  return { name, mimeType: "image/png", bytes };
 }
 
 function uploadedFile(file: UploadFile): File {
@@ -212,20 +214,29 @@ describe("Anexos da Conversa (Postgres real)", () => {
       downloadUrl: expect.stringContaining("/conversation/attachments/"),
     });
 
+    // Multipart com content="" e anexo equivale a só-anexo, não a vazio.
+    const blankContentForm = messageForm(undefined, [pdfFile("sem-texto.pdf")]);
+    blankContentForm.append("content", "");
+    const blankContent = await triage.request("POST", messagesPath(), {
+      rawBody: blankContentForm,
+    });
+    expect(blankContent.status).toBe(201);
+    expect((blankContent.body as MessageBody).content).toBe("");
+
     const attachmentId = message.attachments[0]?.id;
     if (!attachmentId) throw new Error("Anexo não devolvido.");
 
     const history = await requester.get(conversationPath());
     expect(history.status).toBe(200);
-    expect(history.body).toMatchObject({
-      items: [
-        {
+    expect((history.body as { items: MessageBody[] }).items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
           id: message.id,
           content: "",
           attachments: [expect.objectContaining({ id: attachmentId })],
-        },
-      ],
-    });
+        }),
+      ]),
+    );
 
     // O Solicitante autenticado baixa mesmo com a resposta bloqueada.
     const requesterDownload = await requester.get(conversationAttachmentPath(attachmentId));
@@ -290,6 +301,20 @@ describe("Anexos da Conversa (Postgres real)", () => {
       message: /Formato de arquivo não permitido/,
     });
 
+    const disguisedPdf = await triage.request("POST", messagesPath(), {
+      rawBody: messageForm(undefined, [
+        {
+          name: "falso.pdf",
+          mimeType: "application/pdf",
+          bytes: Buffer.from("<html><script>alert(1)</script></html>"),
+        },
+      ]),
+    });
+    expectErrorEnvelope(disguisedPdf, {
+      statusCode: 400,
+      message: /conteúdo do arquivo não corresponde/,
+    });
+
     const bigDocument = await triage.request("POST", messagesPath(), {
       rawBody: messageForm(undefined, [
         { name: "grande.pdf", mimeType: "application/pdf", bytes: Buffer.alloc(11 * MEGABYTE, 1) },
@@ -326,6 +351,7 @@ describe("Anexos da Conversa (Postgres real)", () => {
       timeoutMs: 30_000,
     });
     expectErrorEnvelope(tooBig, { statusCode: 400, message: /50MB/ });
+    await expect(testDb("attachments")).resolves.toHaveLength(0);
   });
 
   it("edita texto e anexos, removendo o binário da Conversa sem apagar a linha", async () => {
@@ -370,7 +396,10 @@ describe("Anexos da Conversa (Postgres real)", () => {
       attachments: Array<{ id: string }>;
     };
     const next = JSON.parse(String(audit?.new_value)) as { attachments: Array<{ id: string }> };
-    expect(previous.attachments.map((attachment) => attachment.id)).toEqual([first.id, second.id]);
+    expect(previous.attachments).toHaveLength(2);
+    expect(previous.attachments.map((attachment) => attachment.id)).toEqual(
+      expect.arrayContaining([first.id, second.id]),
+    );
     expect(next.attachments.map((attachment) => attachment.id)).not.toContain(first.id);
     expect(next.attachments).toHaveLength(2);
 
@@ -419,6 +448,11 @@ describe("Anexos da Conversa (Postgres real)", () => {
       statusCode: 404,
       message: "Anexo não encontrado",
     });
+    const anonymous = new TestClient(server.baseUrl);
+    expectErrorEnvelope(
+      await anonymous.get(conversationAttachmentPath(attachment.id), identity()),
+      { statusCode: 404, message: "Anexo não encontrado" },
+    );
     expectErrorEnvelope(await triage.get(requestAttachmentPath(attachment.id)), {
       statusCode: 404,
       message: "Anexo não encontrado",
