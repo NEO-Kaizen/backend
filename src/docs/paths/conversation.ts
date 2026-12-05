@@ -63,6 +63,41 @@ export default {
     },
   },
 
+  "/requests/{protocol}/conversation/read": {
+    put: {
+      tags: ["Conversa"],
+      summary: "Registrar a leitura da Conversa",
+      description:
+        "Avança o checkpoint do participante autenticado (Solicitante ou Responsável corrente) " +
+        "até `lastMessageId` e marca como lidas as Mensagens do lado oposto até esse ponto, " +
+        "produzindo recebidos de leitura. O checkpoint nunca retrocede. " +
+        "Também marca como lidas as Notificações da Conversa dessa solicitação. " +
+        "Outros leitores internos não têm estado de leitura e recebem 403; o anônimo não tem " +
+        "leitura persistente. A operação não gera evento de Auditoria.",
+      operationId: "markConversationRead",
+      security: [{ cookieAuth: [] }],
+      parameters: [protocolParam],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/MarkConversationReadRequest" },
+          },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Leitura registrada; não lidas restantes.",
+          ...json("ConversationReadResponse"),
+        },
+        "400": error("Payload inválido."),
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Leitor interno que não é o destinatário atual da Conversa."),
+        "404": error("Solicitação ou Mensagem não encontrada, ou fora da Custódia/Posse."),
+      },
+    },
+  },
+
   "/requests/{protocol}/conversation/response": {
     patch: {
       tags: ["Conversa"],

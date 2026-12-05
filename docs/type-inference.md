@@ -4,11 +4,11 @@
 
 ## Resumo
 
-- Arquivos-fonte analisados: **227**.
-- Tipos nomeados: **436** — 298 interfaces, 135 aliases `type`, 3 classes e 0 enums.
-- Declarações sem anotação explícita: **2813** — 2041 variáveis, 387 parâmetros e 385 retornos de funções/métodos.
-- Declarações com tipo efetivo `any` detectado pelo checker: **52**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
-- Arquivos com pelo menos uma declaração sem anotação: **178**; arquivos sem ocorrências são omitidos das seções 2 e 3.
+- Arquivos-fonte analisados: **228**.
+- Tipos nomeados: **453** — 309 interfaces, 141 aliases `type`, 3 classes e 0 enums.
+- Declarações sem anotação explícita: **2860** — 2083 variáveis, 389 parâmetros e 388 retornos de funções/métodos.
+- Declarações com tipo efetivo `any` detectado pelo checker: **54**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
+- Arquivos com pelo menos uma declaração sem anotação: **179**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
 ## Como interpretar
@@ -315,6 +315,7 @@ export interface ConversationContextRow {
   conversation_id: string;
   request_id: string;
   protocol: string;
+  title: string;
   requester_user_id: number | null;
   requester_email: string | null;
   responsible_user_id: number | null;
@@ -325,7 +326,7 @@ export interface ConversationContextRow {
 }
 ```
 
-#### L28 — interface ConversationMessageRow
+#### L29 — interface ConversationMessageRow
 
 ```ts
 export interface ConversationMessageRow {
@@ -348,13 +349,41 @@ export interface ConversationMessageRow {
 }
 ```
 
-#### L47 — alias ConversationDbSource
+#### L48 — alias ConversationDbSource
 
 ```ts
 export type ConversationDbSource = Knex | Knex.Transaction;
 ```
 
-#### L50 — interface ConversationMessageReferenceRow
+#### L51 — interface ConversationReadStateRow
+
+```ts
+export interface ConversationReadStateRow {
+  last_read_message_id: string;
+  read_at: Date | string;
+}
+```
+
+#### L57 — interface ConversationReceiptRow
+
+```ts
+export interface ConversationReceiptRow {
+  message_id: string;
+  delivered_at: Date | string | null;
+  read_at: Date | string | null;
+}
+```
+
+#### L63 — interface ConversationUnreadRow
+
+```ts
+export interface ConversationUnreadRow {
+  count: number;
+  last_unread_at: Date | string | null;
+}
+```
+
+#### L69 — interface ConversationMessageReferenceRow
 
 ```ts
 export interface ConversationMessageReferenceRow {
@@ -366,7 +395,13 @@ export interface ConversationMessageReferenceRow {
 
 ### [src/modules/conversations/conversations.schema.ts](../src/modules/conversations/conversations.schema.ts)
 
-#### L177 — alias ListConversationQuery
+#### L187 — alias MarkConversationReadInput
+
+```ts
+export type MarkConversationReadInput = z.infer<typeof markConversationReadSchema>;
+```
+
+#### L189 — alias ListConversationQuery
 
 ```ts
 export type ListConversationQuery = z.infer<typeof listConversationQuerySchema>;
@@ -374,7 +409,16 @@ export type ListConversationQuery = z.infer<typeof listConversationQuerySchema>;
 
 ### [src/modules/conversations/conversations.service.ts](../src/modules/conversations/conversations.service.ts)
 
-#### L658 — alias MessageDeletionMode
+#### L100 — interface ConversationParticipant
+
+```ts
+interface ConversationParticipant {
+  readonly role: "requester" | "responsible";
+  readonly counterpartKind: "requester" | "responsible";
+}
+```
+
+#### L873 — alias MessageDeletionMode
 
 ```ts
 type MessageDeletionMode = "delete" | "moderate";
@@ -619,7 +663,27 @@ export interface ConversationMessageDTO {
 }
 ```
 
-#### L58 — interface ConversationStateDTO
+#### L58 — interface ConversationUnreadDTO
+
+```ts
+export interface ConversationUnreadDTO {
+  count: number;
+  hasUnread: boolean;
+  lastUnreadAt: string | null;
+}
+```
+
+#### L65 — interface ConversationReceiptDTO
+
+```ts
+export interface ConversationReceiptDTO {
+  messageId: string;
+  deliveredAt: string | null;
+  readAt: string | null;
+}
+```
+
+#### L72 — interface ConversationStateDTO
 
 ```ts
 export interface ConversationStateDTO {
@@ -629,7 +693,7 @@ export interface ConversationStateDTO {
 }
 ```
 
-#### L65 — interface ConversationResponseDTO
+#### L79 — interface ConversationResponseDTO
 
 ```ts
 export interface ConversationResponseDTO {
@@ -637,11 +701,21 @@ export interface ConversationResponseDTO {
   state: ConversationStateDTO;
   items: ConversationMessageDTO[];
   referenceCatalog: ConversationReferenceDTO[];
+  unread: ConversationUnreadDTO;
+  receipts: ConversationReceiptDTO[];
   nextCursor: string | null;
 }
 ```
 
-#### L74 — interface ConversationStateResponseDTO
+#### L90 — interface ConversationReadResponseDTO
+
+```ts
+export interface ConversationReadResponseDTO {
+  unread: ConversationUnreadDTO;
+}
+```
+
+#### L95 — interface ConversationStateResponseDTO
 
 ```ts
 export interface ConversationStateResponseDTO {
@@ -1935,7 +2009,7 @@ interface ActorSource {
 
 ### [src/modules/notifications/notifications.repository.ts](../src/modules/notifications/notifications.repository.ts)
 
-#### L4 — interface NotificationRow
+#### L6 — interface NotificationRow
 
 ```ts
 export interface NotificationRow {
@@ -1947,7 +2021,7 @@ export interface NotificationRow {
 }
 ```
 
-#### L12 — interface NotificationCursor
+#### L14 — interface NotificationCursor
 
 ```ts
 export interface NotificationCursor {
@@ -1955,7 +2029,7 @@ export interface NotificationCursor {
 }
 ```
 
-#### L134 — interface MarkReadRow
+#### L136 — interface MarkReadRow
 
 ```ts
 export interface MarkReadRow {
@@ -3130,20 +3204,21 @@ export interface PublicRequesterIdentity {
 export interface PermissionActor {
   readonly id: number;
   readonly email: string;
+  readonly name?: string;
   readonly permissions: readonly EffectivePermission[];
 }
 ```
 
-#### L24 — interface RequestActorSource
+#### L25 — interface RequestActorSource
 
 ```ts
 export interface RequestActorSource {
-  readonly user?: { readonly id: string; readonly email: string };
+  readonly user?: { readonly id: string; readonly email: string; readonly name?: string };
   readonly permissions?: readonly EffectivePermission[];
 }
 ```
 
-#### L93 — interface RequesterOwnership
+#### L99 — interface RequesterOwnership
 
 ```ts
 export interface RequesterOwnership {
@@ -3481,6 +3556,49 @@ type RateLimitOptions = {
 };
 ```
 
+### [src/shared/notifications/conversationNotification.ts](../src/shared/notifications/conversationNotification.ts)
+
+#### L6 — interface ConversationNotificationActor
+
+```ts
+export interface ConversationNotificationActor {
+  readonly id: number;
+  readonly name: string;
+  readonly kind: "requester" | "responsible";
+}
+```
+
+#### L12 — interface ConversationNotificationBase
+
+```ts
+interface ConversationNotificationBase {
+  /** `audit_id` do evento de negócio; junto do prefixo forma a `eventKey`. */
+  readonly auditId: string;
+  readonly requestId: string;
+  readonly requestPointer: RequestPointer;
+  readonly actor: ConversationNotificationActor;
+  /** Destinatários resolvidos pelo service; o emissor remove o ator. */
+  readonly recipientUserIds: readonly number[];
+}
+```
+
+#### L22 — interface ConversationMessageNotificationInput
+
+```ts
+export interface ConversationMessageNotificationInput extends ConversationNotificationBase {
+  readonly eventType:
+    "conversation_message_from_responsible" | "conversation_message_from_requester";
+}
+```
+
+#### L27 — interface ConversationResponseNotificationInput
+
+```ts
+export interface ConversationResponseNotificationInput extends ConversationNotificationBase {
+  readonly unlocked: boolean;
+}
+```
+
 ### [src/shared/notifications/emitNotification.ts](../src/shared/notifications/emitNotification.ts)
 
 #### L9 — interface CommittedNotification
@@ -3580,19 +3698,19 @@ export interface NotificationCommittedPayload {
 export type RequestPointer = z.infer<typeof requestPointerPayloadSchema>;
 ```
 
-#### L85 — alias StatusChangedNotificationPayload
+#### L116 — alias StatusChangedNotificationPayload
 
 ```ts
 export type StatusChangedNotificationPayload = z.infer<typeof statusChangedPayloadSchema>;
 ```
 
-#### L86 — alias MappingScheduledNotificationPayload
+#### L117 — alias MappingScheduledNotificationPayload
 
 ```ts
 export type MappingScheduledNotificationPayload = z.infer<typeof mappingScheduledPayloadSchema>;
 ```
 
-#### L87 — alias PendingItemRespondedNotificationPayload
+#### L118 — alias PendingItemRespondedNotificationPayload
 
 ```ts
 export type PendingItemRespondedNotificationPayload = z.infer<
@@ -3600,7 +3718,7 @@ export type PendingItemRespondedNotificationPayload = z.infer<
 >;
 ```
 
-#### L90 — alias PendingItemRespondedUnassignedNotificationPayload
+#### L121 — alias PendingItemRespondedUnassignedNotificationPayload
 
 ```ts
 export type PendingItemRespondedUnassignedNotificationPayload = z.infer<
@@ -3608,7 +3726,7 @@ export type PendingItemRespondedUnassignedNotificationPayload = z.infer<
 >;
 ```
 
-#### L93 — alias ResponsibleAssignedNotificationPayload
+#### L124 — alias ResponsibleAssignedNotificationPayload
 
 ```ts
 export type ResponsibleAssignedNotificationPayload = z.infer<
@@ -3616,37 +3734,67 @@ export type ResponsibleAssignedNotificationPayload = z.infer<
 >;
 ```
 
-#### L96 — alias NotificationPayload
+#### L127 — alias ConversationUnlockedNotificationPayload
+
+```ts
+export type ConversationUnlockedNotificationPayload = z.infer<
+  typeof conversationUnlockedPayloadSchema
+>;
+```
+
+#### L130 — alias ConversationLockedNotificationPayload
+
+```ts
+export type ConversationLockedNotificationPayload = z.infer<typeof conversationLockedPayloadSchema>;
+```
+
+#### L131 — alias ConversationMessageFromResponsibleNotificationPayload
+
+```ts
+export type ConversationMessageFromResponsibleNotificationPayload = z.infer<
+  typeof conversationMessageFromResponsiblePayloadSchema
+>;
+```
+
+#### L134 — alias ConversationMessageFromRequesterNotificationPayload
+
+```ts
+export type ConversationMessageFromRequesterNotificationPayload = z.infer<
+  typeof conversationMessageFromRequesterPayloadSchema
+>;
+```
+
+#### L137 — alias NotificationPayload
 
 ```ts
 export type NotificationPayload = z.infer<typeof notificationPayloadSchema>;
 ```
 
-#### L121 — alias NotificationEventBase
+#### L162 — alias NotificationEventBase
 
 ```ts
 export type NotificationEventBase = z.infer<typeof notificationEventBaseSchema>;
 ```
 
-#### L208 — alias StatusChangedNotificationEvent
+#### L273 — alias StatusChangedNotificationEvent
 
 ```ts
 export type StatusChangedNotificationEvent = z.infer<typeof statusChangedEventSchema>;
 ```
 
-#### L209 — alias MappingScheduledNotificationEvent
+#### L274 — alias MappingScheduledNotificationEvent
 
 ```ts
 export type MappingScheduledNotificationEvent = z.infer<typeof mappingScheduledEventSchema>;
 ```
 
-#### L210 — alias PendingItemRespondedNotificationEvent
+#### L275 — alias PendingItemRespondedNotificationEvent
 
 ```ts
 export type PendingItemRespondedNotificationEvent = z.infer<typeof pendingItemRespondedEventSchema>;
 ```
 
-#### L211 — alias PendingItemRespondedUnassignedNotificationEvent
+#### L276 — alias PendingItemRespondedUnassignedNotificationEvent
 
 ```ts
 export type PendingItemRespondedUnassignedNotificationEvent = z.infer<
@@ -3654,37 +3802,44 @@ export type PendingItemRespondedUnassignedNotificationEvent = z.infer<
 >;
 ```
 
-#### L214 — alias ResponsibleAssignedNotificationEvent
+#### L279 — alias ResponsibleAssignedNotificationEvent
 
 ```ts
 export type ResponsibleAssignedNotificationEvent = z.infer<typeof responsibleAssignedEventSchema>;
 ```
 
-#### L215 — alias NotificationEvent
+#### L280 — alias NotificationEvent
 
 ```ts
 export type NotificationEvent = z.infer<typeof notificationEventSchema>;
 ```
 
-#### L216 — alias NotificationEventType
+#### L281 — alias NotificationEventType
 
 ```ts
 export type NotificationEventType = NotificationEvent["type"];
 ```
 
-#### L225 — alias PendingItemEventType
+#### L290 — alias PendingItemEventType
 
 ```ts
 export type PendingItemEventType = (typeof PENDING_ITEM_EVENT_TYPES)[number];
 ```
 
-#### L227 — alias PendingItemNotificationEvent
+#### L292 — alias PendingItemNotificationEvent
 
 ```ts
 export type PendingItemNotificationEvent = Extract<
   NotificationEvent,
   { type: PendingItemEventType }
 >;
+```
+
+#### L305 — alias ConversationNotificationEventType
+
+```ts
+export type ConversationNotificationEventType =
+  (typeof NOTIFICATION_CONVERSATION_EVENT_TYPES)[number];
 ```
 
 ### [src/shared/notifications/pendingItemNotification.ts](../src/shared/notifications/pendingItemNotification.ts)
@@ -5187,15 +5342,19 @@ interface GroupedIssues {
 - L93 — variável: `ConversationReferenceRequest`
 - L119 — variável: `ConversationMessage`
 - L186 — variável: `ConversationState`
-- L208 — variável: `ConversationResponse`
-- L239 — variável: `ConversationStateResponse`
-- L248 — variável: `UpdateConversationResponseRequest`
-- L263 — variável: `CreateConversationMessageRequest`
-- L291 — variável: `UpdateConversationMessageRequest`
+- L208 — variável: `ConversationUnread`
+- L227 — variável: `ConversationReceipt`
+- L251 — variável: `ConversationResponse`
+- L290 — variável: `MarkConversationReadRequest`
+- L307 — variável: `ConversationReadResponse`
+- L315 — variável: `ConversationStateResponse`
+- L324 — variável: `UpdateConversationResponseRequest`
+- L339 — variável: `CreateConversationMessageRequest`
+- L367 — variável: `UpdateConversationMessageRequest`
 
 ### [src/docs/schemas/index.ts](../src/docs/schemas/index.ts)
 
-- L208 — variável: `schemas`
+- L213 — variável: `schemas`
 
 ### [src/docs/schemas/internalNotes.ts](../src/docs/schemas/internalNotes.ts)
 
@@ -5214,12 +5373,13 @@ interface GroupedIssues {
 - L54 — variável: `NotificationResponsibleAssignedPayload`
 - L72 — variável: `NotificationMappingScheduledPayload`
 - L89 — variável: `NotificationPendingItemLifecyclePayload`
-- L106 — variável: `NotificationPayload`
-- L120 — variável: `NotificationItem`
-- L145 — variável: `NotificationListResponse`
-- L162 — variável: `NotificationUnreadCountResponse`
-- L170 — variável: `NotificationMarkReadResponse`
-- L183 — variável: `NotificationMarkAllReadResponse`
+- L106 — variável: `NotificationConversationPayload`
+- L144 — variável: `NotificationPayload`
+- L159 — variável: `NotificationItem`
+- L184 — variável: `NotificationListResponse`
+- L201 — variável: `NotificationUnreadCountResponse`
+- L209 — variável: `NotificationMarkReadResponse`
+- L222 — variável: `NotificationMarkAllReadResponse`
 
 ### [src/docs/schemas/pendingItems.ts](../src/docs/schemas/pendingItems.ts)
 
@@ -5680,24 +5840,27 @@ interface GroupedIssues {
 
 ### [src/modules/conversations/conversations.controller.ts](../src/modules/conversations/conversations.controller.ts)
 
-- L17 — variável: `parsed`
-- L25 — variável: `parsed`
-- L33 — variável: `protocol`
-- L34 — variável: `query`
-- L39 — variável: `result`
-- L50 — variável: `protocol`
-- L51 — variável: `files`
-- L52 — variável: `bodyInput`
-- L65 — variável: `body`
-- L70 — variável: `message`
-- L83 — variável: `protocol`
-- L84 — variável: `body`
-- L89 — variável: `result`
-- L100 — variável: `{ protocol, messageId }`
-- L101 — variável: `body`
-- L106 — variável: `message`
-- L121 — variável: `{ protocol, messageId }`
-- L123 — variável: `message`
+- L18 — variável: `parsed`
+- L26 — variável: `parsed`
+- L34 — variável: `protocol`
+- L35 — variável: `query`
+- L40 — variável: `result`
+- L51 — variável: `protocol`
+- L52 — variável: `body`
+- L57 — variável: `result`
+- L68 — variável: `protocol`
+- L69 — variável: `files`
+- L70 — variável: `bodyInput`
+- L83 — variável: `body`
+- L88 — variável: `message`
+- L101 — variável: `protocol`
+- L102 — variável: `body`
+- L107 — variável: `result`
+- L118 — variável: `{ protocol, messageId }`
+- L119 — variável: `body`
+- L124 — variável: `message`
+- L139 — variável: `{ protocol, messageId }`
+- L141 — variável: `message`
 
 ### [src/modules/conversations/conversations.references.ts](../src/modules/conversations/conversations.references.ts)
 
@@ -5729,23 +5892,29 @@ interface GroupedIssues {
 
 ### [src/modules/conversations/conversations.repository.ts](../src/modules/conversations/conversations.repository.ts)
 
-- L60 — variável: `row`
-- L88 — retorno da função: `messageWithAuthor()`
-- L94 — variável: `MESSAGE_COLUMNS`
-- L115 — retorno da função: `messageColumns()`
-- L132 — variável: `query`
-- L149 — variável: `row`
-- L194 — variável: `[inserted]`
-- L203 — variável: `messageId`
-- L208 — variável: `message`
+- L79 — variável: `row`
+- L108 — retorno da função: `messageWithAuthor()`
+- L114 — variável: `MESSAGE_COLUMNS`
+- L135 — retorno da função: `messageColumns()`
+- L152 — variável: `query`
+- L169 — variável: `row`
+- L214 — variável: `[inserted]`
+- L223 — variável: `messageId`
 - L228 — variável: `message`
-- L251 — variável: `message`
-- L267 — parâmetro: `reference`
-- L267 — retorno da função: `<anônima>()`
+- L248 — variável: `message`
+- L271 — variável: `message`
+- L283 — variável: `row`
+- L292 — variável: `row`
+- L311 — variável: `query`
+- L323 — variável: `row`
+- L355 — variável: `messageFilter`
+- L359 — retorno da função: `<anônima>()`
+- L460 — parâmetro: `reference`
+- L460 — retorno da função: `<anônima>()`
 
 ### [src/modules/conversations/conversations.router.ts](../src/modules/conversations/conversations.router.ts)
 
-- L19 — variável: `conversationsRoutes`
+- L20 — variável: `conversationsRoutes`
 
 ### [src/modules/conversations/conversations.schema.ts](../src/modules/conversations/conversations.schema.ts)
 
@@ -5773,131 +5942,150 @@ interface GroupedIssues {
 - L154 — variável: `ids`
 - L163 — variável: `updateConversationMessageSchema`
 - L171 — variável: `updateConversationResponseSchema`
+- L177 — variável: `markConversationReadSchema`
+- L183 — parâmetro: `value`
+- L183 — retorno da função: `<anônima>()`
 
 ### [src/modules/conversations/conversations.service.ts](../src/modules/conversations/conversations.service.ts)
 
-- L51 — variável: `AWAITING_RESPONSIBLE_MESSAGE`
-- L53 — variável: `TERMINAL_CONVERSATION_MESSAGE`
-- L55 — variável: `RESPONSE_LOCKED_MESSAGE`
-- L57 — variável: `MESSAGE_EDIT_WINDOW_EXPIRED`
-- L59 — variável: `MESSAGE_DELETED`
-- L60 — variável: `MESSAGE_NOT_FOUND`
-- L78 — variável: `id`
-- L103 — variável: `responsavelId`
-- L115 — variável: `responsavelId`
-- L164 — variável: `awaiting`
-- L221 — variável: `context`
-- L269 — variável: `createdAt`
-- L274 — variável: `deletedAt`
-- L275 — variável: `messageId`
-- L276 — variável: `storedReferences`
-- L277 — parâmetro: `reference`
-- L277 — retorno da função: `<anônima>()`
-- L278 — parâmetro: `reference`
-- L308 — parâmetro: `attachment`
-- L308 — retorno da função: `<anônima>()`
-- L309 — parâmetro: `attachment`
-- L309 — retorno da função: `<anônima>()`
-- L340 — variável: `request`
-- L341 — variável: `attachments`
-- L342 — variável: `pendencies`
-- L361 — variável: `context`
-- L362 — variável: `rows`
-- L368 — variável: `hasMore`
-- L369 — variável: `pageRows`
-- L370 — variável: `oldest`
-- L371 — parâmetro: `row`
-- L371 — retorno da função: `<anônima>()`
-- L371 — variável: `pageMessageIds`
-- L372 — variável: `[attachments, referenceRows, referenceCatalog]`
-- L373 — parâmetro: `row`
-- L373 — retorno da função: `<anônima>()`
-- L379 — variável: `items`
-- L381 — parâmetro: `row`
-- L381 — retorno da função: `<anônima>()`
-- L400 — variável: `[attachments, references]`
-- L409 — parâmetro: `attachment`
-- L409 — retorno da função: `<anônima>()`
-- L416 — parâmetro: `reference`
-- L416 — retorno da função: `<anônima>()`
-- L441 — variável: `text`
-- L442 — variável: `referenceInput`
-- L450 — variável: `context`
-- L456 — variável: `writeVinculo`
-- L457 — variável: `replier`
-- L479 — variável: `saved`
-- L480 — variável: `committed`
-- L483 — variável: `created`
-- L484 — parâmetro: `trx`
-- L485 — variável: `locked`
-- L490 — variável: `reloaded`
-- L501 — variável: `authorKind`
-- L503 — variável: `message`
-- L552 — variável: `messageIds`
-- L553 — variável: `[attachments, referenceRows, referenceCatalog]`
-- L559 — variável: `error`
-- L570 — variável: `message`
-- L644 — variável: `blocked`
-- L671 — variável: `isAuthor`
-- L672 — variável: `isModerator`
-- L690 — variável: `blocked`
-- L717 — variável: `contentProvided`
-- L718 — variável: `referenceInput`
-- L736 — variável: `context`
-- L742 — variável: `message`
-- L749 — variável: `saved`
-- L750 — variável: `committed`
-- L753 — variável: `updated`
-- L754 — parâmetro: `trx`
-- L755 — variável: `locked`
-- L760 — variável: `reloaded`
-- L767 — variável: `current`
-- L770 — variável: `currentAttachments`
-- L771 — parâmetro: `attachment`
-- L771 — retorno da função: `<anônima>()`
-- L771 — variável: `activeIds`
-- L772 — variável: `uniqueRemoveIds`
-- L774 — parâmetro: `attachmentId`
-- L774 — retorno da função: `<anônima>()`
-- L782 — variável: `finalAttachmentCount`
-- L792 — variável: `keptIds`
-- L794 — parâmetro: `attachment`
-- L794 — retorno da função: `<anônima>()`
-- L795 — parâmetro: `attachment`
-- L795 — retorno da função: `<anônima>()`
-- L797 — variável: `keptBytes`
-- L798 — parâmetro: `attachment`
-- L798 — retorno da função: `<anônima>()`
-- L799 — parâmetro: `attachment`
-- L799 — parâmetro: `total`
-- L799 — retorno da função: `<anônima>()`
-- L800 — parâmetro: `attachment`
-- L800 — parâmetro: `total`
-- L800 — retorno da função: `<anônima>()`
-- L800 — variável: `savedBytes`
-- L810 — variável: `text`
-- L822 — variável: `previousSnapshot`
-- L844 — variável: `edited`
-- L867 — variável: `messageIds`
-- L868 — variável: `[attachments, referenceRows, referenceCatalog]`
-- L874 — variável: `error`
-- L886 — variável: `context`
-- L892 — variável: `message`
-- L895 — parâmetro: `trx`
-- L895 — variável: `deleted`
-- L896 — variável: `locked`
-- L901 — variável: `reloaded`
-- L906 — variável: `current`
-- L907 — variável: `currentMode`
-- L909 — variável: `previousSnapshot`
-- L911 — variável: `tombstone`
-- L949 — parâmetro: `responseLocked`
-- L964 — variável: `context`
-- L989 — parâmetro: `trx`
-- L989 — variável: `state`
-- L990 — variável: `locked`
-- L995 — variável: `reloaded`
-- L1004 — variável: `previousLocked`
+- L62 — variável: `AWAITING_RESPONSIBLE_MESSAGE`
+- L64 — variável: `TERMINAL_CONVERSATION_MESSAGE`
+- L66 — variável: `RESPONSE_LOCKED_MESSAGE`
+- L68 — variável: `MESSAGE_EDIT_WINDOW_EXPIRED`
+- L70 — variável: `MESSAGE_DELETED`
+- L71 — variável: `MESSAGE_NOT_FOUND`
+- L89 — variável: `id`
+- L135 — variável: `count`
+- L162 — variável: `responsibleUserId`
+- L179 — variável: `readState`
+- L205 — variável: `recipientUserId`
+- L208 — variável: `rows`
+- L233 — variável: `responsavelId`
+- L245 — variável: `responsavelId`
+- L294 — variável: `awaiting`
+- L351 — variável: `context`
+- L399 — variável: `createdAt`
+- L404 — variável: `deletedAt`
+- L405 — variável: `messageId`
+- L406 — variável: `storedReferences`
+- L407 — parâmetro: `reference`
+- L407 — retorno da função: `<anônima>()`
+- L408 — parâmetro: `reference`
+- L438 — parâmetro: `attachment`
+- L438 — retorno da função: `<anônima>()`
+- L439 — parâmetro: `attachment`
+- L439 — retorno da função: `<anônima>()`
+- L470 — variável: `request`
+- L471 — variável: `attachments`
+- L472 — variável: `pendencies`
+- L491 — variável: `context`
+- L492 — variável: `rows`
+- L498 — variável: `hasMore`
+- L499 — variável: `pageRows`
+- L500 — variável: `oldest`
+- L501 — parâmetro: `row`
+- L501 — retorno da função: `<anônima>()`
+- L501 — variável: `pageMessageIds`
+- L502 — variável: `participant`
+- L517 — variável: `[attachments, referenceRows, referenceCatalog, unread, receipts]`
+- L518 — parâmetro: `row`
+- L518 — retorno da função: `<anônima>()`
+- L526 — variável: `items`
+- L528 — parâmetro: `row`
+- L528 — retorno da função: `<anônima>()`
+- L556 — variável: `context`
+- L557 — variável: `participant`
+- L569 — parâmetro: `trx`
+- L569 — variável: `unread`
+- L596 — variável: `[attachments, references]`
+- L605 — parâmetro: `attachment`
+- L605 — retorno da função: `<anônima>()`
+- L612 — parâmetro: `reference`
+- L612 — retorno da função: `<anônima>()`
+- L637 — variável: `text`
+- L638 — variável: `referenceInput`
+- L646 — variável: `context`
+- L652 — variável: `writeVinculo`
+- L653 — variável: `replier`
+- L675 — variável: `saved`
+- L676 — variável: `committed`
+- L679 — variável: `created`
+- L681 — parâmetro: `trx`
+- L686 — variável: `locked`
+- L691 — variável: `reloaded`
+- L702 — variável: `authorKind`
+- L704 — variável: `message`
+- L730 — variável: `auditId`
+- L747 — variável: `recipientUserIds`
+- L748 — variável: `notifications`
+- L767 — variável: `messageIds`
+- L768 — variável: `[attachments, referenceRows, referenceCatalog]`
+- L774 — variável: `error`
+- L785 — variável: `message`
+- L859 — variável: `blocked`
+- L886 — variável: `isAuthor`
+- L887 — variável: `isModerator`
+- L905 — variável: `blocked`
+- L932 — variável: `contentProvided`
+- L933 — variável: `referenceInput`
+- L951 — variável: `context`
+- L957 — variável: `message`
+- L964 — variável: `saved`
+- L965 — variável: `committed`
+- L968 — variável: `updated`
+- L969 — parâmetro: `trx`
+- L970 — variável: `locked`
+- L975 — variável: `reloaded`
+- L982 — variável: `current`
+- L985 — variável: `currentAttachments`
+- L986 — parâmetro: `attachment`
+- L986 — retorno da função: `<anônima>()`
+- L986 — variável: `activeIds`
+- L987 — variável: `uniqueRemoveIds`
+- L989 — parâmetro: `attachmentId`
+- L989 — retorno da função: `<anônima>()`
+- L997 — variável: `finalAttachmentCount`
+- L1007 — variável: `keptIds`
+- L1009 — parâmetro: `attachment`
+- L1009 — retorno da função: `<anônima>()`
+- L1010 — parâmetro: `attachment`
+- L1010 — retorno da função: `<anônima>()`
+- L1012 — variável: `keptBytes`
+- L1013 — parâmetro: `attachment`
+- L1013 — retorno da função: `<anônima>()`
+- L1014 — parâmetro: `attachment`
+- L1014 — parâmetro: `total`
+- L1014 — retorno da função: `<anônima>()`
+- L1015 — parâmetro: `attachment`
+- L1015 — parâmetro: `total`
+- L1015 — retorno da função: `<anônima>()`
+- L1015 — variável: `savedBytes`
+- L1025 — variável: `text`
+- L1037 — variável: `previousSnapshot`
+- L1059 — variável: `edited`
+- L1082 — variável: `messageIds`
+- L1083 — variável: `[attachments, referenceRows, referenceCatalog]`
+- L1089 — variável: `error`
+- L1101 — variável: `context`
+- L1107 — variável: `message`
+- L1110 — parâmetro: `trx`
+- L1110 — variável: `deleted`
+- L1111 — variável: `locked`
+- L1116 — variável: `reloaded`
+- L1121 — variável: `current`
+- L1122 — variável: `currentMode`
+- L1124 — variável: `previousSnapshot`
+- L1126 — variável: `tombstone`
+- L1164 — parâmetro: `responseLocked`
+- L1179 — variável: `context`
+- L1204 — variável: `result`
+- L1206 — parâmetro: `trx`
+- L1211 — variável: `locked`
+- L1216 — variável: `reloaded`
+- L1225 — variável: `previousLocked`
+- L1246 — variável: `auditId`
+- L1258 — variável: `actorName`
+- L1260 — variável: `notifications`
 
 ### [src/modules/DTOs/users/UpdateProfileRequest.dto.ts](../src/modules/DTOs/users/UpdateProfileRequest.dto.ts)
 
@@ -6074,16 +6262,17 @@ interface GroupedIssues {
 
 ### [src/modules/notifications/notifications.repository.ts](../src/modules/notifications/notifications.repository.ts)
 
-- L16 — variável: `NOTIFICATION_COLUMNS`
-- L34 — variável: `row`
-- L50 — variável: `query`
-- L63 — variável: `anchorCreatedAt`
-- L106 — variável: `anchorCreatedAt`
-- L125 — variável: `row`
-- L143 — variável: `updated`
-- L152 — variável: `row`
-- L156 — variável: `existing`
-- L167 — variável: `updated`
+- L18 — variável: `NOTIFICATION_COLUMNS`
+- L36 — variável: `row`
+- L52 — variável: `query`
+- L65 — variável: `anchorCreatedAt`
+- L108 — variável: `anchorCreatedAt`
+- L127 — variável: `row`
+- L145 — variável: `updated`
+- L154 — variável: `row`
+- L158 — variável: `existing`
+- L178 — variável: `updated`
+- L190 — variável: `updated`
 
 ### [src/modules/notifications/notifications.router.ts](../src/modules/notifications/notifications.router.ts)
 
@@ -7818,18 +8007,18 @@ interface GroupedIssues {
 
 ### [src/shared/access/requestAccess.ts](../src/shared/access/requestAccess.ts)
 
-- L35 — variável: `id`
-- L51 — parâmetro: `permission`
-- L51 — retorno da função: `<anônima>()`
-- L60 — variável: `custody`
-- L85 — variável: `responsibleIds`
-- L86 — parâmetro: `value`
-- L86 — retorno da função: `<anônima>()`
-- L87 — parâmetro: `value`
-- L87 — retorno da função: `<anônima>()`
-- L117 — variável: `requesterUserId`
-- L139 — parâmetro: `trx`
-- L139 — retorno da função: `<anônima>()`
+- L36 — variável: `id`
+- L57 — parâmetro: `permission`
+- L57 — retorno da função: `<anônima>()`
+- L66 — variável: `custody`
+- L91 — variável: `responsibleIds`
+- L92 — parâmetro: `value`
+- L92 — retorno da função: `<anônima>()`
+- L93 — parâmetro: `value`
+- L93 — retorno da função: `<anônima>()`
+- L123 — variável: `requesterUserId`
+- L145 — parâmetro: `trx`
+- L145 — retorno da função: `<anônima>()`
 
 ### [src/shared/attachments/attachmentRules.ts](../src/shared/attachments/attachmentRules.ts)
 
@@ -8115,6 +8304,11 @@ interface GroupedIssues {
 - L77 — variável: `message`
 - L78 — variável: `statusCode`
 
+### [src/shared/notifications/conversationNotification.ts](../src/shared/notifications/conversationNotification.ts)
+
+- L58 — variável: `recipientUserIds`
+- L95 — variável: `recipientUserIds`
+
 ### [src/shared/notifications/emitNotification.ts](../src/shared/notifications/emitNotification.ts)
 
 - L32 — variável: `parsed`
@@ -8159,22 +8353,33 @@ interface GroupedIssues {
 - L51 — variável: `pendingItemRespondedPayloadSchema`
 - L57 — variável: `pendingItemRespondedUnassignedPayloadSchema`
 - L64 — variável: `responsibleAssignedPayloadSchema`
-- L74 — variável: `notificationPayloadSchema`
-- L102 — variável: `notificationEventFields`
-- L110 — variável: `notificationEventBaseSchema`
-- L124 — retorno da função: `notificationEventSchemaFor()`
-- L133 — variável: `statusChangedEventSchema`
-- L141 — variável: `mappingScheduledEventSchema`
-- L146 — variável: `pendingItemCreatedEventSchema`
-- L151 — variável: `pendingItemReopenedEventSchema`
-- L156 — variável: `pendingItemValidatedEventSchema`
-- L165 — variável: `pendingItemEventBaseSchema`
-- L172 — variável: `pendingItemRespondedEventSchema`
-- L179 — variável: `pendingItemRespondedUnassignedEventSchema`
-- L186 — variável: `responsibleAssignedEventSchema`
-- L197 — variável: `notificationEventSchema`
-- L219 — variável: `PENDING_ITEM_EVENT_TYPES`
-- L233 — variável: `NOTIFICATION_EVENT_TYPES`
+- L75 — variável: `conversationActorPayloadSchema`
+- L83 — retorno da função: `conversationPayloadSchema()`
+- L92 — variável: `conversationUnlockedPayloadSchema`
+- L93 — variável: `conversationLockedPayloadSchema`
+- L94 — variável: `conversationMessageFromResponsiblePayloadSchema`
+- L97 — variável: `conversationMessageFromRequesterPayloadSchema`
+- L101 — variável: `notificationPayloadSchema`
+- L143 — variável: `notificationEventFields`
+- L151 — variável: `notificationEventBaseSchema`
+- L165 — retorno da função: `notificationEventSchemaFor()`
+- L174 — variável: `statusChangedEventSchema`
+- L182 — variável: `mappingScheduledEventSchema`
+- L187 — variável: `pendingItemCreatedEventSchema`
+- L192 — variável: `pendingItemReopenedEventSchema`
+- L197 — variável: `pendingItemValidatedEventSchema`
+- L206 — variável: `pendingItemEventBaseSchema`
+- L213 — variável: `pendingItemRespondedEventSchema`
+- L220 — variável: `pendingItemRespondedUnassignedEventSchema`
+- L227 — variável: `responsibleAssignedEventSchema`
+- L238 — variável: `conversationUnlockedEventSchema`
+- L243 — variável: `conversationLockedEventSchema`
+- L248 — variável: `conversationMessageFromResponsibleEventSchema`
+- L253 — variável: `conversationMessageFromRequesterEventSchema`
+- L258 — variável: `notificationEventSchema`
+- L284 — variável: `PENDING_ITEM_EVENT_TYPES`
+- L298 — variável: `NOTIFICATION_CONVERSATION_EVENT_TYPES`
+- L309 — variável: `NOTIFICATION_EVENT_TYPES`
 
 ### [src/shared/notifications/pendingItemNotification.ts](../src/shared/notifications/pendingItemNotification.ts)
 
@@ -8405,7 +8610,9 @@ interface GroupedIssues {
 
 ### [src/modules/conversations/conversations.repository.ts](../src/modules/conversations/conversations.repository.ts)
 
-- L194 — variável: `[inserted]`
+- L214 — variável: `[inserted]`
+- L283 — variável: `row`
+- L292 — variável: `row`
 
 ### [src/modules/pendingItems/pendingItems.repository.ts](../src/modules/pendingItems/pendingItems.repository.ts)
 

@@ -83,8 +83,10 @@ ponteiro; nunca carrega o texto da Mensagem.
   Notificação não promete resposta.
 - Não há Notificação para edição, exclusão, Referência `#`, leitura ou
   auditoria.
-- Ao abrir a Conversa, as Notificações correspondentes são marcadas como lidas.
-  Se a Conversa está aberta e visível, não há toast, mas a Notificação é criada.
+- Ao abrir a Conversa (`GET`) ou registrar a leitura
+  (`PUT /requests/:protocol/conversation/read`), as Notificações correspondentes
+  são marcadas como lidas. Se a Conversa está aberta e visível, não há toast,
+  mas a Notificação é criada.
 
 ## Leitura
 

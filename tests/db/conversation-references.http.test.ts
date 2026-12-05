@@ -558,10 +558,10 @@ describe("Conversa — Referências # (Postgres real)", () => {
     ).resolves.toHaveLength(2);
   });
 
-  it("não cria Notificação nem trata @ como Referência", async () => {
+  it("não cria Notificação por Referência # e recusa @ como menção", async () => {
     const client = await login(fixture.triage.email);
 
-    // Baseline não vazio: a Mensagem com Referência não pode acrescentar linha.
+    // Baseline não vazio: a Mensagem notifica só pelo evento de Mensagem.
     await testDb("notifications").insert({
       recipient_user_id: fixture.requester.user_id,
       event_type: "status_changed",
@@ -581,15 +581,25 @@ describe("Conversa — Referências # (Postgres real)", () => {
     expect((created.body as MessageBody).content).toContain("@fulano");
 
     const after = await testDb("notifications").count<{ total: string }>("* as total").first();
-    expect(Number(after?.total)).toBe(1);
-    await expect(
-      testDb("notifications").whereLike("event_type", "conversation%"),
-    ).resolves.toHaveLength(0);
+    expect(Number(after?.total)).toBe(2);
+    const conversationEvents = await testDb("notifications").whereLike(
+      "event_type",
+      "conversation%",
+    );
+    expect(conversationEvents).toHaveLength(1);
+    expect(conversationEvents[0]?.event_type).toBe("conversation_message_from_responsible");
+    expect(conversationEvents[0]?.payload).not.toHaveProperty("content");
+    expect(JSON.stringify(conversationEvents[0]?.payload)).not.toContain("@fulano");
 
     const mention = await client.post(messagesPath(fixture.protocol), {
       content: "Tentativa de menção",
       references: [{ type: "mention", targetId: "fulano" }],
     });
     expect(mention.status).toBe(400);
+
+    // A tentativa recusada não cria outra Notificação.
+    await expect(
+      testDb("notifications").whereLike("event_type", "conversation%"),
+    ).resolves.toHaveLength(1);
   });
 });

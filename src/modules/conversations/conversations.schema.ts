@@ -174,6 +174,18 @@ export const updateConversationResponseSchema = z
   })
   .strict();
 
+export const markConversationReadSchema = z
+  .object({
+    lastMessageId: z
+      .string()
+      .trim()
+      .regex(/^[1-9]\d*$/, "lastMessageId deve identificar uma Mensagem da Conversa.")
+      .refine((value) => Number.isSafeInteger(Number(value)), "lastMessageId inválido."),
+  })
+  .strict();
+
+export type MarkConversationReadInput = z.infer<typeof markConversationReadSchema>;
+
 export type ListConversationQuery = z.infer<typeof listConversationQuerySchema>;
 
 /** Codifica o cursor opaco a partir da Mensagem mais antiga de uma página. */

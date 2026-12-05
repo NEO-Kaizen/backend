@@ -54,6 +54,20 @@ export interface ConversationMessageDTO {
   references: ConversationReferenceDTO[];
 }
 
+/** Não lidas do destinatário atual; zerado para outros leitores internos. */
+export interface ConversationUnreadDTO {
+  count: number;
+  hasUnread: boolean;
+  lastUnreadAt: string | null;
+}
+
+/** Recibo de entrega/leitura de uma Mensagem do ator para o lado oposto. */
+export interface ConversationReceiptDTO {
+  messageId: string;
+  deliveredAt: string | null;
+  readAt: string | null;
+}
+
 /** Estado canônico da resposta e da solicitação. */
 export interface ConversationStateDTO {
   responseLocked: boolean;
@@ -67,7 +81,14 @@ export interface ConversationResponseDTO {
   state: ConversationStateDTO;
   items: ConversationMessageDTO[];
   referenceCatalog: ConversationReferenceDTO[];
+  unread: ConversationUnreadDTO;
+  receipts: ConversationReceiptDTO[];
   nextCursor: string | null;
+}
+
+/** Confirmação da leitura: não lidas restantes após o checkpoint. */
+export interface ConversationReadResponseDTO {
+  unread: ConversationUnreadDTO;
 }
 
 /** Confirmação da liberação/bloqueio com o estado vigente. */

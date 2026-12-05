@@ -1,5 +1,7 @@
+import type { Knex } from "knex";
 import db from "../../database/conection.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
+import { NOTIFICATION_CONVERSATION_EVENT_TYPES } from "../../shared/notifications/notificationEvents.ts";
 
 export interface NotificationRow {
   notification_id: string;
@@ -161,6 +163,27 @@ export async function markRead(
     .first("notification_id", "read_at")) as MarkReadRow | undefined;
 
   return existing ?? null;
+}
+
+/**
+ * Marca como lidas as Notificações da Conversa da solicitação. Chamado ao
+ * abrir/ler a Conversa; só atinge o destinatário da sessão e os eventos da
+ * Conversa, sem tocar em outras Notificações do mesmo usuário.
+ */
+export async function markConversationNotificationsRead(
+  source: Knex | Knex.Transaction,
+  recipientUserId: number,
+  requestId: string,
+): Promise<number> {
+  const updated = (await source("notifications")
+    .where("recipient_user_id", recipientUserId)
+    .where("request_id", requestId)
+    .whereIn("event_type", NOTIFICATION_CONVERSATION_EVENT_TYPES)
+    .whereNull("read_at")
+    .update({ read_at: source.fn.now() })
+    .returning("notification_id")) as { notification_id: string }[];
+
+  return updated.length;
 }
 
 export async function markAllRead(recipientUserId: number): Promise<number> {

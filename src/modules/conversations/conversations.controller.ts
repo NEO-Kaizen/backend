@@ -7,6 +7,7 @@ import {
   conversationMessageParamsSchema,
   createConversationMessageSchema,
   listConversationQuerySchema,
+  markConversationReadSchema,
   protocolParamsSchema,
   updateConversationMessageSchema,
   updateConversationResponseSchema,
@@ -41,6 +42,23 @@ export async function getConversation(req: Request, res: Response): Promise<Resp
     permissionActorFromRequest(req),
     req.ip,
     query.data,
+  );
+
+  return res.status(200).json(result);
+}
+
+export async function markConversationRead(req: Request, res: Response): Promise<Response> {
+  const protocol = protocolFromRequest(req);
+  const body = markConversationReadSchema.safeParse(req.body);
+  if (!body.success) {
+    throw new AppError(formatZodIssues(body.error, "body"), 400);
+  }
+
+  const result = await service.readConversation(
+    protocol,
+    body.data.lastMessageId,
+    permissionActorFromRequest(req),
+    req.ip,
   );
 
   return res.status(200).json(result);

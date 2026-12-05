@@ -205,9 +205,52 @@ export const ConversationState = {
   },
 };
 
+export const ConversationUnread = {
+  type: "object",
+  required: ["count", "hasUnread", "lastUnreadAt"],
+  description:
+    "Não lidas do destinatário atual (Solicitante ou Responsável corrente). " +
+    "Outros leitores internos não têm checkpoint e recebem contador zerado. O " +
+    "anônimo não tem estado de leitura.",
+  properties: {
+    count: { type: "integer", minimum: 0, example: 2 },
+    hasUnread: { type: "boolean", example: true },
+    lastUnreadAt: {
+      type: "string",
+      format: "date-time",
+      nullable: true,
+      example: "2026-12-04T14:30:00.000Z",
+    },
+  },
+};
+
+export const ConversationReceipt = {
+  type: "object",
+  required: ["messageId", "deliveredAt", "readAt"],
+  description:
+    "Entrega/leitura de uma Mensagem enviada pelo ator ao destinatário atual. " +
+    "O remetente vê `deliveredAt` ao abrir do outro lado e `readAt` após a " +
+    "leitura. Outros leitores internos não geram recibo.",
+  properties: {
+    messageId: { type: "string", example: "12" },
+    deliveredAt: {
+      type: "string",
+      format: "date-time",
+      nullable: true,
+      example: "2026-12-04T14:31:00.000Z",
+    },
+    readAt: {
+      type: "string",
+      format: "date-time",
+      nullable: true,
+      example: "2026-12-04T14:32:00.000Z",
+    },
+  },
+};
+
 export const ConversationResponse = {
   type: "object",
-  required: ["protocol", "state", "items", "referenceCatalog", "nextCursor"],
+  required: ["protocol", "state", "items", "referenceCatalog", "unread", "receipts", "nextCursor"],
   properties: {
     protocol: { type: "string", example: "MAAT-8K3P-9X2M" },
     state: { $ref: "#/components/schemas/ConversationState" },
@@ -227,12 +270,45 @@ export const ConversationResponse = {
         "O mesmo conjunto vale para o Solicitante e para o Responsável.",
       items: { $ref: "#/components/schemas/ConversationReference" },
     },
+    unread: { $ref: "#/components/schemas/ConversationUnread" },
+    receipts: {
+      type: "array",
+      description:
+        "Recibos das Mensagens da página enviadas pelo ator ao destinatário atual. " +
+        "Mensagem sem recibo ainda não foi entregue/lida.",
+      items: { $ref: "#/components/schemas/ConversationReceipt" },
+    },
     nextCursor: {
       type: "string",
       nullable: true,
       description: "Cursor opaco para a página anterior; `null` no início do histórico.",
       example: null,
     },
+  },
+};
+
+export const MarkConversationReadRequest = {
+  type: "object",
+  required: ["lastMessageId"],
+  additionalProperties: false,
+  description:
+    "Avança o checkpoint do participante autenticado. O valor é o id da última " +
+    "Mensagem visível; o checkpoint nunca retrocede.",
+  properties: {
+    lastMessageId: {
+      type: "string",
+      pattern: "^[1-9]\\d*$",
+      description: "Identificador da Mensagem da Conversa.",
+      example: "12",
+    },
+  },
+};
+
+export const ConversationReadResponse = {
+  type: "object",
+  required: ["unread"],
+  properties: {
+    unread: { $ref: "#/components/schemas/ConversationUnread" },
   },
 };
 

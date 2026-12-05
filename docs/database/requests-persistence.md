@@ -40,6 +40,8 @@ O domínio de solicitações é composto por estas tabelas:
 - `request_internal_note_read_states`: checkpoint de leitura por usuário;
 - `request_conversations`: cabeçalho 1:1 da Conversa (estado da resposta);
 - `conversation_messages`: Mensagens da Conversa;
+- `conversation_message_receipts`: entrega/leitura por Mensagem e destinatário;
+- `conversation_read_states`: checkpoint de leitura por participante;
 - `conversation_message_references`: Referências `#` de cada Mensagem (campo,
   anexo ou Pendência).
 
@@ -680,6 +682,45 @@ ausência da Conversa é uma inconsistência, não um estado válido.
   identidade, sem congelar o valor do alvo (ADR 0011).
 - O `down` é fail-closed: com Referências gravadas, recusa apagar as linhas e
   orienta removê-las antes (ADR 0008).
+
+### `conversation_read_states`
+
+| Campo                  | Tipo        | Obrigatório | Restrição / Default                  | Finalidade                |
+| ---------------------- | ----------- | ----------- | ------------------------------------ | ------------------------- |
+| `conversation_id`      | BIGINT      | Sim         | FK `request_conversations` (CASCADE) | Conversa                  |
+| `user_id`              | INTEGER     | Sim         | FK `users` (RESTRICT)                | Participante autenticado  |
+| `last_read_message_id` | BIGINT      | Sim         | FK `conversation_messages` (CASCADE) | Checkpoint de leitura     |
+| `read_at`              | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`          | Momento da última leitura |
+
+- PK `pk_conversation_read_states` (`conversation_id`, `user_id`): uma linha por
+  participante autenticado. Só o Solicitante e o Responsável corrente têm
+  checkpoint; outros leitores internos não geram estado. O anônimo não tem
+  linha.
+- O checkpoint só avança (`GREATEST`): reler Mensagens antigas não retrocede o
+  marcador. A leitura também marca as Notificações da Conversa como lidas.
+- Leitura e entrega não entram na Auditoria.
+
+### `conversation_message_receipts`
+
+| Campo               | Tipo        | Obrigatório | Restrição / Default                  | Finalidade         |
+| ------------------- | ----------- | ----------- | ------------------------------------ | ------------------ |
+| `receipt_id`        | BIGSERIAL   | Sim         | PK                                   | Identificador      |
+| `message_id`        | BIGINT      | Sim         | FK `conversation_messages` (CASCADE) | Mensagem           |
+| `recipient_user_id` | INTEGER     | Sim         | FK `users` (RESTRICT)                | Destinatário atual |
+| `delivered_at`      | TIMESTAMPTZ | Não         | NULL até a entrega                   | Entrega            |
+| `read_at`           | TIMESTAMPTZ | Não         | NULL até a leitura                   | Leitura            |
+| `created_at`        | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`          | Criação            |
+| `updated_at`        | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`          | Última atualização |
+
+- UK `uk_conversation_message_receipts_message_recipient` (`message_id`,
+  `recipient_user_id`) mantém um recibo por Mensagem e destinatário.
+- O destinatário é o Responsável corrente ou o Solicitante, resolvido no
+  contexto da Conversa. Mensagens do próprio participante, marcadores de sistema
+  e Mensagens removidas não geram recibo. Outros leitores internos não geram
+  confirmação.
+- Abrir a Conversa preenche `delivered_at` da página; registrar a leitura
+  preenche `read_at`. O recibo é projetado de volta ao remetente na leitura da
+  Conversa.
 
 ## Protocolo
 

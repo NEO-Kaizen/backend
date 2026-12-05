@@ -91,7 +91,7 @@ function notification({
 
 /** Id fixo com sufixo hexadecimal — evita colisão com os ids dos Eventos anteriores. */
 function notificationId(offset) {
-  return `f0000000-0000-4000-8000-00000000000${offset.toString(16)}`;
+  return `f0000000-0000-4000-8000-${offset.toString(16).padStart(12, "0")}`;
 }
 
 /** Ponteiro (protocolo/título) de uma solicitação do seed. */
@@ -147,10 +147,86 @@ function toIsoSeconds(value) {
   return new Date(value).toISOString().replace(/\.\d+Z$/, "Z");
 }
 
+/** Atores da Conversa da request 1 (Solicitante Fabio e Analista Teste). */
+async function findConversationActors(knex) {
+  const rows = await knex("users").whereIn("user_id", [112, 101]).select("user_id", "full_name");
+  const byId = new Map(rows.map((row) => [Number(row.user_id), String(row.full_name)]));
+
+  if (!byId.has(112) || !byId.has(101)) {
+    throw new Error("Atores da Conversa do seed 004 não encontrados.");
+  }
+
+  return {
+    requester: { id: "112", name: byId.get(112), kind: "requester" },
+    responsible: { id: "101", name: byId.get(101), kind: "responsible" },
+  };
+}
+
+/**
+ * Convites da Conversa (issue #251): Mensagem de cada lado e liberação/bloqueio
+ * do Responsável para o Solicitante. Payload ponteiro, sem texto de Mensagem.
+ */
+function buildConversationNotifications(requestPointers, actors) {
+  const request1 = pointerFor(requestPointers, 1);
+
+  return [
+    notification({
+      id: notificationId(14),
+      recipientUserId: 112, // Fabio Solicitante
+      requestId: 1,
+      payload: {
+        type: "conversation_message_from_responsible",
+        ...request1,
+        actor: actors.responsible,
+      },
+      dedupKey: "seed:conversation_message.create:1:112",
+      createdAt: "2026-11-21 09:10:00",
+    }),
+    notification({
+      id: notificationId(15),
+      recipientUserId: 101, // Analista Teste
+      requestId: 1,
+      payload: {
+        type: "conversation_message_from_requester",
+        ...request1,
+        actor: actors.requester,
+      },
+      dedupKey: "seed:conversation_message.create:1:101",
+      createdAt: "2026-11-21 09:20:00",
+    }),
+    notification({
+      id: notificationId(16),
+      recipientUserId: 112, // Fabio Solicitante
+      requestId: 1,
+      payload: {
+        type: "conversation_unlocked",
+        ...request1,
+        actor: actors.responsible,
+      },
+      dedupKey: "seed:conversation.unlock:1:112",
+      createdAt: "2026-11-21 09:30:00",
+    }),
+    notification({
+      id: notificationId(17),
+      recipientUserId: 112, // Fabio Solicitante
+      requestId: 1,
+      payload: {
+        type: "conversation_locked",
+        ...request1,
+        actor: actors.responsible,
+      },
+      dedupKey: "seed:conversation.lock:1:112",
+      readAt: "2026-11-21 09:40:00",
+      createdAt: "2026-11-21 09:35:00",
+    }),
+  ];
+}
+
 function buildNotifications({
   requestPointers,
   unassignedAdminIds,
   mappingScheduledNotifications,
+  conversationNotifications,
 }) {
   const pointer = (requestId) => {
     const value = requestPointers.get(requestId);
@@ -275,6 +351,7 @@ function buildNotifications({
       createdAt: "2026-11-20 09:40:00",
     }),
     ...mappingScheduledNotifications,
+    ...conversationNotifications,
   ];
 }
 
@@ -297,18 +374,24 @@ function buildNotifications({
  * demais por causa da FK.
  */
 export async function seed(knex) {
-  const [requestPointers, unassignedAdminIds] = await Promise.all([
+  const [requestPointers, unassignedAdminIds, conversationActors] = await Promise.all([
     findRequestPointers(knex),
     findUnassignedAdminIds(knex),
+    findConversationActors(knex),
   ]);
   const mappingScheduledNotifications = await findMappingScheduledNotifications(
     knex,
     requestPointers,
   );
+  const conversationNotifications = buildConversationNotifications(
+    requestPointers,
+    conversationActors,
+  );
   const notifications = buildNotifications({
     requestPointers,
     unassignedAdminIds,
     mappingScheduledNotifications,
+    conversationNotifications,
   });
   const notificationIds = notifications.map((item) => item.notification_id);
   const dedupKeys = notifications.map((item) => item.dedup_key);

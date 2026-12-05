@@ -183,8 +183,8 @@ Em resumo:
 - A Notificação é criada na mesma transação da Mensagem ou da liberação/bloqueio.
 - O ator nunca recebe a própria ação.
 - O anônimo não recebe Notificação in-app; vê ao abrir. E-mail é RF31.
-- O Payload é um ponteiro: protocolo, título, tipo do evento e autor; nunca o
-  texto da Mensagem.
+- O Payload é um ponteiro: protocolo, título, tipo do evento e autor (`id`,
+  `name`, `kind`); nunca o texto da Mensagem.
 - Ao abrir a Conversa, as Notificações correspondentes são marcadas como lidas.
   Se a Conversa está aberta e visível, não há toast, mas a Notificação é criada.
 - Não há Notificação para edição, exclusão, `#`, leitura ou auditoria.
@@ -206,6 +206,13 @@ para a decisão de transporte.
 - Não lidas: checkpoint por participante; Solicitante autenticado e Responsável
   corrente têm marcador e badge. Abrir a Conversa marca como lida e compartilha
   o estado com a Confirmação de leitura. O anônimo não tem estado persistente.
+- `GET /requests/:protocol/conversation` devolve `unread` e os `receipts` das
+  Mensagens da página enviadas pelo ator ao destinatário atual; abrir a Conversa
+  registra a entrega das Mensagens do lado oposto e marca as Notificações da
+  Conversa como lidas.
+- `PUT /requests/:protocol/conversation/read` avança o checkpoint
+  (`lastMessageId`), emite os recibos de leitura, devolve as não lidas e não
+  gera evento de Auditoria. O checkpoint nunca retrocede.
 - “Digitando” é efêmero, não persistido, expira em poucos segundos; presença
   online fica fora.
 - Múltiplas abas/dispositivos do mesmo usuário recebem a Mensagem; a leitura é

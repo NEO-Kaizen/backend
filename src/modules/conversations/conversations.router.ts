@@ -12,6 +12,7 @@ import {
   createConversationMessage,
   deleteConversationMessage,
   getConversation,
+  markConversationRead,
   updateConversationMessage,
   updateConversationResponse,
 } from "./conversations.controller.ts";
@@ -33,6 +34,11 @@ conversationsRoutes.get(
   "/",
   requireAnyPermission(["conversation:read", "request:track"]),
   getConversation,
+);
+conversationsRoutes.put(
+  "/read",
+  requireAnyPermission(["conversation:read", "request:track"]),
+  markConversationRead,
 );
 conversationsRoutes.patch(
   "/response",
