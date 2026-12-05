@@ -2027,16 +2027,54 @@
           }
         }
       },
+      "ConversationAttachment": {
+        "type": "object",
+        "description": "Anexo ativo de uma Mensagem. O binário só sai pela rota autorizada da Conversa; anexos de Mensagem removida não são devolvidos.",
+        "required": [
+          "id",
+          "fileName",
+          "mimeType",
+          "sizeBytes",
+          "origin",
+          "canDownload",
+          "downloadUrl"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "example": "9b2c1d8e-7f6a-4c5b-8a90-123456789abc"
+          },
+          "fileName": { "type": "string", "example": "evidencia.pdf" },
+          "mimeType": { "type": "string", "example": "application/pdf" },
+          "sizeBytes": { "type": "integer", "example": 412000 },
+          "origin": { "type": "string", "enum": ["conversation"], "example": "conversation" },
+          "canDownload": { "type": "boolean", "example": true },
+          "downloadUrl": {
+            "type": "string",
+            "example": "/requests/MAAT-8K3P-9X2M/conversation/attachments/9b2c1d8e-7f6a-4c5b-8a90-123456789abc"
+          }
+        }
+      },
       "ConversationMessage": {
         "type": "object",
-        "description": "Mensagem de um participante ou marcador de sistema da própria Conversa (liberação/bloqueio da resposta), exibido na mesma timeline. Mensagem removida aparece como tombstone: `content` nulo, `deletedAt`/`deletedBy` preenchidos e nenhum conteúdo original devolvido.",
-        "required": ["id", "content", "author", "createdAt", "editedAt", "deletedAt", "deletedBy"],
+        "description": "Mensagem de um participante ou marcador de sistema da própria Conversa (liberação/bloqueio da resposta), exibido na mesma timeline. Mensagem removida aparece como tombstone: `content` nulo, `attachments` vazio, `deletedAt`/`deletedBy` preenchidos e nenhum conteúdo original devolvido.",
+        "required": [
+          "id",
+          "content",
+          "author",
+          "createdAt",
+          "editedAt",
+          "deletedAt",
+          "deletedBy",
+          "attachments"
+        ],
         "properties": {
           "id": { "type": "string", "example": "12" },
           "content": {
             "type": "string",
             "nullable": true,
-            "description": "Texto simples, com quebras de linha; sem Markdown. `null` quando a Mensagem foi removida (o original fica na Auditoria).",
+            "description": "Texto simples, com quebras de linha; sem Markdown. `null` quando a Mensagem foi removida (o original fica na Auditoria); string vazia em Mensagem só de anexo.",
             "example": "Bom dia! Podemos agendar o mapeamento?"
           },
           "author": { "$ref": "#/components/schemas/ConversationAuthor" },
@@ -2063,6 +2101,12 @@
             "allOf": [{ "$ref": "#/components/schemas/ConversationAuthor" }],
             "nullable": true,
             "description": "Quem removeu a Mensagem (autor ou moderador); `null` enquanto a Mensagem está visível."
+          },
+          "attachments": {
+            "type": "array",
+            "maxItems": 5,
+            "description": "Anexos ativos da Mensagem; vazio no tombstone.",
+            "items": { "$ref": "#/components/schemas/ConversationAttachment" }
           }
         }
       },
@@ -2128,29 +2172,34 @@
       },
       "CreateConversationMessageRequest": {
         "type": "object",
-        "required": ["content"],
         "additionalProperties": false,
+        "description": "Corpo JSON para Mensagem somente de texto. Para anexos, use `multipart/form-data`; a Mensagem pode ser só texto, só anexo ou ambos.",
         "properties": {
           "content": {
             "type": "string",
             "minLength": 1,
             "maxLength": 2000,
-            "description": "Texto simples, não vazio, com até 2.000 caracteres. Espaços nas bordas são removidos antes da validação (whitespace-only é recusado).",
+            "description": "Texto simples, com até 2.000 caracteres. Espaços nas bordas são removidos antes da validação (whitespace-only é recusado).",
             "example": "Bom dia! Podemos agendar o mapeamento?"
           }
         }
       },
       "UpdateConversationMessageRequest": {
         "type": "object",
-        "required": ["content"],
         "additionalProperties": false,
+        "description": "Edição JSON aceita texto e/ou remoção de anexos. Para adicionar anexos, use `multipart/form-data` com as partes `content`, `attachments` e `removeAttachmentIds` (JSON serializado, ex.: `[\"<uuid>\"]`).",
         "properties": {
           "content": {
             "type": "string",
-            "minLength": 1,
             "maxLength": 2000,
-            "description": "Novo texto simples, não vazio, com até 2.000 caracteres. Espaços nas bordas são removidos antes da validação.",
+            "description": "Novo texto simples, com até 2.000 caracteres; vazio limpa o texto e exige que reste ao menos um anexo. Espaços nas bordas são removidos.",
             "example": "Bom dia! Podemos reagendar o mapeamento?"
+          },
+          "removeAttachmentIds": {
+            "type": "array",
+            "items": { "type": "string", "format": "uuid" },
+            "maxItems": 5,
+            "description": "Anexos atuais a remover; o binário permanece na Auditoria."
           }
         }
       },
@@ -4118,7 +4167,7 @@
       "get": {
         "tags": ["Solicitações"],
         "summary": "Baixar anexo da solicitação",
-        "description": "Download autorizado de anexo de solicitação ou Pendência. Sessão interna exige `request:read` + Custódia do Responsável da triagem ou do mapeamento corrente; o Solicitante autenticado baixa os anexos da própria solicitação com `request:track` em `own`. Sem sessão, usa a mesma prova de identidade do acompanhamento (protocolo + nome + e-mail) no modo `PUBLIC`. O binário nunca é servido pela rota estática `/uploads`.",
+        "description": "Download autorizado de anexo de solicitação ou Pendência. Sessão interna exige `request:read` + Custódia do Responsável da triagem ou do mapeamento corrente; o Solicitante autenticado baixa os anexos da própria solicitação com `request:track` em `own`. Sem sessão, usa a mesma prova de identidade do acompanhamento (protocolo + nome + e-mail) no modo `PUBLIC`. Anexos de Mensagem da Conversa respondem 404 aqui e usam a rota própria da Conversa. O binário nunca é servido pela rota estática `/uploads`.",
         "operationId": "downloadRequestAttachment",
         "security": [{ "cookieAuth": [] }, { "requesterIdentity": [] }],
         "parameters": [
@@ -7768,6 +7817,25 @@
           "content": {
             "application/json": {
               "schema": { "$ref": "#/components/schemas/CreateConversationMessageRequest" }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "description": "Mensagem só de anexo, só de texto ou ambos. Ao menos uma parte (`content` ou `attachments`) é obrigatória.",
+                "properties": {
+                  "content": {
+                    "type": "string",
+                    "maxLength": 2000,
+                    "description": "Texto simples; omita para Mensagem só de anexo."
+                  },
+                  "attachments": {
+                    "type": "array",
+                    "items": { "type": "string", "format": "binary" },
+                    "maxItems": 5,
+                    "description": "0 a 5 arquivos. Documento até 10MB, imagem até 30MB e total de 50MB por Mensagem. Formatos: PDF, DOC, DOCX, ODT, RTF, XLS, XLSX, CSV, ODS, PPT, PPTX, PNG, JPG/JPEG, WEBP e GIF."
+                  }
+                }
+              }
             }
           }
         },
@@ -7781,7 +7849,7 @@
             }
           },
           "400": {
-            "description": "Texto vazio ou acima de 2.000 caracteres.",
+            "description": "Mensagem vazia, texto acima de 2.000 caracteres, formato não permitido, limite de anexos/tamanho ou limite de 50 anexos da solicitação.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -7841,6 +7909,30 @@
           "content": {
             "application/json": {
               "schema": { "$ref": "#/components/schemas/UpdateConversationMessageRequest" }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "description": "Edita texto e/ou anexos. Omitir `content` preserva o texto atual; omitir `attachments` não adiciona arquivos. `removeAttachmentIds` recebe um array JSON serializado, por exemplo `[\"<uuid>\"]`.",
+                "properties": {
+                  "content": {
+                    "type": "string",
+                    "maxLength": 2000,
+                    "description": "Novo texto; vazio limpa o texto e exige anexo restante."
+                  },
+                  "attachments": {
+                    "type": "array",
+                    "items": { "type": "string", "format": "binary" },
+                    "maxItems": 5,
+                    "description": "Arquivos a adicionar. O total final da Mensagem continua em no máximo 5 anexos e 50MB."
+                  },
+                  "removeAttachmentIds": {
+                    "type": "string",
+                    "description": "Array JSON de UUIDs dos anexos atuais a remover.",
+                    "example": "[\"9b2c1d8e-7f6a-4c5b-8a90-123456789abc\"]"
+                  }
+                }
+              }
             }
           }
         },
@@ -7854,7 +7946,7 @@
             }
           },
           "400": {
-            "description": "Payload inválido ou identificador de Mensagem inválido.",
+            "description": "Payload inválido, Mensagem que ficaria vazia, anexo inválido ou limite de anexos/tamanho.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -7942,6 +8034,109 @@
           },
           "409": {
             "description": "Conversa aguardando Responsável, terminal sem moderação, resposta bloqueada para o autor, Mensagem já removida, marcador de sistema ou janela de 15 minutos encerrada.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/conversation/attachments/{attachmentId}": {
+      "get": {
+        "tags": ["Conversa"],
+        "summary": "Baixar anexo da Conversa",
+        "description": "Serve o binário de um anexo ativo de Mensagem. A sessão interna passa pelas mesmas regras de leitura da Conversa (`conversation:read` sob a Custódia do Responsável da fase ativa ou `request:track` do Solicitante). O anônimo usa a identidade pública do acompanhamento (protocolo + nome + e-mail) no modo `PUBLIC`. Anexo de Mensagem removida responde 404 e só é recuperável pela rota de Auditoria do #262. O arquivo nunca é servido pelo estático público.",
+        "operationId": "downloadConversationAttachment",
+        "security": [{ "cookieAuth": [] }, { "requesterIdentity": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          },
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "required": true,
+            "description": "Identificador do anexo da Conversa.",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "9b2c1d8e-7f6a-4c5b-8a90-123456789abc"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conteúdo binário do anexo. O `Content-Type` é o MIME persistido da allowlist e `Content-Disposition` usa o nome original.",
+            "headers": {
+              "Content-Disposition": {
+                "description": "Sempre `attachment; filename=\"...\"`.",
+                "schema": { "type": "string" }
+              },
+              "Cache-Control": { "schema": { "type": "string", "example": "private, no-store" } },
+              "X-Content-Type-Options": { "schema": { "type": "string", "example": "nosniff" } }
+            },
+            "content": {
+              "application/pdf": { "schema": { "type": "string", "format": "binary" } },
+              "application/msword": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": { "type": "string", "format": "binary" }
+              },
+              "application/vnd.oasis.opendocument.text": {
+                "schema": { "type": "string", "format": "binary" }
+              },
+              "application/rtf": { "schema": { "type": "string", "format": "binary" } },
+              "text/rtf": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.ms-excel": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": { "type": "string", "format": "binary" }
+              },
+              "text/csv": { "schema": { "type": "string", "format": "binary" } },
+              "application/csv": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.oasis.opendocument.spreadsheet": {
+                "schema": { "type": "string", "format": "binary" }
+              },
+              "application/vnd.ms-powerpoint": {
+                "schema": { "type": "string", "format": "binary" }
+              },
+              "application/vnd.openxmlformats-officedocument.presentationml.presentation": {
+                "schema": { "type": "string", "format": "binary" }
+              },
+              "image/png": { "schema": { "type": "string", "format": "binary" } },
+              "image/jpeg": { "schema": { "type": "string", "format": "binary" } },
+              "image/webp": { "schema": { "type": "string", "format": "binary" } },
+              "image/gif": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "400": {
+            "description": "Protocolo ou identificador de anexo inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Identidade pública divergente ou ausente.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `conversation:read`/`request:track` ou modo fora de `PUBLIC`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Solicitação, anexo ou Mensagem ativa não encontrados.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas de identidade pública.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

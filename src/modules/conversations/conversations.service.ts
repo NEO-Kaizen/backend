@@ -7,16 +7,31 @@ import {
   type PermissionActor,
 } from "../../shared/access/requestAccess.ts";
 import { hasAdministrativeAuditOrigin } from "../../shared/access/custody.ts";
+import {
+  assertConversationAttachments,
+  MAX_CONVERSATION_ATTACHMENTS_PER_MESSAGE,
+  MAX_CONVERSATION_MESSAGE_BYTES,
+} from "../../shared/attachments/attachmentRules.ts";
 import { recordAudit } from "../../shared/audit/auditLogger.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
+import { removeFiles, saveFiles } from "../../shared/storage/fileStorage.ts";
+import { conversationAttachmentDownloadUrl } from "../../shared/utils/attachmentUrl.ts";
 import { normalizeIsoDate } from "../../shared/utils/date.ts";
 import { lockRequestForWrite } from "../requests/requests.repository.ts";
 import type {
+  ConversationAttachmentDTO,
   ConversationMessageDTO,
   ConversationResponseDTO,
   ConversationStateDTO,
   ConversationStateResponseDTO,
 } from "../DTOs/conversations/Conversation.dto.ts";
+import {
+  assertRequestAttachmentCapacity,
+  insertConversationAttachments,
+  listConversationAttachments,
+  markConversationMessageAttachmentsRemoved,
+  removeConversationAttachments,
+} from "../attachments/attachments.repository.ts";
 import * as repository from "./conversations.repository.ts";
 import { encodeConversationCursor, type ListConversationQuery } from "./conversations.schema.ts";
 
@@ -59,13 +74,15 @@ function isRequester(actor: PermissionActor, context: repository.ConversationCon
 }
 
 /**
- * Leitura: `conversation:read` sob a custódia do Responsável da fase ativa ou,
- * para o Solicitante autenticado, a posse de `request:track`.
- *
+ * Leitura da Conversa, compartilhada com o download de anexos: `conversation:read`
+ * sob a custódia do Responsável da fase ativa ou a posse de `request:track`.
  * Custódia `all` (Admin/Admin Root/Visualizador) lê qualquer conversa, mesmo
  * sem Responsável designado.
  */
-function canRead(context: repository.ConversationContextRow, actor: PermissionActor): boolean {
+export function canReadConversation(
+  context: repository.ConversationContextRow,
+  actor: PermissionActor,
+): boolean {
   if (custodyFor(actor, "conversation:read") === "all") {
     return true;
   }
@@ -194,7 +211,7 @@ async function requireReadableConversation(
     return denyRequestAccess(protocol, actor.id, ipAddress, "conversation:read sem solicitação");
   }
 
-  if (!canRead(context, actor)) {
+  if (!canReadConversation(context, actor)) {
     return denyRequestAccess(protocol, actor.id, ipAddress, "conversation:read sem custódia", [
       "conversation:read",
     ]);
@@ -203,7 +220,37 @@ async function requireReadableConversation(
   return context;
 }
 
-function toMessage(row: repository.ConversationMessageRow): ConversationMessageDTO {
+function toAttachment(
+  row: {
+    attachment_id: string;
+    file_name: string;
+    content_type: string;
+    size_bytes: string | number;
+  },
+  protocol: string,
+): ConversationAttachmentDTO {
+  return {
+    id: row.attachment_id,
+    fileName: row.file_name,
+    mimeType: row.content_type,
+    sizeBytes: Number(row.size_bytes),
+    origin: "conversation",
+    canDownload: true,
+    downloadUrl: conversationAttachmentDownloadUrl(protocol, row.attachment_id),
+  };
+}
+
+function toMessage(
+  row: repository.ConversationMessageRow,
+  attachments: readonly {
+    attachment_id: string;
+    conversation_message_id: string;
+    file_name: string;
+    content_type: string;
+    size_bytes: string | number;
+  }[],
+  protocol: string,
+): ConversationMessageDTO {
   const createdAt = normalizeIsoDate(row.created_at);
   if (!createdAt) {
     throw new AppError("Data da Mensagem da Conversa inválida.", 500);
@@ -232,6 +279,12 @@ function toMessage(row: repository.ConversationMessageRow): ConversationMessageD
             kind: row.deleted_by_kind,
           }
         : null,
+    // A Mensagem removida não expõe os anexos; eles ficam na Auditoria.
+    attachments: deletedAt
+      ? []
+      : attachments
+          .filter((attachment) => attachment.conversation_message_id === String(row.message_id))
+          .map((attachment) => toAttachment(attachment, protocol)),
   };
 }
 
@@ -267,9 +320,10 @@ export async function getConversation(
   const hasMore = rows.length > query.limit;
   const pageRows = hasMore ? rows.slice(0, query.limit) : rows;
   const oldest = pageRows[pageRows.length - 1];
+  const attachments = await listConversationAttachments(pageRows.map((row) => row.message_id));
   // A consulta vem do mais novo para o mais antigo; a Conversa é exibida em
   // ordem cronológica crescente.
-  const items = [...pageRows].reverse().map((row) => toMessage(row));
+  const items = [...pageRows].reverse().map((row) => toMessage(row, attachments, context.protocol));
 
   return {
     protocol: context.protocol,
@@ -283,14 +337,22 @@ export async function getConversation(
   };
 }
 
-function messageSnapshot(message: repository.ConversationMessageRow): string {
-  // `attachments`/`references` são o ponto de extensão dos tickets #249/#250;
-  // até lá o snapshot audita o texto e mantém os arrays vazios.
+async function messageSnapshot(
+  message: repository.ConversationMessageRow,
+  source: Parameters<typeof listConversationAttachments>[1] = db,
+): Promise<string> {
+  const attachments = await listConversationAttachments([String(message.message_id)], source);
+
   return JSON.stringify({
     messageId: String(message.message_id),
     author: { id: String(message.author_user_id), kind: message.author_kind },
     text: message.content,
-    attachments: [],
+    attachments: attachments.map((attachment) => ({
+      id: attachment.attachment_id,
+      fileName: attachment.file_name,
+      mimeType: attachment.content_type,
+      sizeBytes: Number(attachment.size_bytes),
+    })),
     references: [],
   });
 }
@@ -307,10 +369,19 @@ function messageChangeOrigin(
 
 export async function createConversationMessage(
   protocol: string,
-  content: string,
+  content: string | null,
+  files: Express.Multer.File[],
   actor: PermissionActor,
   ipAddress: string | undefined,
 ): Promise<ConversationMessageDTO> {
+  const text = content?.trim() ?? "";
+
+  if (text === "" && files.length === 0) {
+    throw new AppError("A Mensagem não pode estar vazia.", 400, "conversation_message_empty");
+  }
+
+  assertConversationAttachments(files);
+
   const context = await repository.findConversationContext(protocol);
 
   if (!context) {
@@ -334,51 +405,74 @@ export async function createConversationMessage(
 
   assertMessageAllowed(context, actor);
 
-  const created = await db.transaction(async (trx): Promise<repository.ConversationMessageRow> => {
-    const locked = await lockRequestForWrite(trx, context.request_id);
-    if (!locked) {
-      throw new AppError("Solicitação não encontrada", 404, "request_not_found");
-    }
+  // Bytes só entram depois da validação; falha no banco remove o que foi salvo.
+  const saved = files.length > 0 ? await saveFiles(files) : [];
+  let committed = false;
 
-    const reloaded = await repository.findConversationContext(protocol, trx);
-    if (!reloaded) {
-      throw new AppError("Solicitação não encontrada", 404, "request_not_found");
-    }
+  try {
+    const created = await db.transaction(
+      async (trx): Promise<repository.ConversationMessageRow> => {
+        const locked = await lockRequestForWrite(trx, context.request_id);
+        if (!locked) {
+          throw new AppError("Solicitação não encontrada", 404, "request_not_found");
+        }
 
-    // Revalida dentro da transação: designação, custódia, Status e o gate da
-    // resposta podem ter mudado entre a leitura e o lock da linha.
-    assertMessageAllowed(reloaded, actor);
+        const reloaded = await repository.findConversationContext(protocol, trx);
+        if (!reloaded) {
+          throw new AppError("Solicitação não encontrada", 404, "request_not_found");
+        }
 
-    const authorKind = isRequester(actor, reloaded) ? "requester" : "responsible";
+        // Revalida dentro da transação: designação, custódia, Status e o gate da
+        // resposta podem ter mudado entre a leitura e o lock da linha.
+        assertMessageAllowed(reloaded, actor);
 
-    const message = await repository.insertConversationMessage(trx, {
-      conversationId: reloaded.conversation_id,
-      authorUserId: actor.id,
-      authorKind,
-      content,
-    });
+        await assertRequestAttachmentCapacity(trx, reloaded.request_id, saved.length);
 
-    await recordAudit(trx, {
-      entityType: "conversation_message",
-      entityId: String(message.message_id),
-      actionType: "conversation_message.create",
-      userId: actor.id,
-      previousValue: null,
-      newValue: messageSnapshot(message),
-      note: "Mensagem da Conversa criada",
-      ipAddress,
-      changeOrigin:
-        authorKind === "requester"
-          ? "requester"
-          : hasAdministrativeAuditOrigin(actor.permissions)
-            ? "admin"
-            : "internal",
-    });
+        const authorKind = isRequester(actor, reloaded) ? "requester" : "responsible";
 
-    return message;
-  });
+        const message = await repository.insertConversationMessage(trx, {
+          conversationId: reloaded.conversation_id,
+          authorUserId: actor.id,
+          authorKind,
+          content: text,
+        });
 
-  return toMessage(created);
+        await insertConversationAttachments(trx, {
+          requestId: reloaded.request_id,
+          messageId: String(message.message_id),
+          uploadedBy: actor.email,
+          attachments: saved,
+        });
+
+        await recordAudit(trx, {
+          entityType: "conversation_message",
+          entityId: String(message.message_id),
+          actionType: "conversation_message.create",
+          userId: actor.id,
+          previousValue: null,
+          newValue: await messageSnapshot(message, trx),
+          note: "Mensagem da Conversa criada",
+          ipAddress,
+          changeOrigin:
+            authorKind === "requester"
+              ? "requester"
+              : hasAdministrativeAuditOrigin(actor.permissions)
+                ? "admin"
+                : "internal",
+        });
+
+        return message;
+      },
+    );
+
+    committed = true;
+
+    const attachments = await listConversationAttachments([String(created.message_id)]);
+    return toMessage(created, attachments, protocol);
+  } catch (error) {
+    if (!committed) await removeFiles(saved);
+    throw error;
+  }
 }
 
 async function findMessageInConversation(
@@ -526,10 +620,24 @@ function resolveMessageDeletionMode(
 export async function updateConversationMessage(
   protocol: string,
   messageId: string,
-  content: string,
+  content: string | null | undefined,
+  removeAttachmentIds: readonly string[],
+  files: Express.Multer.File[],
   actor: PermissionActor,
   ipAddress: string | undefined,
 ): Promise<ConversationMessageDTO> {
+  const contentProvided = content !== undefined && content !== null;
+
+  if (!contentProvided && removeAttachmentIds.length === 0 && files.length === 0) {
+    throw new AppError(
+      "Informe o texto, os anexos a adicionar ou os anexos a remover.",
+      400,
+      "conversation_message_empty_update",
+    );
+  }
+
+  assertConversationAttachments(files);
+
   const context = await repository.findConversationContext(protocol);
 
   if (!context) {
@@ -539,43 +647,122 @@ export async function updateConversationMessage(
   const message = await findMessageInConversation(context, messageId);
   assertAuthorCanEditMessage(context, actor, message);
 
-  const updated = await db.transaction(async (trx): Promise<repository.ConversationMessageRow> => {
-    const locked = await lockRequestForWrite(trx, context.request_id);
-    if (!locked) {
-      throw new AppError("Solicitação não encontrada", 404, "request_not_found");
-    }
+  const saved = files.length > 0 ? await saveFiles(files) : [];
+  let committed = false;
 
-    const reloaded = await repository.findConversationContext(protocol, trx);
-    if (!reloaded) {
-      throw new AppError("Solicitação não encontrada", 404, "request_not_found");
-    }
+  try {
+    const updated = await db.transaction(
+      async (trx): Promise<repository.ConversationMessageRow> => {
+        const locked = await lockRequestForWrite(trx, context.request_id);
+        if (!locked) {
+          throw new AppError("Solicitação não encontrada", 404, "request_not_found");
+        }
 
-    // Revalida dentro da transação: autoria, janela, Status e o gate da
-    // resposta podem ter mudado entre a leitura e o lock da linha.
-    const current = await findMessageInConversation(reloaded, messageId, trx);
-    assertAuthorCanEditMessage(reloaded, actor, current);
+        const reloaded = await repository.findConversationContext(protocol, trx);
+        if (!reloaded) {
+          throw new AppError("Solicitação não encontrada", 404, "request_not_found");
+        }
 
-    const edited = await repository.updateConversationMessageContent(trx, {
-      messageId,
-      content,
-    });
+        // Revalida dentro da transação: autoria, janela, Status e o gate da
+        // resposta podem ter mudado entre a leitura e o lock da linha.
+        const current = await findMessageInConversation(reloaded, messageId, trx);
+        assertAuthorCanEditMessage(reloaded, actor, current);
 
-    await recordAudit(trx, {
-      entityType: "conversation_message",
-      entityId: messageId,
-      actionType: "conversation_message.edit",
-      userId: actor.id,
-      previousValue: messageSnapshot(current),
-      newValue: messageSnapshot(edited),
-      note: "Mensagem da Conversa editada pelo autor",
-      ipAddress,
-      changeOrigin: messageChangeOrigin(reloaded, actor),
-    });
+        const currentAttachments = await listConversationAttachments([messageId], trx);
+        const activeIds = new Set(currentAttachments.map((attachment) => attachment.attachment_id));
+        const uniqueRemoveIds = [...new Set(removeAttachmentIds)];
 
-    return edited;
-  });
+        if (uniqueRemoveIds.some((attachmentId) => !activeIds.has(attachmentId))) {
+          throw new AppError(
+            "Anexo inválido para esta Mensagem.",
+            400,
+            "conversation_attachment_not_found",
+          );
+        }
 
-  return toMessage(updated);
+        const finalAttachmentCount =
+          currentAttachments.length - uniqueRemoveIds.length + saved.length;
+        if (finalAttachmentCount > MAX_CONVERSATION_ATTACHMENTS_PER_MESSAGE) {
+          throw new AppError(
+            `Uma Mensagem aceita no máximo ${MAX_CONVERSATION_ATTACHMENTS_PER_MESSAGE} anexos.`,
+            400,
+            "attachment_count_limit",
+          );
+        }
+
+        const keptIds = new Set(
+          currentAttachments
+            .filter((attachment) => !uniqueRemoveIds.includes(attachment.attachment_id))
+            .map((attachment) => attachment.attachment_id),
+        );
+        const keptBytes = currentAttachments
+          .filter((attachment) => keptIds.has(attachment.attachment_id))
+          .reduce((total, attachment) => total + Number(attachment.size_bytes), 0);
+        const savedBytes = saved.reduce((total, attachment) => total + attachment.sizeBytes, 0);
+
+        if (keptBytes + savedBytes > MAX_CONVERSATION_MESSAGE_BYTES) {
+          throw new AppError(
+            "O total de anexos de uma Mensagem deve ser de no máximo 50MB.",
+            400,
+            "attachment_message_size_limit",
+          );
+        }
+
+        const text = contentProvided ? (content ?? "").trim() : current.content;
+
+        if (text === "" && finalAttachmentCount === 0) {
+          throw new AppError("A Mensagem não pode estar vazia.", 400, "conversation_message_empty");
+        }
+
+        await assertRequestAttachmentCapacity(
+          trx,
+          reloaded.request_id,
+          saved.length - uniqueRemoveIds.length,
+        );
+
+        const previousSnapshot = await messageSnapshot(current, trx);
+
+        await removeConversationAttachments(trx, {
+          messageId,
+          attachmentIds: uniqueRemoveIds,
+        });
+
+        await insertConversationAttachments(trx, {
+          requestId: reloaded.request_id,
+          messageId,
+          uploadedBy: actor.email,
+          attachments: saved,
+        });
+
+        const edited = await repository.updateConversationMessageContent(trx, {
+          messageId,
+          content: text,
+        });
+
+        await recordAudit(trx, {
+          entityType: "conversation_message",
+          entityId: messageId,
+          actionType: "conversation_message.edit",
+          userId: actor.id,
+          previousValue: previousSnapshot,
+          newValue: await messageSnapshot(edited, trx),
+          note: "Mensagem da Conversa editada pelo autor",
+          ipAddress,
+          changeOrigin: messageChangeOrigin(reloaded, actor),
+        });
+
+        return edited;
+      },
+    );
+
+    committed = true;
+
+    const attachments = await listConversationAttachments([String(updated.message_id)]);
+    return toMessage(updated, attachments, protocol);
+  } catch (error) {
+    if (!committed) await removeFiles(saved);
+    throw error;
+  }
 }
 
 export async function deleteConversationMessage(
@@ -607,11 +794,17 @@ export async function deleteConversationMessage(
     const current = await findMessageInConversation(reloaded, messageId, trx);
     const currentMode = resolveMessageDeletionMode(reloaded, actor, current);
 
+    const previousSnapshot = await messageSnapshot(current, trx);
+
     const tombstone = await repository.softDeleteConversationMessage(trx, {
       messageId,
       actorUserId: actor.id,
       actorKind: isRequester(actor, reloaded) ? "requester" : "responsible",
     });
+
+    // Os bytes e as linhas permanecem no armazenamento privado para a
+    // Auditoria; a marca de remoção os tira da Conversa e do limite global.
+    await markConversationMessageAttachmentsRemoved(trx, messageId);
 
     await recordAudit(trx, {
       entityType: "conversation_message",
@@ -621,7 +814,7 @@ export async function deleteConversationMessage(
           ? "conversation_message.moderate"
           : "conversation_message.delete",
       userId: actor.id,
-      previousValue: messageSnapshot(current),
+      previousValue: previousSnapshot,
       newValue: null,
       note:
         currentMode === "moderate"
@@ -636,7 +829,7 @@ export async function deleteConversationMessage(
 
   // A decisão de dentro da transação é a que vale; o pré-check só evita abrir
   // uma transação para um pedido já negado.
-  return toMessage(deleted);
+  return toMessage(deleted, [], protocol);
 }
 
 function toState(

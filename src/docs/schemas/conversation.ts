@@ -17,14 +17,44 @@ export const ConversationAuthor = {
   },
 };
 
+export const ConversationAttachment = {
+  type: "object",
+  description:
+    "Anexo ativo de uma Mensagem. O binário só sai pela rota autorizada da " +
+    "Conversa; anexos de Mensagem removida não são devolvidos.",
+  required: ["id", "fileName", "mimeType", "sizeBytes", "origin", "canDownload", "downloadUrl"],
+  properties: {
+    id: { type: "string", format: "uuid", example: "9b2c1d8e-7f6a-4c5b-8a90-123456789abc" },
+    fileName: { type: "string", example: "evidencia.pdf" },
+    mimeType: { type: "string", example: "application/pdf" },
+    sizeBytes: { type: "integer", example: 412000 },
+    origin: { type: "string", enum: ["conversation"], example: "conversation" },
+    canDownload: { type: "boolean", example: true },
+    downloadUrl: {
+      type: "string",
+      example:
+        "/requests/MAAT-8K3P-9X2M/conversation/attachments/9b2c1d8e-7f6a-4c5b-8a90-123456789abc",
+    },
+  },
+};
+
 export const ConversationMessage = {
   type: "object",
   description:
     "Mensagem de um participante ou marcador de sistema da própria Conversa " +
     "(liberação/bloqueio da resposta), exibido na mesma timeline. Mensagem " +
-    "removida aparece como tombstone: `content` nulo, `deletedAt`/`deletedBy` " +
-    "preenchidos e nenhum conteúdo original devolvido.",
-  required: ["id", "content", "author", "createdAt", "editedAt", "deletedAt", "deletedBy"],
+    "removida aparece como tombstone: `content` nulo, `attachments` vazio, " +
+    "`deletedAt`/`deletedBy` preenchidos e nenhum conteúdo original devolvido.",
+  required: [
+    "id",
+    "content",
+    "author",
+    "createdAt",
+    "editedAt",
+    "deletedAt",
+    "deletedBy",
+    "attachments",
+  ],
   properties: {
     id: { type: "string", example: "12" },
     content: {
@@ -32,7 +62,8 @@ export const ConversationMessage = {
       nullable: true,
       description:
         "Texto simples, com quebras de linha; sem Markdown. `null` quando a " +
-        "Mensagem foi removida (o original fica na Auditoria).",
+        "Mensagem foi removida (o original fica na Auditoria); string vazia em " +
+        "Mensagem só de anexo.",
       example: "Bom dia! Podemos agendar o mapeamento?",
     },
     author: { $ref: "#/components/schemas/ConversationAuthor" },
@@ -56,6 +87,12 @@ export const ConversationMessage = {
       nullable: true,
       description:
         "Quem removeu a Mensagem (autor ou moderador); `null` enquanto a Mensagem está visível.",
+    },
+    attachments: {
+      type: "array",
+      maxItems: 5,
+      description: "Anexos ativos da Mensagem; vazio no tombstone.",
+      items: { $ref: "#/components/schemas/ConversationAttachment" },
     },
   },
 };
@@ -130,16 +167,18 @@ export const UpdateConversationResponseRequest = {
 
 export const CreateConversationMessageRequest = {
   type: "object",
-  required: ["content"],
   additionalProperties: false,
+  description:
+    "Corpo JSON para Mensagem somente de texto. Para anexos, use " +
+    "`multipart/form-data`; a Mensagem pode ser só texto, só anexo ou ambos.",
   properties: {
     content: {
       type: "string",
       minLength: 1,
       maxLength: 2000,
       description:
-        "Texto simples, não vazio, com até 2.000 caracteres. " +
-        "Espaços nas bordas são removidos antes da validação (whitespace-only é recusado).",
+        "Texto simples, com até 2.000 caracteres. Espaços nas bordas são " +
+        "removidos antes da validação (whitespace-only é recusado).",
       example: "Bom dia! Podemos agendar o mapeamento?",
     },
   },
@@ -147,17 +186,25 @@ export const CreateConversationMessageRequest = {
 
 export const UpdateConversationMessageRequest = {
   type: "object",
-  required: ["content"],
   additionalProperties: false,
+  description:
+    "Edição JSON aceita texto e/ou remoção de anexos. Para adicionar anexos, " +
+    "use `multipart/form-data` com as partes `content`, `attachments` e " +
+    '`removeAttachmentIds` (JSON serializado, ex.: `["<uuid>"]`).',
   properties: {
     content: {
       type: "string",
-      minLength: 1,
       maxLength: 2000,
       description:
-        "Novo texto simples, não vazio, com até 2.000 caracteres. " +
-        "Espaços nas bordas são removidos antes da validação.",
+        "Novo texto simples, com até 2.000 caracteres; vazio limpa o texto e " +
+        "exige que reste ao menos um anexo. Espaços nas bordas são removidos.",
       example: "Bom dia! Podemos reagendar o mapeamento?",
+    },
+    removeAttachmentIds: {
+      type: "array",
+      items: { type: "string", format: "uuid" },
+      maxItems: 5,
+      description: "Anexos atuais a remover; o binário permanece na Auditoria.",
     },
   },
 };

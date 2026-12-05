@@ -127,6 +127,20 @@ As chaves e a matriz estão em [`../rbac.md`](../rbac.md). Em resumo:
 - O acompanhamento público lista e baixa os anexos originais da solicitação e os
   anexos de Pendências; os anexos da Conversa ficam na Conversa. O `#` lista
   todos, com o rótulo da origem.
+- O upload da Mensagem é `multipart/form-data` com `content` e até 5
+  `attachments`; a Mensagem pode ser só texto, só anexo ou ambos. `content`
+  vazio com anexos equivale a omitir o texto. Na edição, o `PATCH` aceita
+  `content`, novos `attachments` e `removeAttachmentIds`; anexo removido ou
+  substituído mantém a linha e os bytes no armazenamento privado, mas sai da
+  Conversa e do limite global.
+- A allowlist valida extensão, MIME e assinatura do conteúdo. Formatos legados
+  podem conter macro; o sistema não executa nem serve o arquivo inline.
+- O download passa por
+  `GET /requests/:protocol/conversation/attachments/:attachmentId`, com a mesma
+  audiência da leitura: sessão interna com `conversation:read`/custódia ou o
+  Solicitante por `request:track`. Anexo de Mensagem removida responde 404 e só
+  é recuperável pela Auditoria (#262). Anexos da Conversa nunca aparecem na
+  rota de anexos da solicitação nem no estático público.
 - O anônimo baixa com a mesma prova de identidade do acompanhamento: protocolo +
   nome + e-mail, no modo `PUBLIC`.
 - Formatos legados podem conter macro; o sistema não executa o arquivo.

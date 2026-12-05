@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { permissionActorFromRequest } from "../../shared/access/requestAccess.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
+import { conversationFilesFromRequest } from "../../shared/middleware/upload.ts";
 import { formatZodIssues } from "../../shared/validation/zodErrors.ts";
 import {
   conversationMessageParamsSchema,
@@ -47,14 +48,29 @@ export async function getConversation(req: Request, res: Response): Promise<Resp
 
 export async function createConversationMessage(req: Request, res: Response): Promise<Response> {
   const protocol = protocolFromRequest(req);
-  const body = createConversationMessageSchema.safeParse(req.body);
+  const files = conversationFilesFromRequest(req);
+  const bodyInput = { ...(req.body as Record<string, unknown>) };
+
+  // No multipart, um campo `content` vazio com anexos equivale a omitir o
+  // texto: a Mensagem é só de anexo. Sem anexos, o schema continua recusando.
+  if (
+    req.is("multipart/form-data") &&
+    files.length > 0 &&
+    typeof bodyInput.content === "string" &&
+    bodyInput.content.trim() === ""
+  ) {
+    delete bodyInput.content;
+  }
+
+  const body = createConversationMessageSchema.safeParse(bodyInput);
   if (!body.success) {
     throw new AppError(formatZodIssues(body.error, "body"), 400);
   }
 
   const message = await service.createConversationMessage(
     protocol,
-    body.data.content,
+    body.data.content ?? null,
+    files,
     permissionActorFromRequest(req),
     req.ip,
   );
@@ -90,6 +106,8 @@ export async function updateConversationMessage(req: Request, res: Response): Pr
     protocol,
     messageId,
     body.data.content,
+    body.data.removeAttachmentIds ?? [],
+    conversationFilesFromRequest(req),
     permissionActorFromRequest(req),
     req.ip,
   );

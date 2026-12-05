@@ -13,6 +13,8 @@ import { assertPublicIdentity, PUBLIC_IDENTITY_ERROR } from "../../shared/access
 import { AppError } from "../../shared/errors/AppError.ts";
 import { resolvePrivateAttachmentPath } from "../../shared/storage/fileStorage.ts";
 import { getCachedSolicitationMode } from "../portalConfig/portalConfig.cache.ts";
+import { canReadConversation } from "../conversations/conversations.service.ts";
+import * as conversationsRepository from "../conversations/conversations.repository.ts";
 import * as repository from "./attachments.repository.ts";
 
 export interface AttachmentCaller {
@@ -52,7 +54,11 @@ async function assertSessionAccess(
   return denyRequestAccess(protocol, actor.id, ipAddress, "download de anexo sem custódia");
 }
 
-async function resolveDownload(attachment: repository.AttachmentRow): Promise<AttachmentDownload> {
+async function resolveDownload(attachment: {
+  file_path: string;
+  file_name: string;
+  content_type: string;
+}): Promise<AttachmentDownload> {
   const filePath = resolvePrivateAttachmentPath(attachment.file_path);
 
   try {
@@ -116,6 +122,70 @@ export async function getAttachmentDownload(
   assertPublicIdentity(caller.requesterIdentity ?? null, request);
 
   const attachment = await repository.findAttachmentByRequest(attachmentId, request.request_id);
+  if (!attachment) throw new AppError("Anexo não encontrado", 404);
+
+  return resolveDownload(attachment);
+}
+
+/**
+ * Download de anexo da Conversa. A audiência é a mesma da leitura da Conversa
+ * (`conversation:read`/`request:track`); o anônimo usa a identidade pública do
+ * acompanhamento. Anexo de Mensagem removida responde 404 e só é recuperável
+ * pela Auditoria (#262).
+ */
+export async function getConversationAttachmentDownload(
+  protocol: string,
+  attachmentId: string,
+  caller: AttachmentCaller,
+  ipAddress: string | undefined,
+): Promise<AttachmentDownload> {
+  const normalizedProtocol = protocol.trim();
+
+  if (caller.user) {
+    const actor = permissionActorFromRequest(caller);
+    const context = await conversationsRepository.findConversationContext(normalizedProtocol);
+
+    if (!context) {
+      return denyRequestAccess(
+        normalizedProtocol,
+        actor.id,
+        ipAddress,
+        "download de anexo da Conversa sem solicitação",
+      );
+    }
+
+    if (!canReadConversation(context, actor)) {
+      return denyRequestAccess(
+        normalizedProtocol,
+        actor.id,
+        ipAddress,
+        "download de anexo da Conversa sem custódia",
+        ["conversation:read"],
+      );
+    }
+
+    const attachment = await repository.findConversationAttachment(
+      attachmentId,
+      context.request_id,
+    );
+    if (!attachment) throw new AppError("Anexo não encontrado", 404);
+
+    return resolveDownload(attachment);
+  }
+
+  const mode = await getCachedSolicitationMode();
+  if (mode !== "PUBLIC") {
+    throw new AppError("Verificação indisponível no modo atual", 403);
+  }
+
+  const request = await repository.findRequestAccessByProtocol(normalizedProtocol);
+  if (!request) {
+    throw new AppError(PUBLIC_IDENTITY_ERROR, 401);
+  }
+
+  assertPublicIdentity(caller.requesterIdentity ?? null, request);
+
+  const attachment = await repository.findConversationAttachment(attachmentId, request.request_id);
   if (!attachment) throw new AppError("Anexo não encontrado", 404);
 
   return resolveDownload(attachment);

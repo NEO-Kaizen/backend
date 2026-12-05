@@ -8,6 +8,17 @@ export interface ConversationAuthorDTO {
   kind: ConversationAuthorKind;
 }
 
+/** Anexo ativo de uma Mensagem, com URL relativa da rota autorizada. */
+export interface ConversationAttachmentDTO {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  origin: "conversation";
+  canDownload: true;
+  downloadUrl: string;
+}
+
 /** Mensagem atual da Conversa (sem conteúdo removido ou versão anterior). */
 export interface ConversationMessageDTO {
   id: string;
@@ -17,6 +28,7 @@ export interface ConversationMessageDTO {
   editedAt: string | null;
   deletedAt: string | null;
   deletedBy: ConversationAuthorDTO | null;
+  attachments: ConversationAttachmentDTO[];
 }
 
 /** Estado canônico da resposta e da solicitação. */

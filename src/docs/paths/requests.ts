@@ -337,6 +337,7 @@ export default {
         "Sessão interna exige `request:read` + Custódia do Responsável da triagem ou do mapeamento corrente; " +
         "o Solicitante autenticado baixa os anexos da própria solicitação com `request:track` em `own`. " +
         "Sem sessão, usa a mesma prova de identidade do acompanhamento (protocolo + nome + e-mail) no modo `PUBLIC`. " +
+        "Anexos de Mensagem da Conversa respondem 404 aqui e usam a rota própria da Conversa. " +
         "O binário nunca é servido pela rota estática `/uploads`.",
       operationId: "downloadRequestAttachment",
       security: [{ cookieAuth: [] }, { requesterIdentity: [] }],

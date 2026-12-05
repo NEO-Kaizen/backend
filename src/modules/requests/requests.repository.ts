@@ -716,10 +716,12 @@ export async function findInternalRequestByProtocol(
 export async function findAttachmentsByRequestId(
   requestId: string,
 ): Promise<RequestAttachmentRow[]> {
-  // Origens `request` e `pending_item`. A Conversa (#249) deve excluir daqui os
-  // anexos de Mensagem e os removidos antes de reutilizar esta listagem.
+  // Somente origens `request` e `pending_item`. Anexos de Mensagem da Conversa
+  // ficam na própria Conversa, inclusive os removidos.
   const rows: RequestAttachmentRow[] = await db("attachments")
     .where({ request_id: requestId })
+    .whereNull("conversation_message_id")
+    .whereNull("removed_at")
     .select("attachment_id", "pending_item_id", "file_name", "content_type", "size_bytes")
     .orderBy("uploaded_at", "asc");
   return rows;

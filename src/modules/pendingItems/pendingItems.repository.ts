@@ -8,6 +8,7 @@ import { lockRequestForWrite } from "../requests/requests.repository.ts";
 import { recordAudit } from "../../shared/audit/auditLogger.ts";
 import type { PendingItem, ReviewDecision } from "../DTOs/pendingItems/PendingItems.dto.ts";
 import type { PendingFieldValue } from "../../shared/types/pendingItems.ts";
+import { assertRequestAttachmentCapacity } from "../attachments/attachments.repository.ts";
 
 export interface RequestRef {
   request_id: string;
@@ -696,6 +697,9 @@ export async function addPendingItemAttachmentTx(input: {
   await db.transaction(async (trx) => {
     await lockActiveRequest(trx, input.requestId);
     await findCurrentPendingItem(trx, input.requestId, input.pendingItemId);
+
+    await assertRequestAttachmentCapacity(trx, input.requestId, 1);
+
     await trx("attachments").insert({
       attachment_id: attachmentId,
       request_id: input.requestId,
