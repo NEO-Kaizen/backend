@@ -450,6 +450,100 @@ describe("Notificações da Conversa (Postgres real)", () => {
     });
   });
 
+  it("grava recibo de todas as Mensagens até o checkpoint, inclusive fora da página", async () => {
+    await assignTriage();
+    const triage = await login(fixture.triage.email);
+    const requester = await login(fixture.requester.email);
+    await unlockResponse(triage);
+
+    const messageIds: string[] = [];
+    for (const content of ["Mensagem 1", "Mensagem 2", "Mensagem 3"]) {
+      const created = await triage.post(messagesPath(), { content });
+      expect(created.status).toBe(201);
+      messageIds.push((created.body as { id: string }).id);
+    }
+
+    // limit 2 deixa a Mensagem 1 fora da página mais recente.
+    const page = await requester.get(`${conversationPath()}?limit=2`);
+    expect(page.status).toBe(200);
+    expect((page.body as { items: unknown[] }).items).toHaveLength(2);
+    expect(page.body).toMatchObject({
+      unread: { count: 0, hasUnread: false, lastUnreadAt: null },
+    });
+
+    const readState = await testDb("conversation_read_states")
+      .where({ user_id: fixture.requester.user_id })
+      .first("last_read_message_id");
+    expect(String(readState?.last_read_message_id)).toBe(messageIds[2]);
+
+    const receipts = await testDb("conversation_message_receipts")
+      .where({ recipient_user_id: fixture.requester.user_id })
+      .whereIn("message_id", messageIds)
+      .orderBy("message_id", "asc");
+    expect(receipts.map((row) => String(row.message_id))).toEqual(messageIds);
+    for (const receipt of receipts) {
+      expect(receipt.delivered_at).not.toBeNull();
+      expect(receipt.read_at).not.toBeNull();
+    }
+
+    const triageView = await triage.get(conversationPath());
+    const triageReceipts = (
+      triageView.body as {
+        receipts: { messageId: string; deliveredAt: string | null; readAt: string | null }[];
+      }
+    ).receipts;
+    expect(triageReceipts.map((receipt) => receipt.messageId)).toEqual(
+      expect.arrayContaining(messageIds),
+    );
+    for (const receipt of triageReceipts) {
+      expect(receipt.deliveredAt).not.toBeNull();
+      expect(receipt.readAt).not.toBeNull();
+    }
+  });
+
+  it("página vazia não avança o checkpoint e ainda devolve não lidas", async () => {
+    await assignTriage();
+    const triage = await login(fixture.triage.email);
+    const requester = await login(fixture.requester.email);
+    await unlockResponse(triage);
+
+    expect((await triage.post(messagesPath(), { content: "Primeira" })).status).toBe(201);
+    expect((await triage.post(messagesPath(), { content: "Segunda" })).status).toBe(201);
+
+    const oldest = await testDb("conversation_messages as message")
+      .join(
+        "request_conversations as conversation",
+        "conversation.conversation_id",
+        "message.conversation_id",
+      )
+      .where("conversation.request_id", fixture.requestId)
+      .min({ message_id: "message.message_id" })
+      .first();
+    const oldestId = String((oldest as { message_id: string | number } | undefined)?.message_id);
+
+    const emptyPage = await requester.get(
+      `${conversationPath()}?cursor=${encodeConversationCursor(oldestId)}`,
+    );
+    expect(emptyPage.status).toBe(200);
+    expect((emptyPage.body as { items: unknown[] }).items).toHaveLength(0);
+    expect(emptyPage.body).toMatchObject({
+      unread: { count: 2, hasUnread: true },
+    });
+    await expect(
+      testDb("conversation_read_states").where({ user_id: fixture.requester.user_id }),
+    ).resolves.toHaveLength(0);
+    await expect(
+      testDb("conversation_message_receipts").where({
+        recipient_user_id: fixture.requester.user_id,
+      }),
+    ).resolves.toHaveLength(0);
+
+    const newestPage = await requester.get(conversationPath());
+    expect(newestPage.body).toMatchObject({
+      unread: { count: 0, hasUnread: false, lastUnreadAt: null },
+    });
+  });
+
   it("checkpoint antigo e cursor antigo não marcam Notificação posterior", async () => {
     await assignTriage();
     const triage = await login(fixture.triage.email);

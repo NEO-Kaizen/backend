@@ -238,27 +238,19 @@ async function conversationReceipts(
 }
 
 /**
- * Abre a Conversa para o destinatário atual: entrega as Mensagens da página,
- * avança o checkpoint até a Mensagem mais nova devolvida (sem regredir),
- * marca as Notificações até o checkpoint efetivo e devolve as não lidas já
- * coerentes com a leitura. Não audita.
+ * Abre a Conversa para o destinatário atual: avança o checkpoint até a
+ * Mensagem mais nova devolvida (sem regredir), grava entrega/leitura de todo o
+ * intervalo até o checkpoint efetivo — inclusive Mensagens fora da página —,
+ * marca as Notificações até o mesmo limite e devolve as não lidas já coerentes
+ * com a leitura. Não audita.
  */
 async function advanceConversationCheckpoint(
   context: repository.ConversationContextRow,
   participant: ConversationParticipant,
   actor: PermissionActor,
-  pageMessageIds: readonly string[],
   newestMessageId: string,
 ): Promise<ConversationUnreadDTO> {
   return db.transaction(async (trx): Promise<ConversationUnreadDTO> => {
-    await repository.markConversationMessagesDeliveredOrRead(trx, {
-      conversationId: context.conversation_id,
-      recipientUserId: actor.id,
-      counterpartKind: participant.counterpartKind,
-      messageIds: pageMessageIds,
-      markRead: true,
-    });
-
     await repository.upsertConversationReadState(trx, {
       conversationId: context.conversation_id,
       userId: actor.id,
@@ -272,6 +264,14 @@ async function advanceConversationCheckpoint(
     );
 
     if (readState) {
+      await repository.markConversationMessagesDeliveredOrRead(trx, {
+        conversationId: context.conversation_id,
+        recipientUserId: actor.id,
+        counterpartKind: participant.counterpartKind,
+        lastMessageId: readState.last_read_message_id,
+        markRead: true,
+      });
+
       const checkpointAt = await repository.findConversationMessageCreatedAt(
         context.conversation_id,
         readState.last_read_message_id,
@@ -575,16 +575,18 @@ export async function getConversation(
   // Abrir a página mais recente avança o checkpoint até a Mensagem mais nova
   // devolvida; um cursor antigo não regride. A entrega e a leitura das
   // Notificações ficam limitadas ao checkpoint efetivo e não geram Auditoria.
+  // Página vazia não avança o checkpoint, mas ainda calcula as não lidas.
   const unread =
-    participant !== null && newestPageMessage !== undefined
-      ? await advanceConversationCheckpoint(
-          context,
-          participant,
-          actor,
-          pageMessageIds,
-          String(newestPageMessage.message_id),
-        )
-      : { count: 0, hasUnread: false, lastUnreadAt: null };
+    participant === null
+      ? { count: 0, hasUnread: false, lastUnreadAt: null }
+      : newestPageMessage !== undefined
+        ? await advanceConversationCheckpoint(
+            context,
+            participant,
+            actor,
+            String(newestPageMessage.message_id),
+          )
+        : await conversationUnread(context, participant, actor.id);
 
   const [attachments, referenceRows, referenceCatalog, receipts] = await Promise.all([
     listConversationAttachments(pageRows.map((row) => row.message_id)),

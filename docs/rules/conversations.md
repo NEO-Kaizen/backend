@@ -209,9 +209,11 @@ para a decisão de transporte.
 - `GET /requests/:protocol/conversation` devolve `unread` e os `receipts` das
   Mensagens da página enviadas pelo ator ao destinatário atual. Abrir a página
   mais recente avança o checkpoint até a Mensagem mais nova devolvida, registra
-  a entrega e a leitura (recibos) e marca as Notificações da Conversa até o
-  checkpoint efetivo como lidas; um cursor antigo não regride o checkpoint nem
-  marca Notificação de Mensagem posterior.
+  a entrega e a leitura (recibos) de todas as Mensagens até o checkpoint
+  efetivo — inclusive as fora da página por causa do `limit` — e marca as
+  Notificações da Conversa até o mesmo limite como lidas; um cursor antigo não
+  regride o checkpoint nem marca Notificação de Mensagem posterior. Página vazia
+  não avança o checkpoint, mas ainda devolve as não lidas.
 - `PUT /requests/:protocol/conversation/read` avança o checkpoint
   (`lastMessageId`), emite os recibos de leitura, devolve as não lidas e não
   gera evento de Auditoria. O checkpoint nunca retrocede: um `lastMessageId`

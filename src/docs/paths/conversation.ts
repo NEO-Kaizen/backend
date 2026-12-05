@@ -35,9 +35,10 @@ export default {
         "Devolve `unread` (não lidas do destinatário atual) e `receipts` das Mensagens da página " +
         "enviadas pelo ator ao lado oposto. Para o participante autenticado, abrir a página mais " +
         "recente avança o checkpoint até a Mensagem mais nova devolvida, registra a entrega e a " +
-        "leitura (recibos) e marca como lidas as Notificações da Conversa até o checkpoint " +
-        "efetivo; um cursor antigo " +
-        "não regride o checkpoint nem marca Notificação posterior. Visualizador e outros leitores " +
+        "leitura (recibos) de todas as Mensagens até o checkpoint efetivo — inclusive as fora da " +
+        "página por causa do `limit` — e marca como lidas as Notificações da Conversa até o mesmo " +
+        "limite; um cursor antigo não regride o checkpoint nem marca Notificação posterior. Página " +
+        "vazia não avança o checkpoint, mas ainda devolve as não lidas do participante. Visualizador e outros leitores " +
         "internos não têm estado de leitura: recebem `unread` zerado e `receipts` vazio. " +
         "Leitura interna exige `conversation:read` sob a Custódia do Responsável da fase ativa; " +
         "o Solicitante autenticado lê a própria Conversa por `request:track`. " +
