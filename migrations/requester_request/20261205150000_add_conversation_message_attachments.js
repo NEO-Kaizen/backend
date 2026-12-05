@@ -18,8 +18,18 @@
  * O CHECK de conteúdo da Mensagem passa a aceitar texto vazio: uma Mensagem
  * pode ser só anexo. A aplicação garante que texto vazio exige anexo.
  *
+ * Rollback fail-closed: as linhas da feature não são apagadas automaticamente.
+ * Sem dados da Conversa, o `down` restaura as constraints antigas; com anexos
+ * de Mensagem ou Mensagens só-anexo, ele recusa e orienta exportar/remover os
+ * dados antes. Os bytes em `ATTACHMENT_DIR` e a Auditoria nunca são tocados
+ * (ADR 0008).
+ *
  * @param {import("knex").Knex} knex
  */
+const MEGABYTE = 1024 * 1024;
+const MAX_CONVERSATION_IMAGE_BYTES = 30 * MEGABYTE;
+const LEGACY_ATTACHMENT_BYTES = 10 * MEGABYTE;
+
 export async function up(knex) {
   await knex.schema.alterTable("attachments", (table) => {
     table
@@ -75,7 +85,7 @@ export async function up(knex) {
   await knex.raw(`
     ALTER TABLE "attachments"
       ADD CONSTRAINT "ck_attachments_size_bytes"
-      CHECK ("size_bytes" > 0 AND "size_bytes" <= 31457280)
+      CHECK ("size_bytes" > 0 AND "size_bytes" <= ${MAX_CONVERSATION_IMAGE_BYTES})
   `);
 
   await knex.raw(
@@ -89,19 +99,34 @@ export async function up(knex) {
 }
 
 /**
- * Rollback do ticket: remove os anexos de Mensagem e as Mensagens só-anexo
- * (texto vazio), que não cabem nas constraints anteriores. Os bytes em
- * `ATTACHMENT_DIR` não são apagados; a Auditoria permanece intacta.
+ * Rollback fail-closed, alinhado ao ADR 0008: as linhas da feature não são
+ * apagadas automaticamente. Se existir anexo de Mensagem ou Mensagem só-anexo,
+ * o `down` recusa e orienta exportar/remover os dados antes; os bytes em
+ * `ATTACHMENT_DIR` e a Auditoria nunca são tocados.
  *
  * @param {import("knex").Knex} knex
  */
 export async function down(knex) {
-  await knex("attachments").whereNotNull("conversation_message_id").del();
+  const attachmentRows = await knex("attachments")
+    .whereNotNull("conversation_message_id")
+    .count("* as total");
+  const emptyMessageRows = await knex("conversation_messages")
+    .whereRaw("btrim(content) = ''")
+    .count("* as total");
+  const attachmentTotal = Number(attachmentRows[0]?.total ?? 0);
+  const emptyMessageTotal = Number(emptyMessageRows[0]?.total ?? 0);
+
+  if (attachmentTotal > 0 || emptyMessageTotal > 0) {
+    throw new Error(
+      "Não é possível reverter a migration de anexos da Conversa com dados da feature: " +
+        `${attachmentTotal} anexo(s) de Mensagem e ${emptyMessageTotal} Mensagem(ns) só-anexo. ` +
+        "Exporte/remova esses dados antes do rollback; os bytes e a Auditoria não são apagados (ADR 0008).",
+    );
+  }
 
   await knex.raw(
     'ALTER TABLE "conversation_messages" DROP CONSTRAINT IF EXISTS "ck_conversation_messages_content"',
   );
-  await knex("conversation_messages").whereRaw("btrim(content) = ''").del();
   await knex.raw(`
     ALTER TABLE "conversation_messages"
       ADD CONSTRAINT "ck_conversation_messages_content"
@@ -130,7 +155,7 @@ export async function down(knex) {
   await knex.raw(`
     ALTER TABLE "attachments"
       ADD CONSTRAINT "ck_attachments_size_bytes"
-      CHECK ("size_bytes" > 0 AND "size_bytes" <= 10485760)
+      CHECK ("size_bytes" > 0 AND "size_bytes" <= ${LEGACY_ATTACHMENT_BYTES})
   `);
 
   await knex.raw('DROP INDEX IF EXISTS "idx_attachments_conversation_message"');
