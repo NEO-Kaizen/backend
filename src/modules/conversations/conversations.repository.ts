@@ -1,7 +1,10 @@
 import type { Knex } from "knex";
 import db from "../../database/conection.ts";
 import { CURRENT_MAPPING_ASSIGNEE_JOIN } from "../../shared/access/currentMapping.ts";
-import type { ConversationAuthorKind } from "../DTOs/conversations/Conversation.dto.ts";
+import type {
+  ConversationAuthorKind,
+  ConversationReferenceInput,
+} from "../DTOs/conversations/Conversation.dto.ts";
 
 /**
  * Contexto de linha da Conversa: solicitação, Responsável da triagem, designado
@@ -41,7 +44,14 @@ export interface ConversationMessageRow {
   edit_window_open: boolean;
 }
 
-type ConversationDbSource = Knex | Knex.Transaction;
+export type ConversationDbSource = Knex | Knex.Transaction;
+
+/** Referência persistida: só a identidade do alvo, sem nome ou valor. */
+export interface ConversationMessageReferenceRow {
+  message_id: string;
+  reference_type: "field" | "attachment" | "pendency";
+  target_id: string;
+}
 
 export async function findConversationContext(
   protocol: string,
@@ -244,4 +254,67 @@ export async function softDeleteConversationMessage(
   }
 
   return message;
+}
+
+/**
+ * Anexos visíveis no acompanhamento: origem `request` ou `pending_item`, sem
+ * vínculo com Mensagem e sem marca de remoção. É o mesmo recorte do catálogo
+ * de Referências.
+ */
+export async function listReferenceAttachments(
+  requestId: string,
+  source: ConversationDbSource = db,
+): Promise<
+  Array<{
+    attachment_id: string;
+    pending_item_id: string | null;
+    file_name: string;
+    content_type: string;
+    size_bytes: string;
+  }>
+> {
+  return source("attachments")
+    .where({ request_id: requestId })
+    .whereNull("conversation_message_id")
+    .whereNull("removed_at")
+    .select("attachment_id", "pending_item_id", "file_name", "content_type", "size_bytes")
+    .orderBy("uploaded_at", "asc");
+}
+
+export async function insertConversationMessageReferences(
+  trx: Knex.Transaction,
+  messageId: string,
+  references: readonly ConversationReferenceInput[],
+): Promise<void> {
+  if (references.length === 0) return;
+
+  await trx("conversation_message_references").insert(
+    references.map((reference) => ({
+      message_id: messageId,
+      reference_type: reference.type,
+      target_id: reference.targetId,
+    })),
+  );
+}
+
+export async function listConversationMessageReferences(
+  messageIds: readonly string[],
+  source: ConversationDbSource = db,
+): Promise<ConversationMessageReferenceRow[]> {
+  if (messageIds.length === 0) return [];
+
+  return source("conversation_message_references")
+    .whereIn("message_id", messageIds)
+    .orderBy("reference_id", "asc")
+    .select("message_id", "reference_type", "target_id");
+}
+
+/** Substitui o conjunto de Referências da Mensagem (edição do autor). */
+export async function replaceConversationMessageReferences(
+  trx: Knex.Transaction,
+  messageId: string,
+  references: readonly ConversationReferenceInput[],
+): Promise<void> {
+  await trx("conversation_message_references").where({ message_id: messageId }).del();
+  await insertConversationMessageReferences(trx, messageId, references);
 }

@@ -25,10 +25,13 @@ export default {
       tags: ["Conversa"],
       summary: "Ler o estado e o histórico da Conversa",
       description:
-        "Devolve o estado da resposta e o histórico paginado, com Mensagens e marcadores de " +
-        "sistema (`author.kind = system`) de liberação/bloqueio, cada um com autor e momento. " +
+        "Devolve o estado da resposta, o histórico paginado e o catálogo de Referências. " +
+        "Mensagens trazem `references` com o nome e o valor atual do alvo; a Conversa não " +
+        "guarda snapshot e alvo removido vira `available: false` com o nome `Indisponível`. " +
+        "O catálogo deriva do recorte do acompanhamento (campos, anexos e Pendências) e " +
+        "exclui dados internos e outras solicitações. " +
         "Mensagem editada traz `editedAt`; Mensagem removida aparece como tombstone, com " +
-        "`content` nulo e `deletedAt`/`deletedBy` preenchidos. " +
+        "`content` nulo, `attachments`/`references` vazios e `deletedAt`/`deletedBy` preenchidos. " +
         "Leitura interna exige `conversation:read` sob a Custódia do Responsável da fase ativa; " +
         "o Solicitante autenticado lê a própria Conversa por `request:track`. " +
         "Antes da designação do Responsável, `awaitingResponsible` é `true` e ninguém envia.",
@@ -105,9 +108,12 @@ export default {
         "Cria uma Mensagem de texto simples em nome do Responsável da fase ativa (ou do " +
         "Administrador/Admin Root com `conversation:write`), que envia mesmo com a resposta " +
         "bloqueada. O Solicitante autenticado envia pela posse de `conversation:reply`, que " +
-        "exige `request:track`, somente quando a resposta está liberada. Exige designação " +
-        "prévia do Responsável e solicitação não terminal. A criação é auditada na mesma " +
-        "transação como `conversation_message.create`, com snapshot do texto, anexos e Referências.",
+        "exige `request:track`, somente quando a resposta está liberada. Aceita Referências " +
+        "`#` para campo, anexo ou Pendência visíveis na própria solicitação; alvo de outra " +
+        "solicitação, dado interno ou inexistente é recusado com " +
+        "`conversation_reference_invalid`. A criação é auditada na mesma transação como " +
+        "`conversation_message.create`, com snapshot do texto, anexos e Referências (sem o " +
+        "valor do alvo).",
       operationId: "createConversationMessage",
       security: [{ cookieAuth: [] }],
       parameters: [protocolParam],
@@ -129,6 +135,12 @@ export default {
                   maxLength: 2000,
                   description: "Texto simples; omita para Mensagem só de anexo.",
                 },
+                references: {
+                  type: "string",
+                  description:
+                    "Array JSON de Referências válidas, por exemplo " +
+                    '`[{"type":"field","targetId":"demand.category"}]`.',
+                },
                 attachments: {
                   type: "array",
                   items: { type: "string", format: "binary" },
@@ -147,7 +159,7 @@ export default {
         "201": { description: "Mensagem criada.", ...json("ConversationMessage") },
         "400": error(
           "Mensagem vazia, texto acima de 2.000 caracteres, formato não permitido, " +
-            "limite de anexos/tamanho ou limite de 50 anexos da solicitação.",
+            "limite de anexos/tamanho, limite de 50 anexos da solicitação ou Referência inválida.",
         ),
         "401": error("Sem sessão ou token inválido."),
         "403": error("Sem `conversation:write` nem `conversation:reply`."),
@@ -164,11 +176,14 @@ export default {
       tags: ["Conversa"],
       summary: "Editar a própria Mensagem da Conversa",
       description:
-        "O autor edita o texto da própria Mensagem em até 15 minutos do envio. Exige a Conversa " +
+        "O autor edita o texto e/ou as Referências da própria Mensagem em até 15 minutos do " +
+        "envio. Omitir `references` preserva o conjunto; enviar `[]` limpa. Exige a Conversa " +
         "ativa: no Status terminal a edição é recusada, e o Solicitante também é recusado com a " +
-        "resposta bloqueada. A operação grava `conversation_message.edit` na mesma transação, com " +
-        "o snapshot anterior e o novo; a Mensagem passa a exibir `editedAt` (marcador “editada”). " +
-        "Marcadores de sistema não são editáveis.",
+        "resposta bloqueada. Referência a alvo de outra solicitação, dado interno ou inexistente " +
+        "é recusada com `conversation_reference_invalid`. A operação grava " +
+        "`conversation_message.edit` na mesma transação, com o snapshot anterior e o novo, " +
+        "incluindo as Referências sem congelar o valor do alvo; a Mensagem passa a exibir " +
+        "`editedAt` (marcador “editada”). Marcadores de sistema não são editáveis.",
       operationId: "updateConversationMessage",
       security: [{ cookieAuth: [] }],
       parameters: [protocolParam, messageIdParam],
@@ -204,6 +219,13 @@ export default {
                   description: "Array JSON de UUIDs dos anexos atuais a remover.",
                   example: '["9b2c1d8e-7f6a-4c5b-8a90-123456789abc"]',
                 },
+                references: {
+                  type: "string",
+                  description:
+                    "Array JSON que substitui as Referências da Mensagem; omitir " +
+                    "preserva e `[]` limpa.",
+                  example: '[{"type":"field","targetId":"demand.category"}]',
+                },
               },
             },
           },
@@ -212,8 +234,8 @@ export default {
       responses: {
         "200": { description: "Mensagem atualizada.", ...json("ConversationMessage") },
         "400": error(
-          "Payload inválido, Mensagem que ficaria vazia, anexo inválido ou limite " +
-            "de anexos/tamanho.",
+          "Payload inválido, Mensagem que ficaria vazia, anexo inválido, limite " +
+            "de anexos/tamanho ou Referência inválida.",
         ),
         "401": error("Sem sessão ou token inválido."),
         "403": error("Sem `conversation:write` nem `conversation:reply`."),

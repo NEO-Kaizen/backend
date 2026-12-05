@@ -650,7 +650,32 @@ ausência da Conversa é uma inconsistência, não um estado válido.
 - `content` vazio representa Mensagem só de anexo; a aplicação exige ao menos
   um anexo ativo nesse caso. Anexos vinculados por
   `attachments.conversation_message_id` entram na issue #249.
-- `conversation_message_references` entra na issue #250.
+
+### `conversation_message_references`
+
+| Campo            | Tipo         | Obrigatório | Restrição / Default                   | Finalidade             |
+| ---------------- | ------------ | ----------- | ------------------------------------- | ---------------------- |
+| `reference_id`   | BIGSERIAL    | Sim         | PK                                    | Identificador          |
+| `message_id`     | BIGINT       | Sim         | FK `conversation_messages` (CASCADE)  | Mensagem da Referência |
+| `reference_type` | VARCHAR(20)  | Sim         | CHECK `field`/`attachment`/`pendency` | Tipo do alvo           |
+| `target_id`      | VARCHAR(255) | Sim         | —                                     | Identidade do alvo     |
+| `created_at`     | TIMESTAMPTZ  | Sim         | DEFAULT `CURRENT_TIMESTAMP`           | Criação                |
+
+- UK `uk_conversation_message_references_target` (`message_id`,
+  `reference_type`, `target_id`) impede a Referência duplicada na mesma
+  Mensagem; `idx_conversation_message_references_lookup` atende a consulta por
+  alvo.
+- A tabela guarda apenas a identidade (`reference_type` + `target_id`), sem nome
+  nem valor: a projeção resolve o valor atual no catálogo do acompanhamento. O
+  alvo removido continua vinculado e vira “Indisponível” na leitura.
+- `field` usa as chaves do catálogo de campos mais `request.protocol`,
+  `request.status` e `request.meeting`; `attachment` usa o UUID de anexo da
+  solicitação ou de Pendência; `pendency` usa o UUID de `pending_items` do ciclo
+  corrente. Dados internos e alvos de outra solicitação não entram no catálogo.
+- O snapshot de `conversation_message.create/edit` inclui as Referências como
+  identidade, sem congelar o valor do alvo (ADR 0011).
+- O `down` é fail-closed: com Referências gravadas, recusa apagar as linhas e
+  orienta removê-las antes (ADR 0008).
 
 ## Protocolo
 

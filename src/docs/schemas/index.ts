@@ -116,6 +116,8 @@ import {
 import {
   ConversationAuthor,
   ConversationAttachment,
+  ConversationReference,
+  ConversationReferenceRequest,
   ConversationMessage,
   ConversationState,
   ConversationResponse,
@@ -320,6 +322,8 @@ export const schemas = {
   // Conversa
   ConversationAuthor,
   ConversationAttachment,
+  ConversationReference,
+  ConversationReferenceRequest,
   ConversationMessage,
   ConversationState,
   ConversationResponse,

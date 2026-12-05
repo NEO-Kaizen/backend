@@ -152,6 +152,8 @@ As chaves e a matriz estão em [`../rbac.md`](../rbac.md). Em resumo:
   esperado, justificativa, impactos, agendamento, anexos e Pendências.
 - O catálogo exato acompanha o DTO de tracking; o Responsável usa o mesmo
   conjunto. Dados internos (triagem, priorização, Notas internas) ficam fora.
+- Cada Mensagem aceita até 20 Referências; a identidade do alvo é validada
+  contra o catálogo da própria solicitação no envio e na edição.
 - O compositor mostra o placeholder “Use # para referenciar detalhes da
   solicitação”; ao digitar `#`, abre o seletor. Só referências válidas viram
   chip; `#` digitado fora do seletor continua texto.
@@ -222,10 +224,10 @@ para a decisão de transporte.
   editada ou removida é recuperável na Auditoria; a Conversa mostra o estado
   atual ou o marcador. Ver
   [`../adr/0011-conversa-auditavel.md`](../adr/0011-conversa-auditavel.md).
-- Enquanto os anexos (#249) e as Referências (#250) não entram na Conversa, o
-  snapshot auditado usa arrays vazios para esses campos; os dois tickets
-  estendem esse mesmo ponto de auditoria, sem mudar o contrato de
-  `conversation_message.create/edit/delete/moderate`.
+- O snapshot auditado de criação e edição inclui os metadados dos anexos
+  (#249) e a identidade das Referências (#250, `tipo` + `targetId`); o valor do
+  alvo não é congelado. O contrato de
+  `conversation_message.create/edit/delete/moderate` não muda.
 - Leitura, entrega, “digitando” e Notificações não entram na Auditoria.
 - A Auditoria da Conversa é lida pela trilha existente, filtrada por solicitação,
   com `audit:read` + custódia. O Solicitante não lê a Auditoria; não há aba

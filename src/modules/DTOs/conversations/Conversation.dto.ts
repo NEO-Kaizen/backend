@@ -8,6 +8,28 @@ export interface ConversationAuthorDTO {
   kind: ConversationAuthorKind;
 }
 
+export type ConversationReferenceType = "field" | "attachment" | "pendency";
+
+/**
+ * Referência `#` de uma Mensagem. A Conversa guarda apenas a identidade do
+ * alvo; `name` e `value` são resolvidos na leitura com o valor atual. Alvo
+ * removido devolve `available: false` e o nome “Indisponível”.
+ */
+export interface ConversationReferenceDTO {
+  type: ConversationReferenceType;
+  targetId: string;
+  name: string;
+  value: string | null;
+  available: boolean;
+  downloadUrl: string | null;
+}
+
+/** Identidade de uma Referência aceita no envio/edição da Mensagem. */
+export interface ConversationReferenceInput {
+  type: ConversationReferenceType;
+  targetId: string;
+}
+
 /** Anexo ativo de uma Mensagem, com URL relativa da rota autorizada. */
 export interface ConversationAttachmentDTO {
   id: string;
@@ -29,6 +51,7 @@ export interface ConversationMessageDTO {
   deletedAt: string | null;
   deletedBy: ConversationAuthorDTO | null;
   attachments: ConversationAttachmentDTO[];
+  references: ConversationReferenceDTO[];
 }
 
 /** Estado canônico da resposta e da solicitação. */
@@ -43,6 +66,7 @@ export interface ConversationResponseDTO {
   protocol: string;
   state: ConversationStateDTO;
   items: ConversationMessageDTO[];
+  referenceCatalog: ConversationReferenceDTO[];
   nextCursor: string | null;
 }
 
