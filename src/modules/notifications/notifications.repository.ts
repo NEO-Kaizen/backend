@@ -166,19 +166,24 @@ export async function markRead(
 }
 
 /**
- * Marca como lidas as Notificações da Conversa da solicitação. Chamado ao
- * abrir/ler a Conversa; só atinge o destinatário da sessão e os eventos da
- * Conversa, sem tocar em outras Notificações do mesmo usuário.
+ * Marca como lidas as Notificações da Conversa até o checkpoint efetivo.
+ *
+ * O limite é o `created_at` da Mensagem de checkpoint: Notificações de
+ * Mensagens posteriores continuam não lidas. Um retry/aba com checkpoint
+ * antigo não apaga o aviso de Mensagem nova. Só atinge o destinatário da sessão
+ * e os eventos da Conversa da solicitação.
  */
 export async function markConversationNotificationsRead(
   source: Knex | Knex.Transaction,
   recipientUserId: number,
   requestId: string,
+  untilCreatedAt: string,
 ): Promise<number> {
   const updated = (await source("notifications")
     .where("recipient_user_id", recipientUserId)
     .where("request_id", requestId)
     .whereIn("event_type", NOTIFICATION_CONVERSATION_EVENT_TYPES)
+    .whereRaw("created_at <= ?::timestamptz", [untilCreatedAt])
     .whereNull("read_at")
     .update({ read_at: source.fn.now() })
     .returning("notification_id")) as { notification_id: string }[];

@@ -1,4 +1,6 @@
+import type { Knex } from "knex";
 import db from "../../database/conection.ts";
+import type { NamedPermissionActor } from "../../shared/access/permissionActor.ts";
 import {
   custodyFor,
   denyRequestAccess,
@@ -49,7 +51,7 @@ import {
   findInternalRequestByProtocol,
   lockRequestForWrite,
 } from "../requests/requests.repository.ts";
-import { findActiveAdminUserIds } from "../users/users.repository.ts";
+import { findActiveAdminUserIds, findUserIdByEmail } from "../users/users.repository.ts";
 import * as repository from "./conversations.repository.ts";
 import {
   assertReferencesInCatalog,
@@ -122,13 +124,28 @@ function conversationParticipant(
   return null;
 }
 
-function currentCounterpartUserId(
+/**
+ * Conta do Solicitante para Notificação/recibo. Linhas legadas podem ter só o
+ * e-mail; nesse caso a conta é resolvida pelo e-mail, como na Posse. Sem conta
+ * (anônimo), não há destinatário in-app.
+ */
+async function requesterNotificationUserId(
+  context: repository.ConversationContextRow,
+  source: repository.ConversationDbSource,
+): Promise<number | null> {
+  if (context.requester_user_id !== null) return context.requester_user_id;
+  if (context.requester_email === null) return null;
+  return findUserIdByEmail(source, context.requester_email);
+}
+
+async function currentCounterpartUserId(
   context: repository.ConversationContextRow,
   participant: ConversationParticipant,
-): number | null {
+  source: repository.ConversationDbSource,
+): Promise<number | null> {
   return participant.role === "requester"
     ? responsavelFaseAtiva(context)
-    : context.requester_user_id;
+    : requesterNotificationUserId(context, source);
 }
 
 function toUnread(unread: repository.ConversationUnreadRow | null): ConversationUnreadDTO {
@@ -156,14 +173,18 @@ function toReceipt(row: repository.ConversationReceiptRow): ConversationReceiptD
 async function messageNotificationRecipients(
   context: repository.ConversationContextRow,
   authorKind: "requester" | "responsible",
-  trx: Parameters<typeof findActiveAdminUserIds>[0],
+  trx: Knex.Transaction,
 ): Promise<number[]> {
   if (authorKind === "requester") {
     const responsibleUserId = responsavelFaseAtiva(context);
+    // Defesa para estados futuros: hoje `assertConversationActive` responde
+    // 409 antes da designação, então o fallback de Administradores não é
+    // alcançável por HTTP. O branch mantém o critério da #251.
     return responsibleUserId !== null ? [responsibleUserId] : await findActiveAdminUserIds(trx);
   }
 
-  return context.requester_user_id !== null ? [context.requester_user_id] : [];
+  const requesterUserId = await requesterNotificationUserId(context, trx);
+  return requesterUserId !== null ? [requesterUserId] : [];
 }
 
 async function conversationUnread(
@@ -202,7 +223,7 @@ async function conversationReceipts(
 ): Promise<ConversationReceiptDTO[]> {
   if (participant === null) return [];
 
-  const recipientUserId = currentCounterpartUserId(context, participant);
+  const recipientUserId = await currentCounterpartUserId(context, participant, source);
   if (recipientUserId === null) return [];
 
   const rows = await repository.listConversationReceipts(
@@ -214,6 +235,55 @@ async function conversationReceipts(
   );
 
   return rows.map(toReceipt);
+}
+
+/**
+ * Abre a Conversa para o destinatário atual: entrega as Mensagens da página,
+ * avança o checkpoint até a Mensagem mais nova devolvida (sem regredir),
+ * marca as Notificações até o checkpoint efetivo e devolve as não lidas já
+ * coerentes com a leitura. Não audita.
+ */
+async function advanceConversationCheckpoint(
+  context: repository.ConversationContextRow,
+  participant: ConversationParticipant,
+  actor: PermissionActor,
+  pageMessageIds: readonly string[],
+  newestMessageId: string,
+): Promise<ConversationUnreadDTO> {
+  return db.transaction(async (trx): Promise<ConversationUnreadDTO> => {
+    await repository.markConversationMessagesDeliveredOrRead(trx, {
+      conversationId: context.conversation_id,
+      recipientUserId: actor.id,
+      counterpartKind: participant.counterpartKind,
+      messageIds: pageMessageIds,
+      markRead: true,
+    });
+
+    await repository.upsertConversationReadState(trx, {
+      conversationId: context.conversation_id,
+      userId: actor.id,
+      lastReadMessageId: newestMessageId,
+    });
+
+    const readState = await repository.findConversationReadState(
+      context.conversation_id,
+      actor.id,
+      trx,
+    );
+
+    if (readState) {
+      const checkpointAt = await repository.findConversationMessageCreatedAt(
+        context.conversation_id,
+        readState.last_read_message_id,
+        trx,
+      );
+      if (checkpointAt) {
+        await markConversationNotificationsRead(trx, actor.id, context.request_id, checkpointAt);
+      }
+    }
+
+    return conversationUnread(context, participant, actor.id, trx);
+  });
 }
 
 /**
@@ -500,25 +570,26 @@ export async function getConversation(
   const oldest = pageRows[pageRows.length - 1];
   const pageMessageIds = pageRows.map((row) => String(row.message_id));
   const participant = conversationParticipant(context, actor);
+  const newestPageMessage = pageRows[0];
 
-  // Abrir a Conversa é a entrega das Mensagens do lado oposto e a leitura das
-  // Notificações correspondentes. Não há Auditoria para leitura/entrega.
-  if (participant !== null) {
-    await repository.markConversationMessagesDeliveredOrRead(db, {
-      conversationId: context.conversation_id,
-      recipientUserId: actor.id,
-      counterpartKind: participant.counterpartKind,
-      messageIds: pageMessageIds,
-      markRead: false,
-    });
-    await markConversationNotificationsRead(db, actor.id, context.request_id);
-  }
+  // Abrir a página mais recente avança o checkpoint até a Mensagem mais nova
+  // devolvida; um cursor antigo não regride. A entrega e a leitura das
+  // Notificações ficam limitadas ao checkpoint efetivo e não geram Auditoria.
+  const unread =
+    participant !== null && newestPageMessage !== undefined
+      ? await advanceConversationCheckpoint(
+          context,
+          participant,
+          actor,
+          pageMessageIds,
+          String(newestPageMessage.message_id),
+        )
+      : { count: 0, hasUnread: false, lastUnreadAt: null };
 
-  const [attachments, referenceRows, referenceCatalog, unread, receipts] = await Promise.all([
+  const [attachments, referenceRows, referenceCatalog, receipts] = await Promise.all([
     listConversationAttachments(pageRows.map((row) => row.message_id)),
     repository.listConversationMessageReferences(pageMessageIds),
     conversationReferenceCatalog(context),
-    conversationUnread(context, participant, actor.id),
     conversationReceipts(context, actor, participant, pageMessageIds),
   ]);
   // A consulta vem do mais novo para o mais antigo; a Conversa é exibida em
@@ -581,7 +652,24 @@ export async function readConversation(
       markRead: true,
     });
 
-    await markConversationNotificationsRead(trx, actor.id, context.request_id);
+    // Checkpoint antigo (retry/outra aba) não marca Notificação posterior: o
+    // limite é o checkpoint efetivo, que nunca retrocede.
+    const readState = await repository.findConversationReadState(
+      context.conversation_id,
+      actor.id,
+      trx,
+    );
+
+    if (readState) {
+      const checkpointAt = await repository.findConversationMessageCreatedAt(
+        context.conversation_id,
+        readState.last_read_message_id,
+        trx,
+      );
+      if (checkpointAt) {
+        await markConversationNotificationsRead(trx, actor.id, context.request_id, checkpointAt);
+      }
+    }
 
     return conversationUnread(context, participant, actor.id, trx);
   });
@@ -1173,7 +1261,7 @@ function toState(
 export async function updateConversationResponse(
   protocol: string,
   isUnlocked: boolean,
-  actor: PermissionActor,
+  actor: NamedPermissionActor,
   ipAddress: string | undefined,
 ): Promise<ConversationStateResponseDTO> {
   const context = await repository.findConversationContext(protocol);
@@ -1255,14 +1343,13 @@ export async function updateConversationResponse(
         changeOrigin: hasAdministrativeAuditOrigin(actor.permissions) ? "admin" : "internal",
       });
 
-      const actorName =
-        actor.name ?? (await repository.findUserDisplayName(actor.id, trx)) ?? actor.email;
+      const requesterUserId = await requesterNotificationUserId(reloaded, trx);
       const notifications = await emitConversationResponseNotification(trx, {
         auditId,
         requestId: reloaded.request_id,
         requestPointer: { protocol: reloaded.protocol, title: reloaded.title },
-        actor: { id: actor.id, name: actorName, kind: "responsible" },
-        recipientUserIds: reloaded.requester_user_id !== null ? [reloaded.requester_user_id] : [],
+        actor: { id: actor.id, name: actor.name, kind: "responsible" },
+        recipientUserIds: requesterUserId !== null ? [requesterUserId] : [],
         unlocked: isUnlocked,
       });
 

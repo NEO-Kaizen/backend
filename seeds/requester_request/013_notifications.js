@@ -1,4 +1,5 @@
 import { PENDING_ITEM_RESPONDED_UNASSIGNED_NOTICE } from "../../src/shared/notifications/notificationEvents.ts";
+import { CURRENT_MAPPING_ASSIGNEE_JOIN } from "../../src/shared/access/currentMapping.ts";
 
 /** Requests fictícias dos cenários com e sem Responsável. */
 const SEED_REQUEST_IDS = [1, 3];
@@ -147,18 +148,65 @@ function toIsoSeconds(value) {
   return new Date(value).toISOString().replace(/\.\d+Z$/, "Z");
 }
 
-/** Atores da Conversa da request 1 (Solicitante Fabio e Analista Teste). */
+/**
+ * Atores da Conversa da request 1: o Responsável corrente é resolvido pelo
+ * mesmo join do serviço, respeitando a redesignação do próprio seed.
+ */
 async function findConversationActors(knex) {
-  const rows = await knex("users").whereIn("user_id", [112, 101]).select("user_id", "full_name");
-  const byId = new Map(rows.map((row) => [Number(row.user_id), String(row.full_name)]));
+  const row = await knex("requests")
+    .join("requesters", "requesters.requester_id", "requests.requester_id")
+    .leftJoin("users as requester_user", "requester_user.user_id", "requests.requester_user_id")
+    .leftJoin(
+      "details_professional as triage_professional",
+      "triage_professional.professional_id",
+      "requests.professional_id",
+    )
+    .leftJoin("users as triage_user", "triage_user.user_id", "triage_professional.user_id")
+    .joinRaw(CURRENT_MAPPING_ASSIGNEE_JOIN)
+    .where("requests.request_id", 1)
+    .first({
+      requester_user_id: "requests.requester_user_id",
+      requester_user_name: "requester_user.full_name",
+      requester_email: "requesters.corporate_email",
+      triage_user_id: "triage_user.user_id",
+      triage_user_name: "triage_user.full_name",
+      mapping_user_id: "mapping_user.user_id",
+      mapping_user_name: "mapping_user.full_name",
+    });
 
-  if (!byId.has(112) || !byId.has(101)) {
-    throw new Error("Atores da Conversa do seed 004 não encontrados.");
+  if (!row) {
+    throw new Error("Solicitação 1 do seed 006 não encontrada.");
+  }
+
+  const responsibleUserId = row.mapping_user_id ?? row.triage_user_id;
+  const responsibleName = row.mapping_user_id ? row.mapping_user_name : row.triage_user_name;
+  if (responsibleUserId === null || responsibleName === null) {
+    throw new Error("Responsável corrente da request 1 não encontrado.");
+  }
+
+  let requesterUserId = row.requester_user_id;
+  let requesterName = row.requester_user_name;
+
+  // Linha legada: resolve a conta pelo e-mail, como a Posse.
+  if (requesterUserId === null && row.requester_email !== null) {
+    const legacy = await knex("users")
+      .whereRaw("lower(email) = lower(?)", [row.requester_email])
+      .first("user_id", "full_name");
+    requesterUserId = legacy?.user_id ?? null;
+    requesterName = legacy?.full_name ?? null;
+  }
+
+  if (requesterUserId === null || requesterName === null) {
+    throw new Error("Solicitante da request 1 não encontrado.");
   }
 
   return {
-    requester: { id: "112", name: byId.get(112), kind: "requester" },
-    responsible: { id: "101", name: byId.get(101), kind: "responsible" },
+    requester: { id: String(requesterUserId), name: String(requesterName), kind: "requester" },
+    responsible: {
+      id: String(responsibleUserId),
+      name: String(responsibleName),
+      kind: "responsible",
+    },
   };
 }
 
@@ -168,54 +216,56 @@ async function findConversationActors(knex) {
  */
 function buildConversationNotifications(requestPointers, actors) {
   const request1 = pointerFor(requestPointers, 1);
+  const requesterUserId = Number(actors.requester.id);
+  const responsibleUserId = Number(actors.responsible.id);
 
   return [
     notification({
       id: notificationId(14),
-      recipientUserId: 112, // Fabio Solicitante
+      recipientUserId: requesterUserId,
       requestId: 1,
       payload: {
         type: "conversation_message_from_responsible",
         ...request1,
         actor: actors.responsible,
       },
-      dedupKey: "seed:conversation_message.create:1:112",
+      dedupKey: `seed:conversation_message.create:1:${requesterUserId}`,
       createdAt: "2026-11-21 09:10:00",
     }),
     notification({
       id: notificationId(15),
-      recipientUserId: 101, // Analista Teste
+      recipientUserId: responsibleUserId,
       requestId: 1,
       payload: {
         type: "conversation_message_from_requester",
         ...request1,
         actor: actors.requester,
       },
-      dedupKey: "seed:conversation_message.create:1:101",
+      dedupKey: `seed:conversation_message.create:1:${responsibleUserId}`,
       createdAt: "2026-11-21 09:20:00",
     }),
     notification({
       id: notificationId(16),
-      recipientUserId: 112, // Fabio Solicitante
+      recipientUserId: requesterUserId,
       requestId: 1,
       payload: {
         type: "conversation_unlocked",
         ...request1,
         actor: actors.responsible,
       },
-      dedupKey: "seed:conversation.unlock:1:112",
+      dedupKey: `seed:conversation.unlock:1:${requesterUserId}`,
       createdAt: "2026-11-21 09:30:00",
     }),
     notification({
       id: notificationId(17),
-      recipientUserId: 112, // Fabio Solicitante
+      recipientUserId: requesterUserId,
       requestId: 1,
       payload: {
         type: "conversation_locked",
         ...request1,
         actor: actors.responsible,
       },
-      dedupKey: "seed:conversation.lock:1:112",
+      dedupKey: `seed:conversation.lock:1:${requesterUserId}`,
       readAt: "2026-11-21 09:40:00",
       createdAt: "2026-11-21 09:35:00",
     }),

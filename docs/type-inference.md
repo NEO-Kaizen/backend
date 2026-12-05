@@ -5,9 +5,9 @@
 ## Resumo
 
 - Arquivos-fonte analisados: **228**.
-- Tipos nomeados: **453** — 309 interfaces, 141 aliases `type`, 3 classes e 0 enums.
-- Declarações sem anotação explícita: **2860** — 2083 variáveis, 389 parâmetros e 388 retornos de funções/métodos.
-- Declarações com tipo efetivo `any` detectado pelo checker: **54**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
+- Tipos nomeados: **455** — 310 interfaces, 142 aliases `type`, 3 classes e 0 enums.
+- Declarações sem anotação explícita: **2887** — 2093 variáveis, 402 parâmetros e 392 retornos de funções/métodos.
+- Declarações com tipo efetivo `any` detectado pelo checker: **53**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **179**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
@@ -409,7 +409,7 @@ export type ListConversationQuery = z.infer<typeof listConversationQuerySchema>;
 
 ### [src/modules/conversations/conversations.service.ts](../src/modules/conversations/conversations.service.ts)
 
-#### L100 — interface ConversationParticipant
+#### L102 — interface ConversationParticipant
 
 ```ts
 interface ConversationParticipant {
@@ -418,7 +418,7 @@ interface ConversationParticipant {
 }
 ```
 
-#### L873 — alias MessageDeletionMode
+#### L961 — alias MessageDeletionMode
 
 ```ts
 type MessageDeletionMode = "delete" | "moderate";
@@ -3204,21 +3204,20 @@ export interface PublicRequesterIdentity {
 export interface PermissionActor {
   readonly id: number;
   readonly email: string;
-  readonly name?: string;
   readonly permissions: readonly EffectivePermission[];
 }
 ```
 
-#### L25 — interface RequestActorSource
+#### L24 — interface RequestActorSource
 
 ```ts
 export interface RequestActorSource {
-  readonly user?: { readonly id: string; readonly email: string; readonly name?: string };
+  readonly user?: { readonly id: string; readonly email: string };
   readonly permissions?: readonly EffectivePermission[];
 }
 ```
 
-#### L99 — interface RequesterOwnership
+#### L93 — interface RequesterOwnership
 
 ```ts
 export interface RequesterOwnership {
@@ -3558,7 +3557,7 @@ type RateLimitOptions = {
 
 ### [src/shared/notifications/conversationNotification.ts](../src/shared/notifications/conversationNotification.ts)
 
-#### L6 — interface ConversationNotificationActor
+#### L10 — interface ConversationNotificationActor
 
 ```ts
 export interface ConversationNotificationActor {
@@ -3568,7 +3567,7 @@ export interface ConversationNotificationActor {
 }
 ```
 
-#### L12 — interface ConversationNotificationBase
+#### L16 — interface ConversationNotificationBase
 
 ```ts
 interface ConversationNotificationBase {
@@ -3582,7 +3581,7 @@ interface ConversationNotificationBase {
 }
 ```
 
-#### L22 — interface ConversationMessageNotificationInput
+#### L26 — interface ConversationMessageNotificationInput
 
 ```ts
 export interface ConversationMessageNotificationInput extends ConversationNotificationBase {
@@ -3591,12 +3590,32 @@ export interface ConversationMessageNotificationInput extends ConversationNotifi
 }
 ```
 
-#### L27 — interface ConversationResponseNotificationInput
+#### L31 — interface ConversationResponseNotificationInput
 
 ```ts
 export interface ConversationResponseNotificationInput extends ConversationNotificationBase {
   readonly unlocked: boolean;
 }
+```
+
+#### L35 — interface ConversationPayloadActor
+
+```ts
+interface ConversationPayloadActor {
+  id: string;
+  name: string;
+  kind: "requester" | "responsible";
+}
+```
+
+#### L41 — alias EventBuilder
+
+```ts
+type EventBuilder = (
+  base: NotificationEventBase,
+  requestPointer: RequestPointer,
+  actor: ConversationPayloadActor,
+) => NotificationEvent;
 ```
 
 ### [src/shared/notifications/emitNotification.ts](../src/shared/notifications/emitNotification.ts)
@@ -5903,14 +5922,14 @@ interface GroupedIssues {
 - L228 — variável: `message`
 - L248 — variável: `message`
 - L271 — variável: `message`
-- L283 — variável: `row`
-- L292 — variável: `row`
-- L311 — variável: `query`
-- L323 — variável: `row`
-- L355 — variável: `messageFilter`
-- L359 — retorno da função: `<anônima>()`
-- L460 — parâmetro: `reference`
-- L460 — retorno da função: `<anônima>()`
+- L284 — variável: `row`
+- L300 — variável: `row`
+- L320 — variável: `query`
+- L332 — variável: `row`
+- L364 — variável: `messageFilter`
+- L368 — retorno da função: `<anônima>()`
+- L469 — parâmetro: `reference`
+- L469 — retorno da função: `<anônima>()`
 
 ### [src/modules/conversations/conversations.router.ts](../src/modules/conversations/conversations.router.ts)
 
@@ -5948,144 +5967,152 @@ interface GroupedIssues {
 
 ### [src/modules/conversations/conversations.service.ts](../src/modules/conversations/conversations.service.ts)
 
-- L62 — variável: `AWAITING_RESPONSIBLE_MESSAGE`
-- L64 — variável: `TERMINAL_CONVERSATION_MESSAGE`
-- L66 — variável: `RESPONSE_LOCKED_MESSAGE`
-- L68 — variável: `MESSAGE_EDIT_WINDOW_EXPIRED`
-- L70 — variável: `MESSAGE_DELETED`
-- L71 — variável: `MESSAGE_NOT_FOUND`
-- L89 — variável: `id`
-- L135 — variável: `count`
-- L162 — variável: `responsibleUserId`
-- L179 — variável: `readState`
-- L205 — variável: `recipientUserId`
-- L208 — variável: `rows`
-- L233 — variável: `responsavelId`
-- L245 — variável: `responsavelId`
-- L294 — variável: `awaiting`
-- L351 — variável: `context`
-- L399 — variável: `createdAt`
-- L404 — variável: `deletedAt`
-- L405 — variável: `messageId`
-- L406 — variável: `storedReferences`
-- L407 — parâmetro: `reference`
-- L407 — retorno da função: `<anônima>()`
-- L408 — parâmetro: `reference`
-- L438 — parâmetro: `attachment`
-- L438 — retorno da função: `<anônima>()`
-- L439 — parâmetro: `attachment`
-- L439 — retorno da função: `<anônima>()`
-- L470 — variável: `request`
-- L471 — variável: `attachments`
-- L472 — variável: `pendencies`
-- L491 — variável: `context`
-- L492 — variável: `rows`
-- L498 — variável: `hasMore`
-- L499 — variável: `pageRows`
-- L500 — variável: `oldest`
-- L501 — parâmetro: `row`
-- L501 — retorno da função: `<anônima>()`
-- L501 — variável: `pageMessageIds`
-- L502 — variável: `participant`
-- L517 — variável: `[attachments, referenceRows, referenceCatalog, unread, receipts]`
-- L518 — parâmetro: `row`
-- L518 — retorno da função: `<anônima>()`
-- L526 — variável: `items`
-- L528 — parâmetro: `row`
-- L528 — retorno da função: `<anônima>()`
-- L556 — variável: `context`
-- L557 — variável: `participant`
-- L569 — parâmetro: `trx`
-- L569 — variável: `unread`
-- L596 — variável: `[attachments, references]`
-- L605 — parâmetro: `attachment`
-- L605 — retorno da função: `<anônima>()`
-- L612 — parâmetro: `reference`
-- L612 — retorno da função: `<anônima>()`
-- L637 — variável: `text`
-- L638 — variável: `referenceInput`
-- L646 — variável: `context`
-- L652 — variável: `writeVinculo`
-- L653 — variável: `replier`
-- L675 — variável: `saved`
-- L676 — variável: `committed`
-- L679 — variável: `created`
-- L681 — parâmetro: `trx`
-- L686 — variável: `locked`
-- L691 — variável: `reloaded`
-- L702 — variável: `authorKind`
-- L704 — variável: `message`
-- L730 — variável: `auditId`
-- L747 — variável: `recipientUserIds`
-- L748 — variável: `notifications`
-- L767 — variável: `messageIds`
-- L768 — variável: `[attachments, referenceRows, referenceCatalog]`
-- L774 — variável: `error`
-- L785 — variável: `message`
-- L859 — variável: `blocked`
-- L886 — variável: `isAuthor`
-- L887 — variável: `isModerator`
-- L905 — variável: `blocked`
-- L932 — variável: `contentProvided`
-- L933 — variável: `referenceInput`
-- L951 — variável: `context`
-- L957 — variável: `message`
-- L964 — variável: `saved`
-- L965 — variável: `committed`
-- L968 — variável: `updated`
-- L969 — parâmetro: `trx`
-- L970 — variável: `locked`
-- L975 — variável: `reloaded`
-- L982 — variável: `current`
-- L985 — variável: `currentAttachments`
-- L986 — parâmetro: `attachment`
-- L986 — retorno da função: `<anônima>()`
-- L986 — variável: `activeIds`
-- L987 — variável: `uniqueRemoveIds`
-- L989 — parâmetro: `attachmentId`
-- L989 — retorno da função: `<anônima>()`
-- L997 — variável: `finalAttachmentCount`
-- L1007 — variável: `keptIds`
-- L1009 — parâmetro: `attachment`
-- L1009 — retorno da função: `<anônima>()`
-- L1010 — parâmetro: `attachment`
-- L1010 — retorno da função: `<anônima>()`
-- L1012 — variável: `keptBytes`
-- L1013 — parâmetro: `attachment`
-- L1013 — retorno da função: `<anônima>()`
-- L1014 — parâmetro: `attachment`
-- L1014 — parâmetro: `total`
-- L1014 — retorno da função: `<anônima>()`
-- L1015 — parâmetro: `attachment`
-- L1015 — parâmetro: `total`
-- L1015 — retorno da função: `<anônima>()`
-- L1015 — variável: `savedBytes`
-- L1025 — variável: `text`
-- L1037 — variável: `previousSnapshot`
-- L1059 — variável: `edited`
-- L1082 — variável: `messageIds`
-- L1083 — variável: `[attachments, referenceRows, referenceCatalog]`
-- L1089 — variável: `error`
-- L1101 — variável: `context`
-- L1107 — variável: `message`
-- L1110 — parâmetro: `trx`
-- L1110 — variável: `deleted`
-- L1111 — variável: `locked`
-- L1116 — variável: `reloaded`
-- L1121 — variável: `current`
-- L1122 — variável: `currentMode`
-- L1124 — variável: `previousSnapshot`
-- L1126 — variável: `tombstone`
-- L1164 — parâmetro: `responseLocked`
-- L1179 — variável: `context`
-- L1204 — variável: `result`
-- L1206 — parâmetro: `trx`
-- L1211 — variável: `locked`
-- L1216 — variável: `reloaded`
-- L1225 — variável: `previousLocked`
-- L1246 — variável: `auditId`
-- L1258 — variável: `actorName`
-- L1260 — variável: `notifications`
+- L64 — variável: `AWAITING_RESPONSIBLE_MESSAGE`
+- L66 — variável: `TERMINAL_CONVERSATION_MESSAGE`
+- L68 — variável: `RESPONSE_LOCKED_MESSAGE`
+- L70 — variável: `MESSAGE_EDIT_WINDOW_EXPIRED`
+- L72 — variável: `MESSAGE_DELETED`
+- L73 — variável: `MESSAGE_NOT_FOUND`
+- L91 — variável: `id`
+- L152 — variável: `count`
+- L179 — variável: `responsibleUserId`
+- L186 — variável: `requesterUserId`
+- L200 — variável: `readState`
+- L226 — variável: `recipientUserId`
+- L229 — variável: `rows`
+- L253 — parâmetro: `trx`
+- L268 — variável: `readState`
+- L275 — variável: `checkpointAt`
+- L303 — variável: `responsavelId`
+- L315 — variável: `responsavelId`
+- L364 — variável: `awaiting`
+- L421 — variável: `context`
+- L469 — variável: `createdAt`
+- L474 — variável: `deletedAt`
+- L475 — variável: `messageId`
+- L476 — variável: `storedReferences`
+- L477 — parâmetro: `reference`
+- L477 — retorno da função: `<anônima>()`
+- L478 — parâmetro: `reference`
+- L508 — parâmetro: `attachment`
+- L508 — retorno da função: `<anônima>()`
+- L509 — parâmetro: `attachment`
+- L509 — retorno da função: `<anônima>()`
+- L540 — variável: `request`
+- L541 — variável: `attachments`
+- L542 — variável: `pendencies`
+- L561 — variável: `context`
+- L562 — variável: `rows`
+- L568 — variável: `hasMore`
+- L569 — variável: `pageRows`
+- L570 — variável: `oldest`
+- L571 — parâmetro: `row`
+- L571 — retorno da função: `<anônima>()`
+- L571 — variável: `pageMessageIds`
+- L572 — variável: `participant`
+- L573 — variável: `newestPageMessage`
+- L578 — variável: `unread`
+- L589 — variável: `[attachments, referenceRows, referenceCatalog, receipts]`
+- L590 — parâmetro: `row`
+- L590 — retorno da função: `<anônima>()`
+- L597 — variável: `items`
+- L599 — parâmetro: `row`
+- L599 — retorno da função: `<anônima>()`
+- L627 — variável: `context`
+- L628 — variável: `participant`
+- L640 — parâmetro: `trx`
+- L640 — variável: `unread`
+- L657 — variável: `readState`
+- L664 — variável: `checkpointAt`
+- L684 — variável: `[attachments, references]`
+- L693 — parâmetro: `attachment`
+- L693 — retorno da função: `<anônima>()`
+- L700 — parâmetro: `reference`
+- L700 — retorno da função: `<anônima>()`
+- L725 — variável: `text`
+- L726 — variável: `referenceInput`
+- L734 — variável: `context`
+- L740 — variável: `writeVinculo`
+- L741 — variável: `replier`
+- L763 — variável: `saved`
+- L764 — variável: `committed`
+- L767 — variável: `created`
+- L769 — parâmetro: `trx`
+- L774 — variável: `locked`
+- L779 — variável: `reloaded`
+- L790 — variável: `authorKind`
+- L792 — variável: `message`
+- L818 — variável: `auditId`
+- L835 — variável: `recipientUserIds`
+- L836 — variável: `notifications`
+- L855 — variável: `messageIds`
+- L856 — variável: `[attachments, referenceRows, referenceCatalog]`
+- L862 — variável: `error`
+- L873 — variável: `message`
+- L947 — variável: `blocked`
+- L974 — variável: `isAuthor`
+- L975 — variável: `isModerator`
+- L993 — variável: `blocked`
+- L1020 — variável: `contentProvided`
+- L1021 — variável: `referenceInput`
+- L1039 — variável: `context`
+- L1045 — variável: `message`
+- L1052 — variável: `saved`
+- L1053 — variável: `committed`
+- L1056 — variável: `updated`
+- L1057 — parâmetro: `trx`
+- L1058 — variável: `locked`
+- L1063 — variável: `reloaded`
+- L1070 — variável: `current`
+- L1073 — variável: `currentAttachments`
+- L1074 — parâmetro: `attachment`
+- L1074 — retorno da função: `<anônima>()`
+- L1074 — variável: `activeIds`
+- L1075 — variável: `uniqueRemoveIds`
+- L1077 — parâmetro: `attachmentId`
+- L1077 — retorno da função: `<anônima>()`
+- L1085 — variável: `finalAttachmentCount`
+- L1095 — variável: `keptIds`
+- L1097 — parâmetro: `attachment`
+- L1097 — retorno da função: `<anônima>()`
+- L1098 — parâmetro: `attachment`
+- L1098 — retorno da função: `<anônima>()`
+- L1100 — variável: `keptBytes`
+- L1101 — parâmetro: `attachment`
+- L1101 — retorno da função: `<anônima>()`
+- L1102 — parâmetro: `attachment`
+- L1102 — parâmetro: `total`
+- L1102 — retorno da função: `<anônima>()`
+- L1103 — parâmetro: `attachment`
+- L1103 — parâmetro: `total`
+- L1103 — retorno da função: `<anônima>()`
+- L1103 — variável: `savedBytes`
+- L1113 — variável: `text`
+- L1125 — variável: `previousSnapshot`
+- L1147 — variável: `edited`
+- L1170 — variável: `messageIds`
+- L1171 — variável: `[attachments, referenceRows, referenceCatalog]`
+- L1177 — variável: `error`
+- L1189 — variável: `context`
+- L1195 — variável: `message`
+- L1198 — parâmetro: `trx`
+- L1198 — variável: `deleted`
+- L1199 — variável: `locked`
+- L1204 — variável: `reloaded`
+- L1209 — variável: `current`
+- L1210 — variável: `currentMode`
+- L1212 — variável: `previousSnapshot`
+- L1214 — variável: `tombstone`
+- L1252 — parâmetro: `responseLocked`
+- L1267 — variável: `context`
+- L1292 — variável: `result`
+- L1294 — parâmetro: `trx`
+- L1299 — variável: `locked`
+- L1304 — variável: `reloaded`
+- L1313 — variável: `previousLocked`
+- L1334 — variável: `auditId`
+- L1346 — variável: `requesterUserId`
+- L1347 — variável: `notifications`
 
 ### [src/modules/DTOs/users/UpdateProfileRequest.dto.ts](../src/modules/DTOs/users/UpdateProfileRequest.dto.ts)
 
@@ -6271,8 +6298,8 @@ interface GroupedIssues {
 - L145 — variável: `updated`
 - L154 — variável: `row`
 - L158 — variável: `existing`
-- L178 — variável: `updated`
-- L190 — variável: `updated`
+- L182 — variável: `updated`
+- L195 — variável: `updated`
 
 ### [src/modules/notifications/notifications.router.ts](../src/modules/notifications/notifications.router.ts)
 
@@ -8007,18 +8034,18 @@ interface GroupedIssues {
 
 ### [src/shared/access/requestAccess.ts](../src/shared/access/requestAccess.ts)
 
-- L36 — variável: `id`
-- L57 — parâmetro: `permission`
-- L57 — retorno da função: `<anônima>()`
-- L66 — variável: `custody`
-- L91 — variável: `responsibleIds`
-- L92 — parâmetro: `value`
-- L92 — retorno da função: `<anônima>()`
-- L93 — parâmetro: `value`
-- L93 — retorno da função: `<anônima>()`
-- L123 — variável: `requesterUserId`
-- L145 — parâmetro: `trx`
-- L145 — retorno da função: `<anônima>()`
+- L35 — variável: `id`
+- L51 — parâmetro: `permission`
+- L51 — retorno da função: `<anônima>()`
+- L60 — variável: `custody`
+- L85 — variável: `responsibleIds`
+- L86 — parâmetro: `value`
+- L86 — retorno da função: `<anônima>()`
+- L87 — parâmetro: `value`
+- L87 — retorno da função: `<anônima>()`
+- L117 — variável: `requesterUserId`
+- L139 — parâmetro: `trx`
+- L139 — retorno da função: `<anônima>()`
 
 ### [src/shared/attachments/attachmentRules.ts](../src/shared/attachments/attachmentRules.ts)
 
@@ -8306,8 +8333,27 @@ interface GroupedIssues {
 
 ### [src/shared/notifications/conversationNotification.ts](../src/shared/notifications/conversationNotification.ts)
 
-- L58 — variável: `recipientUserIds`
-- L95 — variável: `recipientUserIds`
+- L47 — variável: `MESSAGE_EVENT_BUILDERS`
+- L48 — parâmetro: `actor`
+- L48 — parâmetro: `base`
+- L48 — parâmetro: `requestPointer`
+- L48 — retorno da função: `<anônima>()`
+- L57 — parâmetro: `actor`
+- L57 — parâmetro: `base`
+- L57 — parâmetro: `requestPointer`
+- L57 — retorno da função: `<anônima>()`
+- L68 — variável: `RESPONSE_EVENT_BUILDERS`
+- L69 — parâmetro: `actor`
+- L69 — parâmetro: `base`
+- L69 — parâmetro: `requestPointer`
+- L69 — retorno da função: `<anônima>()`
+- L74 — parâmetro: `actor`
+- L74 — parâmetro: `base`
+- L74 — parâmetro: `requestPointer`
+- L74 — retorno da função: `<anônima>()`
+- L113 — variável: `base`
+- L127 — variável: `action`
+- L128 — variável: `base`
 
 ### [src/shared/notifications/emitNotification.ts](../src/shared/notifications/emitNotification.ts)
 
@@ -8611,8 +8657,7 @@ interface GroupedIssues {
 ### [src/modules/conversations/conversations.repository.ts](../src/modules/conversations/conversations.repository.ts)
 
 - L214 — variável: `[inserted]`
-- L283 — variável: `row`
-- L292 — variável: `row`
+- L284 — variável: `row`
 
 ### [src/modules/pendingItems/pendingItems.repository.ts](../src/modules/pendingItems/pendingItems.repository.ts)
 

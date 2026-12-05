@@ -32,6 +32,13 @@ export default {
         "exclui dados internos e outras solicitações. " +
         "Mensagem editada traz `editedAt`; Mensagem removida aparece como tombstone, com " +
         "`content` nulo, `attachments`/`references` vazios e `deletedAt`/`deletedBy` preenchidos. " +
+        "Devolve `unread` (não lidas do destinatário atual) e `receipts` das Mensagens da página " +
+        "enviadas pelo ator ao lado oposto. Para o participante autenticado, abrir a página mais " +
+        "recente avança o checkpoint até a Mensagem mais nova devolvida, registra a entrega e a " +
+        "leitura (recibos) e marca como lidas as Notificações da Conversa até o checkpoint " +
+        "efetivo; um cursor antigo " +
+        "não regride o checkpoint nem marca Notificação posterior. Visualizador e outros leitores " +
+        "internos não têm estado de leitura: recebem `unread` zerado e `receipts` vazio. " +
         "Leitura interna exige `conversation:read` sob a Custódia do Responsável da fase ativa; " +
         "o Solicitante autenticado lê a própria Conversa por `request:track`. " +
         "Antes da designação do Responsável, `awaitingResponsible` é `true` e ninguém envia.",
@@ -70,10 +77,10 @@ export default {
       description:
         "Avança o checkpoint do participante autenticado (Solicitante ou Responsável corrente) " +
         "até `lastMessageId` e marca como lidas as Mensagens do lado oposto até esse ponto, " +
-        "produzindo recebidos de leitura. O checkpoint nunca retrocede. " +
-        "Também marca como lidas as Notificações da Conversa dessa solicitação. " +
-        "Outros leitores internos não têm estado de leitura e recebem 403; o anônimo não tem " +
-        "leitura persistente. A operação não gera evento de Auditoria.",
+        "produzindo recibos de leitura. O checkpoint nunca retrocede: um `lastMessageId` antigo " +
+        "não marca Notificação de Mensagem posterior. Também marca como lidas as Notificações da " +
+        "Conversa até o checkpoint efetivo. Outros leitores internos não têm estado de leitura e " +
+        "recebem 403; o anônimo não tem leitura persistente. A operação não gera evento de Auditoria.",
       operationId: "markConversationRead",
       security: [{ cookieAuth: [] }],
       parameters: [protocolParam],

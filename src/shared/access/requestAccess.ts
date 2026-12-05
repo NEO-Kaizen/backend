@@ -17,13 +17,12 @@ import { hasCustody, type CustodySubject } from "./custody.ts";
 export interface PermissionActor {
   readonly id: number;
   readonly email: string;
-  readonly name?: string;
   readonly permissions: readonly EffectivePermission[];
 }
 
 /** Campos de `req` necessários para montar o ator de domínio. */
 export interface RequestActorSource {
-  readonly user?: { readonly id: string; readonly email: string; readonly name?: string };
+  readonly user?: { readonly id: string; readonly email: string };
   readonly permissions?: readonly EffectivePermission[];
 }
 
@@ -41,12 +40,7 @@ export function permissionActorFromRequest(source: RequestActorSource): Permissi
     throw new AppError("Permissões não carregadas para esta operação", 403);
   }
 
-  return {
-    id,
-    email: source.user.email,
-    name: source.user.name,
-    permissions: source.permissions,
-  };
+  return { id, email: source.user.email, permissions: source.permissions };
 }
 
 /** Vínculo concedido ao ator para a chave, ou `undefined` quando não a possui. */

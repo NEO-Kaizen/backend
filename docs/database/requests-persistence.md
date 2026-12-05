@@ -718,9 +718,10 @@ ausência da Conversa é uma inconsistência, não um estado válido.
   contexto da Conversa. Mensagens do próprio participante, marcadores de sistema
   e Mensagens removidas não geram recibo. Outros leitores internos não geram
   confirmação.
-- Abrir a Conversa preenche `delivered_at` da página; registrar a leitura
-  preenche `read_at`. O recibo é projetado de volta ao remetente na leitura da
-  Conversa.
+- Abrir a página mais recente preenche `delivered_at` e `read_at` das Mensagens
+  do lado oposto; `PUT /read` avança o checkpoint de forma explícita e
+  idempotente. O checkpoint antigo não marca Mensagem posterior. O recibo é
+  projetado de volta ao remetente na leitura da Conversa.
 
 ## Protocolo
 

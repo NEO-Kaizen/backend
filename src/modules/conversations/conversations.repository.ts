@@ -276,14 +276,6 @@ export async function softDeleteConversationMessage(
   return message;
 }
 
-export async function findUserDisplayName(
-  userId: number,
-  source: ConversationDbSource = db,
-): Promise<string | null> {
-  const row = await source("users").where({ user_id: userId }).first("full_name");
-  return (row as { full_name: string } | undefined)?.full_name ?? null;
-}
-
 export async function findConversationReadState(
   conversationId: string,
   userId: number,
@@ -294,6 +286,23 @@ export async function findConversationReadState(
     .first("last_read_message_id", "read_at");
 
   return (row as ConversationReadStateRow | undefined) ?? null;
+}
+
+/**
+ * `created_at` exato (microssegundos) da Mensagem de checkpoint, usado para
+ * limitar a leitura das Notificações ao intervalo efetivamente lido.
+ */
+export async function findConversationMessageCreatedAt(
+  conversationId: string,
+  messageId: string,
+  source: ConversationDbSource = db,
+): Promise<string | null> {
+  const row = (await source("conversation_messages")
+    .where({ conversation_id: conversationId, message_id: messageId })
+    .select(source.raw(`to_char(created_at, 'YYYY-MM-DD"T"HH24:MI:SS.USOF') as created_at`))
+    .first()) as { created_at: string } | undefined;
+
+  return row?.created_at ?? null;
 }
 
 /**

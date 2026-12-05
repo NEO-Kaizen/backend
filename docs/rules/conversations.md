@@ -207,12 +207,15 @@ para a decisão de transporte.
   corrente têm marcador e badge. Abrir a Conversa marca como lida e compartilha
   o estado com a Confirmação de leitura. O anônimo não tem estado persistente.
 - `GET /requests/:protocol/conversation` devolve `unread` e os `receipts` das
-  Mensagens da página enviadas pelo ator ao destinatário atual; abrir a Conversa
-  registra a entrega das Mensagens do lado oposto e marca as Notificações da
-  Conversa como lidas.
+  Mensagens da página enviadas pelo ator ao destinatário atual. Abrir a página
+  mais recente avança o checkpoint até a Mensagem mais nova devolvida, registra
+  a entrega e a leitura (recibos) e marca as Notificações da Conversa até o
+  checkpoint efetivo como lidas; um cursor antigo não regride o checkpoint nem
+  marca Notificação de Mensagem posterior.
 - `PUT /requests/:protocol/conversation/read` avança o checkpoint
   (`lastMessageId`), emite os recibos de leitura, devolve as não lidas e não
-  gera evento de Auditoria. O checkpoint nunca retrocede.
+  gera evento de Auditoria. O checkpoint nunca retrocede: um `lastMessageId`
+  antigo (retry/outra aba) não marca Notificação de Mensagem posterior.
 - “Digitando” é efêmero, não persistido, expira em poucos segundos; presença
   online fica fora.
 - Múltiplas abas/dispositivos do mesmo usuário recebem a Mensagem; a leitura é

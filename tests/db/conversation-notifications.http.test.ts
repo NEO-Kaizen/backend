@@ -22,6 +22,8 @@ vi.mock("../../src/database/conection.ts", async () => {
 });
 
 const { registerRequest } = await import("../../src/modules/requests/requests.service.ts");
+const { encodeConversationCursor } =
+  await import("../../src/modules/conversations/conversations.schema.ts");
 
 let server: TestServer;
 
@@ -333,11 +335,13 @@ describe("Notificações da Conversa (Postgres real)", () => {
     expect(requesterMessage.status).toBe(201);
     const requesterMessageId = (requesterMessage.body as { id: string }).id;
 
-    // O Responsável abre a Conversa: entrega a Mensagem e marca a Notificação.
+    // O Responsável abre a Conversa: entrega, avança o checkpoint e marca a
+    // Notificação; a Auditoria não muda com o GET.
+    const auditBefore = await testDb("audit_history").count<{ total: string }[]>("* as total");
     const triageRead = await triage.get(conversationPath());
     expect(triageRead.status).toBe(200);
     expect(triageRead.body).toMatchObject({
-      unread: { count: 1, hasUnread: true },
+      unread: { count: 0, hasUnread: false, lastUnreadAt: null },
       receipts: [],
     });
     const triageNotification = await conversationNotificationsFor(
@@ -346,8 +350,7 @@ describe("Notificações da Conversa (Postgres real)", () => {
     );
     expect(triageNotification[0]?.read_at).not.toBeNull();
 
-    // Registrar a leitura avança o checkpoint e cria o recibo de leitura.
-    const auditBefore = await testDb("audit_history").count<{ total: string }[]>("* as total");
+    // Registrar a leitura é explícito e idempotente, sem novo evento de Auditoria.
     const read = await triage.put(readPath(), { lastMessageId: requesterMessageId });
     expect(read.status).toBe(200);
     expect(read.body).toEqual({ unread: { count: 0, hasUnread: false, lastUnreadAt: null } });
@@ -388,7 +391,7 @@ describe("Notificações da Conversa (Postgres real)", () => {
 
     const requesterUnread = await requester.get(conversationPath());
     expect(requesterUnread.body).toMatchObject({
-      unread: { count: 1, hasUnread: true },
+      unread: { count: 0, hasUnread: false, lastUnreadAt: null },
       receipts: [
         {
           messageId: requesterMessageId,
@@ -440,6 +443,149 @@ describe("Notificações da Conversa (Postgres real)", () => {
       receipts: [
         {
           messageId: triageMessageId,
+          deliveredAt: expect.any(String),
+          readAt: expect.any(String),
+        },
+      ],
+    });
+  });
+
+  it("checkpoint antigo e cursor antigo não marcam Notificação posterior", async () => {
+    await assignTriage();
+    const triage = await login(fixture.triage.email);
+    const requesterTabA = await login(fixture.requester.email);
+    const requesterTabB = await login(fixture.requester.email);
+    await unlockResponse(triage);
+
+    const first = await triage.post(messagesPath(), { content: "Mensagem 1" });
+    const firstId = (first.body as { id: string }).id;
+    expect((await requesterTabA.get(conversationPath())).status).toBe(200);
+
+    const second = await triage.post(messagesPath(), { content: "Mensagem 2" });
+    const secondId = (second.body as { id: string }).id;
+
+    // Aba B ainda tem o checkpoint da Mensagem 1: o retry não apaga o aviso da 2.
+    const stale = await requesterTabB.put(readPath(), { lastMessageId: firstId });
+    expect(stale.status).toBe(200);
+    expect(stale.body).toEqual({
+      unread: { count: 1, hasUnread: true, lastUnreadAt: expect.any(String) },
+    });
+    await expect(
+      conversationNotificationsFor(fixture.requester.user_id, fixture.requestId).whereNull(
+        "read_at",
+      ),
+    ).resolves.toHaveLength(1);
+
+    // A aba avança o checkpoint e passa a enxergar zero não lidas.
+    const fresh = await requesterTabB.put(readPath(), { lastMessageId: secondId });
+    expect(fresh.body).toEqual({
+      unread: { count: 0, hasUnread: false, lastUnreadAt: null },
+    });
+
+    // Mensagem 3 chega; abrir uma página antiga não pode marcar o aviso novo.
+    const third = await triage.post(messagesPath(), { content: "Mensagem 3" });
+    const thirdId = (third.body as { id: string }).id;
+    const oldPage = await requesterTabA.get(
+      `${conversationPath()}?cursor=${encodeConversationCursor(secondId)}`,
+    );
+    expect(oldPage.status).toBe(200);
+    expect(oldPage.body).toMatchObject({
+      unread: { count: 1, hasUnread: true },
+    });
+    await expect(
+      conversationNotificationsFor(fixture.requester.user_id, fixture.requestId).whereNull(
+        "read_at",
+      ),
+    ).resolves.toHaveLength(1);
+
+    const newestPage = await requesterTabA.get(conversationPath());
+    expect(newestPage.body).toMatchObject({
+      unread: { count: 0, hasUnread: false, lastUnreadAt: null },
+    });
+    await expect(
+      conversationNotificationsFor(fixture.requester.user_id, fixture.requestId).whereNull(
+        "read_at",
+      ),
+    ).resolves.toHaveLength(0);
+
+    const readState = await testDb("conversation_read_states")
+      .where({ user_id: fixture.requester.user_id })
+      .first("last_read_message_id");
+    expect(String(readState?.last_read_message_id)).toBe(thirdId);
+  });
+
+  it("resolve o Solicitante legado pelo e-mail para Notificação e recibo", async () => {
+    const legacyRequester = await insertUser({
+      profileName: "solicitante",
+      email: "legado@example.invalid",
+      fullName: "Solicitante Legado",
+    });
+    const payload = makeRequestPayload();
+    payload.requester.corporateEmail = "legado@example.invalid";
+    payload.requester.fullName = "Solicitante Legado";
+
+    const { protocol } = await registerRequest(payload, [], undefined);
+    const request = await testDb("requests")
+      .where({ protocol })
+      .first("request_id", "requester_user_id");
+    if (!request) throw new Error("Solicitação legada não encontrada.");
+    expect(request.requester_user_id).toBeNull();
+    await testDb("requests")
+      .where({ protocol })
+      .update({ professional_id: fixture.triageProfessionalId });
+
+    const legacy = await login("legado@example.invalid");
+    const triage = await login(fixture.triage.email);
+    const path = `/requests/${protocol}/conversation`;
+
+    expect((await triage.patch(`${path}/response`, { unlocked: true })).status).toBe(200);
+    const unlockNotification = await testDb("notifications")
+      .where({
+        recipient_user_id: legacyRequester.user_id,
+        event_type: "conversation_unlocked",
+      })
+      .first("payload");
+    expect(unlockNotification?.payload).toMatchObject({
+      type: "conversation_unlocked",
+      protocol,
+    });
+
+    const created = await triage.post(`${path}/messages`, { content: "Olá, legado" });
+    expect(created.status).toBe(201);
+    const messageId = (created.body as { id: string }).id;
+
+    const notifications = await testDb("notifications")
+      .where({
+        recipient_user_id: legacyRequester.user_id,
+        event_type: "conversation_message_from_responsible",
+      })
+      .first("payload", "read_at");
+    expect(notifications?.payload).toMatchObject({
+      type: "conversation_message_from_responsible",
+      protocol,
+    });
+    expect(notifications?.read_at).toBeNull();
+
+    const legacyRead = await legacy.get(path);
+    expect(legacyRead.status).toBe(200);
+    expect(legacyRead.body).toMatchObject({
+      unread: { count: 0, hasUnread: false, lastUnreadAt: null },
+    });
+
+    const readNotification = await testDb("notifications")
+      .where({
+        recipient_user_id: legacyRequester.user_id,
+        event_type: "conversation_message_from_responsible",
+      })
+      .first("read_at");
+    expect(readNotification?.read_at).not.toBeNull();
+
+    const triageView = await triage.get(path);
+    expect(triageView.status).toBe(200);
+    expect(triageView.body).toMatchObject({
+      receipts: [
+        {
+          messageId,
           deliveredAt: expect.any(String),
           readAt: expect.any(String),
         },
