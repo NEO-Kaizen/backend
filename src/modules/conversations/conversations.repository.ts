@@ -15,6 +15,7 @@ export interface ConversationContextRow {
   conversation_id: string;
   request_id: string;
   protocol: string;
+  title: string;
   requester_user_id: number | null;
   requester_email: string | null;
   responsible_user_id: number | null;
@@ -46,6 +47,24 @@ export interface ConversationMessageRow {
 
 export type ConversationDbSource = Knex | Knex.Transaction;
 
+/** Checkpoint de leitura por participante autenticado da Conversa. */
+export interface ConversationReadStateRow {
+  last_read_message_id: string;
+  read_at: Date | string;
+}
+
+/** Recibo de entrega/leitura de uma Mensagem para o destinatário atual. */
+export interface ConversationReceiptRow {
+  message_id: string;
+  delivered_at: Date | string | null;
+  read_at: Date | string | null;
+}
+
+export interface ConversationUnreadRow {
+  count: number;
+  last_unread_at: Date | string | null;
+}
+
 /** Referência persistida: só a identidade do alvo, sem nome ou valor. */
 export interface ConversationMessageReferenceRow {
   message_id: string;
@@ -73,6 +92,7 @@ export async function findConversationContext(
       conversation_id: "conversation.conversation_id",
       request_id: "requests.request_id",
       protocol: "requests.protocol",
+      title: "requests.title",
       requester_user_id: "requests.requester_user_id",
       requester_email: "requesters.corporate_email",
       responsible_user_id: "triage_user.user_id",
@@ -254,6 +274,188 @@ export async function softDeleteConversationMessage(
   }
 
   return message;
+}
+
+export async function findConversationReadState(
+  conversationId: string,
+  userId: number,
+  source: ConversationDbSource = db,
+): Promise<ConversationReadStateRow | null> {
+  const row = await source("conversation_read_states")
+    .where({ conversation_id: conversationId, user_id: userId })
+    .first("last_read_message_id", "read_at");
+
+  return (row as ConversationReadStateRow | undefined) ?? null;
+}
+
+/**
+ * `created_at` exato (microssegundos) da Mensagem de checkpoint, usado para
+ * limitar a leitura das Notificações ao intervalo efetivamente lido.
+ */
+export async function findConversationMessageCreatedAt(
+  conversationId: string,
+  messageId: string,
+  source: ConversationDbSource = db,
+): Promise<string | null> {
+  const row = (await source("conversation_messages")
+    .where({ conversation_id: conversationId, message_id: messageId })
+    .select(source.raw(`to_char(created_at, 'YYYY-MM-DD"T"HH24:MI:SS.USOF') as created_at`))
+    .first()) as { created_at: string } | undefined;
+
+  return row?.created_at ?? null;
+}
+
+/**
+ * Não lidas do destinatário atual: Mensagens do lado oposto posteriores ao
+ * checkpoint. Mensagens removidas, marcadores de sistema e as do próprio
+ * participante não contam.
+ */
+export async function countUnreadMessages(
+  conversationId: string,
+  recipientUserId: number,
+  counterpartKind: "requester" | "responsible",
+  lastReadMessageId: string | null,
+  source: ConversationDbSource = db,
+): Promise<ConversationUnreadRow> {
+  const query = source("conversation_messages")
+    .where({
+      conversation_id: conversationId,
+      author_kind: counterpartKind,
+    })
+    .where("author_user_id", "<>", recipientUserId)
+    .whereNull("deleted_at");
+
+  if (lastReadMessageId !== null) {
+    query.where("message_id", ">", lastReadMessageId);
+  }
+
+  const row = (await query.count("* as total").max({ last_unread_at: "created_at" }).first()) as
+    { total: string | number; last_unread_at: Date | string | null } | undefined;
+
+  return {
+    count: Number(row?.total ?? 0),
+    last_unread_at: row?.last_unread_at ?? null,
+  };
+}
+
+/**
+ * Marca entrega (ou entrega + leitura) das Mensagens do lado oposto para o
+ * destinatário atual. O destinatário é sempre resolvido pelo service a partir
+ * do contexto da Conversa; leitores internos que não são o Responsável
+ * corrente não geram recibo.
+ */
+export async function markConversationMessagesDeliveredOrRead(
+  source: ConversationDbSource,
+  input: {
+    conversationId: string;
+    recipientUserId: number;
+    counterpartKind: "requester" | "responsible";
+    messageIds?: readonly string[];
+    lastMessageId?: string;
+    markRead: boolean;
+  },
+): Promise<void> {
+  const bindings: (string | number)[] = [
+    input.recipientUserId,
+    input.conversationId,
+    input.recipientUserId,
+    input.counterpartKind,
+  ];
+  let messageFilter = "";
+
+  if (input.messageIds !== undefined) {
+    if (input.messageIds.length === 0) return;
+    messageFilter = ` AND m.message_id IN (${input.messageIds.map(() => "?").join(", ")})`;
+    bindings.push(...input.messageIds);
+  }
+
+  if (input.lastMessageId !== undefined) {
+    messageFilter += " AND m.message_id <= ?";
+    bindings.push(input.lastMessageId);
+  }
+
+  await source.raw(
+    `
+      INSERT INTO "conversation_message_receipts"
+        ("message_id", "recipient_user_id", "delivered_at", "read_at")
+      SELECT m."message_id", ?, now(), ${input.markRead ? "now()" : "NULL"}
+      FROM "conversation_messages" m
+      WHERE m."conversation_id" = ?
+        AND m."author_user_id" <> ?
+        AND m."author_kind" = ?
+        AND m."deleted_at" IS NULL
+        ${messageFilter}
+      ON CONFLICT ("message_id", "recipient_user_id") DO UPDATE
+      SET "delivered_at" = COALESCE(
+            "conversation_message_receipts"."delivered_at",
+            EXCLUDED."delivered_at"
+          ),
+          "read_at" = COALESCE(
+            "conversation_message_receipts"."read_at",
+            EXCLUDED."read_at"
+          ),
+          "updated_at" = now()
+    `,
+    bindings,
+  );
+}
+
+/** Atualiza o checkpoint de leitura somente para frente. */
+export async function upsertConversationReadState(
+  trx: Knex.Transaction,
+  input: {
+    conversationId: string;
+    userId: number;
+    lastReadMessageId: string;
+  },
+): Promise<void> {
+  await trx("conversation_read_states")
+    .insert({
+      conversation_id: input.conversationId,
+      user_id: input.userId,
+      last_read_message_id: input.lastReadMessageId,
+      read_at: trx.fn.now(),
+    })
+    .onConflict(["conversation_id", "user_id"])
+    .merge({
+      last_read_message_id: trx.raw(
+        'GREATEST("conversation_read_states"."last_read_message_id", EXCLUDED."last_read_message_id")',
+      ),
+      read_at: trx.raw(`
+        CASE
+          WHEN EXCLUDED."last_read_message_id" > "conversation_read_states"."last_read_message_id"
+            THEN EXCLUDED."read_at"
+          ELSE "conversation_read_states"."read_at"
+        END
+      `),
+    });
+}
+
+/**
+ * Recibos das Mensagens da página enviadas pelo ator para o destinatário
+ * atual. O remetente vê entrega/leitura do lado oposto.
+ */
+export async function listConversationReceipts(
+  conversationId: string,
+  senderUserId: number,
+  recipientUserId: number,
+  messageIds: readonly string[],
+  source: ConversationDbSource = db,
+): Promise<ConversationReceiptRow[]> {
+  if (messageIds.length === 0) return [];
+
+  return (await source("conversation_message_receipts as receipt")
+    .join("conversation_messages as message", "message.message_id", "receipt.message_id")
+    .where("message.conversation_id", conversationId)
+    .where("message.author_user_id", senderUserId)
+    .where("receipt.recipient_user_id", recipientUserId)
+    .whereIn("message.message_id", messageIds)
+    .orderBy("message.message_id", "asc")
+    .select(
+      "message.message_id",
+      "receipt.delivered_at",
+      "receipt.read_at",
+    )) as ConversationReceiptRow[];
 }
 
 export async function insertConversationMessageReferences(

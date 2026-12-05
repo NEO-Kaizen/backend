@@ -2200,7 +2200,15 @@
       },
       "ConversationResponse": {
         "type": "object",
-        "required": ["protocol", "state", "items", "referenceCatalog", "nextCursor"],
+        "required": [
+          "protocol",
+          "state",
+          "items",
+          "referenceCatalog",
+          "unread",
+          "receipts",
+          "nextCursor"
+        ],
         "properties": {
           "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
           "state": { "$ref": "#/components/schemas/ConversationState" },
@@ -2214,6 +2222,12 @@
             "description": "Catálogo de Referências válidas para esta Conversa, derivado do recorte do acompanhamento: protocolo, Status público, Agendamento, campos, anexos e Pendências do ciclo corrente. Dados internos e outras solicitações ficam fora. O mesmo conjunto vale para o Solicitante e para o Responsável.",
             "items": { "$ref": "#/components/schemas/ConversationReference" }
           },
+          "unread": { "$ref": "#/components/schemas/ConversationUnread" },
+          "receipts": {
+            "type": "array",
+            "description": "Recibos das Mensagens da página enviadas pelo ator ao destinatário atual. Mensagem sem recibo ainda não foi entregue/lida.",
+            "items": { "$ref": "#/components/schemas/ConversationReceipt" }
+          },
           "nextCursor": {
             "type": "string",
             "nullable": true,
@@ -2221,6 +2235,60 @@
             "example": null
           }
         }
+      },
+      "ConversationUnread": {
+        "type": "object",
+        "required": ["count", "hasUnread", "lastUnreadAt"],
+        "description": "Não lidas do destinatário atual (Solicitante ou Responsável corrente). Outros leitores internos não têm checkpoint e recebem contador zerado. O anônimo não tem estado de leitura.",
+        "properties": {
+          "count": { "type": "integer", "minimum": 0, "example": 2 },
+          "hasUnread": { "type": "boolean", "example": true },
+          "lastUnreadAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2026-12-04T14:30:00.000Z"
+          }
+        }
+      },
+      "ConversationReceipt": {
+        "type": "object",
+        "required": ["messageId", "deliveredAt", "readAt"],
+        "description": "Entrega/leitura de uma Mensagem enviada pelo ator ao destinatário atual. O remetente vê `deliveredAt` ao abrir do outro lado e `readAt` após a leitura. Outros leitores internos não geram recibo.",
+        "properties": {
+          "messageId": { "type": "string", "example": "12" },
+          "deliveredAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2026-12-04T14:31:00.000Z"
+          },
+          "readAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2026-12-04T14:32:00.000Z"
+          }
+        }
+      },
+      "MarkConversationReadRequest": {
+        "type": "object",
+        "required": ["lastMessageId"],
+        "additionalProperties": false,
+        "description": "Avança o checkpoint do participante autenticado. O valor é o id da última Mensagem visível; o checkpoint nunca retrocede.",
+        "properties": {
+          "lastMessageId": {
+            "type": "string",
+            "pattern": "^[1-9]\\d*$",
+            "description": "Identificador da Mensagem da Conversa.",
+            "example": "12"
+          }
+        }
+      },
+      "ConversationReadResponse": {
+        "type": "object",
+        "required": ["unread"],
+        "properties": { "unread": { "$ref": "#/components/schemas/ConversationUnread" } }
       },
       "ConversationStateResponse": {
         "type": "object",
@@ -3569,6 +3637,45 @@
           "status": { "type": "string", "example": "Aguardando mapeamento" }
         }
       },
+      "NotificationConversationPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Payload ponteiro dos Eventos da Conversa: protocolo, título, tipo e autor. Nunca contém o texto da Mensagem, anexos ou Referências.",
+        "required": ["type", "protocol", "title", "actor"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "conversation_unlocked",
+              "conversation_locked",
+              "conversation_message_from_responsible",
+              "conversation_message_from_requester"
+            ],
+            "example": "conversation_message_from_responsible"
+          },
+          "protocol": { "type": "string", "maxLength": 25, "example": "MAAT-8K3P-9X2M" },
+          "title": {
+            "type": "string",
+            "maxLength": 150,
+            "example": "Automatizar conciliação bancária"
+          },
+          "actor": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "name", "kind"],
+            "description": "Identidade mínima de quem agiu na Conversa, sem e-mail ou Perfil.",
+            "properties": {
+              "id": { "type": "string", "example": "2" },
+              "name": { "type": "string", "example": "Ana Analista" },
+              "kind": {
+                "type": "string",
+                "enum": ["requester", "responsible"],
+                "example": "responsible"
+              }
+            }
+          }
+        }
+      },
       "NotificationPayload": {
         "oneOf": [
           { "$ref": "#/components/schemas/NotificationStatusChangedPayload" },
@@ -3576,7 +3683,8 @@
           { "$ref": "#/components/schemas/NotificationPendingItemLifecyclePayload" },
           { "$ref": "#/components/schemas/NotificationPendingItemRespondedPayload" },
           { "$ref": "#/components/schemas/NotificationPendingItemRespondedUnassignedPayload" },
-          { "$ref": "#/components/schemas/NotificationResponsibleAssignedPayload" }
+          { "$ref": "#/components/schemas/NotificationResponsibleAssignedPayload" },
+          { "$ref": "#/components/schemas/NotificationConversationPayload" }
         ],
         "discriminator": { "propertyName": "type" },
         "description": "Payload reduzido à Allowlist do Evento. Nunca contém mensagem técnica, scores, notas internas ou campos de triagem."
@@ -3596,7 +3704,11 @@
               "responsible_assigned",
               "pending_item_created",
               "pending_item_reopened",
-              "pending_item_validated"
+              "pending_item_validated",
+              "conversation_unlocked",
+              "conversation_locked",
+              "conversation_message_from_responsible",
+              "conversation_message_from_requester"
             ],
             "example": "status_changed"
           },
@@ -7753,7 +7865,7 @@
       "get": {
         "tags": ["Conversa"],
         "summary": "Ler o estado e o histórico da Conversa",
-        "description": "Devolve o estado da resposta, o histórico paginado e o catálogo de Referências. Mensagens trazem `references` com o nome e o valor atual do alvo; a Conversa não guarda snapshot e alvo removido vira `available: false` com o nome `Indisponível`. O catálogo deriva do recorte do acompanhamento (campos, anexos e Pendências) e exclui dados internos e outras solicitações. Mensagem editada traz `editedAt`; Mensagem removida aparece como tombstone, com `content` nulo, `attachments`/`references` vazios e `deletedAt`/`deletedBy` preenchidos. Leitura interna exige `conversation:read` sob a Custódia do Responsável da fase ativa; o Solicitante autenticado lê a própria Conversa por `request:track`. Antes da designação do Responsável, `awaitingResponsible` é `true` e ninguém envia.",
+        "description": "Devolve o estado da resposta, o histórico paginado e o catálogo de Referências. Mensagens trazem `references` com o nome e o valor atual do alvo; a Conversa não guarda snapshot e alvo removido vira `available: false` com o nome `Indisponível`. O catálogo deriva do recorte do acompanhamento (campos, anexos e Pendências) e exclui dados internos e outras solicitações. Mensagem editada traz `editedAt`; Mensagem removida aparece como tombstone, com `content` nulo, `attachments`/`references` vazios e `deletedAt`/`deletedBy` preenchidos. Devolve `unread` (não lidas do destinatário atual) e `receipts` das Mensagens da página enviadas pelo ator ao lado oposto. Para o participante autenticado, abrir a página mais recente avança o checkpoint até a Mensagem mais nova devolvida, registra a entrega e a leitura (recibos) de todas as Mensagens até o checkpoint efetivo — inclusive as fora da página por causa do `limit` — e marca como lidas as Notificações da Conversa até o mesmo limite; um cursor antigo não regride o checkpoint nem marca Notificação posterior. Página vazia não avança o checkpoint, mas ainda devolve as não lidas do participante. Visualizador e outros leitores internos não têm estado de leitura: recebem `unread` zerado e `receipts` vazio. Leitura interna exige `conversation:read` sob a Custódia do Responsável da fase ativa; o Solicitante autenticado lê a própria Conversa por `request:track`. Antes da designação do Responsável, `awaitingResponsible` é `true` e ninguém envia.",
         "operationId": "getConversation",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -7807,6 +7919,66 @@
           },
           "404": {
             "description": "Solicitação não encontrada ou fora da Custódia.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/conversation/read": {
+      "put": {
+        "tags": ["Conversa"],
+        "summary": "Registrar a leitura da Conversa",
+        "description": "Avança o checkpoint do participante autenticado (Solicitante ou Responsável corrente) até `lastMessageId` e marca como lidas as Mensagens do lado oposto até esse ponto, produzindo recibos de leitura. O checkpoint nunca retrocede: um `lastMessageId` antigo não marca Notificação de Mensagem posterior. Também marca como lidas as Notificações da Conversa até o checkpoint efetivo. Outros leitores internos não têm estado de leitura e recebem 403; o anônimo não tem leitura persistente. A operação não gera evento de Auditoria.",
+        "operationId": "markConversationRead",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/MarkConversationReadRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Leitura registrada; não lidas restantes.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ConversationReadResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Payload inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Leitor interno que não é o destinatário atual da Conversa.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Solicitação ou Mensagem não encontrada, ou fora da Custódia/Posse.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { permissionActorFromRequest } from "../../shared/access/requestAccess.ts";
+import { namedPermissionActorFromRequest } from "../../shared/access/permissionActor.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { conversationFilesFromRequest } from "../../shared/middleware/upload.ts";
 import { formatZodIssues } from "../../shared/validation/zodErrors.ts";
@@ -7,6 +7,7 @@ import {
   conversationMessageParamsSchema,
   createConversationMessageSchema,
   listConversationQuerySchema,
+  markConversationReadSchema,
   protocolParamsSchema,
   updateConversationMessageSchema,
   updateConversationResponseSchema,
@@ -38,9 +39,26 @@ export async function getConversation(req: Request, res: Response): Promise<Resp
 
   const result = await service.getConversation(
     protocol,
-    permissionActorFromRequest(req),
+    namedPermissionActorFromRequest(req),
     req.ip,
     query.data,
+  );
+
+  return res.status(200).json(result);
+}
+
+export async function markConversationRead(req: Request, res: Response): Promise<Response> {
+  const protocol = protocolFromRequest(req);
+  const body = markConversationReadSchema.safeParse(req.body);
+  if (!body.success) {
+    throw new AppError(formatZodIssues(body.error, "body"), 400);
+  }
+
+  const result = await service.readConversation(
+    protocol,
+    body.data.lastMessageId,
+    namedPermissionActorFromRequest(req),
+    req.ip,
   );
 
   return res.status(200).json(result);
@@ -72,7 +90,7 @@ export async function createConversationMessage(req: Request, res: Response): Pr
     body.data.content ?? null,
     body.data.references ?? [],
     files,
-    permissionActorFromRequest(req),
+    namedPermissionActorFromRequest(req),
     req.ip,
   );
 
@@ -89,7 +107,7 @@ export async function updateConversationResponse(req: Request, res: Response): P
   const result = await service.updateConversationResponse(
     protocol,
     body.data.unlocked,
-    permissionActorFromRequest(req),
+    namedPermissionActorFromRequest(req),
     req.ip,
   );
 
@@ -110,7 +128,7 @@ export async function updateConversationMessage(req: Request, res: Response): Pr
     body.data.removeAttachmentIds ?? [],
     body.data.references,
     conversationFilesFromRequest(req),
-    permissionActorFromRequest(req),
+    namedPermissionActorFromRequest(req),
     req.ip,
   );
 
@@ -123,7 +141,7 @@ export async function deleteConversationMessage(req: Request, res: Response): Pr
   const message = await service.deleteConversationMessage(
     protocol,
     messageId,
-    permissionActorFromRequest(req),
+    namedPermissionActorFromRequest(req),
     req.ip,
   );
 

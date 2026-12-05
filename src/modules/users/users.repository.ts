@@ -120,7 +120,7 @@ export async function findActiveAdminUserIds(trx?: Knex.Transaction): Promise<nu
  * pública sem `requester_user_id` (a identidade foi verificada pelo e-mail).
  */
 export async function findUserIdByEmail(
-  trx: Knex.Transaction,
+  trx: Knex | Knex.Transaction,
   email: string,
 ): Promise<number | null> {
   // `users.email` é normalizado na aplicação, mas dados legados podem ter
