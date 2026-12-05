@@ -354,7 +354,7 @@ export async function markConversationMessagesDeliveredOrRead(
     lastMessageId?: string;
     markRead: boolean;
   },
-): Promise<void> {
+): Promise<string[]> {
   const bindings: (string | number)[] = [
     input.recipientUserId,
     input.conversationId,
@@ -364,7 +364,7 @@ export async function markConversationMessagesDeliveredOrRead(
   let messageFilter = "";
 
   if (input.messageIds !== undefined) {
-    if (input.messageIds.length === 0) return;
+    if (input.messageIds.length === 0) return [];
     messageFilter = ` AND m.message_id IN (${input.messageIds.map(() => "?").join(", ")})`;
     bindings.push(...input.messageIds);
   }
@@ -374,7 +374,7 @@ export async function markConversationMessagesDeliveredOrRead(
     bindings.push(input.lastMessageId);
   }
 
-  await source.raw(
+  const result = (await source.raw(
     `
       INSERT INTO "conversation_message_receipts"
         ("message_id", "recipient_user_id", "delivered_at", "read_at")
@@ -395,9 +395,12 @@ export async function markConversationMessagesDeliveredOrRead(
             EXCLUDED."read_at"
           ),
           "updated_at" = now()
+      RETURNING "message_id"
     `,
     bindings,
-  );
+  )) as { rows: Array<{ message_id: string | number }> };
+
+  return result.rows.map((row) => String(row.message_id));
 }
 
 /** Atualiza o checkpoint de leitura somente para frente. */

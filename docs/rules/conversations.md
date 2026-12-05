@@ -192,7 +192,9 @@ Em resumo:
 ## Tempo real e leitura
 
 Ver [`../adr/0012-tempo-real-da-conversa.md`](../adr/0012-tempo-real-da-conversa.md)
-para a decisão de transporte.
+para a decisão de transporte e
+[`conversation-websocket.md`](conversation-websocket.md) para o protocolo do
+WebSocket (autenticação, assinatura, eventos, reconexão e deduplicação).
 
 - Autenticado: WebSocket da Conversa para nova Mensagem, digitando, entrega,
   leitura, liberação/bloqueio e edição/exclusão; envio por HTTP; o Stream SSE do

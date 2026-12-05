@@ -53,6 +53,7 @@ import {
 } from "../requests/requests.repository.ts";
 import { findActiveAdminUserIds, findUserIdByEmail } from "../users/users.repository.ts";
 import * as repository from "./conversations.repository.ts";
+import { publishConversationEvent } from "./conversations.events.ts";
 import {
   assertReferencesInCatalog,
   buildReferenceCatalog,
@@ -122,6 +123,17 @@ function conversationParticipant(
   }
 
   return null;
+}
+
+/**
+ * Papel exibido no evento efêmero de “digitando”. Só o Solicitante e o
+ * Responsável corrente compõem; outros leitores internos não têm indicador.
+ */
+export function conversationTypingKind(
+  context: repository.ConversationContextRow,
+  actor: PermissionActor,
+): "requester" | "responsible" | null {
+  return conversationParticipant(context, actor)?.role ?? null;
 }
 
 /**
@@ -249,41 +261,48 @@ async function advanceConversationCheckpoint(
   participant: ConversationParticipant,
   actor: PermissionActor,
   newestMessageId: string,
-): Promise<ConversationUnreadDTO> {
-  return db.transaction(async (trx): Promise<ConversationUnreadDTO> => {
-    await repository.upsertConversationReadState(trx, {
-      conversationId: context.conversation_id,
-      userId: actor.id,
-      lastReadMessageId: newestMessageId,
-    });
-
-    const readState = await repository.findConversationReadState(
-      context.conversation_id,
-      actor.id,
-      trx,
-    );
-
-    if (readState) {
-      await repository.markConversationMessagesDeliveredOrRead(trx, {
+): Promise<{ unread: ConversationUnreadDTO; receiptMessageIds: string[] }> {
+  return db.transaction(
+    async (trx): Promise<{ unread: ConversationUnreadDTO; receiptMessageIds: string[] }> => {
+      await repository.upsertConversationReadState(trx, {
         conversationId: context.conversation_id,
-        recipientUserId: actor.id,
-        counterpartKind: participant.counterpartKind,
-        lastMessageId: readState.last_read_message_id,
-        markRead: true,
+        userId: actor.id,
+        lastReadMessageId: newestMessageId,
       });
 
-      const checkpointAt = await repository.findConversationMessageCreatedAt(
+      const readState = await repository.findConversationReadState(
         context.conversation_id,
-        readState.last_read_message_id,
+        actor.id,
         trx,
       );
-      if (checkpointAt) {
-        await markConversationNotificationsRead(trx, actor.id, context.request_id, checkpointAt);
-      }
-    }
 
-    return conversationUnread(context, participant, actor.id, trx);
-  });
+      let receiptMessageIds: string[] = [];
+
+      if (readState) {
+        receiptMessageIds = await repository.markConversationMessagesDeliveredOrRead(trx, {
+          conversationId: context.conversation_id,
+          recipientUserId: actor.id,
+          counterpartKind: participant.counterpartKind,
+          lastMessageId: readState.last_read_message_id,
+          markRead: true,
+        });
+
+        const checkpointAt = await repository.findConversationMessageCreatedAt(
+          context.conversation_id,
+          readState.last_read_message_id,
+          trx,
+        );
+        if (checkpointAt) {
+          await markConversationNotificationsRead(trx, actor.id, context.request_id, checkpointAt);
+        }
+      }
+
+      return {
+        unread: await conversationUnread(context, participant, actor.id, trx),
+        receiptMessageIds,
+      };
+    },
+  );
 }
 
 /**
@@ -552,6 +571,24 @@ async function conversationReferenceCatalog(
   });
 }
 
+/**
+ * Publica entrega e leitura logo depois do commit do checkpoint. O evento é
+ * por Mensagem (os ids vêm do próprio `RETURNING` dos recibos) e carrega o
+ * destinatário, para que o remetente atualize os marcadores por usuário.
+ */
+function publishReceiptEvents(
+  protocol: string,
+  userId: number,
+  messageIds: readonly string[],
+): void {
+  if (messageIds.length === 0) return;
+
+  const at = new Date().toISOString();
+  const base = { protocol, messageIds, userId: String(userId), at };
+  publishConversationEvent({ type: "message.delivered", ...base });
+  publishConversationEvent({ type: "message.read", ...base });
+}
+
 export async function getConversation(
   protocol: string,
   actor: PermissionActor,
@@ -576,9 +613,9 @@ export async function getConversation(
   // devolvida; um cursor antigo não regride. A entrega e a leitura das
   // Notificações ficam limitadas ao checkpoint efetivo e não geram Auditoria.
   // Página vazia não avança o checkpoint, mas ainda calcula as não lidas.
-  const unread =
+  const checkpoint =
     participant === null
-      ? { count: 0, hasUnread: false, lastUnreadAt: null }
+      ? { unread: { count: 0, hasUnread: false, lastUnreadAt: null }, receiptMessageIds: [] }
       : newestPageMessage !== undefined
         ? await advanceConversationCheckpoint(
             context,
@@ -586,7 +623,11 @@ export async function getConversation(
             actor,
             String(newestPageMessage.message_id),
           )
-        : await conversationUnread(context, participant, actor.id);
+        : {
+            unread: await conversationUnread(context, participant, actor.id),
+            receiptMessageIds: [],
+          };
+  const { unread } = checkpoint;
 
   const [attachments, referenceRows, referenceCatalog, receipts] = await Promise.all([
     listConversationAttachments(pageRows.map((row) => row.message_id)),
@@ -599,6 +640,8 @@ export async function getConversation(
   const items = [...pageRows]
     .reverse()
     .map((row) => toMessage(row, attachments, referenceRows, referenceCatalog, context.protocol));
+
+  publishReceiptEvents(context.protocol, actor.id, checkpoint.receiptMessageIds);
 
   return {
     protocol: context.protocol,
@@ -639,44 +682,51 @@ export async function readConversation(
 
   await findMessageInConversation(context, lastMessageId);
 
-  const unread = await db.transaction(async (trx): Promise<ConversationUnreadDTO> => {
-    await repository.upsertConversationReadState(trx, {
-      conversationId: context.conversation_id,
-      userId: actor.id,
-      lastReadMessageId: lastMessageId,
-    });
+  const result = await db.transaction(
+    async (trx): Promise<{ unread: ConversationUnreadDTO; receiptMessageIds: string[] }> => {
+      await repository.upsertConversationReadState(trx, {
+        conversationId: context.conversation_id,
+        userId: actor.id,
+        lastReadMessageId: lastMessageId,
+      });
 
-    await repository.markConversationMessagesDeliveredOrRead(trx, {
-      conversationId: context.conversation_id,
-      recipientUserId: actor.id,
-      counterpartKind: participant.counterpartKind,
-      lastMessageId,
-      markRead: true,
-    });
+      const receiptMessageIds = await repository.markConversationMessagesDeliveredOrRead(trx, {
+        conversationId: context.conversation_id,
+        recipientUserId: actor.id,
+        counterpartKind: participant.counterpartKind,
+        lastMessageId,
+        markRead: true,
+      });
 
-    // Checkpoint antigo (retry/outra aba) não marca Notificação posterior: o
-    // limite é o checkpoint efetivo, que nunca retrocede.
-    const readState = await repository.findConversationReadState(
-      context.conversation_id,
-      actor.id,
-      trx,
-    );
-
-    if (readState) {
-      const checkpointAt = await repository.findConversationMessageCreatedAt(
+      // Checkpoint antigo (retry/outra aba) não marca Notificação posterior: o
+      // limite é o checkpoint efetivo, que nunca retrocede.
+      const readState = await repository.findConversationReadState(
         context.conversation_id,
-        readState.last_read_message_id,
+        actor.id,
         trx,
       );
-      if (checkpointAt) {
-        await markConversationNotificationsRead(trx, actor.id, context.request_id, checkpointAt);
+
+      if (readState) {
+        const checkpointAt = await repository.findConversationMessageCreatedAt(
+          context.conversation_id,
+          readState.last_read_message_id,
+          trx,
+        );
+        if (checkpointAt) {
+          await markConversationNotificationsRead(trx, actor.id, context.request_id, checkpointAt);
+        }
       }
-    }
 
-    return conversationUnread(context, participant, actor.id, trx);
-  });
+      return {
+        unread: await conversationUnread(context, participant, actor.id, trx),
+        receiptMessageIds,
+      };
+    },
+  );
 
-  return { unread };
+  publishReceiptEvents(context.protocol, actor.id, result.receiptMessageIds);
+
+  return { unread: result.unread };
 }
 
 async function messageSnapshot(
@@ -860,7 +910,9 @@ export async function createConversationMessage(
       repository.listConversationMessageReferences(messageIds),
       conversationReferenceCatalog(context),
     ]);
-    return toMessage(created.message, attachments, referenceRows, referenceCatalog, protocol);
+    const dto = toMessage(created.message, attachments, referenceRows, referenceCatalog, protocol);
+    publishConversationEvent({ type: "message.created", protocol, message: dto });
+    return dto;
   } catch (error) {
     if (!committed) await removeFiles(saved);
     throw error;
@@ -1175,7 +1227,9 @@ export async function updateConversationMessage(
       repository.listConversationMessageReferences(messageIds),
       conversationReferenceCatalog(context),
     ]);
-    return toMessage(updated, attachments, referenceRows, referenceCatalog, protocol);
+    const dto = toMessage(updated, attachments, referenceRows, referenceCatalog, protocol);
+    publishConversationEvent({ type: "message.updated", protocol, message: dto });
+    return dto;
   } catch (error) {
     if (!committed) await removeFiles(saved);
     throw error;
@@ -1246,7 +1300,9 @@ export async function deleteConversationMessage(
 
   // A decisão de dentro da transação é a que vale; o pré-check só evita abrir
   // uma transação para um pedido já negado.
-  return toMessage(deleted, [], [], [], protocol);
+  const dto = toMessage(deleted, [], [], [], protocol);
+  publishConversationEvent({ type: "message.deleted", protocol, message: dto });
+  return dto;
 }
 
 function toState(
@@ -1297,6 +1353,7 @@ export async function updateConversationResponse(
     ): Promise<{
       state: ConversationStateDTO;
       notifications: CommittedNotification[];
+      marker: repository.ConversationMessageRow | null;
     }> => {
       const locked = await lockRequestForWrite(trx, context.request_id);
       if (!locked) {
@@ -1315,7 +1372,7 @@ export async function updateConversationResponse(
       const previousLocked = reloaded.response_locked;
       // Idempotente: repetir o estado atual não grava marcador nem evento.
       if (previousLocked === !isUnlocked) {
-        return { state: toState(reloaded), notifications: [] };
+        return { state: toState(reloaded), notifications: [], marker: null };
       }
 
       await repository.updateConversationResponseState(trx, {
@@ -1326,7 +1383,7 @@ export async function updateConversationResponse(
 
       // Marcador de sistema na timeline, com o ator e o momento do evento. Ele
       // não emite conversation_message.create; a Auditoria registra o gate.
-      await repository.insertConversationMessage(trx, {
+      const marker = await repository.insertConversationMessage(trx, {
         conversationId: reloaded.conversation_id,
         authorUserId: actor.id,
         authorKind: "system",
@@ -1355,11 +1412,20 @@ export async function updateConversationResponse(
         unlocked: isUnlocked,
       });
 
-      return { state: toState(reloaded, !isUnlocked), notifications };
+      return { state: toState(reloaded, !isUnlocked), notifications, marker };
     },
   );
 
   publishCommittedNotifications(result.notifications);
+
+  if (result.marker) {
+    publishConversationEvent({
+      type: isUnlocked ? "response.unlocked" : "response.locked",
+      protocol: context.protocol,
+      state: result.state,
+      message: toMessage(result.marker, [], [], [], context.protocol),
+    });
+  }
 
   return { protocol: context.protocol, state: result.state };
 }
