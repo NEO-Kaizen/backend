@@ -1,0 +1,171 @@
+# Contrato HTTP proposto — Política de SLA (RF10)
+
+**Proposto, não implementado.** Este documento está fora de `src/docs/`
+deliberadamente: `scripts/check-openapi.mjs` compara as rotas reais do Express
+com a especificação, e documentar rotas inexistentes em `src/docs/` faria
+`npm run docs:openapi:check` falhar. Na implementação, este conteúdo migra para
+`src/docs/paths/`, `src/docs/schemas/`, `docs/openapi.json` e para a regra
+[`sla.md`](../rules/sla.md).
+
+Convenções herdadas do contrato atual: envelopes de erro
+`{ status, statusCode, message, code?, fields? }`, `code` em `snake_case`,
+`message` em português, datas ISO-8601, IDs de catálogo como inteiro e IDs de
+usuário como texto. Todas as rotas exigem sessão.
+
+## Rotas
+
+| Método | Rota                                        | Permissão           | Resultado                 |
+| ------ | ------------------------------------------- | ------------------- | ------------------------- |
+| `GET`  | `/sla-policy`                               | `sla_policy:read`   | Versão vigente            |
+| `GET`  | `/sla-policy/versions`                      | `sla_policy:read`   | Lista paginada de versões |
+| `GET`  | `/sla-policy/versions/{versionId}`          | `sla_policy:read`   | Detalhe de uma versão     |
+| `POST` | `/sla-policy/versions`                      | `sla_policy:manage` | Cria versão em `draft`    |
+| `POST` | `/sla-policy/versions/{versionId}/activate` | `sla_policy:manage` | Ativa a versão            |
+
+Não há `PATCH` nem `DELETE` de versão: versão é imutável (ADR 0014).
+
+## `GET /sla-policy`
+
+Resposta `200` com `SlaPolicyActiveResponse`: a versão vigente, incluindo
+`effectiveFrom` e `cutoverAt`. Se nenhuma versão estiver ativa, responder `404`
+com `code: "sla_policy_no_active_version"`. Erros `401` e `403` seguem o envelope
+padrão.
+
+## `GET /sla-policy/versions`
+
+Query: `page` (padrão 1), `pageSize` (padrão 20, máximo 100), opcional `state`
+(`draft`, `active`, `superseded`).
+
+Resposta `200`:
+
+```json
+{
+  "data": [
+    {
+      "versionId": 3,
+      "versionNumber": 3,
+      "state": "active",
+      "justification": "Ajuste da meta de triagem",
+      "createdBy": "usr_123",
+      "createdAt": "2026-12-05T10:00:00Z",
+      "activatedBy": "usr_123",
+      "activatedAt": "2026-12-05T12:00:00Z",
+      "effectiveFrom": "2026-12-06",
+      "cutoverAt": "2026-12-05T12:00:00Z"
+    }
+  ],
+  "page": 1,
+  "pageSize": 20,
+  "total": 3,
+  "totalPages": 1
+}
+```
+
+## `GET /sla-policy/versions/{versionId}`
+
+`versionId` é inteiro. Resposta `200` com `SlaPolicyVersion`. `404` com
+`sla_policy_version_not_found` quando o ID não existe.
+
+## `POST /sla-policy/versions`
+
+Cria uma versão em `draft` com o payload atômico completo. Todos os blocos são
+obrigatórios; uma versão parcial não é aceita.
+
+```json
+{
+  "justification": "Revisão trimestral das metas",
+  "stages": [
+    { "stageKey": "assignment", "slaEnabled": true },
+    { "stageKey": "triage", "slaEnabled": true },
+    { "stageKey": "mapping", "slaEnabled": true },
+    { "stageKey": "development", "slaEnabled": true },
+    { "stageKey": "homologation", "slaEnabled": true }
+  ],
+  "targets": [
+    {
+      "stageKey": "assignment",
+      "context": "assignment_triage",
+      "priorityId": 4,
+      "targetMinutes": 240
+    },
+    {
+      "stageKey": "assignment",
+      "context": "assignment_mapping",
+      "priorityId": 4,
+      "targetMinutes": 240
+    },
+    { "stageKey": "triage", "context": null, "priorityId": 4, "targetMinutes": 480 }
+  ],
+  "development": { "defaultHours": 40, "minHours": 4, "maxHours": 160 },
+  "calendar": {
+    "timezone": "America/Sao_Paulo",
+    "intervals": [
+      { "weekday": 1, "startTime": "09:00", "endTime": "12:00" },
+      { "weekday": 1, "startTime": "13:00", "endTime": "18:00" }
+    ],
+    "holidays": []
+  },
+  "alertRules": [
+    { "stageKey": "triage", "thresholdPercent": 70 },
+    { "stageKey": "triage", "thresholdPercent": 90 },
+    { "stageKey": "triage", "thresholdPercent": 100 }
+  ]
+}
+```
+
+Resposta `201` com `SlaPolicyVersion` (`state: "draft"`).
+
+Validações e códigos estáveis:
+
+| Situação                                           | Status | `code`                           |
+| -------------------------------------------------- | ------ | -------------------------------- |
+| Body inválido ou justificativa vazia               | 400    | `validation_error`               |
+| Metas incompletas para alguma prioridade           | 400    | `sla_target_incomplete`          |
+| Contexto informado em etapa que não é `assignment` | 400    | `sla_target_context_invalid`     |
+| `slaEnabled=false` com meta ativa                  | 409    | `sla_enabled_target_conflict`    |
+| Limites de desenvolvimento inconsistentes          | 400    | `sla_development_bounds_invalid` |
+| Limiar fora de 1–100 ou duplicado                  | 400    | `sla_threshold_invalid`          |
+| Etapa desconhecida                                 | 400    | `sla_stage_unknown`              |
+| Sem permissão                                      | 403    | envelope padrão                  |
+
+## `POST /sla-policy/versions/{versionId}/activate`
+
+Sem corpo. Ativa a versão, registra autor, momento, vigência e data de corte, e
+marca a versão anterior como `superseded`.
+
+Resposta `200` com `SlaPolicyVersion` (`state: "active"`). Erros:
+
+| Situação            | Status | `code`                              |
+| ------------------- | ------ | ----------------------------------- |
+| Versão inexistente  | 404    | `sla_policy_version_not_found`      |
+| Versão já ativa     | 409    | `sla_policy_version_already_active` |
+| Versão `superseded` | 409    | `sla_policy_version_immutable`      |
+| Sem permissão       | 403    | envelope padrão                     |
+
+## Schemas
+
+**`SlaPolicyVersion`**: `versionId`, `versionNumber`, `state`, `justification`,
+`createdBy`, `createdAt`, `activatedBy?`, `activatedAt?`, `effectiveFrom?`,
+`cutoverAt?`, `stages`, `targets`, `development`, `calendar`, `alertRules`.
+
+**`SlaStagePolicy`**: `stageKey` (enum das cinco etapas), `slaEnabled`.
+
+**`SlaTarget`**: `stageKey` (sem `development`), `context`
+(`assignment_triage` | `assignment_mapping` | `null`), `priorityId` (inteiro),
+`targetMinutes` (inteiro positivo).
+
+**`SlaDevelopmentParams`**: `defaultHours`, `minHours`, `maxHours`.
+
+**`SlaCalendar`**: `timezone`, `intervals` (`weekday` 1–7, `startTime`,
+`endTime`), `holidays` (`date`, `scope`, `scopeValue?`, `description`).
+
+**`SlaAlertRule`**: `stageKey`, `thresholdPercent` (1–100).
+
+**`SlaPolicyActiveResponse`**: `SlaPolicyVersion` com `state = "active"` e
+`effectiveFrom`, `cutoverAt` obrigatórios.
+
+## Fora do contrato
+
+Leitura por Solicitante, override de meta, pausa/retomada, escalonamento,
+consulta de ciclos e notificações de consumo: dependem do motor e não entram
+nesta proposta.

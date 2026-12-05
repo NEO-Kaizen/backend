@@ -1,0 +1,177 @@
+# Persistência da política de SLA (RF10) — proposta
+
+Modelo proposto para a implementação futura da RF10. **Nenhuma migration foi
+aplicada nesta etapa**: o documento registra o desenho acordado no
+[plano](../rf10-sla-policy.md) e nas [regras](../rules/sla.md).
+
+Convenções: tabelas e colunas em `snake_case`, DTOs em `camelCase`, tempos em
+`timestamptz`, datas puras em `date`, IDs de catálogo como inteiro e IDs de
+usuário como texto. Toda escrita é transacional e auditable na mesma transação,
+como em `system_settings`.
+
+## Visão geral
+
+Uma política global, versionada. A versão contém metas, habilitação de etapa,
+parâmetros de desenvolvimento e gatilhos; calendário e feriados são filhos da
+versão. Solicitações não são alteradas por este modelo: o vínculo entre
+solicitação e versão será introduzido quando o motor existir.
+
+| Tabela                   | Papel                                                           |
+| ------------------------ | --------------------------------------------------------------- |
+| `sla_policy_versions`    | Cabeçalho da versão, estado, ativação, vigência e data de corte |
+| `sla_stage_policies`     | `slaEnabled` por etapa da versão                                |
+| `sla_targets`            | Matriz de metas por etapa, contexto e prioridade                |
+| `sla_development_params` | Default, mínimo e máximo do prazo manual                        |
+| `sla_calendars`          | Fuso e dados gerais do calendário da versão                     |
+| `sla_calendar_intervals` | Intervalos de expediente por dia da semana                      |
+| `sla_holidays`           | Feriados com data concreta e escopo                             |
+| `sla_alert_rules`        | Limiares de _Gatilho de consumo_ por etapa                      |
+
+## `sla_policy_versions`
+
+```sql
+policy_version_id  serial          primary key
+version_number     integer         not null unique
+state              text            not null check (state in ('draft','active','superseded'))
+justification      text            not null
+created_by         text            not null
+created_at         timestamptz     not null default now()
+activated_by       text
+activated_at       timestamptz
+effective_from     date
+cutover_at         timestamptz
+```
+
+- `state = 'active'` exige `activated_by`, `activated_at`, `effective_from` e
+  `cutover_at` preenchidos.
+- Índice parcial `unique (state) where state = 'active'` garante uma única
+  versão vigente.
+- O conteúdo da versão é imutável; a transição `draft → active → superseded`
+  altera apenas `state` e os campos de ativação (ADR 0014).
+
+## `sla_stage_policies`
+
+```sql
+policy_version_id  integer  not null references sla_policy_versions(policy_version_id)
+stage_key          text     not null check (stage_key in
+                             ('assignment','triage','mapping','development','homologation'))
+sla_enabled        boolean  not null default true
+primary key (policy_version_id, stage_key)
+```
+
+- Uma linha por etapa em cada versão; o catálogo de etapas é fixo, não seed
+  administrável.
+
+## `sla_targets`
+
+```sql
+target_id          serial   primary key
+policy_version_id  integer  not null references sla_policy_versions(policy_version_id)
+stage_key          text     not null check (stage_key in
+                             ('assignment','triage','mapping','homologation'))
+context            text     null check (context in ('assignment_triage','assignment_mapping'))
+priority_id        integer  not null references priorities(priority_id)
+target_minutes     integer  not null check (target_minutes > 0)
+```
+
+- `context` é preenchido somente em `assignment` e distingue os dois destinos da
+  distribuição; nas demais etapas é `null`.
+- `unique` por `(policy_version_id, stage_key, coalesce(context, ''), priority_id)`.
+- `development` não tem linha: o prazo é manual, com limites em
+  `sla_development_params`.
+- A matriz completa exige uma linha para cada prioridade cadastrada; a validação
+  acontece na criação da versão.
+
+## `sla_development_params`
+
+```sql
+policy_version_id  integer  primary key references sla_policy_versions(policy_version_id)
+default_hours      integer  not null check (default_hours between 1 and 160)
+min_hours          integer  not null check (min_hours between 1 and 160)
+max_hours          integer  not null check (max_hours between 1 and 160)
+check (min_hours <= default_hours and default_hours <= max_hours)
+```
+
+Valores de fábrica: 40/4/160.
+
+## `sla_calendars` e `sla_calendar_intervals`
+
+```sql
+-- sla_calendars
+policy_version_id  integer  primary key references sla_policy_versions(policy_version_id)
+timezone           text     not null default 'America/Sao_Paulo'
+
+-- sla_calendar_intervals
+interval_id        serial   primary key
+calendar_version_id integer not null references sla_calendars(policy_version_id)
+weekday            smallint not null check (weekday between 1 and 7)
+start_time         time     not null
+end_time           time     not null
+check (start_time < end_time)
+unique (calendar_version_id, weekday, start_time)
+```
+
+- O intervalo de almoço é a ausência de intervalo entre 12h e 13h: não há coluna
+  de pausa, porque o consumo é a soma dos intervalos, não um bloco corrido.
+- Grade de fábrica: segunda a sexta (`1` a `5`), `09:00–12:00` e `13:00–18:00`.
+
+## `sla_holidays`
+
+```sql
+holiday_id          serial   primary key
+calendar_version_id integer  not null references sla_calendars(policy_version_id)
+holiday_date        date     not null
+scope               text     not null check (scope in ('national','state','municipal'))
+scope_value         text     null
+description         text     not null
+created_by          text     not null
+created_at          timestamptz not null default now()
+unique (calendar_version_id, holiday_date, scope, coalesce(scope_value, ''))
+```
+
+- Data concreta, sem recorrência automática (ADR 0015). `scope_value`
+  identifica estado ou município quando aplicável; é `null` para feriado
+  nacional.
+- Seed de fábrica: nenhum feriado cadastrado.
+
+## `sla_alert_rules`
+
+```sql
+alert_rule_id      serial   primary key
+policy_version_id  integer  not null references sla_policy_versions(policy_version_id)
+stage_key          text     not null check (stage_key in
+                           ('assignment','triage','mapping','development','homologation'))
+threshold_percent  integer  not null check (threshold_percent between 1 and 100)
+unique (policy_version_id, stage_key, threshold_percent)
+```
+
+- Defaults de fábrica: 70, 90 e 100 para cada etapa.
+- A tabela guarda a configuração do gatilho, não o disparo (ADR 0016).
+
+## Auditoria
+
+Estender o CHECK `chk_audit_history_entity_type` com `sla_policy`,
+`sla_calendar`, `sla_holiday` e `sla_alert_rule`, e registrar as ações no
+catálogo tipado de auditoria (`sla_policy.create`, `sla_policy.activate`,
+`sla_calendar.update`, `sla_holiday.create`, `sla_holiday.remove`,
+`sla_alert_rule.update`). Cada registro guarda `previous_value` e `new_value` em
+JSON canônico, autor e momento da transação.
+
+## Fora do modelo nesta proposta
+
+- `sla_cycles`, `sla_clocks`, `sla_pauses`, `sla_waits`, `sla_alerts_sent` e
+  `status_transitions`: pertencem ao motor.
+- Coluna de versão em `requests`: o vínculo solicitação ↔ versão será definido
+  com o motor; o planejamento registra apenas a regra de grandfathering.
+- `slaMode`, `nextStageId`, `isTerminal` e `isCore` em Status: semântica do
+  motor e do catálogo de Status, não da política.
+- Múltiplas políticas ou coluna `is_default`: decisão rejeitada no ADR 0014.
+
+## Migrations planejadas (não aplicadas)
+
+1. `YYYYMMDDHHMMSS_create_sla_policy_schema.js` — tabelas acima, constraints e
+   índice parcial de versão ativa; `up` e `down` reversíveis.
+2. `YYYYMMDDHHMMSS_extend_audit_history_sla_entities.js` — amplia o CHECK de
+   `entity_type`.
+3. `YYYYMMDDHHMMSS_seed_default_sla_policy.js` — versão 1 com defaults de
+   metas, etapas, calendário e gatilhos; idempotente, sem feriados.
