@@ -125,8 +125,9 @@ As chaves e a matriz estão em [`../rbac.md`](../rbac.md). Em resumo:
   público, e deixam de contar no limite global. Os bytes permanecem no
   armazenamento privado e só são acessíveis pela Auditoria, com `audit:read`.
 - O acompanhamento público lista e baixa os anexos originais da solicitação e os
-  anexos de Pendências; os anexos da Conversa ficam na Conversa. O `#` lista
-  todos, com o rótulo da origem.
+  anexos de Pendências; os anexos da Conversa ficam na Conversa. O `#` lista os
+  anexos da solicitação e de Pendências, e não os da Conversa; o chip mostra o
+  nome do arquivo, sem rótulo de origem.
 - O upload da Mensagem é `multipart/form-data` com `content` e até 5
   `attachments`; a Mensagem pode ser só texto, só anexo ou ambos. `content`
   vazio com anexos equivale a omitir o texto. Na edição, o `PATCH` aceita
