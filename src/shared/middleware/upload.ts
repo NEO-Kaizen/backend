@@ -3,9 +3,12 @@ import multer, { MulterError } from "multer";
 import path from "node:path";
 import {
   CONVERSATION_ATTACHMENT_FORMATS_MESSAGE,
+  IMAGE_ATTACHMENT_MIME_TYPES,
   isConversationAttachmentAllowed,
   MAX_CONVERSATION_ATTACHMENTS_PER_MESSAGE,
   MAX_CONVERSATION_IMAGE_BYTES,
+  MAX_CONVERSATION_MESSAGE_BYTES,
+  maxBytesForConversationMime,
 } from "../attachments/attachmentRules.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 
@@ -78,37 +81,94 @@ export function uploadFields(req: Request, res: Response, next: NextFunction): v
   });
 }
 
-const conversationUpload = multer({
-  storage: multer.memoryStorage(),
-  limits: {
-    fileSize: MAX_CONVERSATION_IMAGE_BYTES,
-    files: MAX_CONVERSATION_ATTACHMENTS_PER_MESSAGE,
-    fieldSize: 16 * 1024,
-  },
-  fileFilter: (_req, file, cb) => {
-    if (!isConversationAttachmentAllowed(file)) {
-      cb(
-        new AppError(
-          `Formato de arquivo não permitido. ${CONVERSATION_ATTACHMENT_FORMATS_MESSAGE}`,
-          400,
-        ),
-      );
-      return;
-    }
-    cb(null, true);
-  },
-});
+const MAX_CONVERSATION_TEXT_FIELD_BYTES = 16 * 1024;
 
-const conversationMulterFields = conversationUpload.fields([
-  { name: "content", maxCount: 1 },
-  { name: "removeAttachmentIds", maxCount: 1 },
-  { name: "attachments", maxCount: MAX_CONVERSATION_ATTACHMENTS_PER_MESSAGE },
-]);
+/**
+ * Storage de memória com teto acumulado por requisição. O `memoryStorage` do
+ * multer guardaria até 30MB × 5 (~150MB) antes do service recusar o total de
+ * 50MB; aqui o stream é interrompido ao ultrapassar o limite do tipo ou o
+ * total da Mensagem.
+ */
+function createConversationStorage(): multer.StorageEngine {
+  let totalBytes = 0;
 
-const CONVERSATION_MULTIPART_ERROR_MESSAGES: Record<string, string> = {
-  LIMIT_FILE_SIZE: "Cada anexo deve ter no máximo 30MB.",
-  LIMIT_FILE_COUNT: `Uma Mensagem aceita no máximo ${MAX_CONVERSATION_ATTACHMENTS_PER_MESSAGE} anexos.`,
-  LIMIT_UNEXPECTED_FILE: "Parte de arquivo inesperada na requisição.",
+  return {
+    _handleFile(_req, file, callback): void {
+      const chunks: Buffer[] = [];
+      let fileBytes = 0;
+      let finished = false;
+
+      const fail = (message: string, code: string): void => {
+        if (finished) return;
+        finished = true;
+        chunks.length = 0;
+        callback(new AppError(message, 400, code));
+        file.stream.resume();
+      };
+
+      file.stream.on("data", (chunk: Buffer | string) => {
+        if (finished) return;
+
+        const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        fileBytes += buffer.length;
+        totalBytes += buffer.length;
+
+        if (fileBytes > maxBytesForConversationMime(file.mimetype)) {
+          fail(
+            IMAGE_ATTACHMENT_MIME_TYPES.has(file.mimetype)
+              ? "Cada imagem deve ter no máximo 30MB."
+              : "Cada documento deve ter no máximo 10MB.",
+            "attachment_too_large",
+          );
+          return;
+        }
+
+        if (totalBytes > MAX_CONVERSATION_MESSAGE_BYTES) {
+          fail(
+            "O total de anexos de uma Mensagem deve ser de no máximo 50MB.",
+            "attachment_message_size_limit",
+          );
+          return;
+        }
+
+        chunks.push(buffer);
+      });
+
+      file.stream.on("end", () => {
+        if (finished) return;
+        finished = true;
+
+        if (fileBytes === 0) {
+          callback(new AppError("O arquivo enviado está vazio.", 400, "attachment_empty"));
+          return;
+        }
+
+        callback(undefined, { buffer: Buffer.concat(chunks, fileBytes), size: fileBytes });
+      });
+
+      file.stream.on("error", (error) => {
+        if (finished) return;
+        finished = true;
+        callback(error);
+      });
+    },
+
+    _removeFile(_req, _file, callback): void {
+      callback(null);
+    },
+  };
+}
+
+const CONVERSATION_MULTIPART_ERROR_MESSAGES: Record<string, { message: string; code: string }> = {
+  LIMIT_FILE_SIZE: { message: "Cada anexo deve ter no máximo 30MB.", code: "attachment_too_large" },
+  LIMIT_FILE_COUNT: {
+    message: `Uma Mensagem aceita no máximo ${MAX_CONVERSATION_ATTACHMENTS_PER_MESSAGE} anexos.`,
+    code: "attachment_count_limit",
+  },
+  LIMIT_UNEXPECTED_FILE: {
+    message: "Parte de arquivo inesperada na requisição.",
+    code: "attachment_unexpected_field",
+  },
 };
 
 /**
@@ -121,17 +181,46 @@ export function uploadConversationFiles(req: Request, res: Response, next: NextF
     return;
   }
 
-  conversationMulterFields(req, res, (err) => {
+  const upload = multer({
+    storage: createConversationStorage(),
+    limits: {
+      fileSize: MAX_CONVERSATION_IMAGE_BYTES,
+      files: MAX_CONVERSATION_ATTACHMENTS_PER_MESSAGE,
+      fieldSize: MAX_CONVERSATION_TEXT_FIELD_BYTES,
+    },
+    fileFilter: (_req, file, cb) => {
+      if (!isConversationAttachmentAllowed(file)) {
+        cb(
+          new AppError(
+            `Formato de arquivo não permitido. ${CONVERSATION_ATTACHMENT_FORMATS_MESSAGE}`,
+            400,
+            "attachment_format_not_allowed",
+          ),
+        );
+        return;
+      }
+      cb(null, true);
+    },
+  });
+
+  const fields = upload.fields([
+    { name: "content", maxCount: 1 },
+    { name: "removeAttachmentIds", maxCount: 1 },
+    { name: "attachments", maxCount: MAX_CONVERSATION_ATTACHMENTS_PER_MESSAGE },
+  ]);
+
+  fields(req, res, (err) => {
     if (!err) {
       next();
       return;
     }
     if (err instanceof MulterError) {
+      const mapped = CONVERSATION_MULTIPART_ERROR_MESSAGES[err.code];
       next(
         new AppError(
-          CONVERSATION_MULTIPART_ERROR_MESSAGES[err.code] ??
-            "Erro ao processar o upload dos anexos.",
+          mapped?.message ?? "Erro ao processar o upload dos anexos.",
           400,
+          mapped?.code ?? "attachment_upload_failed",
         ),
       );
       return;
