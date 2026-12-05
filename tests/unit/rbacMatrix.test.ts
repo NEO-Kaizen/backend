@@ -64,4 +64,13 @@ describe("matriz de perfis base — composição", () => {
     expect(grantOf("Administrador", "conversation:write")?.custody).toBe("all");
     expect(grantOf("Admin Root", "conversation:write")?.custody).toBe("all");
   });
+
+  it("todo perfil base responde na própria Conversa pela posse de conversation:reply", () => {
+    for (const name of ["Solicitante", "Analista", "Visualizador", "Administrador", "Admin Root"]) {
+      expect(grantOf(name, "conversation:reply")).toEqual({
+        key: "conversation:reply",
+        custody: "own",
+      });
+    }
+  });
 });

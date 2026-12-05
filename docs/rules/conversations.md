@@ -94,8 +94,11 @@ As chaves e a matriz estão em [`../rbac.md`](../rbac.md). Em resumo:
 - Não existe Mensagem interna na Conversa; comunicação só do time continua na
   Nota interna.
 - A Conversa mostra apenas marcadores de sistema da própria Conversa (liberação,
-  bloqueio, edição, exclusão). Mudanças de Status, Pendências e Agendamentos
-  continuam nas suas seções próprias.
+  bloqueio, edição, exclusão). O marcador de liberação/bloqueio é um item do
+  histórico com `author.kind = system`, o ator em `author` e o momento em
+  `createdAt`; ele entra na paginação normal e não é editável, excluível nem
+  moderável. Mudanças de Status, Pendências e Agendamentos continuam nas suas
+  seções próprias.
 
 ## Anexos
 
@@ -181,10 +184,12 @@ para a decisão de transporte.
 
 ## Métricas e auditoria
 
-- Liberação, bloqueio e Mensagens contam como interação para o RF01 (“tempo sem
-  movimentação”).
-- Não alteram o RF13 (“tempo por status”), o SLA nem a “Última atualização”
-  pública do acompanhamento; a Conversa tem timestamps próprios.
+- Não existe projeção própria de “tempo sem movimentação” (RF01) neste
+  repositório: não há coluna nem cálculo dedicado. A trilha de auditoria —
+  Mensagem, liberação e bloqueio — é a fonte de interação consumida pelo RF01.
+- Mensagens, liberação e bloqueio não alteram o RF13 (“tempo por status”), o SLA
+  nem `last_external_update_at`/a “Última atualização” pública do acompanhamento;
+  a Conversa tem timestamps próprios.
 - A Conversa é auditada: criação, edição, exclusão/moderação de Mensagem e
   liberação/bloqueio geram evento em `audit_history` na mesma transação, com
   snapshot do texto, dos anexos e das Referências. O original de uma Mensagem

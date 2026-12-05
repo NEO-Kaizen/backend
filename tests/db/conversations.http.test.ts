@@ -115,6 +115,16 @@ function messagesPath(fixture: Fixture): string {
   return `${conversationPath(fixture)}/messages`;
 }
 
+function responsePath(fixture: Fixture): string {
+  return `${conversationPath(fixture)}/response`;
+}
+
+function requestFieldsSnapshot(protocol: string) {
+  return testDb("requests")
+    .where({ protocol })
+    .first("status_id", "last_public_status_id", "last_external_update_at", "updated_at");
+}
+
 async function assignTriage(fixture: Fixture): Promise<void> {
   await testDb("requests")
     .where({ protocol: fixture.protocol })
@@ -164,7 +174,8 @@ describe("Conversa — núcleo (Postgres real)", () => {
     });
 
     expectErrorEnvelope(await client.post(messagesPath(fixture), { content: "Olá" }), {
-      statusCode: 403,
+      statusCode: 409,
+      message: /aguarda a designação do Responsável/,
     });
     await expect(testDb("conversation_messages")).resolves.toHaveLength(0);
   });
@@ -310,11 +321,14 @@ describe("Conversa — núcleo (Postgres real)", () => {
     expectErrorEnvelope(await other.post(messagesPath(fixture), { content: "Intruso" }), {
       statusCode: 404,
     });
+    expectErrorEnvelope(await other.patch(responsePath(fixture), { unlocked: true }), {
+      statusCode: 404,
+    });
 
     expect((await visualizador.get(conversationPath(fixture))).status).toBe(200);
     expectErrorEnvelope(
       await visualizador.post(messagesPath(fixture), { content: "Leitura apenas" }),
-      { statusCode: 403 },
+      { statusCode: 404 },
     );
   });
 
@@ -429,5 +443,391 @@ describe("Conversa — núcleo (Postgres real)", () => {
     expectErrorEnvelope(await anonymous.post(messagesPath(fixture), { content: "Olá" }), {
       statusCode: 401,
     });
+  });
+});
+
+describe("Conversa — gate de resposta (Postgres real)", () => {
+  it("o Solicitante não envia com a resposta bloqueada", async () => {
+    await assignTriage(fixture);
+    const client = await login(fixture.requester.email);
+
+    const blocked = await client.post(messagesPath(fixture), { content: "Posso responder?" });
+    expectErrorEnvelope(blocked, {
+      statusCode: 409,
+      message: /bloqueada/,
+    });
+    expect(blocked.body).toMatchObject({ code: "conversation_response_locked" });
+    await expect(testDb("conversation_messages")).resolves.toHaveLength(0);
+  });
+
+  it("o Responsável libera, o Solicitante envia e o bloqueio volta a recusar", async () => {
+    await assignTriage(fixture);
+    const triage = await login(fixture.triage.email);
+    const requester = await login(fixture.requester.email);
+
+    const unlock = await triage.patch(responsePath(fixture), { unlocked: true });
+    expect(unlock.status).toBe(200);
+    expect(unlock.body).toMatchObject({
+      protocol: fixture.protocol,
+      state: { responseLocked: false, awaitingResponsible: false, isTerminal: false },
+    });
+
+    const created = await requester.post(messagesPath(fixture), {
+      content: "Resposta do Solicitante",
+    });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({
+      content: "Resposta do Solicitante",
+      author: { id: String(fixture.requester.user_id), kind: "requester" },
+    });
+
+    const createAudit = await testDb("audit_history")
+      .where({ action_type: "conversation_message.create" })
+      .first();
+    expect(createAudit).toMatchObject({
+      user_id: fixture.requester.user_id,
+      change_origin: "requester",
+    });
+
+    const lock = await triage.patch(responsePath(fixture), { unlocked: false });
+    expect(lock.status).toBe(200);
+    expect(lock.body).toMatchObject({ state: { responseLocked: true } });
+
+    expectErrorEnvelope(await requester.post(messagesPath(fixture), { content: "De novo" }), {
+      statusCode: 409,
+      message: /bloqueada/,
+    });
+
+    // Liberar de novo volta a permitir o envio; o gate é reavaliado na operação.
+    expect((await triage.patch(responsePath(fixture), { unlocked: true })).status).toBe(200);
+    expect((await requester.post(messagesPath(fixture), { content: "Liberado" })).status).toBe(201);
+
+    const history = await requester.get(conversationPath(fixture));
+    expect(history.body).toMatchObject({ state: { responseLocked: false } });
+    const items = (history.body as { items: Array<{ content: string; author: { kind: string } }> })
+      .items;
+    expect(
+      items.filter((item) => item.author.kind !== "system").map((item) => item.content),
+    ).toEqual(["Resposta do Solicitante", "Liberado"]);
+    expect(
+      items.filter((item) => item.author.kind === "system").map((item) => item.content),
+    ).toEqual(["Resposta liberada", "Resposta bloqueada", "Resposta liberada"]);
+  });
+
+  it("deixa marcador de sistema com autor e momento no histórico do Solicitante", async () => {
+    await assignTriage(fixture);
+    const triage = await login(fixture.triage.email);
+    const requester = await login(fixture.requester.email);
+
+    expect((await triage.patch(responsePath(fixture), { unlocked: true })).status).toBe(200);
+    const afterUnlock = await requester.get(conversationPath(fixture));
+    const unlockItems = (
+      afterUnlock.body as {
+        items: Array<{
+          id: string;
+          content: string;
+          createdAt: string;
+          author: { id: string; name: string; avatarUrl: string | null; kind: string };
+        }>;
+      }
+    ).items;
+
+    expect(unlockItems).toHaveLength(1);
+    expect(unlockItems[0]).toMatchObject({
+      content: "Resposta liberada",
+      author: {
+        id: String(fixture.triage.user_id),
+        name: fixture.triage.full_name,
+        avatarUrl: null,
+        kind: "system",
+      },
+    });
+    expect(unlockItems[0]?.createdAt).toMatch(/Z$/);
+
+    // No-op é idempotente: repetir o estado atual não grava marcador nem evento.
+    expect((await triage.patch(responsePath(fixture), { unlocked: true })).status).toBe(200);
+    expect(
+      await testDb("audit_history").where({ action_type: "conversation.unlock" }),
+    ).toHaveLength(1);
+    expect(await testDb("conversation_messages").where({ author_kind: "system" })).toHaveLength(1);
+
+    const message = await requester.post(messagesPath(fixture), {
+      content: "Mensagem do Solicitante",
+    });
+    expect(message.status).toBe(201);
+    expect((await triage.patch(responsePath(fixture), { unlocked: false })).status).toBe(200);
+
+    const afterLock = await requester.get(conversationPath(fixture));
+    const items = (
+      afterLock.body as {
+        items: Array<{ id: string; content: string; createdAt: string; author: { kind: string } }>;
+      }
+    ).items;
+    expect(items.map((item) => item.content)).toEqual([
+      "Resposta liberada",
+      "Mensagem do Solicitante",
+      "Resposta bloqueada",
+    ]);
+    expect(items.map((item) => item.author.kind)).toEqual(["system", "requester", "system"]);
+    expect(Number(items[0]?.id)).toBeLessThan(Number(items[1]?.id));
+    expect(Number(items[1]?.id)).toBeLessThan(Number(items[2]?.id));
+    expect(items[2]).toMatchObject({
+      content: "Resposta bloqueada",
+      author: { id: String(fixture.triage.user_id), kind: "system" },
+    });
+    expect(items[2]?.createdAt).toMatch(/Z$/);
+  });
+
+  it("antes da designação o Solicitante e o Administrador não liberam nem enviam", async () => {
+    const requester = await login(fixture.requester.email);
+    const admin = await login(fixture.admin.email);
+
+    // O Admin tem conversation:write, mas não há Responsável para controlar.
+    expectErrorEnvelope(await admin.patch(responsePath(fixture), { unlocked: true }), {
+      statusCode: 409,
+      message: /aguarda a designação do Responsável/,
+    });
+    expectErrorEnvelope(await requester.patch(responsePath(fixture), { unlocked: true }), {
+      statusCode: 403,
+    });
+    expectErrorEnvelope(await requester.post(messagesPath(fixture), { content: "Olá" }), {
+      statusCode: 409,
+      message: /aguarda a designação do Responsável/,
+    });
+
+    const stored = await testDb("request_conversations")
+      .where({ request_id: fixture.requestId })
+      .first("response_locked");
+    expect(stored).toMatchObject({ response_locked: true });
+  });
+
+  it("valida o payload de liberação/bloqueio", async () => {
+    await assignTriage(fixture);
+    const triage = await login(fixture.triage.email);
+
+    expectErrorEnvelope(await triage.patch(responsePath(fixture), {}), { statusCode: 400 });
+    expectErrorEnvelope(await triage.patch(responsePath(fixture), { unlocked: "true" }), {
+      statusCode: 400,
+    });
+    expectErrorEnvelope(await triage.patch(responsePath(fixture), { unlocked: true, extra: 1 }), {
+      statusCode: 400,
+    });
+  });
+
+  it("faz rollback da liberação quando a auditoria falha", async () => {
+    await assignTriage(fixture);
+    const triage = await login(fixture.triage.email);
+
+    await failAuditWrites();
+    try {
+      expectErrorEnvelope(await triage.patch(responsePath(fixture), { unlocked: true }), {
+        statusCode: 500,
+      });
+      const stored = await testDb("request_conversations")
+        .where({ request_id: fixture.requestId })
+        .first("response_locked");
+      expect(stored).toMatchObject({ response_locked: true });
+      expect(await testDb("conversation_messages").where({ author_kind: "system" })).toHaveLength(
+        0,
+      );
+    } finally {
+      await restoreAuditWrites();
+    }
+  });
+
+  it("o Administrador libera e envia com override, deixando auditoria de admin", async () => {
+    await assignTriage(fixture);
+    const admin = await login(fixture.admin.email);
+
+    const unlock = await admin.patch(responsePath(fixture), { unlocked: true });
+    expect(unlock.status).toBe(200);
+
+    const audit = await testDb("audit_history")
+      .where({ action_type: "conversation.unlock" })
+      .first();
+    expect(audit).toMatchObject({
+      entity_type: "conversation",
+      user_id: fixture.admin.user_id,
+      change_origin: "admin",
+    });
+    expect(audit.occurred_at).toBeInstanceOf(Date);
+
+    // Com a resposta bloqueada de novo, o Admin continua enviando pelo write `all`.
+    await admin.patch(responsePath(fixture), { unlocked: false });
+    expect((await admin.post(messagesPath(fixture), { content: "Override" })).status).toBe(201);
+  });
+
+  it("Visualizador lê, mas não libera nem envia", async () => {
+    await assignTriage(fixture);
+    const visualizador = await login(fixture.visualizador.email);
+
+    expect((await visualizador.get(conversationPath(fixture))).status).toBe(200);
+    expectErrorEnvelope(await visualizador.patch(responsePath(fixture), { unlocked: true }), {
+      statusCode: 403,
+    });
+    expectErrorEnvelope(await visualizador.post(messagesPath(fixture), { content: "Leitura" }), {
+      statusCode: 404,
+    });
+  });
+
+  it("status terminal recusa liberar, bloquear e enviar", async () => {
+    await assignTriage(fixture);
+    await updateRequestStatusForTest(fixture.protocol, STATUS_IDS.completed, {
+      userId: fixture.admin.user_id,
+    });
+    const triage = await login(fixture.triage.email);
+    const requester = await login(fixture.requester.email);
+
+    expectErrorEnvelope(await triage.patch(responsePath(fixture), { unlocked: true }), {
+      statusCode: 409,
+      message: /somente leitura/,
+    });
+    expectErrorEnvelope(await requester.post(messagesPath(fixture), { content: "Olá" }), {
+      statusCode: 409,
+      message: /somente leitura/,
+    });
+
+    const stored = await testDb("request_conversations")
+      .where({ request_id: fixture.requestId })
+      .first("response_locked");
+    expect(stored).toMatchObject({ response_locked: true });
+  });
+
+  it("reatribuição preserva o estado e o novo Responsável assume o controle", async () => {
+    await assignTriage(fixture);
+    const triage = await login(fixture.triage.email);
+    const requester = await login(fixture.requester.email);
+
+    expect((await triage.patch(responsePath(fixture), { unlocked: true })).status).toBe(200);
+
+    await testDb("requests")
+      .where({ protocol: fixture.protocol })
+      .update({ professional_id: fixture.mappingProfessionalId });
+
+    const state = await requester.get(conversationPath(fixture));
+    expect(state.body).toMatchObject({ state: { responseLocked: false } });
+    expect(
+      (await requester.post(messagesPath(fixture), { content: "Após reatribuir" })).status,
+    ).toBe(201);
+
+    const newResponsible = await login(fixture.mapping.email);
+    expect((await newResponsible.patch(responsePath(fixture), { unlocked: false })).status).toBe(
+      200,
+    );
+    const audit = await testDb("audit_history").where({ action_type: "conversation.lock" }).first();
+    expect(audit).toMatchObject({
+      entity_type: "conversation",
+      user_id: fixture.mapping.user_id,
+    });
+  });
+
+  it("a fase de mapeamento preserva o estado e o mapeamento controla", async () => {
+    await assignTriage(fixture);
+    const triage = await login(fixture.triage.email);
+    const requester = await login(fixture.requester.email);
+
+    expect((await triage.patch(responsePath(fixture), { unlocked: true })).status).toBe(200);
+    await updateRequestStatusForTest(fixture.protocol, STATUS_IDS.inMapping, {
+      userId: fixture.admin.user_id,
+    });
+    await assignMapping(fixture);
+
+    const state = await requester.get(conversationPath(fixture));
+    expect(state.body).toMatchObject({ state: { responseLocked: false } });
+    expect(
+      (await requester.post(messagesPath(fixture), { content: "Na fase de mapeamento" })).status,
+    ).toBe(201);
+
+    const mapping = await login(fixture.mapping.email);
+    expect((await mapping.patch(responsePath(fixture), { unlocked: false })).status).toBe(200);
+    expectErrorEnvelope(await requester.post(messagesPath(fixture), { content: "Bloqueado" }), {
+      statusCode: 409,
+    });
+  });
+
+  it("reabertura restaura o estado anterior", async () => {
+    await assignTriage(fixture);
+    const triage = await login(fixture.triage.email);
+    const requester = await login(fixture.requester.email);
+
+    expect((await triage.patch(responsePath(fixture), { unlocked: true })).status).toBe(200);
+    await updateRequestStatusForTest(fixture.protocol, STATUS_IDS.completed, {
+      userId: fixture.admin.user_id,
+    });
+    const closure = await testDb("requests")
+      .where({ protocol: fixture.protocol })
+      .first("closure_ref");
+    if (typeof closure?.closure_ref !== "string") throw new Error("Fixture sem encerramento.");
+
+    const reopened = await requester.post(`/requests/${fixture.protocol}/reopen`, {
+      justification: "Reavaliar com a Conversa liberada.",
+      closureRef: closure.closure_ref,
+    });
+    expect(reopened.status).toBe(200);
+
+    // A reabertura limpa a designação, mas preserva o gate anterior; com um
+    // novo Responsável, o envio liberado volta a funcionar.
+    const state = await requester.get(conversationPath(fixture));
+    expect(state.body).toMatchObject({
+      state: { responseLocked: false, isTerminal: false },
+    });
+    expect(
+      (state.body as { state: { awaitingResponsible: boolean } }).state.awaitingResponsible,
+    ).toBe(true);
+    await assignTriage(fixture);
+    expect((await requester.post(messagesPath(fixture), { content: "Reaberta" })).status).toBe(201);
+  });
+
+  it("Mensagem, liberação e bloqueio não alteram Status, SLA nem a Última atualização pública", async () => {
+    await assignTriage(fixture);
+    const triage = await login(fixture.triage.email);
+    const requester = await login(fixture.requester.email);
+
+    const before = await requestFieldsSnapshot(fixture.protocol);
+    if (!before) throw new Error("Solicitação de teste ausente.");
+
+    expect((await triage.post(messagesPath(fixture), { content: "Mensagem" })).status).toBe(201);
+    expect((await triage.patch(responsePath(fixture), { unlocked: true })).status).toBe(200);
+    expect((await requester.post(messagesPath(fixture), { content: "Resposta" })).status).toBe(201);
+    expect((await triage.patch(responsePath(fixture), { unlocked: false })).status).toBe(200);
+
+    const after = await requestFieldsSnapshot(fixture.protocol);
+    expect(after).toMatchObject({
+      status_id: before.status_id,
+      last_public_status_id: before.last_public_status_id,
+    });
+    expect(new Date(after?.last_external_update_at as Date).getTime()).toBe(
+      new Date(before.last_external_update_at as Date).getTime(),
+    );
+    expect(new Date(after?.updated_at as Date).getTime()).toBe(
+      new Date(before.updated_at as Date).getTime(),
+    );
+
+    // RF01 não tem projeção própria de “tempo sem movimentação” neste
+    // repositório: a trilha de auditoria (Mensagem, liberação e bloqueio) é a
+    // fonte de interação consumida pelo RF01. A solicitação permanece intocada.
+    const actions = await testDb("audit_history")
+      .whereIn("action_type", [
+        "conversation_message.create",
+        "conversation.unlock",
+        "conversation.lock",
+      ])
+      .orderBy("audit_id", "asc")
+      .pluck("action_type");
+    expect(actions).toEqual([
+      "conversation_message.create",
+      "conversation.unlock",
+      "conversation_message.create",
+      "conversation.lock",
+    ]);
+
+    const unlock = await testDb("audit_history")
+      .where({ action_type: "conversation.unlock" })
+      .first();
+    const lock = await testDb("audit_history").where({ action_type: "conversation.lock" }).first();
+    expect(JSON.parse(unlock.previous_value)).toEqual({ responseLocked: true });
+    expect(JSON.parse(unlock.new_value)).toEqual({ responseLocked: false });
+    expect(JSON.parse(lock.previous_value)).toEqual({ responseLocked: false });
+    expect(JSON.parse(lock.new_value)).toEqual({ responseLocked: true });
   });
 });

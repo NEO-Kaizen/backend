@@ -1,4 +1,4 @@
-export type ConversationAuthorKind = "responsible" | "requester";
+export type ConversationAuthorKind = "responsible" | "requester" | "system";
 
 /** Autor exibido ao Solicitante: identidade mínima, sem e-mail ou Perfil. */
 export interface ConversationAuthorDTO {
@@ -29,4 +29,10 @@ export interface ConversationResponseDTO {
   state: ConversationStateDTO;
   items: ConversationMessageDTO[];
   nextCursor: string | null;
+}
+
+/** Confirmação da liberação/bloqueio com o estado vigente. */
+export interface ConversationStateResponseDTO {
+  protocol: string;
+  state: ConversationStateDTO;
 }

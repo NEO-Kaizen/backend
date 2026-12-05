@@ -578,6 +578,10 @@ ausência da Conversa é uma inconsistência, não um estado válido.
 | `updated_at`                   | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP` | Última alteração do cabeçalho     |
 
 - UK `uk_request_conversations_request` (`request_id`) garante a relação 1:1.
+- `response_unlocked_at` e `response_unlocked_by_user_id` guardam a última
+  liberação; o bloqueio muda apenas `response_locked` e preserva esses campos.
+- Cada liberação/bloqueio grava `conversation.unlock`/`conversation.lock` na
+  mesma transação, com ator, momento e estado anterior/novo (ADR 0011).
 - `ON DELETE CASCADE` acompanha a remoção da solicitação (as Mensagens também
   caem), sem apagar a Auditoria, que guarda o evento e o snapshot.
 
@@ -588,13 +592,19 @@ ausência da Conversa é uma inconsistência, não um estado válido.
 | `message_id`      | BIGSERIAL   | Sim         | PK                                   | Identificador     |
 | `conversation_id` | BIGINT      | Sim         | FK `request_conversations` (CASCADE) | Conversa          |
 | `author_user_id`  | INTEGER     | Sim         | FK `users` (RESTRICT)                | Autor da Mensagem |
+| `author_kind`     | ENUM        | Sim         | `responsible`/`requester`/`system`   | Lado do autor     |
 | `content`         | TEXT        | Sim         | CHECK 1..2000 (após `btrim`)         | Texto simples     |
 | `created_at`      | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`          | Criação           |
 
+- `author_kind = 'system'` identifica o marcador de liberação/bloqueio da
+  resposta: `content` é “Resposta liberada”/“Resposta bloqueada”,
+  `author_user_id` é o ator e `created_at` é o momento. O marcador entra na
+  timeline paginada e não emite `conversation_message.create`; o evento do gate
+  fica em `conversation.unlock`/`conversation.lock`.
 - `idx_conversation_messages_history` (`conversation_id`, `message_id`) atende a
   paginação por cursor.
 - A edição/exclusão lógica e os anexos entram nas issues #248 e #249; esta
-  migration entrega apenas o núcleo de texto do #246.
+  migration entrega o núcleo de texto do #246 e os marcadores de sistema do #247.
 
 ## Protocolo
 
