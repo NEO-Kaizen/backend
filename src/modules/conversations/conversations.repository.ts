@@ -37,6 +37,8 @@ export interface ConversationMessageRow {
   author_name: string;
   author_avatar_url: string | null;
   author_kind: ConversationAuthorKind;
+  /** A janela do autor é avaliada no relógio do banco, na própria consulta. */
+  edit_window_open: boolean;
 }
 
 type ConversationDbSource = Knex | Knex.Transaction;
@@ -97,6 +99,17 @@ const MESSAGE_COLUMNS = {
 } as const;
 
 /**
+ * A janela de 15 minutos é comparada no PostgreSQL para não depender do relógio
+ * da aplicação: `created_at` e `now()` vêm da mesma fonte.
+ */
+function messageColumns(source: ConversationDbSource) {
+  return {
+    ...MESSAGE_COLUMNS,
+    edit_window_open: source.raw("message.created_at > now() - interval '15 minutes'"),
+  };
+}
+
+/**
  * Página de Mensagens anteriores ao cursor (ou a mais recente), do mais novo
  * para o mais antigo. Busca `limit + 1` para saber se há página seguinte.
  */
@@ -110,7 +123,7 @@ export async function listConversationMessages(
     .where("message.conversation_id", conversationId)
     .orderBy("message.message_id", "desc")
     .limit(limit + 1)
-    .select(MESSAGE_COLUMNS);
+    .select(messageColumns(source));
 
   if (beforeMessageId !== undefined) {
     query.where("message.message_id", "<", beforeMessageId);
@@ -125,7 +138,8 @@ export async function findConversationMessage(
 ): Promise<ConversationMessageRow | null> {
   const row = await messageWithAuthor(source)
     .where("message.message_id", messageId)
-    .first<ConversationMessageRow>(MESSAGE_COLUMNS);
+    .select(messageColumns(source))
+    .first<ConversationMessageRow>();
 
   return row ?? null;
 }

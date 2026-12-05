@@ -26,7 +26,6 @@ const TERMINAL_CONVERSATION_MESSAGE =
   "A Conversa está somente leitura porque a solicitação foi encerrada.";
 const RESPONSE_LOCKED_MESSAGE =
   "A resposta da Conversa está bloqueada pelo Responsável da fase ativa.";
-const MESSAGE_EDIT_WINDOW_MS = 15 * 60 * 1000;
 const MESSAGE_EDIT_WINDOW_EXPIRED =
   "A Mensagem só pode ser editada ou excluída pelo autor em até 15 minutos após o envio.";
 const MESSAGE_DELETED = "A Mensagem da Conversa foi removida.";
@@ -393,8 +392,7 @@ async function findMessageInConversation(
 }
 
 function isMessageEditWindowOpen(message: repository.ConversationMessageRow): boolean {
-  const createdAt = new Date(message.created_at).getTime();
-  return Number.isFinite(createdAt) && Date.now() - createdAt <= MESSAGE_EDIT_WINDOW_MS;
+  return message.edit_window_open;
 }
 
 function assertMessageEditWindow(message: repository.ConversationMessageRow): void {

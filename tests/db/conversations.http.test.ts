@@ -1066,6 +1066,13 @@ describe("Conversa — ciclo da Mensagem (Postgres real)", () => {
     expect(created.status).toBe(201);
     const messageId = (created.body as { id: string }).id;
 
+    const firstEdit = await requester.patch(messagePath(fixture, messageId), {
+      content: "Editada dentro da janela",
+    });
+    expect(firstEdit.status).toBe(200);
+    expect(firstEdit.body).toMatchObject({ editedAt: expect.any(String) });
+
+    // A edição não reinicia a janela: o relógio continua sendo o created_at.
     await testDb("conversation_messages")
       .where({ message_id: messageId })
       .update({ created_at: testDb.raw("now() - interval '16 minutes'") });
