@@ -3,7 +3,7 @@ import { AppError } from "../../shared/errors/AppError.ts";
 import { withPublicIdentityFailureLimit } from "../../shared/middleware/publicIdentityRateLimit.ts";
 import { formatZodIssues } from "../../shared/validation/zodErrors.ts";
 import { attachmentParamsSchema } from "./attachments.schema.ts";
-import type { AttachmentDownload } from "./attachments.service.ts";
+import type { AttachmentCaller, AttachmentDownload } from "./attachments.service.ts";
 import { getAttachmentDownload, getConversationAttachmentDownload } from "./attachments.service.ts";
 
 /**
@@ -34,20 +34,30 @@ export async function streamAttachmentDownload(
   });
 }
 
+type DownloadResolver = (
+  protocol: string,
+  attachmentId: string,
+  caller: AttachmentCaller,
+  ipAddress: string | undefined,
+) => Promise<AttachmentDownload>;
+
 /**
- * Download de anexo de solicitação ou Pendência. O binário é privado e nunca
- * passa pela rota estática; a autorização é resolvida no service. A porta
- * pública compartilha o rate-limit de identidade do acompanhamento, contando
- * apenas falhas.
+ * Resolve e envia um anexo comum às duas portas: a rota da solicitação/Pendência
+ * e a rota da Conversa. O rate-limit público de identidade é o mesmo; a
+ * autorização e o 404 de origem ficam no resolver injetado.
  */
-export async function downloadAttachment(req: Request, res: Response): Promise<void> {
+async function handleAttachmentDownload(
+  req: Request,
+  res: Response,
+  resolveDownload: DownloadResolver,
+): Promise<void> {
   const parsed = attachmentParamsSchema.safeParse(req.params);
 
   if (!parsed.success) {
     throw new AppError(formatZodIssues(parsed.error, "params"), 400);
   }
 
-  const caller = {
+  const caller: AttachmentCaller = {
     user: req.user,
     permissions: req.permissions,
     requesterIdentity: req.requesterIdentity ?? null,
@@ -55,37 +65,26 @@ export async function downloadAttachment(req: Request, res: Response): Promise<v
   const { protocol, attachmentId } = parsed.data;
 
   const download = caller.user
-    ? await getAttachmentDownload(protocol, attachmentId, caller, req.ip)
+    ? await resolveDownload(protocol, attachmentId, caller, req.ip)
     : await withPublicIdentityFailureLimit(req.ip, protocol, () =>
-        getAttachmentDownload(protocol, attachmentId, caller, req.ip),
+        resolveDownload(protocol, attachmentId, caller, req.ip),
       );
 
   await streamAttachmentDownload(res, download);
 }
 
 /**
- * Download de anexo da Conversa. A rota compartilha o rate-limit público de
- * identidade; a autorização e o 404 de Mensagem removida ficam no service.
+ * Download de anexo de solicitação ou Pendência. O binário é privado e nunca
+ * passa pela rota estática; a autorização é resolvida no service.
+ */
+export async function downloadAttachment(req: Request, res: Response): Promise<void> {
+  await handleAttachmentDownload(req, res, getAttachmentDownload);
+}
+
+/**
+ * Download de anexo da Conversa. A autorização e o 404 de Mensagem removida
+ * ficam no service.
  */
 export async function downloadConversationAttachment(req: Request, res: Response): Promise<void> {
-  const parsed = attachmentParamsSchema.safeParse(req.params);
-
-  if (!parsed.success) {
-    throw new AppError(formatZodIssues(parsed.error, "params"), 400);
-  }
-
-  const caller = {
-    user: req.user,
-    permissions: req.permissions,
-    requesterIdentity: req.requesterIdentity ?? null,
-  };
-  const { protocol, attachmentId } = parsed.data;
-
-  const download = caller.user
-    ? await getConversationAttachmentDownload(protocol, attachmentId, caller, req.ip)
-    : await withPublicIdentityFailureLimit(req.ip, protocol, () =>
-        getConversationAttachmentDownload(protocol, attachmentId, caller, req.ip),
-      );
-
-  await streamAttachmentDownload(res, download);
+  await handleAttachmentDownload(req, res, getConversationAttachmentDownload);
 }

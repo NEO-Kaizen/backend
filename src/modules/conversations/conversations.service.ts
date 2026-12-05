@@ -11,7 +11,6 @@ import {
   assertConversationAttachments,
   MAX_CONVERSATION_ATTACHMENTS_PER_MESSAGE,
   MAX_CONVERSATION_MESSAGE_BYTES,
-  MAX_REQUEST_ATTACHMENTS,
 } from "../../shared/attachments/attachmentRules.ts";
 import { recordAudit } from "../../shared/audit/auditLogger.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
@@ -27,7 +26,7 @@ import type {
   ConversationStateResponseDTO,
 } from "../DTOs/conversations/Conversation.dto.ts";
 import {
-  countActiveAttachmentsByRequestId,
+  assertRequestAttachmentCapacity,
   insertConversationAttachments,
   listConversationAttachments,
   markConversationMessageAttachmentsRemoved,
@@ -81,7 +80,14 @@ function isRequester(actor: PermissionActor, context: repository.ConversationCon
  * Custódia `all` (Admin/Admin Root/Visualizador) lê qualquer conversa, mesmo
  * sem Responsável designado.
  */
-function canRead(context: repository.ConversationContextRow, actor: PermissionActor): boolean {
+/**
+ * Leitura da Conversa, compartilhada com o download de anexos: `conversation:read`
+ * sob a custódia do Responsável da fase ativa ou a posse de `request:track`.
+ */
+export function canReadConversation(
+  context: repository.ConversationContextRow,
+  actor: PermissionActor,
+): boolean {
   if (custodyFor(actor, "conversation:read") === "all") {
     return true;
   }
@@ -95,17 +101,6 @@ function canRead(context: repository.ConversationContextRow, actor: PermissionAc
   }
 
   return custodyFor(actor, "request:track") === "own" && isRequester(actor, context);
-}
-
-/**
- * Leitura da Conversa compartilhada com o download de anexos: a mesma regra
- * de `conversation:read`/`request:track` vale para o binário.
- */
-export function canReadConversation(
-  context: repository.ConversationContextRow,
-  actor: PermissionActor,
-): boolean {
-  return canRead(context, actor);
 }
 
 function canWrite(context: repository.ConversationContextRow, actor: PermissionActor): boolean {
@@ -221,7 +216,7 @@ async function requireReadableConversation(
     return denyRequestAccess(protocol, actor.id, ipAddress, "conversation:read sem solicitação");
   }
 
-  if (!canRead(context, actor)) {
+  if (!canReadConversation(context, actor)) {
     return denyRequestAccess(protocol, actor.id, ipAddress, "conversation:read sem custódia", [
       "conversation:read",
     ]);
@@ -436,14 +431,7 @@ export async function createConversationMessage(
         // resposta podem ter mudado entre a leitura e o lock da linha.
         assertMessageAllowed(reloaded, actor);
 
-        const activeAttachments = await countActiveAttachmentsByRequestId(reloaded.request_id, trx);
-        if (activeAttachments + saved.length > MAX_REQUEST_ATTACHMENTS) {
-          throw new AppError(
-            `A solicitação aceita no máximo ${MAX_REQUEST_ATTACHMENTS} anexos ativos.`,
-            400,
-            "attachment_limit_reached",
-          );
-        }
+        await assertRequestAttachmentCapacity(trx, reloaded.request_id, saved.length);
 
         const authorKind = isRequester(actor, reloaded) ? "requester" : "responsible";
 
@@ -703,6 +691,7 @@ export async function updateConversationMessage(
           throw new AppError(
             `Uma Mensagem aceita no máximo ${MAX_CONVERSATION_ATTACHMENTS_PER_MESSAGE} anexos.`,
             400,
+            "attachment_count_limit",
           );
         }
 
@@ -717,7 +706,11 @@ export async function updateConversationMessage(
         const savedBytes = saved.reduce((total, attachment) => total + attachment.sizeBytes, 0);
 
         if (keptBytes + savedBytes > MAX_CONVERSATION_MESSAGE_BYTES) {
-          throw new AppError("O total de anexos de uma Mensagem deve ser de no máximo 50MB.", 400);
+          throw new AppError(
+            "O total de anexos de uma Mensagem deve ser de no máximo 50MB.",
+            400,
+            "attachment_message_size_limit",
+          );
         }
 
         const text = contentProvided ? (content ?? "").trim() : current.content;
@@ -726,14 +719,11 @@ export async function updateConversationMessage(
           throw new AppError("A Mensagem não pode estar vazia.", 400, "conversation_message_empty");
         }
 
-        const activeAttachments = await countActiveAttachmentsByRequestId(reloaded.request_id, trx);
-        if (activeAttachments - uniqueRemoveIds.length + saved.length > MAX_REQUEST_ATTACHMENTS) {
-          throw new AppError(
-            `A solicitação aceita no máximo ${MAX_REQUEST_ATTACHMENTS} anexos ativos.`,
-            400,
-            "attachment_limit_reached",
-          );
-        }
+        await assertRequestAttachmentCapacity(
+          trx,
+          reloaded.request_id,
+          saved.length - uniqueRemoveIds.length,
+        );
 
         const previousSnapshot = await messageSnapshot(current, trx);
 

@@ -9,11 +9,6 @@ export const conversationMessageParamsSchema = z.object({
   messageId: z.string().regex(/^[1-9]\d*$/, "Mensagem inválida."),
 });
 
-export const conversationAttachmentParamsSchema = z.object({
-  protocol: z.string().trim().min(1, "Protocolo é obrigatório."),
-  attachmentId: z.string().uuid("Anexo inválido."),
-});
-
 const cursorPayloadSchema = z.object({
   id: z.string().regex(/^[1-9]\d*$/, "Cursor inválido."),
 });

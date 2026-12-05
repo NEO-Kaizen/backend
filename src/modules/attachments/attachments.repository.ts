@@ -1,6 +1,7 @@
 import type { Knex } from "knex";
 import { z } from "zod";
 import db from "../../database/conection.ts";
+import { MAX_REQUEST_ATTACHMENTS } from "../../shared/attachments/attachmentRules.ts";
 import type { SavedAttachment } from "../../shared/storage/fileStorage.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 
@@ -37,13 +38,17 @@ const conversationAttachmentRowSchema = z.object({
 
 export type ConversationAttachmentRow = z.infer<typeof conversationAttachmentRowSchema>;
 
-export interface ConversationAttachmentSummaryRow {
-  attachment_id: string;
-  conversation_message_id: string;
-  file_name: string;
-  content_type: string;
-  size_bytes: string | number;
-}
+const conversationAttachmentSummaryRowSchema = z.object({
+  attachment_id: z.string().uuid(),
+  conversation_message_id: z.string().min(1),
+  file_name: z.string().min(1),
+  content_type: z.string().min(1),
+  size_bytes: z.union([z.string().min(1), z.number().int()]).transform((value) => Number(value)),
+});
+
+export type ConversationAttachmentSummaryRow = z.infer<
+  typeof conversationAttachmentSummaryRowSchema
+>;
 
 function parseRow<Row>(schema: z.ZodType<Row>, row: Record<string, unknown>): Row {
   const parsed = schema.safeParse(row);
@@ -148,11 +153,14 @@ export async function listConversationAttachments(
 ): Promise<ConversationAttachmentSummaryRow[]> {
   if (messageIds.length === 0) return [];
 
-  return source("attachments")
+  const rows: Record<string, unknown>[] = await source("attachments")
     .whereIn("conversation_message_id", messageIds)
     .whereNull("removed_at")
     .orderBy("uploaded_at", "asc")
+    .orderBy("attachment_id", "asc")
     .select("attachment_id", "conversation_message_id", "file_name", "content_type", "size_bytes");
+
+  return rows.map((row) => parseRow(conversationAttachmentSummaryRowSchema, row));
 }
 
 export async function insertConversationAttachments(
@@ -177,7 +185,7 @@ export async function insertConversationAttachments(
     uploaded_at: trx.fn.now(),
   }));
 
-  return trx("attachments")
+  const inserted: Record<string, unknown>[] = await trx("attachments")
     .insert(rows)
     .returning([
       "attachment_id",
@@ -186,6 +194,8 @@ export async function insertConversationAttachments(
       "content_type",
       "size_bytes",
     ]);
+
+  return inserted.map((row) => parseRow(conversationAttachmentSummaryRowSchema, row));
 }
 
 /**
@@ -222,7 +232,7 @@ export async function markConversationMessageAttachmentsRemoved(
  * Contagem global de anexos ativos da solicitação. Anexos de Mensagem removida
  * e anexos substituídos não contam.
  */
-export async function countActiveAttachmentsByRequestId(
+async function countActiveAttachmentsByRequestId(
   requestId: string,
   source: Knex | Knex.Transaction = db,
 ): Promise<number> {
@@ -243,4 +253,25 @@ export async function countActiveAttachmentsByRequestId(
     .first<{ total: string | number }>();
 
   return Number(row?.total ?? 0);
+}
+
+/**
+ * Regra única do limite global: a solicitação aceita 50 anexos ativos somando
+ * solicitação, Pendências e Conversa. `delta` é a quantidade líquida que a
+ * operação adiciona (novos anexos menos removidos).
+ */
+export async function assertRequestAttachmentCapacity(
+  source: Knex | Knex.Transaction,
+  requestId: string,
+  delta: number,
+): Promise<void> {
+  const activeAttachments = await countActiveAttachmentsByRequestId(requestId, source);
+
+  if (activeAttachments + delta > MAX_REQUEST_ATTACHMENTS) {
+    throw new AppError(
+      `A solicitação aceita no máximo ${MAX_REQUEST_ATTACHMENTS} anexos ativos.`,
+      400,
+      "attachment_limit_reached",
+    );
+  }
 }

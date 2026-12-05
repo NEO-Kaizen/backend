@@ -8,8 +8,7 @@ import { lockRequestForWrite } from "../requests/requests.repository.ts";
 import { recordAudit } from "../../shared/audit/auditLogger.ts";
 import type { PendingItem, ReviewDecision } from "../DTOs/pendingItems/PendingItems.dto.ts";
 import type { PendingFieldValue } from "../../shared/types/pendingItems.ts";
-import { countActiveAttachmentsByRequestId } from "../attachments/attachments.repository.ts";
-import { MAX_REQUEST_ATTACHMENTS } from "../../shared/attachments/attachmentRules.ts";
+import { assertRequestAttachmentCapacity } from "../attachments/attachments.repository.ts";
 
 export interface RequestRef {
   request_id: string;
@@ -699,14 +698,7 @@ export async function addPendingItemAttachmentTx(input: {
     await lockActiveRequest(trx, input.requestId);
     await findCurrentPendingItem(trx, input.requestId, input.pendingItemId);
 
-    const activeAttachments = await countActiveAttachmentsByRequestId(input.requestId, trx);
-    if (activeAttachments + 1 > MAX_REQUEST_ATTACHMENTS) {
-      throw new AppError(
-        `A solicitação aceita no máximo ${MAX_REQUEST_ATTACHMENTS} anexos ativos.`,
-        400,
-        "attachment_limit_reached",
-      );
-    }
+    await assertRequestAttachmentCapacity(trx, input.requestId, 1);
 
     await trx("attachments").insert({
       attachment_id: attachmentId,
