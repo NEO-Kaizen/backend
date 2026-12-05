@@ -19,7 +19,8 @@ vi.mock("../../src/database/conection.ts", async () => {
 });
 
 const { registerRequest } = await import("../../src/modules/requests/requests.service.ts");
-const { invalidateAuthState } = await import("../../src/modules/auth/auth.cache.ts");
+const { invalidateAuthState, invalidateProfilePermissions } =
+  await import("../../src/modules/auth/auth.cache.ts");
 const { onConversationEvent, publishConversationEvent } =
   await import("../../src/modules/conversations/conversations.events.ts");
 
@@ -567,6 +568,36 @@ describe("WebSocket da Conversa (servidor HTTP + PostgreSQL reais)", () => {
 
     const created = await admin.post<{ id: string }>(messagesPath(), {
       content: "Mensagem do novo responsável",
+    });
+    expect(created.status).toBe(201);
+
+    const adminEvent = await adminSocket.nextEvent((event) => event.type === "message.created");
+    expect(eventMessageId(adminEvent)).toBe(created.body.id);
+
+    const denied = await triageSocket.nextEvent((event) => event.type === "error");
+    expect(denied).toMatchObject({ type: "error", code: "request_not_found" });
+
+    await expect(
+      triageSocket.nextEvent((event) => event.type === "message.created", 500),
+    ).rejects.toThrow(/Tempo esgotado/);
+  });
+
+  it("remove a assinatura quando a permissão de leitura é revogada", async () => {
+    const triage = await login(fixture.triage.email);
+    const admin = await login(fixture.admin.email);
+    const triageSocket = await connect(triage);
+    const adminSocket = await connect(admin);
+
+    await testDb("profile_permissions")
+      .where({
+        profile_id: fixture.triage.profile_id,
+        permission_key: "conversation:read",
+      })
+      .del();
+    invalidateProfilePermissions(fixture.triage.profile_id);
+
+    const created = await admin.post<{ id: string }>(messagesPath(), {
+      content: "Mensagem após revogação de permissão",
     });
     expect(created.status).toBe(201);
 
