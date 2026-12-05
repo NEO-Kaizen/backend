@@ -14,30 +14,39 @@
  */
 export async function up(knex) {
   const exists = await knex.schema.hasTable("conversation_message_references");
-  if (exists) return;
 
-  await knex.schema.createTable("conversation_message_references", (table) => {
-    table.bigIncrements("reference_id");
-    table
-      .bigInteger("message_id")
-      .notNullable()
-      .references("message_id")
-      .inTable("conversation_messages")
-      .onDelete("CASCADE");
-    table.string("reference_type", 20).notNullable();
-    table.string("target_id", 255).notNullable();
-    table.timestamp("created_at", { useTz: true }).notNullable().defaultTo(knex.fn.now());
-
-    table.unique(["message_id", "reference_type", "target_id"], {
-      indexName: "uk_conversation_message_references_target",
+  if (!exists) {
+    await knex.schema.createTable("conversation_message_references", (table) => {
+      table.bigIncrements("reference_id");
+      table
+        .bigInteger("message_id")
+        .notNullable()
+        .references("message_id")
+        .inTable("conversation_messages")
+        .onDelete("CASCADE");
+      table.string("reference_type", 20).notNullable();
+      table.string("target_id", 255).notNullable();
+      table.timestamp("created_at", { useTz: true }).notNullable().defaultTo(knex.fn.now());
     });
-    table.index(["reference_type", "target_id"], "idx_conversation_message_references_lookup");
-  });
+  }
 
+  // Garante os objetos mesmo no caminho idempotente de uma tabela parcial.
   await knex.raw(`
-    ALTER TABLE "conversation_message_references"
-      ADD CONSTRAINT "ck_conversation_message_references_type"
-      CHECK ("reference_type" IN ('field', 'attachment', 'pendency'))
+    CREATE UNIQUE INDEX IF NOT EXISTS "uk_conversation_message_references_target"
+    ON "conversation_message_references" ("message_id", "reference_type", "target_id")
+  `);
+  await knex.raw(`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ck_conversation_message_references_type'
+      ) THEN
+        ALTER TABLE "conversation_message_references"
+          ADD CONSTRAINT "ck_conversation_message_references_type"
+          CHECK ("reference_type" IN ('field', 'attachment', 'pendency'));
+      END IF;
+    END $$;
   `);
 }
 

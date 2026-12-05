@@ -49,6 +49,25 @@ it("reverte e reaplica a migration de Referências da Conversa", async () => {
   }
 });
 
+it("garante o CHECK no caminho idempotente com a tabela já existente", async () => {
+  await testDb.raw(
+    'ALTER TABLE "conversation_message_references" DROP CONSTRAINT "ck_conversation_message_references_type"',
+  );
+  await testDb("knex_migrations").where({ name: MIGRATION.name }).del();
+
+  await testDb.migrate.up(MIGRATION);
+
+  const constraint = await testDb.raw(
+    `SELECT 1 FROM pg_constraint WHERE conname = 'ck_conversation_message_references_type'`,
+  );
+  expect(constraint.rowCount).toBe(1);
+
+  const uniqueIndex = await testDb.raw(
+    `SELECT 1 FROM pg_indexes WHERE indexname = 'uk_conversation_message_references_target'`,
+  );
+  expect(uniqueIndex.rowCount).toBe(1);
+});
+
 it("recusa o rollback com Referências sem apagar as linhas", async () => {
   const author = await insertUser({
     profileName: "analista",
