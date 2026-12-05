@@ -38,13 +38,92 @@ export const ConversationAttachment = {
   },
 };
 
+export const ConversationReference = {
+  type: "object",
+  description:
+    "Referência `#` de uma Mensagem para um detalhe visível da própria " +
+    "solicitação: campo do acompanhamento, anexo ou Pendência. O nome e o valor " +
+    "são resolvidos com o estado atual; a Conversa não guarda snapshot. Alvo " +
+    "removido devolve `available: false` e o nome `Indisponível`.",
+  required: ["type", "targetId", "name", "value", "available", "downloadUrl"],
+  properties: {
+    type: {
+      type: "string",
+      enum: ["field", "attachment", "pendency"],
+      description: "Tipo do alvo da Referência.",
+      example: "field",
+    },
+    targetId: {
+      type: "string",
+      description:
+        "Identidade do alvo: chave do campo (`request.protocol`, `request.status`, " +
+        "`request.meeting` ou uma chave do catálogo de campos), UUID do anexo ou " +
+        "UUID da Pendência.",
+      example: "demand.category",
+    },
+    name: {
+      type: "string",
+      description: "Nome exibido no chip. Para alvo removido, é `Indisponível`.",
+      example: "Categoria",
+    },
+    value: {
+      type: "string",
+      nullable: true,
+      description:
+        "Valor atual do alvo para chips curtos. `null` em texto longo, anexo, " +
+        "Pendência sem valor curto ou alvo indisponível.",
+      example: "Automação",
+    },
+    available: {
+      type: "boolean",
+      description: "`false` quando o alvo deixou de existir ou ficou invisível.",
+      example: true,
+    },
+    downloadUrl: {
+      type: "string",
+      nullable: true,
+      description:
+        "URL relativa de download quando o alvo é anexo e está disponível; `null` " +
+        "para campo, Pendência ou alvo indisponível.",
+      example: "/requests/MAAT-8K3P-9X2M/attachments/9b2c1d8e-7f6a-4c5b-8a90-123456789abc",
+    },
+  },
+};
+
+export const ConversationReferenceRequest = {
+  type: "object",
+  additionalProperties: false,
+  description:
+    "Identidade de uma Referência no envio/edição da Mensagem. Apenas `field`, " +
+    "`attachment` ou `pendency`; o alvo precisa ser visível ao Solicitante na " +
+    "própria solicitação.",
+  required: ["type", "targetId"],
+  properties: {
+    type: {
+      type: "string",
+      enum: ["field", "attachment", "pendency"],
+      example: "field",
+    },
+    targetId: {
+      type: "string",
+      minLength: 1,
+      maxLength: 255,
+      description:
+        "Chave do campo, UUID do anexo ou UUID da Pendência. Use um item do " +
+        "`referenceCatalog` devolvido por `GET /requests/{protocol}/conversation`.",
+      example: "demand.category",
+    },
+  },
+};
+
 export const ConversationMessage = {
   type: "object",
   description:
     "Mensagem de um participante ou marcador de sistema da própria Conversa " +
     "(liberação/bloqueio da resposta), exibido na mesma timeline. Mensagem " +
-    "removida aparece como tombstone: `content` nulo, `attachments` vazio, " +
-    "`deletedAt`/`deletedBy` preenchidos e nenhum conteúdo original devolvido.",
+    "removida aparece como tombstone: `content` nulo, `attachments` e " +
+    "`references` vazios, `deletedAt`/`deletedBy` preenchidos e nenhum conteúdo " +
+    "original devolvido.",
   required: [
     "id",
     "content",
@@ -54,6 +133,7 @@ export const ConversationMessage = {
     "deletedAt",
     "deletedBy",
     "attachments",
+    "references",
   ],
   properties: {
     id: { type: "string", example: "12" },
@@ -94,6 +174,12 @@ export const ConversationMessage = {
       description: "Anexos ativos da Mensagem; vazio no tombstone.",
       items: { $ref: "#/components/schemas/ConversationAttachment" },
     },
+    references: {
+      type: "array",
+      maxItems: 20,
+      description: "Referências `#` ativas da Mensagem; vazio no tombstone.",
+      items: { $ref: "#/components/schemas/ConversationReference" },
+    },
   },
 };
 
@@ -121,7 +207,7 @@ export const ConversationState = {
 
 export const ConversationResponse = {
   type: "object",
-  required: ["protocol", "state", "items", "nextCursor"],
+  required: ["protocol", "state", "items", "referenceCatalog", "nextCursor"],
   properties: {
     protocol: { type: "string", example: "MAAT-8K3P-9X2M" },
     state: { $ref: "#/components/schemas/ConversationState" },
@@ -131,6 +217,15 @@ export const ConversationResponse = {
         "Página em ordem cronológica ascendente, com Mensagens e marcadores de sistema " +
         "(`author.kind = system`) de liberação/bloqueio.",
       items: { $ref: "#/components/schemas/ConversationMessage" },
+    },
+    referenceCatalog: {
+      type: "array",
+      description:
+        "Catálogo de Referências válidas para esta Conversa, derivado do recorte do " +
+        "acompanhamento: protocolo, Status público, Agendamento, campos, anexos e " +
+        "Pendências do ciclo corrente. Dados internos e outras solicitações ficam fora. " +
+        "O mesmo conjunto vale para o Solicitante e para o Responsável.",
+      items: { $ref: "#/components/schemas/ConversationReference" },
     },
     nextCursor: {
       type: "string",
@@ -181,6 +276,15 @@ export const CreateConversationMessageRequest = {
         "removidos antes da validação (whitespace-only é recusado).",
       example: "Bom dia! Podemos agendar o mapeamento?",
     },
+    references: {
+      type: "array",
+      maxItems: 20,
+      description:
+        "Referências `#` válidas no catálogo da própria solicitação. Um alvo de " +
+        "outra solicitação, um campo interno ou um alvo inexistente é recusado " +
+        "com `conversation_reference_invalid`.",
+      items: { $ref: "#/components/schemas/ConversationReferenceRequest" },
+    },
   },
 };
 
@@ -188,9 +292,10 @@ export const UpdateConversationMessageRequest = {
   type: "object",
   additionalProperties: false,
   description:
-    "Edição JSON aceita texto e/ou remoção de anexos. Para adicionar anexos, " +
-    "use `multipart/form-data` com as partes `content`, `attachments` e " +
-    '`removeAttachmentIds` (JSON serializado, ex.: `["<uuid>"]`).',
+    "Edição JSON aceita texto, remoção de anexos e Referências. Para adicionar " +
+    "anexos, use `multipart/form-data` com as partes `content`, `attachments`, " +
+    "`removeAttachmentIds` e `references` (JSON serializado). Omitir " +
+    "`references` preserva o conjunto atual; enviar `[]` limpa.",
   properties: {
     content: {
       type: "string",
@@ -205,6 +310,14 @@ export const UpdateConversationMessageRequest = {
       items: { type: "string", format: "uuid" },
       maxItems: 5,
       description: "Anexos atuais a remover; o binário permanece na Auditoria.",
+    },
+    references: {
+      type: "array",
+      maxItems: 20,
+      description:
+        "Substitui as Referências da Mensagem. Omitir preserva; `[]` limpa. " +
+        "Cada alvo precisa existir no catálogo da própria solicitação.",
+      items: { $ref: "#/components/schemas/ConversationReferenceRequest" },
     },
   },
 };

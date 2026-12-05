@@ -243,7 +243,7 @@ export async function hasOpenPending(requestId: string, trx?: Knex.Transaction):
 
 export async function findPendingItemsByRequestId(
   requestId: string,
-  trx?: Knex.Transaction,
+  trx?: Knex | Knex.Transaction,
 ): Promise<PendingItemRow[]> {
   const conn = trx ?? db;
   const rows = (await currentPendingRows(conn, requestId)

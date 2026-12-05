@@ -125,8 +125,9 @@ As chaves e a matriz estão em [`../rbac.md`](../rbac.md). Em resumo:
   público, e deixam de contar no limite global. Os bytes permanecem no
   armazenamento privado e só são acessíveis pela Auditoria, com `audit:read`.
 - O acompanhamento público lista e baixa os anexos originais da solicitação e os
-  anexos de Pendências; os anexos da Conversa ficam na Conversa. O `#` lista
-  todos, com o rótulo da origem.
+  anexos de Pendências; os anexos da Conversa ficam na Conversa. O `#` lista os
+  anexos da solicitação e de Pendências, e não os da Conversa; o chip mostra o
+  nome do arquivo, sem rótulo de origem.
 - O upload da Mensagem é `multipart/form-data` com `content` e até 5
   `attachments`; a Mensagem pode ser só texto, só anexo ou ambos. `content`
   vazio com anexos equivale a omitir o texto. Na edição, o `PATCH` aceita
@@ -148,10 +149,14 @@ As chaves e a matriz estão em [`../rbac.md`](../rbac.md). Em resumo:
 ## Referências
 
 - O `#` referencia apenas detalhes visíveis ao Solicitante no acompanhamento:
-  protocolo, status público, categoria, demanda, descrição, problema, resultado
-  esperado, justificativa, impactos, agendamento, anexos e Pendências.
+  protocolo, Status público, agendamento, os campos do formulário de abertura
+  (identificação do Solicitante, demanda, operacional e complementar), anexos e
+  Pendências. O conjunto de campos é o mesmo `FIELD_KEYS` usado nas Pendências;
+  o catálogo deriva do DTO de tracking autenticado.
 - O catálogo exato acompanha o DTO de tracking; o Responsável usa o mesmo
   conjunto. Dados internos (triagem, priorização, Notas internas) ficam fora.
+- Cada Mensagem aceita até 20 Referências; a identidade do alvo é validada
+  contra o catálogo da própria solicitação no envio e na edição.
 - O compositor mostra o placeholder “Use # para referenciar detalhes da
   solicitação”; ao digitar `#`, abre o seletor. Só referências válidas viram
   chip; `#` digitado fora do seletor continua texto.
@@ -222,10 +227,10 @@ para a decisão de transporte.
   editada ou removida é recuperável na Auditoria; a Conversa mostra o estado
   atual ou o marcador. Ver
   [`../adr/0011-conversa-auditavel.md`](../adr/0011-conversa-auditavel.md).
-- Enquanto os anexos (#249) e as Referências (#250) não entram na Conversa, o
-  snapshot auditado usa arrays vazios para esses campos; os dois tickets
-  estendem esse mesmo ponto de auditoria, sem mudar o contrato de
-  `conversation_message.create/edit/delete/moderate`.
+- O snapshot auditado de criação e edição inclui os metadados dos anexos
+  (#249) e a identidade das Referências (#250, `tipo` + `targetId`); o valor do
+  alvo não é congelado. O contrato de
+  `conversation_message.create/edit/delete/moderate` não muda.
 - Leitura, entrega, “digitando” e Notificações não entram na Auditoria.
 - A Auditoria da Conversa é lida pela trilha existente, filtrada por solicitação,
   com `audit:read` + custódia. O Solicitante não lê a Auditoria; não há aba

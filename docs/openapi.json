@@ -2056,9 +2056,69 @@
           }
         }
       },
+      "ConversationReference": {
+        "type": "object",
+        "description": "Referência `#` de uma Mensagem para um detalhe visível da própria solicitação: campo do acompanhamento, anexo ou Pendência. O nome e o valor são resolvidos com o estado atual; a Conversa não guarda snapshot. Alvo removido devolve `available: false` e o nome `Indisponível`.",
+        "required": ["type", "targetId", "name", "value", "available", "downloadUrl"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["field", "attachment", "pendency"],
+            "description": "Tipo do alvo da Referência.",
+            "example": "field"
+          },
+          "targetId": {
+            "type": "string",
+            "description": "Identidade do alvo: chave do campo (`request.protocol`, `request.status`, `request.meeting` ou uma chave do catálogo de campos), UUID do anexo ou UUID da Pendência.",
+            "example": "demand.category"
+          },
+          "name": {
+            "type": "string",
+            "description": "Nome exibido no chip. Para alvo removido, é `Indisponível`.",
+            "example": "Categoria"
+          },
+          "value": {
+            "type": "string",
+            "nullable": true,
+            "description": "Valor atual do alvo para chips curtos. `null` em texto longo, anexo, Pendência sem valor curto ou alvo indisponível.",
+            "example": "Automação"
+          },
+          "available": {
+            "type": "boolean",
+            "description": "`false` quando o alvo deixou de existir ou ficou invisível.",
+            "example": true
+          },
+          "downloadUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "URL relativa de download quando o alvo é anexo e está disponível; `null` para campo, Pendência ou alvo indisponível.",
+            "example": "/requests/MAAT-8K3P-9X2M/attachments/9b2c1d8e-7f6a-4c5b-8a90-123456789abc"
+          }
+        }
+      },
+      "ConversationReferenceRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Identidade de uma Referência no envio/edição da Mensagem. Apenas `field`, `attachment` ou `pendency`; o alvo precisa ser visível ao Solicitante na própria solicitação.",
+        "required": ["type", "targetId"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["field", "attachment", "pendency"],
+            "example": "field"
+          },
+          "targetId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "Chave do campo, UUID do anexo ou UUID da Pendência. Use um item do `referenceCatalog` devolvido por `GET /requests/{protocol}/conversation`.",
+            "example": "demand.category"
+          }
+        }
+      },
       "ConversationMessage": {
         "type": "object",
-        "description": "Mensagem de um participante ou marcador de sistema da própria Conversa (liberação/bloqueio da resposta), exibido na mesma timeline. Mensagem removida aparece como tombstone: `content` nulo, `attachments` vazio, `deletedAt`/`deletedBy` preenchidos e nenhum conteúdo original devolvido.",
+        "description": "Mensagem de um participante ou marcador de sistema da própria Conversa (liberação/bloqueio da resposta), exibido na mesma timeline. Mensagem removida aparece como tombstone: `content` nulo, `attachments` e `references` vazios, `deletedAt`/`deletedBy` preenchidos e nenhum conteúdo original devolvido.",
         "required": [
           "id",
           "content",
@@ -2067,7 +2127,8 @@
           "editedAt",
           "deletedAt",
           "deletedBy",
-          "attachments"
+          "attachments",
+          "references"
         ],
         "properties": {
           "id": { "type": "string", "example": "12" },
@@ -2107,6 +2168,12 @@
             "maxItems": 5,
             "description": "Anexos ativos da Mensagem; vazio no tombstone.",
             "items": { "$ref": "#/components/schemas/ConversationAttachment" }
+          },
+          "references": {
+            "type": "array",
+            "maxItems": 20,
+            "description": "Referências `#` ativas da Mensagem; vazio no tombstone.",
+            "items": { "$ref": "#/components/schemas/ConversationReference" }
           }
         }
       },
@@ -2133,7 +2200,7 @@
       },
       "ConversationResponse": {
         "type": "object",
-        "required": ["protocol", "state", "items", "nextCursor"],
+        "required": ["protocol", "state", "items", "referenceCatalog", "nextCursor"],
         "properties": {
           "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
           "state": { "$ref": "#/components/schemas/ConversationState" },
@@ -2141,6 +2208,11 @@
             "type": "array",
             "description": "Página em ordem cronológica ascendente, com Mensagens e marcadores de sistema (`author.kind = system`) de liberação/bloqueio.",
             "items": { "$ref": "#/components/schemas/ConversationMessage" }
+          },
+          "referenceCatalog": {
+            "type": "array",
+            "description": "Catálogo de Referências válidas para esta Conversa, derivado do recorte do acompanhamento: protocolo, Status público, Agendamento, campos, anexos e Pendências do ciclo corrente. Dados internos e outras solicitações ficam fora. O mesmo conjunto vale para o Solicitante e para o Responsável.",
+            "items": { "$ref": "#/components/schemas/ConversationReference" }
           },
           "nextCursor": {
             "type": "string",
@@ -2181,13 +2253,19 @@
             "maxLength": 2000,
             "description": "Texto simples, com até 2.000 caracteres. Espaços nas bordas são removidos antes da validação (whitespace-only é recusado).",
             "example": "Bom dia! Podemos agendar o mapeamento?"
+          },
+          "references": {
+            "type": "array",
+            "maxItems": 20,
+            "description": "Referências `#` válidas no catálogo da própria solicitação. Um alvo de outra solicitação, um campo interno ou um alvo inexistente é recusado com `conversation_reference_invalid`.",
+            "items": { "$ref": "#/components/schemas/ConversationReferenceRequest" }
           }
         }
       },
       "UpdateConversationMessageRequest": {
         "type": "object",
         "additionalProperties": false,
-        "description": "Edição JSON aceita texto e/ou remoção de anexos. Para adicionar anexos, use `multipart/form-data` com as partes `content`, `attachments` e `removeAttachmentIds` (JSON serializado, ex.: `[\"<uuid>\"]`).",
+        "description": "Edição JSON aceita texto, remoção de anexos e Referências. Para adicionar anexos, use `multipart/form-data` com as partes `content`, `attachments`, `removeAttachmentIds` e `references` (JSON serializado). Omitir `references` preserva o conjunto atual; enviar `[]` limpa.",
         "properties": {
           "content": {
             "type": "string",
@@ -2200,6 +2278,12 @@
             "items": { "type": "string", "format": "uuid" },
             "maxItems": 5,
             "description": "Anexos atuais a remover; o binário permanece na Auditoria."
+          },
+          "references": {
+            "type": "array",
+            "maxItems": 20,
+            "description": "Substitui as Referências da Mensagem. Omitir preserva; `[]` limpa. Cada alvo precisa existir no catálogo da própria solicitação.",
+            "items": { "$ref": "#/components/schemas/ConversationReferenceRequest" }
           }
         }
       },
@@ -7669,7 +7753,7 @@
       "get": {
         "tags": ["Conversa"],
         "summary": "Ler o estado e o histórico da Conversa",
-        "description": "Devolve o estado da resposta e o histórico paginado, com Mensagens e marcadores de sistema (`author.kind = system`) de liberação/bloqueio, cada um com autor e momento. Mensagem editada traz `editedAt`; Mensagem removida aparece como tombstone, com `content` nulo e `deletedAt`/`deletedBy` preenchidos. Leitura interna exige `conversation:read` sob a Custódia do Responsável da fase ativa; o Solicitante autenticado lê a própria Conversa por `request:track`. Antes da designação do Responsável, `awaitingResponsible` é `true` e ninguém envia.",
+        "description": "Devolve o estado da resposta, o histórico paginado e o catálogo de Referências. Mensagens trazem `references` com o nome e o valor atual do alvo; a Conversa não guarda snapshot e alvo removido vira `available: false` com o nome `Indisponível`. O catálogo deriva do recorte do acompanhamento (campos, anexos e Pendências) e exclui dados internos e outras solicitações. Mensagem editada traz `editedAt`; Mensagem removida aparece como tombstone, com `content` nulo, `attachments`/`references` vazios e `deletedAt`/`deletedBy` preenchidos. Leitura interna exige `conversation:read` sob a Custódia do Responsável da fase ativa; o Solicitante autenticado lê a própria Conversa por `request:track`. Antes da designação do Responsável, `awaitingResponsible` é `true` e ninguém envia.",
         "operationId": "getConversation",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -7800,7 +7884,7 @@
       "post": {
         "tags": ["Conversa"],
         "summary": "Enviar Mensagem na Conversa",
-        "description": "Cria uma Mensagem de texto simples em nome do Responsável da fase ativa (ou do Administrador/Admin Root com `conversation:write`), que envia mesmo com a resposta bloqueada. O Solicitante autenticado envia pela posse de `conversation:reply`, que exige `request:track`, somente quando a resposta está liberada. Exige designação prévia do Responsável e solicitação não terminal. A criação é auditada na mesma transação como `conversation_message.create`, com snapshot do texto, anexos e Referências.",
+        "description": "Cria uma Mensagem de texto simples em nome do Responsável da fase ativa (ou do Administrador/Admin Root com `conversation:write`), que envia mesmo com a resposta bloqueada. O Solicitante autenticado envia pela posse de `conversation:reply`, que exige `request:track`, somente quando a resposta está liberada. Aceita Referências `#` para campo, anexo ou Pendência visíveis na própria solicitação; alvo de outra solicitação, dado interno ou inexistente é recusado com `conversation_reference_invalid`. A criação é auditada na mesma transação como `conversation_message.create`, com snapshot do texto, anexos e Referências (sem o valor do alvo).",
         "operationId": "createConversationMessage",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -7828,6 +7912,10 @@
                     "maxLength": 2000,
                     "description": "Texto simples; omita para Mensagem só de anexo."
                   },
+                  "references": {
+                    "type": "string",
+                    "description": "Array JSON de Referências válidas, por exemplo `[{\"type\":\"field\",\"targetId\":\"demand.category\"}]`."
+                  },
                   "attachments": {
                     "type": "array",
                     "items": { "type": "string", "format": "binary" },
@@ -7849,7 +7937,7 @@
             }
           },
           "400": {
-            "description": "Mensagem vazia, texto acima de 2.000 caracteres, formato não permitido, limite de anexos/tamanho ou limite de 50 anexos da solicitação.",
+            "description": "Mensagem vazia, texto acima de 2.000 caracteres, formato não permitido, limite de anexos/tamanho, limite de 50 anexos da solicitação ou Referência inválida.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -7885,7 +7973,7 @@
       "patch": {
         "tags": ["Conversa"],
         "summary": "Editar a própria Mensagem da Conversa",
-        "description": "O autor edita o texto da própria Mensagem em até 15 minutos do envio. Exige a Conversa ativa: no Status terminal a edição é recusada, e o Solicitante também é recusado com a resposta bloqueada. A operação grava `conversation_message.edit` na mesma transação, com o snapshot anterior e o novo; a Mensagem passa a exibir `editedAt` (marcador “editada”). Marcadores de sistema não são editáveis.",
+        "description": "O autor edita o texto e/ou as Referências da própria Mensagem em até 15 minutos do envio. Omitir `references` preserva o conjunto; enviar `[]` limpa. Exige a Conversa ativa: no Status terminal a edição é recusada, e o Solicitante também é recusado com a resposta bloqueada. Referência a alvo de outra solicitação, dado interno ou inexistente é recusada com `conversation_reference_invalid`. A operação grava `conversation_message.edit` na mesma transação, com o snapshot anterior e o novo, incluindo as Referências sem congelar o valor do alvo; a Mensagem passa a exibir `editedAt` (marcador “editada”). Marcadores de sistema não são editáveis.",
         "operationId": "updateConversationMessage",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -7930,6 +8018,11 @@
                     "type": "string",
                     "description": "Array JSON de UUIDs dos anexos atuais a remover.",
                     "example": "[\"9b2c1d8e-7f6a-4c5b-8a90-123456789abc\"]"
+                  },
+                  "references": {
+                    "type": "string",
+                    "description": "Array JSON que substitui as Referências da Mensagem; omitir preserva e `[]` limpa.",
+                    "example": "[{\"type\":\"field\",\"targetId\":\"demand.category\"}]"
                   }
                 }
               }
@@ -7946,7 +8039,7 @@
             }
           },
           "400": {
-            "description": "Payload inválido, Mensagem que ficaria vazia, anexo inválido ou limite de anexos/tamanho.",
+            "description": "Payload inválido, Mensagem que ficaria vazia, anexo inválido, limite de anexos/tamanho ou Referência inválida.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

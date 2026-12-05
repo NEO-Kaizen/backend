@@ -70,6 +70,7 @@ export async function createConversationMessage(req: Request, res: Response): Pr
   const message = await service.createConversationMessage(
     protocol,
     body.data.content ?? null,
+    body.data.references ?? [],
     files,
     permissionActorFromRequest(req),
     req.ip,
@@ -107,6 +108,7 @@ export async function updateConversationMessage(req: Request, res: Response): Pr
     messageId,
     body.data.content,
     body.data.removeAttachmentIds ?? [],
+    body.data.references,
     conversationFilesFromRequest(req),
     permissionActorFromRequest(req),
     req.ip,

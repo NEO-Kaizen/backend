@@ -72,9 +72,62 @@ const requiredMessageContentSchema = messageContentSchema.min(
   "A mensagem não pode estar vazia.",
 );
 
+export const MAX_CONVERSATION_REFERENCES_PER_MESSAGE = 20;
+
+const conversationReferenceSchema = z
+  .object({
+    type: z.enum(["field", "attachment", "pendency"], "Tipo de Referência inválido."),
+    targetId: z
+      .string()
+      .trim()
+      .min(1, "Identificador da Referência é obrigatório.")
+      .max(255, "Identificador da Referência inválido."),
+  })
+  .strict();
+
+const conversationReferencesArraySchema = z
+  .array(conversationReferenceSchema)
+  .max(
+    MAX_CONVERSATION_REFERENCES_PER_MESSAGE,
+    `Uma Mensagem aceita no máximo ${MAX_CONVERSATION_REFERENCES_PER_MESSAGE} Referências.`,
+  );
+
+/**
+ * Referências no JSON vêm como array; no multipart, como JSON serializado em um
+ * campo de texto (`[{"type":"field","targetId":"demand.category"}]`).
+ */
+const conversationReferencesSchema = z
+  .unknown()
+  .optional()
+  .transform((value, ctx): z.infer<typeof conversationReferencesArraySchema> | undefined => {
+    if (value === undefined) return undefined;
+
+    let parsed: unknown = value;
+    if (typeof value === "string") {
+      try {
+        parsed = JSON.parse(value);
+      } catch {
+        ctx.addIssue({ code: "custom", message: "Referências inválidas." });
+        return z.NEVER;
+      }
+    }
+
+    const references = conversationReferencesArraySchema.safeParse(parsed);
+    if (!references.success) {
+      ctx.addIssue({
+        code: "custom",
+        message: references.error.issues[0]?.message ?? "Referências inválidas.",
+      });
+      return z.NEVER;
+    }
+
+    return references.data;
+  });
+
 export const createConversationMessageSchema = z
   .object({
     content: requiredMessageContentSchema.optional(),
+    references: conversationReferencesSchema,
   })
   .strict();
 
@@ -111,6 +164,7 @@ export const updateConversationMessageSchema = z
   .object({
     content: messageContentSchema.optional(),
     removeAttachmentIds: removeAttachmentIdsSchema,
+    references: conversationReferencesSchema,
   })
   .strict();
 

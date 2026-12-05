@@ -39,7 +39,9 @@ O domínio de solicitações é composto por estas tabelas:
 - `request_internal_notes`: observações internas imutáveis;
 - `request_internal_note_read_states`: checkpoint de leitura por usuário;
 - `request_conversations`: cabeçalho 1:1 da Conversa (estado da resposta);
-- `conversation_messages`: Mensagens da Conversa.
+- `conversation_messages`: Mensagens da Conversa;
+- `conversation_message_references`: Referências `#` de cada Mensagem (campo,
+  anexo ou Pendência).
 
 Tabelas fora deste domínio: `profiles`, `users`, `audit_history`,
 `prioritization_evaluations`, `criteria`, `system_themes` e `system_settings`.
@@ -74,6 +76,7 @@ erDiagram
     REQUESTS ||--o| REQUEST_CONVERSATIONS : has
     REQUEST_CONVERSATIONS ||--o{ CONVERSATION_MESSAGES : contains
     USERS ||--o{ CONVERSATION_MESSAGES : authors
+    CONVERSATION_MESSAGES ||--o{ CONVERSATION_MESSAGE_REFERENCES : references
 ```
 
 `PK` = Primary Key; `FK` = Foreign Key; `UK` = Unique Key.
@@ -650,7 +653,33 @@ ausência da Conversa é uma inconsistência, não um estado válido.
 - `content` vazio representa Mensagem só de anexo; a aplicação exige ao menos
   um anexo ativo nesse caso. Anexos vinculados por
   `attachments.conversation_message_id` entram na issue #249.
-- `conversation_message_references` entra na issue #250.
+
+### `conversation_message_references`
+
+| Campo            | Tipo         | Obrigatório | Restrição / Default                   | Finalidade             |
+| ---------------- | ------------ | ----------- | ------------------------------------- | ---------------------- |
+| `reference_id`   | BIGSERIAL    | Sim         | PK                                    | Identificador          |
+| `message_id`     | BIGINT       | Sim         | FK `conversation_messages` (CASCADE)  | Mensagem da Referência |
+| `reference_type` | VARCHAR(20)  | Sim         | CHECK `field`/`attachment`/`pendency` | Tipo do alvo           |
+| `target_id`      | VARCHAR(255) | Sim         | —                                     | Identidade do alvo     |
+| `created_at`     | TIMESTAMPTZ  | Sim         | DEFAULT `CURRENT_TIMESTAMP`           | Criação                |
+
+- UK `uk_conversation_message_references_target` (`message_id`,
+  `reference_type`, `target_id`) impede a Referência duplicada na mesma
+  Mensagem. O índice por alvo não existe porque a leitura atual busca por
+  `message_id` (atendido pelo prefixo da UK); uma consulta por alvo, se surgir na
+  Auditoria (#262), pode criar o índice próprio.
+- A tabela guarda apenas a identidade (`reference_type` + `target_id`), sem nome
+  nem valor: a projeção resolve o valor atual no catálogo do acompanhamento. O
+  alvo removido continua vinculado e vira “Indisponível” na leitura.
+- `field` usa as chaves do catálogo de campos mais `request.protocol`,
+  `request.status` e `request.meeting`; `attachment` usa o UUID de anexo da
+  solicitação ou de Pendência; `pendency` usa o UUID de `pending_items` do ciclo
+  corrente. Dados internos e alvos de outra solicitação não entram no catálogo.
+- O snapshot de `conversation_message.create/edit` inclui as Referências como
+  identidade, sem congelar o valor do alvo (ADR 0011).
+- O `down` é fail-closed: com Referências gravadas, recusa apagar as linhas e
+  orienta removê-las antes (ADR 0008).
 
 ## Protocolo
 

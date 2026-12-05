@@ -17,10 +17,11 @@ import { AppError } from "../../shared/errors/AppError.ts";
 import { removeFiles, saveFiles } from "../../shared/storage/fileStorage.ts";
 import { conversationAttachmentDownloadUrl } from "../../shared/utils/attachmentUrl.ts";
 import { normalizeIsoDate } from "../../shared/utils/date.ts";
-import { lockRequestForWrite } from "../requests/requests.repository.ts";
 import type {
   ConversationAttachmentDTO,
   ConversationMessageDTO,
+  ConversationReferenceDTO,
+  ConversationReferenceInput,
   ConversationResponseDTO,
   ConversationStateDTO,
   ConversationStateResponseDTO,
@@ -32,7 +33,19 @@ import {
   markConversationMessageAttachmentsRemoved,
   removeConversationAttachments,
 } from "../attachments/attachments.repository.ts";
+import { findPendingItemsByRequestId } from "../pendingItems/pendingItems.repository.ts";
+import {
+  findAttachmentsByRequestId,
+  findInternalRequestByProtocol,
+  lockRequestForWrite,
+} from "../requests/requests.repository.ts";
 import * as repository from "./conversations.repository.ts";
+import {
+  assertReferencesInCatalog,
+  buildReferenceCatalog,
+  normalizeConversationReferences,
+  resolveConversationReferences,
+} from "./conversations.references.ts";
 import { encodeConversationCursor, type ListConversationQuery } from "./conversations.schema.ts";
 
 const AWAITING_RESPONSIBLE_MESSAGE =
@@ -249,6 +262,8 @@ function toMessage(
     content_type: string;
     size_bytes: string | number;
   }[],
+  referenceRows: readonly repository.ConversationMessageReferenceRow[],
+  referenceCatalog: readonly ConversationReferenceDTO[],
   protocol: string,
 ): ConversationMessageDTO {
   const createdAt = normalizeIsoDate(row.created_at);
@@ -257,9 +272,16 @@ function toMessage(
   }
 
   const deletedAt = normalizeIsoDate(row.deleted_at);
+  const messageId = String(row.message_id);
+  const storedReferences = referenceRows
+    .filter((reference) => reference.message_id === messageId)
+    .map((reference): ConversationReferenceInput => ({
+      type: reference.reference_type,
+      targetId: reference.target_id,
+    }));
 
   return {
-    id: String(row.message_id),
+    id: messageId,
     content: deletedAt ? null : row.content,
     author: {
       id: String(row.author_user_id),
@@ -279,12 +301,13 @@ function toMessage(
             kind: row.deleted_by_kind,
           }
         : null,
-    // A Mensagem removida não expõe os anexos; eles ficam na Auditoria.
+    // A Mensagem removida não expõe os anexos nem as Referências; ficam na Auditoria.
     attachments: deletedAt
       ? []
       : attachments
-          .filter((attachment) => attachment.conversation_message_id === String(row.message_id))
+          .filter((attachment) => attachment.conversation_message_id === messageId)
           .map((attachment) => toAttachment(attachment, protocol)),
+    references: deletedAt ? [] : resolveConversationReferences(storedReferences, referenceCatalog),
   };
 }
 
@@ -304,6 +327,31 @@ export function assertConversationMessageMutable(
   }
 }
 
+/**
+ * Monta o catálogo de Referências da solicitação: campos do acompanhamento,
+ * anexos e Pendências do ciclo corrente. Fonte única para leitura e validação.
+ */
+async function conversationReferenceCatalog(
+  context: repository.ConversationContextRow,
+  source: repository.ConversationDbSource = db,
+): Promise<ConversationReferenceDTO[]> {
+  // A mesma conexão da transação não executa queries concorrentes; a leitura
+  // com `trx` revalida a solicitação que pode ter mudado antes do lock.
+  const request = await findInternalRequestByProtocol(context.protocol, source);
+  const attachments = await findAttachmentsByRequestId(context.request_id, source);
+  const pendencies = await findPendingItemsByRequestId(context.request_id, source);
+  if (!request) {
+    throw new AppError("Solicitação não encontrada", 404, "request_not_found");
+  }
+
+  return buildReferenceCatalog({
+    protocol: context.protocol,
+    request,
+    attachments,
+    pendencies,
+  });
+}
+
 export async function getConversation(
   protocol: string,
   actor: PermissionActor,
@@ -320,10 +368,17 @@ export async function getConversation(
   const hasMore = rows.length > query.limit;
   const pageRows = hasMore ? rows.slice(0, query.limit) : rows;
   const oldest = pageRows[pageRows.length - 1];
-  const attachments = await listConversationAttachments(pageRows.map((row) => row.message_id));
+  const pageMessageIds = pageRows.map((row) => String(row.message_id));
+  const [attachments, referenceRows, referenceCatalog] = await Promise.all([
+    listConversationAttachments(pageRows.map((row) => row.message_id)),
+    repository.listConversationMessageReferences(pageMessageIds),
+    conversationReferenceCatalog(context),
+  ]);
   // A consulta vem do mais novo para o mais antigo; a Conversa é exibida em
   // ordem cronológica crescente.
-  const items = [...pageRows].reverse().map((row) => toMessage(row, attachments, context.protocol));
+  const items = [...pageRows]
+    .reverse()
+    .map((row) => toMessage(row, attachments, referenceRows, referenceCatalog, context.protocol));
 
   return {
     protocol: context.protocol,
@@ -333,6 +388,7 @@ export async function getConversation(
       isTerminal: context.status_is_terminal,
     },
     items,
+    referenceCatalog,
     nextCursor: hasMore && oldest ? encodeConversationCursor(String(oldest.message_id)) : null,
   };
 }
@@ -341,7 +397,10 @@ async function messageSnapshot(
   message: repository.ConversationMessageRow,
   source: Parameters<typeof listConversationAttachments>[1] = db,
 ): Promise<string> {
-  const attachments = await listConversationAttachments([String(message.message_id)], source);
+  const [attachments, references] = await Promise.all([
+    listConversationAttachments([String(message.message_id)], source),
+    repository.listConversationMessageReferences([String(message.message_id)], source),
+  ]);
 
   return JSON.stringify({
     messageId: String(message.message_id),
@@ -353,7 +412,11 @@ async function messageSnapshot(
       mimeType: attachment.content_type,
       sizeBytes: Number(attachment.size_bytes),
     })),
-    references: [],
+    // Só a identidade da Referência; o valor do alvo não é congelado.
+    references: references.map((reference) => ({
+      type: reference.reference_type,
+      targetId: reference.target_id,
+    })),
   });
 }
 
@@ -370,11 +433,13 @@ function messageChangeOrigin(
 export async function createConversationMessage(
   protocol: string,
   content: string | null,
+  references: readonly ConversationReferenceInput[],
   files: Express.Multer.File[],
   actor: PermissionActor,
   ipAddress: string | undefined,
 ): Promise<ConversationMessageDTO> {
   const text = content?.trim() ?? "";
+  const referenceInput = normalizeConversationReferences(references);
 
   if (text === "" && files.length === 0) {
     throw new AppError("A Mensagem não pode estar vazia.", 400, "conversation_message_empty");
@@ -404,6 +469,11 @@ export async function createConversationMessage(
   }
 
   assertMessageAllowed(context, actor);
+
+  // Falha cedo, antes de gravar bytes; a validação é repetida na transação.
+  if (referenceInput.length > 0) {
+    assertReferencesInCatalog(referenceInput, await conversationReferenceCatalog(context));
+  }
 
   // Bytes só entram depois da validação; falha no banco remove o que foi salvo.
   const saved = files.length > 0 ? await saveFiles(files) : [];
@@ -444,6 +514,18 @@ export async function createConversationMessage(
           attachments: saved,
         });
 
+        if (referenceInput.length > 0) {
+          assertReferencesInCatalog(
+            referenceInput,
+            await conversationReferenceCatalog(reloaded, trx),
+          );
+          await repository.insertConversationMessageReferences(
+            trx,
+            String(message.message_id),
+            referenceInput,
+          );
+        }
+
         await recordAudit(trx, {
           entityType: "conversation_message",
           entityId: String(message.message_id),
@@ -467,8 +549,13 @@ export async function createConversationMessage(
 
     committed = true;
 
-    const attachments = await listConversationAttachments([String(created.message_id)]);
-    return toMessage(created, attachments, protocol);
+    const messageIds = [String(created.message_id)];
+    const [attachments, referenceRows, referenceCatalog] = await Promise.all([
+      listConversationAttachments(messageIds),
+      repository.listConversationMessageReferences(messageIds),
+      conversationReferenceCatalog(context),
+    ]);
+    return toMessage(created, attachments, referenceRows, referenceCatalog, protocol);
   } catch (error) {
     if (!committed) await removeFiles(saved);
     throw error;
@@ -622,15 +709,23 @@ export async function updateConversationMessage(
   messageId: string,
   content: string | null | undefined,
   removeAttachmentIds: readonly string[],
+  references: readonly ConversationReferenceInput[] | undefined,
   files: Express.Multer.File[],
   actor: PermissionActor,
   ipAddress: string | undefined,
 ): Promise<ConversationMessageDTO> {
   const contentProvided = content !== undefined && content !== null;
+  const referenceInput =
+    references === undefined ? undefined : normalizeConversationReferences(references);
 
-  if (!contentProvided && removeAttachmentIds.length === 0 && files.length === 0) {
+  if (
+    !contentProvided &&
+    removeAttachmentIds.length === 0 &&
+    files.length === 0 &&
+    referenceInput === undefined
+  ) {
     throw new AppError(
-      "Informe o texto, os anexos a adicionar ou os anexos a remover.",
+      "Informe o texto, os anexos a adicionar, os anexos a remover ou as Referências.",
       400,
       "conversation_message_empty_update",
     );
@@ -646,6 +741,10 @@ export async function updateConversationMessage(
 
   const message = await findMessageInConversation(context, messageId);
   assertAuthorCanEditMessage(context, actor, message);
+
+  if (referenceInput !== undefined && referenceInput.length > 0) {
+    assertReferencesInCatalog(referenceInput, await conversationReferenceCatalog(context));
+  }
 
   const saved = files.length > 0 ? await saveFiles(files) : [];
   let committed = false;
@@ -734,6 +833,14 @@ export async function updateConversationMessage(
           attachments: saved,
         });
 
+        if (referenceInput !== undefined) {
+          assertReferencesInCatalog(
+            referenceInput,
+            await conversationReferenceCatalog(reloaded, trx),
+          );
+          await repository.replaceConversationMessageReferences(trx, messageId, referenceInput);
+        }
+
         const edited = await repository.updateConversationMessageContent(trx, {
           messageId,
           content: text,
@@ -757,8 +864,13 @@ export async function updateConversationMessage(
 
     committed = true;
 
-    const attachments = await listConversationAttachments([String(updated.message_id)]);
-    return toMessage(updated, attachments, protocol);
+    const messageIds = [String(updated.message_id)];
+    const [attachments, referenceRows, referenceCatalog] = await Promise.all([
+      listConversationAttachments(messageIds),
+      repository.listConversationMessageReferences(messageIds),
+      conversationReferenceCatalog(context),
+    ]);
+    return toMessage(updated, attachments, referenceRows, referenceCatalog, protocol);
   } catch (error) {
     if (!committed) await removeFiles(saved);
     throw error;
@@ -829,7 +941,7 @@ export async function deleteConversationMessage(
 
   // A decisão de dentro da transação é a que vale; o pré-check só evita abrir
   // uma transação para um pedido já negado.
-  return toMessage(deleted, [], protocol);
+  return toMessage(deleted, [], [], [], protocol);
 }
 
 function toState(
