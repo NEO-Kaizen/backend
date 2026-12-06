@@ -693,17 +693,20 @@ async function buildConversationPage(
     }
   }
 
-  const [attachments, referenceRows, receipts] = await Promise.all([
+  const [attachments, referenceRows, receipts, parallelCatalog] = await Promise.all([
     listConversationAttachments(pageRows.map((row) => row.message_id)),
     repository.listConversationMessageReferences(pageMessageIds),
     actor && participant
       ? conversationReceipts(context, actor, participant, pageMessageIds)
       : Promise.resolve([]),
+    // A abertura carrega o catálogo junto das demais leituras. O polling de 2s
+    // só recalcula quando a página nova trouxe Referências; sem elas, o cliente
+    // reaproveita o catálogo da abertura.
+    polling ? Promise.resolve(null) : conversationReferenceCatalog(context),
   ]);
-  // O polling de 2s não precisa recalcular o catálogo de Referências quando a
-  // página nova não trouxe nenhuma; o cliente já guarda o catálogo da abertura.
   const referenceCatalog =
-    polling && referenceRows.length === 0 ? [] : await conversationReferenceCatalog(context);
+    parallelCatalog ??
+    (referenceRows.length > 0 ? await conversationReferenceCatalog(context) : []);
 
   const orderedRows = polling ? pageRows : [...pageRows].reverse();
   const items = orderedRows.map((row) =>
