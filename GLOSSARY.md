@@ -106,6 +106,54 @@ _Evitar_: pontuação (é o resultado da priorização), ranking, ordenação.
 Quesito ponderado usado no cálculo da priorização, com peso ajustável.
 _Evitar_: requisito, atributo, métrica.
 
+## SLA
+
+**Pausa**:
+Suspensão do SLA de uma solicitação enquanto uma dependência externa (Solicitante ou terceiro/fornecedor) não é resolvida. Não congela a idade da solicitação.
+_Evitar_: suspensão de Status, stop.
+
+**SLA**:
+Compromisso de prazo que a equipe assume para concluir uma etapa da solicitação.
+É medido em horas úteis, com calendário próprio. A pausa suspende o consumo, mas
+não a idade da solicitação.
+_Evitar_: prazo (é o valor concreto), deadline, tempo de resposta.
+
+**Meta de etapa**:
+Prazo máximo oficial definido para uma etapa do SLA. Não é a data de criação da
+solicitação nem uma promessa digitada no cadastro.
+_Evitar_: meta, target, limite.
+
+**Tempo consumido**:
+Parcela da meta de etapa já decorrida em horas úteis, descontando o tempo
+pausado. É cálculo do motor de SLA, não da pausa.
+_Evitar_: tempo gasto, tempo decorrido.
+
+**Tempo pausado**:
+Soma dos intervalos em que o SLA ficou suspenso por dependência externa. O
+backend expõe esse tempo **corrido**; a conversão para horas úteis é do motor de
+SLA.
+_Evitar_: tempo parado, tempo morto.
+
+**Ciclo de etapa**:
+Janela de medição de uma etapa do SLA, com início e fim. A pausa é registrada por
+solicitação e recortada pela janela do ciclo ativo.
+_Evitar_: rodada, período, fase.
+
+**Idade da solicitação**:
+Tempo desde a criação da solicitação. A pausa de SLA **não** congela a idade.
+_Evitar_: tempo total, tempo de vida.
+
+**Tempo por Status**:
+Duração reconstruída de cada Status na linha do tempo. É métrica de fluxo, não
+SLA, e não é afetada pela pausa manual de SLA.
+_Evitar_: SLA, tempo de etapa.
+
+**Backlog**:
+Conjunto de solicitações elegíveis aguardando capacidade. Não é uma pausa de
+SLA: o relógio da etapa não corre em Backlog por decisão do motor de SLA, não por
+um registro em `sla_pauses`.
+_Evitar_: fila de espera, represamento.
+
 ## Formulário
 
 **Formulário**:

@@ -4,6 +4,11 @@ A duração por Status é reconstruída cronologicamente a partir das transiçõ
 auditadas da solicitação. O cálculo mede tempo corrido; não aplica políticas de
 SLA.
 
+Tempo por Status **não é SLA**. `statuses.is_paused` pausa o relógio daquele
+Status; a pausa manual de SLA vive em `sla_pauses` e é decidida pelo domínio de
+SLA ([`sla.md`](sla.md)). Os dois mecanismos são independentes: um não altera o
+outro e nenhum dos dois, isoladamente, calcula consumo oficial de SLA.
+
 ## Duração e classificação
 
 - Um intervalo começa na abertura da solicitação ou na transição que o colocou
