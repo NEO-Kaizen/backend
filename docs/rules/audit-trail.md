@@ -13,6 +13,16 @@ as telas de auditoria derivam dela.
 - Linhas antigas sem ator após `SET NULL` legado são indistinguíveis de ações de
   sistema na leitura.
 
+### Exceção de migration
+
+A migration `20261206120000_add_conversation_audit_protocol_and_hash.js`
+faz um backfill **one-time** de `audit_history.request_protocol` para os eventos
+da Conversa já existentes. Ela desliga o trigger append-only apenas dentro da
+própria transação, grava somente o vínculo derivado e recria o trigger no
+`finally`. É a exceção registrada no espírito do
+[ADR 0008](../adr/0008-migrations-de-dados-sem-rollback.md): não é padrão para
+migrations novas e não reescreve conteúdo, valores anteriores/novos ou atores.
+
 ## Catálogo
 
 Os nomes das entidades e os valores de ação vigentes estão definidos na

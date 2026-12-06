@@ -1,5 +1,6 @@
 import type { Knex } from "knex";
 import db from "../../database/conection.ts";
+import { CURRENT_MAPPING_ASSIGNEE_JOIN } from "../../shared/access/currentMapping.ts";
 import type { AuditHistoryQuery } from "../DTOs/auditHistory/AuditHistory.dto.ts";
 
 /** Recorte de linhas da listagem administrativa; `null` = Custódia `all`. */
@@ -53,12 +54,30 @@ interface AuditHistoryDetailRow {
   previous_status_id: number | string | null;
 }
 
-/** Protocolos das solicitações em que o ator é o Responsável corrente. */
+/** Protocolos das solicitações em que o ator é o Responsável da triagem. */
 function responsibleProtocols(userId: number) {
   return db("requests as r")
     .join("details_professional as dp", "dp.professional_id", "r.professional_id")
     .where("dp.user_id", userId)
     .select("r.protocol");
+}
+
+/**
+ * Protocolos em que o ator é o Responsável da fase ativa da Conversa: o
+ * designado do mapeamento corrente ou, quando não há designação, o Responsável
+ * da triagem. Mesma regra de `responsavelFaseAtiva` em conversations.service.
+ */
+function conversationResponsibleProtocols(userId: number) {
+  return db("requests")
+    .joinRaw(CURRENT_MAPPING_ASSIGNEE_JOIN)
+    .leftJoin(
+      "details_professional as triage_professional",
+      "triage_professional.professional_id",
+      "requests.professional_id",
+    )
+    .leftJoin("users as triage_user", "triage_user.user_id", "triage_professional.user_id")
+    .whereRaw("COALESCE(mapping_user.user_id, triage_user.user_id) = ?", [userId])
+    .select("requests.protocol");
 }
 
 /** `mapping_id` textual das solicitações sob a Custódia do ator. */
@@ -112,7 +131,7 @@ function applyAuditScope(builder: Knex.QueryBuilder, scope: AuditAccessScope): v
       .orWhere((conversationScope) => {
         conversationScope
           .whereIn("a.entity_type", ["conversation", "conversation_message"])
-          .whereIn("a.request_protocol", responsibleProtocols(userId));
+          .whereIn("a.request_protocol", conversationResponsibleProtocols(userId));
       });
   });
 }
@@ -322,8 +341,8 @@ export async function findAuditAttachment(
 
 /**
  * Timeline de auditoria de uma solicitação (alias `GET /audit-logs/:protocol`,
- * issue #124): registros `request.*` cujo `entity_id` é o protocolo, do mais
- * recente ao mais antigo.
+ * issue #124): eventos `request.*` cujo `entity_id` é o protocolo e eventos da
+ * Conversa vinculados por `request_protocol`, do mais recente ao mais antigo.
  */
 export async function listAuditHistoryByProtocol(
   protocol: string,

@@ -1,7 +1,9 @@
 import fs from "node:fs/promises";
-import path from "node:path";
 import { createHash } from "node:crypto";
-import { resolveAttachmentDir } from "../src/shared/storage/storagePaths.ts";
+import {
+  resolveAttachmentDir,
+  resolvePrivateStoragePath,
+} from "../src/shared/storage/storagePaths.ts";
 
 /**
  * Infraestrutura da Auditoria da Conversa (RF21, issue #262).
@@ -10,11 +12,21 @@ import { resolveAttachmentDir } from "../src/shared/storage/storagePaths.ts";
  *   quando a entidade é da Conversa (`conversation`/`conversation_message`);
  *   o índice atende o filtro por protocolo e a custódia da listagem.
  * - `attachments.content_hash` guarda o SHA-256 do binário para o snapshot
- *   canônico da Auditoria. Anexos existentes da Conversa são preenchidos
- *   quando o arquivo ainda está no armazenamento privado.
- * - Os eventos da Conversa já gravados são vinculados pelo `entity_id`; a
- *   atualização roda com o trigger de append-only desligado apenas durante o
- *   backfill e o recria na mesma transação.
+ *   canônico da Auditoria. Apenas os uploads da Conversa persistem o hash;
+ *   os anexos existentes são preenchidos quando o arquivo ainda está no
+ *   armazenamento privado.
+ * - Os eventos da Conversa já gravados são vinculados pelo `entity_id`.
+ *
+ * Exceção one-time registrada (ADR 0008): o backfill acima faz `UPDATE` em
+ * `audit_history` com o trigger append-only desligado durante esta transação.
+ * A linha só recebe o vínculo derivado `request_protocol`; nenhum valor de
+ * conteúdo é reescrito. O trigger é recriado no `finally` e esta exceção não é
+ * padrão para migrations novas — qualquer correção futura deve ser um evento
+ * novo, não reabrir a trilha.
+ *
+ * A leitura dos arquivos acontece uma vez, fora do caminho de requisição, e só
+ * para anexos de Mensagem que ainda não têm hash. Arquivo ausente é ignorado;
+ * erro do `UPDATE` não é.
  *
  * O CHECK de `entity_type` já aceita as entidades da Conversa desde a
  * migration `20261204100000_create_request_conversations.js`; esta migration
@@ -84,7 +96,8 @@ export async function down(knex) {
 
 /**
  * Preenche o hash dos anexos de Mensagem já existentes. Arquivo ausente não
- * interrompe o backfill: o hash fica nulo e o snapshot novo o omite.
+ * interrompe o backfill: o hash fica nulo e o snapshot novo grava `hash: null`.
+ * Falha de escrita não é engolida: o erro aborta a migration.
  *
  * @param {import("knex").Knex} knex
  */
@@ -96,30 +109,22 @@ async function backfillConversationAttachmentHashes(knex) {
 
   if (rows.length === 0) return;
 
-  const privateRoot = path.resolve(resolveAttachmentDir());
+  const privateRoot = resolveAttachmentDir();
 
   for (const row of rows) {
-    const storageKey = String(row.file_path).replace(/\\/g, "/").replace(/^\/+/, "");
-    const filePath = path.resolve(privateRoot, storageKey);
-    const relative = path.relative(privateRoot, filePath);
+    const filePath = resolvePrivateStoragePath(privateRoot, String(row.file_path));
+    if (filePath === null) continue;
 
-    if (
-      storageKey === "" ||
-      relative === "" ||
-      relative === ".." ||
-      relative.startsWith(`..${path.sep}`) ||
-      path.isAbsolute(relative)
-    ) {
+    let bytes;
+    try {
+      bytes = await fs.readFile(filePath);
+    } catch {
+      // Sem o binário no armazenamento privado, o vínculo auditado fica sem hash.
       continue;
     }
 
-    try {
-      const bytes = await fs.readFile(filePath);
-      await knex("attachments")
-        .where({ attachment_id: row.attachment_id })
-        .update({ content_hash: createHash("sha256").update(bytes).digest("hex") });
-    } catch {
-      // Sem o binário no armazenamento privado, o vínculo auditado omite o hash.
-    }
+    await knex("attachments")
+      .where({ attachment_id: row.attachment_id })
+      .update({ content_hash: createHash("sha256").update(bytes).digest("hex") });
   }
 }

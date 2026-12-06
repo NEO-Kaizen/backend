@@ -620,6 +620,39 @@ describe("Auditoria da Conversa (Postgres real)", () => {
     expect((await admin.get(`/audit-history/${foreignDelete.audit_id}`)).status).toBe(200);
   });
 
+  it("lista a Conversa para o Responsável do mapeamento quando é a fase ativa", async () => {
+    await grantAssignedAuditToAnalyst();
+    await assignTriage();
+    const triage = await login(fixture.triage.email);
+
+    await createMessage(triage, fixture.protocol, "Antes do mapeamento");
+    const triageBefore = await triage.get<{ total: number }>(
+      "/audit-history?entityType=conversation_message",
+    );
+    expect(triageBefore.status).toBe(200);
+    expect(triageBefore.body.total).toBe(1);
+
+    // Designar o mapeamento troca a fase ativa: o mapping passa a ver a
+    // Conversa da solicitação; a triagem deixa de ser o Responsável corrente.
+    await testDb("requests")
+      .where({ protocol: fixture.protocol })
+      .update({ mapping_professional_id: fixture.mappingProfessionalId });
+    const mapping = await login(fixture.mapping.email);
+    await createMessage(mapping, fixture.protocol, "Durante o mapeamento");
+
+    const mappingListing = await mapping.get<{ total: number }>(
+      "/audit-history?entityType=conversation_message",
+    );
+    expect(mappingListing.status).toBe(200);
+    expect(mappingListing.body.total).toBe(2);
+
+    const triageAfter = await triage.get<{ total: number }>(
+      "/audit-history?entityType=conversation_message",
+    );
+    expect(triageAfter.status).toBe(200);
+    expect(triageAfter.body.total).toBe(0);
+  });
+
   it("leitura, entrega e Notificação não geram evento de Auditoria", async () => {
     await assignTriage();
     const triage = await login(fixture.triage.email);

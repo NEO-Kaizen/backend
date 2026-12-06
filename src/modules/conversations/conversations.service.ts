@@ -78,6 +78,8 @@ const MESSAGE_EDIT_WINDOW_EXPIRED =
   "A Mensagem só pode ser editada ou excluída pelo autor em até 15 minutos após o envio.";
 const MESSAGE_DELETED = "A Mensagem da Conversa foi removida.";
 const MESSAGE_NOT_FOUND = "Mensagem da Conversa não encontrada.";
+/** Só os anexos da Conversa persistem o hash do snapshot de Auditoria. */
+const CONVERSATION_FILE_OPTIONS = { hashContent: true } as const;
 
 /**
  * Identificador do usuário do Responsável da fase ativa.
@@ -1085,7 +1087,8 @@ export async function createConversationMessage(
   }
 
   // Bytes só entram depois da validação; falha no banco remove o que foi salvo.
-  const saved = files.length > 0 ? await saveFiles(files) : [];
+  const saved =
+    files.length > 0 ? await saveFiles(files, undefined, [], CONVERSATION_FILE_OPTIONS) : [];
   const authorKind = isRequester(actor, context) ? "requester" : "responsible";
 
   return persistConversationMessage(
@@ -1154,7 +1157,8 @@ export async function createPublicConversationMessage(
     assertReferencesInCatalog(referenceInput, await conversationReferenceCatalog(context));
   }
 
-  const saved = files.length > 0 ? await saveFiles(files) : [];
+  const saved =
+    files.length > 0 ? await saveFiles(files, undefined, [], CONVERSATION_FILE_OPTIONS) : [];
 
   return persistConversationMessage(
     context,
@@ -1358,7 +1362,8 @@ export async function updateConversationMessage(
     assertReferencesInCatalog(referenceInput, await conversationReferenceCatalog(context));
   }
 
-  const saved = files.length > 0 ? await saveFiles(files) : [];
+  const saved =
+    files.length > 0 ? await saveFiles(files, undefined, [], CONVERSATION_FILE_OPTIONS) : [];
   let committed = false;
 
   try {
