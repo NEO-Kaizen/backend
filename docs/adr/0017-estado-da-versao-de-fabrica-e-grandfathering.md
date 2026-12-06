@@ -1,6 +1,6 @@
 # Estado da versão de fábrica e grandfathering da Política de SLA
 
-**Status:** aceito — 05/12/2026
+**Status:** aceito — 06/12/2026
 
 A fundação da RF10 (issue #293) precisava fechar duas pendências que a
 especificação #284 deixou registradas: o estado da versão criada pela migration
