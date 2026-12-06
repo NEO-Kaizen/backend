@@ -1,8 +1,10 @@
+import { recordAudit } from "../../src/shared/audit/auditLogger.ts";
+
 /**
  * Conversa de demonstração (issue #253).
  *
  * Deixa a solicitação 1 com histórico para o acompanhamento público e para o
- * teste manual do anonimo. Idempotente: só cria quando a Conversa está vazia.
+ * teste manual do anônimo. Idempotente: só cria quando a Conversa está vazia.
  */
 export async function seed(knex) {
   const request = await knex("requests")
@@ -33,15 +35,36 @@ export async function seed(knex) {
     .count("* as total");
   if (Number(existing[0]?.total ?? 0) > 0) return;
 
-  await knex("conversation_messages").insert([
-    {
-      conversation_id: request.conversation_id,
-      author_user_id: request.responsible_user_id,
-      author_kind: "responsible",
-      content:
-        "Olá! Recebemos sua solicitação e vamos acompanhar o andamento por aqui. " +
-        "Use este espaço para complementar as informações.",
-      created_at: "2026-12-04 10:00:00",
-    },
-  ]);
+  const content =
+    "Olá! Recebemos sua solicitação e vamos acompanhar o andamento por aqui. " +
+    "Use este espaço para complementar as informações.";
+
+  await knex.transaction(async (trx) => {
+    const [message] = await trx("conversation_messages")
+      .insert({
+        conversation_id: request.conversation_id,
+        author_user_id: request.responsible_user_id,
+        author_kind: "responsible",
+        content,
+        created_at: "2026-12-04 10:00:00",
+      })
+      .returning("message_id");
+
+    await recordAudit(trx, {
+      entityType: "conversation_message",
+      entityId: String(message.message_id),
+      actionType: "conversation_message.create",
+      userId: request.responsible_user_id,
+      previousValue: null,
+      newValue: JSON.stringify({
+        messageId: String(message.message_id),
+        author: { id: String(request.responsible_user_id), kind: "responsible" },
+        text: content,
+        attachments: [],
+        references: [],
+      }),
+      note: "Mensagem da Conversa criada (seed)",
+      changeOrigin: "internal",
+    });
+  });
 }
