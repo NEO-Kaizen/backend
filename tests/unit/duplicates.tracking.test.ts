@@ -49,13 +49,13 @@ beforeEach(() => {
 describe("duplicates.service — seção do Acompanhamento (issue #211)", () => {
   it("exclui a própria Solicitação e devolve no máximo 5 itens", async () => {
     vi.mocked(indexLifecycle.searchDuplicateIndex).mockReturnValue([
-      hit("own-public-id", 1),
-      hit("related-1", 1),
-      hit("related-2", 1),
-      hit("related-3", 1),
-      hit("related-4", 1),
-      hit("related-5", 1),
-      hit("related-6", 1),
+      hit("own-public-id", 1000),
+      hit("related-1", 1000),
+      hit("related-2", 1000),
+      hit("related-3", 1000),
+      hit("related-4", 1000),
+      hit("related-5", 1000),
+      hit("related-6", 1000),
     ]);
 
     const body = await findDuplicatesForRequest("42", DEMAND);
