@@ -84,6 +84,8 @@ export interface ConversationResponseDTO {
   unread: ConversationUnreadDTO;
   receipts: ConversationReceiptDTO[];
   nextCursor: string | null;
+  /** Cursor da Mensagem mais nova; use em `GET ...?after=` no polling. */
+  pollCursor: string | null;
 }
 
 /** Confirmação da leitura: não lidas restantes após o checkpoint. */

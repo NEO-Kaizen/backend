@@ -26,6 +26,11 @@ export default {
       summary: "Ler o estado e o histórico da Conversa",
       description:
         "Devolve o estado da resposta, o histórico paginado e o catálogo de Referências. " +
+        "Aceita sessão interna ou a identidade pública do acompanhamento (protocolo + nome + " +
+        "e-mail) no modo `PUBLIC`. O anônimo lê o histórico e baixa anexos, mas recebe " +
+        "`unread` zerado e `receipts` vazio: não há checkpoint, recibo nem Notificação. " +
+        "`pollCursor` é o cursor da Mensagem mais nova e `after` devolve só as Mensagens " +
+        "posteriores, em ordem cronológica, para o polling de 2s do frontend público. " +
         "Mensagens trazem `references` com o nome e o valor atual do alvo; a Conversa não " +
         "guarda snapshot e alvo removido vira `available: false` com o nome `Indisponível`. " +
         "O catálogo deriva do recorte do acompanhamento (campos, anexos e Pendências) e " +
@@ -44,9 +49,18 @@ export default {
         "o Solicitante autenticado lê a própria Conversa por `request:track`. " +
         "Antes da designação do Responsável, `awaitingResponsible` é `true` e ninguém envia.",
       operationId: "getConversation",
-      security: [{ cookieAuth: [] }],
+      security: [{ cookieAuth: [] }, { requesterIdentity: [] }],
       parameters: [
         protocolParam,
+        {
+          name: "X-Requester-Identity",
+          in: "header",
+          required: false,
+          description:
+            'JSON `{"name":"...","email":"..."}` verificado previamente em `POST .../public/verify`.',
+          schema: { type: "string" },
+          example: '{"name":"Maria Silva","email":"maria.silva@empresa.com"}',
+        },
         {
           name: "limit",
           in: "query",
@@ -57,16 +71,28 @@ export default {
           name: "cursor",
           in: "query",
           required: false,
-          description: "Cursor opaco devolvido em `nextCursor`.",
+          description: "Cursor opaco devolvido em `nextCursor`; pagina o histórico para trás.",
+          schema: { type: "string" },
+        },
+        {
+          name: "after",
+          in: "query",
+          required: false,
+          description:
+            "Cursor opaco de polling devolvido em `pollCursor`; devolve só as Mensagens " +
+            "posteriores, em ordem cronológica. Não combine com `cursor`.",
           schema: { type: "string" },
         },
       ],
       responses: {
         "200": { description: "Estado e página do histórico.", ...json("ConversationResponse") },
-        "400": error("Protocolo, `limit` ou cursor inválido."),
-        "401": error("Sem sessão ou token inválido."),
-        "403": error("Sem `conversation:read` ou `request:track`."),
+        "400": error("Protocolo, `limit`, cursor inválido ou `cursor` com `after`."),
+        "401": error("Sem sessão, identidade pública ausente/divergente ou protocolo inexistente."),
+        "403": error(
+          "Sem `conversation:read`/`request:track` ou verificação indisponível no modo AUTHENTICATED.",
+        ),
         "404": error("Solicitação não encontrada ou fora da Custódia."),
+        "429": error("Muitas tentativas de identidade pública."),
       },
     },
   },
@@ -151,15 +177,30 @@ export default {
         "Cria uma Mensagem de texto simples em nome do Responsável da fase ativa (ou do " +
         "Administrador/Admin Root com `conversation:write`), que envia mesmo com a resposta " +
         "bloqueada. O Solicitante autenticado envia pela posse de `conversation:reply`, que " +
-        "exige `request:track`, somente quando a resposta está liberada. Aceita Referências " +
+        "exige `request:track`, somente quando a resposta está liberada. O Solicitante " +
+        "anônimo usa protocolo + nome + e-mail no modo `PUBLIC`, também somente quando a " +
+        "resposta está liberada; a Mensagem é auditada como autor anônimo e exposta com " +
+        "`author.kind: requester` e `author.id: anonymous`. O Responsável recebe a " +
+        "Notificação in-app, sem o texto. Aceita Referências " +
         "`#` para campo, anexo ou Pendência visíveis na própria solicitação; alvo de outra " +
         "solicitação, dado interno ou inexistente é recusado com " +
         "`conversation_reference_invalid`. A criação é auditada na mesma transação como " +
         "`conversation_message.create`, com snapshot do texto, anexos e Referências (sem o " +
         "valor do alvo).",
       operationId: "createConversationMessage",
-      security: [{ cookieAuth: [] }],
-      parameters: [protocolParam],
+      security: [{ cookieAuth: [] }, { requesterIdentity: [] }],
+      parameters: [
+        protocolParam,
+        {
+          name: "X-Requester-Identity",
+          in: "header",
+          required: false,
+          description:
+            'JSON `{"name":"...","email":"..."}` verificado previamente em `POST .../public/verify`.',
+          schema: { type: "string" },
+          example: '{"name":"Maria Silva","email":"maria.silva@empresa.com"}',
+        },
+      ],
       requestBody: {
         required: true,
         content: {
@@ -204,12 +245,15 @@ export default {
           "Mensagem vazia, texto acima de 2.000 caracteres, formato não permitido, " +
             "limite de anexos/tamanho, limite de 50 anexos da solicitação ou Referência inválida.",
         ),
-        "401": error("Sem sessão ou token inválido."),
-        "403": error("Sem `conversation:write` nem `conversation:reply`."),
+        "401": error("Sem sessão, identidade pública ausente/divergente ou protocolo inexistente."),
+        "403": error(
+          "Sem `conversation:write`/`conversation:reply` ou verificação indisponível no modo AUTHENTICATED.",
+        ),
         "404": error("Solicitação não encontrada, fora da Custódia ou fora da Posse."),
         "409": error(
           "Conversa aguardando Responsável, solicitação terminal ou resposta bloqueada.",
         ),
+        "429": error("Muitas tentativas de identidade pública."),
       },
     },
   },

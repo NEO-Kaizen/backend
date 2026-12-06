@@ -2016,7 +2016,11 @@
         "type": "object",
         "required": ["id", "name", "avatarUrl", "kind"],
         "properties": {
-          "id": { "type": "string", "example": "2" },
+          "id": {
+            "type": "string",
+            "description": "Id do usuário autor; `anonymous` quando o Solicitante não tem conta.",
+            "example": "2"
+          },
           "name": { "type": "string", "example": "Ana Analista" },
           "avatarUrl": { "type": "string", "nullable": true, "example": null },
           "kind": {
@@ -2207,7 +2211,8 @@
           "referenceCatalog",
           "unread",
           "receipts",
-          "nextCursor"
+          "nextCursor",
+          "pollCursor"
         ],
         "properties": {
           "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
@@ -2233,6 +2238,12 @@
             "nullable": true,
             "description": "Cursor opaco para a página anterior; `null` no início do histórico.",
             "example": null
+          },
+          "pollCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Cursor opaco da Mensagem mais nova da Conversa. Use em `GET ...?after=` para buscar só as Mensagens novas no polling; `null` quando a Conversa está vazia.",
+            "example": "eyJpZCI6IjEyIn0"
           }
         }
       },
@@ -7865,9 +7876,9 @@
       "get": {
         "tags": ["Conversa"],
         "summary": "Ler o estado e o histórico da Conversa",
-        "description": "Devolve o estado da resposta, o histórico paginado e o catálogo de Referências. Mensagens trazem `references` com o nome e o valor atual do alvo; a Conversa não guarda snapshot e alvo removido vira `available: false` com o nome `Indisponível`. O catálogo deriva do recorte do acompanhamento (campos, anexos e Pendências) e exclui dados internos e outras solicitações. Mensagem editada traz `editedAt`; Mensagem removida aparece como tombstone, com `content` nulo, `attachments`/`references` vazios e `deletedAt`/`deletedBy` preenchidos. Devolve `unread` (não lidas do destinatário atual) e `receipts` das Mensagens da página enviadas pelo ator ao lado oposto. Para o participante autenticado, abrir a página mais recente avança o checkpoint até a Mensagem mais nova devolvida, registra a entrega e a leitura (recibos) de todas as Mensagens até o checkpoint efetivo — inclusive as fora da página por causa do `limit` — e marca como lidas as Notificações da Conversa até o mesmo limite; um cursor antigo não regride o checkpoint nem marca Notificação posterior. Página vazia não avança o checkpoint, mas ainda devolve as não lidas do participante. Visualizador e outros leitores internos não têm estado de leitura: recebem `unread` zerado e `receipts` vazio. Leitura interna exige `conversation:read` sob a Custódia do Responsável da fase ativa; o Solicitante autenticado lê a própria Conversa por `request:track`. Antes da designação do Responsável, `awaitingResponsible` é `true` e ninguém envia.",
+        "description": "Devolve o estado da resposta, o histórico paginado e o catálogo de Referências. Aceita sessão interna ou a identidade pública do acompanhamento (protocolo + nome + e-mail) no modo `PUBLIC`. O anônimo lê o histórico e baixa anexos, mas recebe `unread` zerado e `receipts` vazio: não há checkpoint, recibo nem Notificação. `pollCursor` é o cursor da Mensagem mais nova e `after` devolve só as Mensagens posteriores, em ordem cronológica, para o polling de 2s do frontend público. Mensagens trazem `references` com o nome e o valor atual do alvo; a Conversa não guarda snapshot e alvo removido vira `available: false` com o nome `Indisponível`. O catálogo deriva do recorte do acompanhamento (campos, anexos e Pendências) e exclui dados internos e outras solicitações. Mensagem editada traz `editedAt`; Mensagem removida aparece como tombstone, com `content` nulo, `attachments`/`references` vazios e `deletedAt`/`deletedBy` preenchidos. Devolve `unread` (não lidas do destinatário atual) e `receipts` das Mensagens da página enviadas pelo ator ao lado oposto. Para o participante autenticado, abrir a página mais recente avança o checkpoint até a Mensagem mais nova devolvida, registra a entrega e a leitura (recibos) de todas as Mensagens até o checkpoint efetivo — inclusive as fora da página por causa do `limit` — e marca como lidas as Notificações da Conversa até o mesmo limite; um cursor antigo não regride o checkpoint nem marca Notificação posterior. Página vazia não avança o checkpoint, mas ainda devolve as não lidas do participante. Visualizador e outros leitores internos não têm estado de leitura: recebem `unread` zerado e `receipts` vazio. Leitura interna exige `conversation:read` sob a Custódia do Responsável da fase ativa; o Solicitante autenticado lê a própria Conversa por `request:track`. Antes da designação do Responsável, `awaitingResponsible` é `true` e ninguém envia.",
         "operationId": "getConversation",
-        "security": [{ "cookieAuth": [] }],
+        "security": [{ "cookieAuth": [] }, { "requesterIdentity": [] }],
         "parameters": [
           {
             "name": "protocol",
@@ -7875,6 +7886,14 @@
             "required": true,
             "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
             "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          },
+          {
+            "name": "X-Requester-Identity",
+            "in": "header",
+            "required": false,
+            "description": "JSON `{\"name\":\"...\",\"email\":\"...\"}` verificado previamente em `POST .../public/verify`.",
+            "schema": { "type": "string" },
+            "example": "{\"name\":\"Maria Silva\",\"email\":\"maria.silva@empresa.com\"}"
           },
           {
             "name": "limit",
@@ -7886,7 +7905,14 @@
             "name": "cursor",
             "in": "query",
             "required": false,
-            "description": "Cursor opaco devolvido em `nextCursor`.",
+            "description": "Cursor opaco devolvido em `nextCursor`; pagina o histórico para trás.",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de polling devolvido em `pollCursor`; devolve só as Mensagens posteriores, em ordem cronológica. Não combine com `cursor`.",
             "schema": { "type": "string" }
           }
         ],
@@ -7900,25 +7926,31 @@
             }
           },
           "400": {
-            "description": "Protocolo, `limit` ou cursor inválido.",
+            "description": "Protocolo, `limit`, cursor inválido ou `cursor` com `after`.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "401": {
-            "description": "Sem sessão ou token inválido.",
+            "description": "Sem sessão, identidade pública ausente/divergente ou protocolo inexistente.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "403": {
-            "description": "Sem `conversation:read` ou `request:track`.",
+            "description": "Sem `conversation:read`/`request:track` ou verificação indisponível no modo AUTHENTICATED.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "404": {
             "description": "Solicitação não encontrada ou fora da Custódia.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas de identidade pública.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -8056,9 +8088,9 @@
       "post": {
         "tags": ["Conversa"],
         "summary": "Enviar Mensagem na Conversa",
-        "description": "Cria uma Mensagem de texto simples em nome do Responsável da fase ativa (ou do Administrador/Admin Root com `conversation:write`), que envia mesmo com a resposta bloqueada. O Solicitante autenticado envia pela posse de `conversation:reply`, que exige `request:track`, somente quando a resposta está liberada. Aceita Referências `#` para campo, anexo ou Pendência visíveis na própria solicitação; alvo de outra solicitação, dado interno ou inexistente é recusado com `conversation_reference_invalid`. A criação é auditada na mesma transação como `conversation_message.create`, com snapshot do texto, anexos e Referências (sem o valor do alvo).",
+        "description": "Cria uma Mensagem de texto simples em nome do Responsável da fase ativa (ou do Administrador/Admin Root com `conversation:write`), que envia mesmo com a resposta bloqueada. O Solicitante autenticado envia pela posse de `conversation:reply`, que exige `request:track`, somente quando a resposta está liberada. O Solicitante anônimo usa protocolo + nome + e-mail no modo `PUBLIC`, também somente quando a resposta está liberada; a Mensagem é auditada como autor anônimo e exposta com `author.kind: requester` e `author.id: anonymous`. O Responsável recebe a Notificação in-app, sem o texto. Aceita Referências `#` para campo, anexo ou Pendência visíveis na própria solicitação; alvo de outra solicitação, dado interno ou inexistente é recusado com `conversation_reference_invalid`. A criação é auditada na mesma transação como `conversation_message.create`, com snapshot do texto, anexos e Referências (sem o valor do alvo).",
         "operationId": "createConversationMessage",
-        "security": [{ "cookieAuth": [] }],
+        "security": [{ "cookieAuth": [] }, { "requesterIdentity": [] }],
         "parameters": [
           {
             "name": "protocol",
@@ -8066,6 +8098,14 @@
             "required": true,
             "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
             "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          },
+          {
+            "name": "X-Requester-Identity",
+            "in": "header",
+            "required": false,
+            "description": "JSON `{\"name\":\"...\",\"email\":\"...\"}` verificado previamente em `POST .../public/verify`.",
+            "schema": { "type": "string" },
+            "example": "{\"name\":\"Maria Silva\",\"email\":\"maria.silva@empresa.com\"}"
           }
         ],
         "requestBody": {
@@ -8115,13 +8155,13 @@
             }
           },
           "401": {
-            "description": "Sem sessão ou token inválido.",
+            "description": "Sem sessão, identidade pública ausente/divergente ou protocolo inexistente.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "403": {
-            "description": "Sem `conversation:write` nem `conversation:reply`.",
+            "description": "Sem `conversation:write`/`conversation:reply` ou verificação indisponível no modo AUTHENTICATED.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -8134,6 +8174,12 @@
           },
           "409": {
             "description": "Conversa aguardando Responsável, solicitação terminal ou resposta bloqueada.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas de identidade pública.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

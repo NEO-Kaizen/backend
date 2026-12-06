@@ -2,7 +2,11 @@ export const ConversationAuthor = {
   type: "object",
   required: ["id", "name", "avatarUrl", "kind"],
   properties: {
-    id: { type: "string", example: "2" },
+    id: {
+      type: "string",
+      description: "Id do usuário autor; `anonymous` quando o Solicitante não tem conta.",
+      example: "2",
+    },
     name: { type: "string", example: "Ana Analista" },
     avatarUrl: { type: "string", nullable: true, example: null },
     kind: {
@@ -250,7 +254,16 @@ export const ConversationReceipt = {
 
 export const ConversationResponse = {
   type: "object",
-  required: ["protocol", "state", "items", "referenceCatalog", "unread", "receipts", "nextCursor"],
+  required: [
+    "protocol",
+    "state",
+    "items",
+    "referenceCatalog",
+    "unread",
+    "receipts",
+    "nextCursor",
+    "pollCursor",
+  ],
   properties: {
     protocol: { type: "string", example: "MAAT-8K3P-9X2M" },
     state: { $ref: "#/components/schemas/ConversationState" },
@@ -283,6 +296,14 @@ export const ConversationResponse = {
       nullable: true,
       description: "Cursor opaco para a página anterior; `null` no início do histórico.",
       example: null,
+    },
+    pollCursor: {
+      type: "string",
+      nullable: true,
+      description:
+        "Cursor opaco da Mensagem mais nova da Conversa. Use em `GET ...?after=` para " +
+        "buscar só as Mensagens novas no polling; `null` quando a Conversa está vazia.",
+      example: "eyJpZCI6IjEyIn0",
     },
   },
 };

@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { namedPermissionActorFromRequest } from "../../shared/access/permissionActor.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
+import { withPublicIdentityFailureLimit } from "../../shared/middleware/publicIdentityRateLimit.ts";
 import { conversationFilesFromRequest } from "../../shared/middleware/upload.ts";
 import { formatZodIssues } from "../../shared/validation/zodErrors.ts";
 import {
@@ -37,12 +38,16 @@ export async function getConversation(req: Request, res: Response): Promise<Resp
     throw new AppError(formatZodIssues(query.error, "query"), 400);
   }
 
-  const result = await service.getConversation(
-    protocol,
-    namedPermissionActorFromRequest(req),
-    req.ip,
-    query.data,
-  );
+  const result = req.user
+    ? await service.getConversation(
+        protocol,
+        namedPermissionActorFromRequest(req),
+        req.ip,
+        query.data,
+      )
+    : await withPublicIdentityFailureLimit(req.ip, protocol, () =>
+        service.getPublicConversation(protocol, req.requesterIdentity ?? null, query.data),
+      );
 
   return res.status(200).json(result);
 }
@@ -85,14 +90,25 @@ export async function createConversationMessage(req: Request, res: Response): Pr
     throw new AppError(formatZodIssues(body.error, "body"), 400);
   }
 
-  const message = await service.createConversationMessage(
-    protocol,
-    body.data.content ?? null,
-    body.data.references ?? [],
-    files,
-    namedPermissionActorFromRequest(req),
-    req.ip,
-  );
+  const message = req.user
+    ? await service.createConversationMessage(
+        protocol,
+        body.data.content ?? null,
+        body.data.references ?? [],
+        files,
+        namedPermissionActorFromRequest(req),
+        req.ip,
+      )
+    : await withPublicIdentityFailureLimit(req.ip, protocol, () =>
+        service.createPublicConversationMessage(
+          protocol,
+          body.data.content ?? null,
+          body.data.references ?? [],
+          files,
+          req.requesterIdentity ?? null,
+          req.ip,
+        ),
+      );
 
   return res.status(201).json(message);
 }

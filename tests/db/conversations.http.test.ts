@@ -441,7 +441,7 @@ describe("Conversa — núcleo (Postgres real)", () => {
     }
   });
 
-  it("exige sessão para ler e enviar", async () => {
+  it("exige sessão ou identidade pública para ler e enviar", async () => {
     const anonymous = new TestClient(server.baseUrl);
     expectErrorEnvelope(await anonymous.get(conversationPath(fixture)), { statusCode: 401 });
     expectErrorEnvelope(await anonymous.post(messagesPath(fixture), { content: "Olá" }), {

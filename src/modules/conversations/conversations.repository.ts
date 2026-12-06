@@ -17,6 +17,7 @@ export interface ConversationContextRow {
   protocol: string;
   title: string;
   requester_user_id: number | null;
+  requester_name: string | null;
   requester_email: string | null;
   responsible_user_id: number | null;
   mapping_assignee_user_id: number | null;
@@ -37,7 +38,7 @@ export interface ConversationMessageRow {
   deleted_by_name: string | null;
   deleted_by_avatar_url: string | null;
   deleted_by_kind: ConversationAuthorKind | null;
-  author_user_id: number;
+  author_user_id: number | null;
   author_name: string;
   author_avatar_url: string | null;
   author_kind: ConversationAuthorKind;
@@ -94,6 +95,7 @@ export async function findConversationContext(
       protocol: "requests.protocol",
       title: "requests.title",
       requester_user_id: "requests.requester_user_id",
+      requester_name: "requesters.full_name",
       requester_email: "requesters.corporate_email",
       responsible_user_id: "triage_user.user_id",
       mapping_assignee_user_id: "mapping_user.user_id",
@@ -106,8 +108,17 @@ export async function findConversationContext(
 }
 
 function messageWithAuthor(source: ConversationDbSource) {
+  // O autor anônimo não tem conta: a identidade exibida vem do snapshot do
+  // Solicitante. O autor autenticado continua vindo de users.
   return source("conversation_messages as message")
-    .join("users as author", "author.user_id", "message.author_user_id")
+    .leftJoin("users as author", "author.user_id", "message.author_user_id")
+    .join(
+      "request_conversations as conversation",
+      "conversation.conversation_id",
+      "message.conversation_id",
+    )
+    .join("requests as request", "request.request_id", "conversation.request_id")
+    .join("requesters as requester", "requester.requester_id", "request.requester_id")
     .leftJoin("users as deleter", "deleter.user_id", "message.deleted_by_user_id");
 }
 
@@ -135,6 +146,7 @@ const MESSAGE_COLUMNS = {
 function messageColumns(source: ConversationDbSource) {
   return {
     ...MESSAGE_COLUMNS,
+    author_name: source.raw("COALESCE(author.full_name, requester.full_name)"),
     edit_window_open: source.raw("message.created_at > now() - interval '15 minutes'"),
   };
 }
@@ -160,6 +172,34 @@ export async function listConversationMessages(
   }
 
   return query;
+}
+
+/** Mensagens posteriores ao cursor de polling, em ordem cronológica. */
+export async function listConversationMessagesAfter(
+  conversationId: string,
+  afterMessageId: string,
+  limit: number,
+  source: ConversationDbSource = db,
+): Promise<ConversationMessageRow[]> {
+  return messageWithAuthor(source)
+    .where("message.conversation_id", conversationId)
+    .where("message.message_id", ">", afterMessageId)
+    .orderBy("message.message_id", "asc")
+    .limit(limit + 1)
+    .select(messageColumns(source));
+}
+
+/** Id da Mensagem mais nova da Conversa; base do cursor de polling. */
+export async function findNewestConversationMessageId(
+  conversationId: string,
+  source: ConversationDbSource = db,
+): Promise<string | null> {
+  const row = await source("conversation_messages")
+    .where({ conversation_id: conversationId })
+    .orderBy("message_id", "desc")
+    .first("message_id");
+
+  return row?.message_id === undefined ? null : String(row.message_id);
 }
 
 export async function findConversationMessage(
@@ -206,7 +246,7 @@ export async function insertConversationMessage(
   trx: Knex.Transaction,
   input: {
     conversationId: string;
-    authorUserId: number;
+    authorUserId: number | null;
     authorKind: ConversationAuthorKind;
     content: string;
   },
@@ -322,7 +362,7 @@ export async function countUnreadMessages(
       conversation_id: conversationId,
       author_kind: counterpartKind,
     })
-    .where("author_user_id", "<>", recipientUserId)
+    .whereRaw('"author_user_id" IS DISTINCT FROM ?', [recipientUserId])
     .whereNull("deleted_at");
 
   if (lastReadMessageId !== null) {
@@ -409,7 +449,7 @@ export async function markConversationMessagesDeliveredOrRead(
         SELECT m."message_id", ?, now(), ${selectReadAt}
         FROM "conversation_messages" m
         WHERE m."conversation_id" = ?
-          AND m."author_user_id" <> ?
+          AND m."author_user_id" IS DISTINCT FROM ?
           AND m."author_kind" = ?
           AND m."deleted_at" IS NULL
           ${messageFilter}

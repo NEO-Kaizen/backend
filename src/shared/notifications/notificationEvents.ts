@@ -245,12 +245,30 @@ export const conversationLockedEventSchema = notificationEventSchemaFor(
   conversationLockedPayloadSchema,
 );
 
-export const conversationMessageFromResponsibleEventSchema = notificationEventSchemaFor(
+/**
+ * Mensagem da Conversa aceita ator nulo: o Solicitante anônimo não tem conta,
+ * mas o Responsável corrente continua recebendo a Notificação in-app.
+ */
+function conversationMessageEventSchemaFor<T extends string, P extends z.ZodType>(
+  type: T,
+  payload: P,
+) {
+  return z
+    .object({
+      ...notificationEventFields,
+      actorUserId: z.number().int().positive().nullable(),
+      type: z.literal(type),
+      payload,
+    })
+    .strict();
+}
+
+export const conversationMessageFromResponsibleEventSchema = conversationMessageEventSchemaFor(
   "conversation_message_from_responsible",
   conversationMessageFromResponsiblePayloadSchema,
 );
 
-export const conversationMessageFromRequesterEventSchema = notificationEventSchemaFor(
+export const conversationMessageFromRequesterEventSchema = conversationMessageEventSchemaFor(
   "conversation_message_from_requester",
   conversationMessageFromRequesterPayloadSchema,
 );

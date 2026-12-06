@@ -16,7 +16,9 @@ não se confunde com **Canal**, que é entrega de Notificação.
 - Administrador e Admin Root com `conversation:write` em `all` podem intervir
   mesmo sem serem o Responsável; a Mensagem mostra o autor real.
 - O Solicitante vê nome de exibição e avatar do autor; nunca e-mail, perfil ou
-  outros dados internos.
+  outros dados internos. A Mensagem anônima tem autor nulo no banco, aparece
+  como `author.kind: requester` com `author.id: anonymous` e nome do snapshot
+  do Solicitante.
 - A Conversa é auditada, mas não entra na Linha do tempo. O conteúdo original de
   Mensagens editadas ou removidas fica na Auditoria. Ver
   [`../adr/0011-conversa-auditavel.md`](../adr/0011-conversa-auditavel.md).
@@ -64,7 +66,8 @@ As chaves e a matriz estão em [`../rbac.md`](../rbac.md). Em resumo:
 | `conversation:write` | Responsável da fase ativa em `assigned`; Administrador e Admin Root em `all`               | Enviar, liberar/bloquear a resposta e moderar Mensagens |
 | `conversation:reply` | `own`, exige `request:track`                                                               | O Solicitante envia quando a resposta está liberada     |
 
-- O anônimo usa a porta pública, sem chave e sem perfil.
+- O anônimo usa a porta pública, sem chave e sem perfil: lê e responde com
+  protocolo + nome + e-mail, sem Notificação in-app, checkpoint ou recibo.
 - O `#` usa a leitura da Conversa/tracking; não cria chave nova.
 - Edição e exclusão do autor são regras da Mensagem, não uma chave.
 - `conversation:write` inclui moderação; não inclui editar o conteúdo alheio.
@@ -200,7 +203,9 @@ WebSocket (autenticação, assinatura, eventos, reconexão e deduplicação).
   leitura, liberação/bloqueio e edição/exclusão; envio por HTTP; o Stream SSE do
   RF20 continua sendo o transporte das Notificações.
 - Anônimo: polling a cada 2s enquanto a Conversa está aberta e a aba visível;
-  pausa quando oculta. Sem digitando, entrega ou leitura.
+  pausa quando oculta. Sem digitando, entrega ou leitura. O `GET` devolve
+  `pollCursor` e aceita `after` para trazer só as Mensagens novas; o backend não
+  implementa o timer.
 - Confirmações no autenticado: o remetente vê enviada, entregue e lida por
   Mensagem. A leitura é do destinatário atual — Responsável corrente ou
   Solicitante; outros leitores internos não geram confirmação. O anônimo não tem

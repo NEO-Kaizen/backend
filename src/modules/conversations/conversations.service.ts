@@ -9,6 +9,7 @@ import {
   type PermissionActor,
 } from "../../shared/access/requestAccess.ts";
 import { hasAdministrativeAuditOrigin } from "../../shared/access/custody.ts";
+import { assertPublicIdentity, PUBLIC_IDENTITY_ERROR } from "../../shared/access/publicIdentity.ts";
 import {
   assertConversationAttachments,
   MAX_CONVERSATION_ATTACHMENTS_PER_MESSAGE,
@@ -22,7 +23,7 @@ import {
   emitConversationResponseNotification,
 } from "../../shared/notifications/conversationNotification.ts";
 import { publishCommittedNotifications } from "../../shared/notifications/notificationEmitter.ts";
-import { removeFiles, saveFiles } from "../../shared/storage/fileStorage.ts";
+import { removeFiles, saveFiles, type SavedAttachment } from "../../shared/storage/fileStorage.ts";
 import { conversationAttachmentDownloadUrl } from "../../shared/utils/attachmentUrl.ts";
 import { normalizeIsoDate } from "../../shared/utils/date.ts";
 import type {
@@ -46,6 +47,7 @@ import {
 } from "../attachments/attachments.repository.ts";
 import { findPendingItemsByRequestId } from "../pendingItems/pendingItems.repository.ts";
 import { markConversationNotificationsRead } from "../notifications/notifications.repository.ts";
+import { getCachedSolicitationMode } from "../portalConfig/portalConfig.cache.ts";
 import {
   findAttachmentsByRequestId,
   findInternalRequestByProtocol,
@@ -517,7 +519,7 @@ function toMessage(
     id: messageId,
     content: deletedAt ? null : row.content,
     author: {
-      id: String(row.author_user_id),
+      id: row.author_user_id === null ? "anonymous" : String(row.author_user_id),
       name: row.author_name,
       avatarUrl: row.author_avatar_url,
       kind: row.author_kind,
@@ -631,64 +633,86 @@ function publishReadEvents(protocol: string, userId: number, messageIds: readonl
   });
 }
 
-export async function getConversation(
-  protocol: string,
-  actor: PermissionActor,
-  ipAddress: string | undefined,
+function emptyUnread(): ConversationUnreadDTO {
+  return { count: 0, hasUnread: false, lastUnreadAt: null };
+}
+
+/**
+ * Projeta uma página/histórico para o participante autenticado ou para a porta
+ * pública. O público (`actor` ausente) não tem checkpoint, recibo nem não
+ * lidas: a leitura é pura e não cria estado persistente.
+ */
+async function buildConversationPage(
+  context: repository.ConversationContextRow,
   query: ListConversationQuery,
+  actor?: PermissionActor,
 ): Promise<ConversationResponseDTO> {
-  const context = await requireReadableConversation(protocol, actor, ipAddress);
-  const rows = await repository.listConversationMessages(
-    context.conversation_id,
-    query.cursor,
-    query.limit,
-  );
+  const polling = query.after !== undefined;
+  const rows =
+    query.after !== undefined
+      ? await repository.listConversationMessagesAfter(
+          context.conversation_id,
+          query.after,
+          query.limit,
+        )
+      : await repository.listConversationMessages(
+          context.conversation_id,
+          query.cursor,
+          query.limit,
+        );
 
   const hasMore = rows.length > query.limit;
   const pageRows = hasMore ? rows.slice(0, query.limit) : rows;
-  const oldest = pageRows[pageRows.length - 1];
   const pageMessageIds = pageRows.map((row) => String(row.message_id));
-  const participant = conversationParticipant(context, actor);
-  const newestPageMessage = pageRows[0];
+  const participant = actor ? conversationParticipant(context, actor) : null;
+  // No histórico a página vem do mais novo para o mais antigo; no polling ela
+  // já vem em ordem cronológica.
+  const newestPageMessage = polling ? pageRows[pageRows.length - 1] : pageRows[0];
 
-  // Abrir a página mais recente avança o checkpoint até a Mensagem mais nova
-  // devolvida; um cursor antigo não regride. A entrega e a leitura das
-  // Notificações ficam limitadas ao checkpoint efetivo e não geram Auditoria.
-  // Página vazia não avança o checkpoint, mas ainda calcula as não lidas.
-  const checkpoint =
-    participant === null
-      ? {
-          unread: { count: 0, hasUnread: false, lastUnreadAt: null },
-          deliveredMessageIds: [],
-          readMessageIds: [],
-        }
-      : newestPageMessage !== undefined
-        ? await advanceConversationCheckpoint(
-            context,
-            participant,
-            actor,
-            String(newestPageMessage.message_id),
-          )
-        : {
-            unread: await conversationUnread(context, participant, actor.id),
-            deliveredMessageIds: [],
-            readMessageIds: [],
-          };
-  const { unread } = checkpoint;
+  let checkpoint = {
+    unread: emptyUnread(),
+    deliveredMessageIds: [] as string[],
+    readMessageIds: [] as string[],
+  };
+  if (actor && participant) {
+    if (!polling && newestPageMessage !== undefined) {
+      // Abrir a página mais recente avança o checkpoint até a Mensagem mais
+      // nova devolvida; um cursor antigo não regride.
+      checkpoint = await advanceConversationCheckpoint(
+        context,
+        participant,
+        actor,
+        String(newestPageMessage.message_id),
+      );
+    } else {
+      checkpoint.unread = await conversationUnread(context, participant, actor.id);
+    }
+  }
 
   const [attachments, referenceRows, referenceCatalog, receipts] = await Promise.all([
     listConversationAttachments(pageRows.map((row) => row.message_id)),
     repository.listConversationMessageReferences(pageMessageIds),
     conversationReferenceCatalog(context),
-    conversationReceipts(context, actor, participant, pageMessageIds),
+    actor && participant
+      ? conversationReceipts(context, actor, participant, pageMessageIds)
+      : Promise.resolve([]),
   ]);
-  // A consulta vem do mais novo para o mais antigo; a Conversa é exibida em
-  // ordem cronológica crescente.
-  const items = [...pageRows]
-    .reverse()
-    .map((row) => toMessage(row, attachments, referenceRows, referenceCatalog, context.protocol));
 
-  publishReceiptEvents(context.protocol, actor.id, checkpoint);
+  const orderedRows = polling ? pageRows : [...pageRows].reverse();
+  const items = orderedRows.map((row) =>
+    toMessage(row, attachments, referenceRows, referenceCatalog, context.protocol),
+  );
+
+  if (actor) {
+    publishReceiptEvents(context.protocol, actor.id, checkpoint);
+  }
+
+  const oldest = pageRows[pageRows.length - 1];
+  const newestMessageId = polling
+    ? pageRows.length > 0
+      ? String(pageRows[pageRows.length - 1]?.message_id)
+      : (query.after ?? null)
+    : await repository.findNewestConversationMessageId(context.conversation_id);
 
   return {
     protocol: context.protocol,
@@ -699,10 +723,46 @@ export async function getConversation(
     },
     items,
     referenceCatalog,
-    unread,
+    unread: checkpoint.unread,
     receipts,
-    nextCursor: hasMore && oldest ? encodeConversationCursor(String(oldest.message_id)) : null,
+    nextCursor:
+      !polling && hasMore && oldest ? encodeConversationCursor(String(oldest.message_id)) : null,
+    pollCursor: newestMessageId === null ? null : encodeConversationCursor(newestMessageId),
   };
+}
+
+export async function getConversation(
+  protocol: string,
+  actor: PermissionActor,
+  ipAddress: string | undefined,
+  query: ListConversationQuery,
+): Promise<ConversationResponseDTO> {
+  const context = await requireReadableConversation(protocol, actor, ipAddress);
+  return buildConversationPage(context, query, actor);
+}
+
+/**
+ * Leitura pública da Conversa com protocolo + nome + e-mail. Não cria
+ * checkpoint, recibo nem Notificação; divergência de identidade e protocolo
+ * inexistente respondem o mesmo 401 do acompanhamento.
+ */
+export async function getPublicConversation(
+  protocol: string,
+  identity: { name: string; email: string } | null,
+  query: ListConversationQuery,
+): Promise<ConversationResponseDTO> {
+  const mode = await getCachedSolicitationMode();
+  if (mode !== "PUBLIC") {
+    throw new AppError("Verificação indisponível no modo atual", 403);
+  }
+
+  const context = await repository.findConversationContext(protocol.trim());
+  if (!context) {
+    throw new AppError(PUBLIC_IDENTITY_ERROR, 401);
+  }
+
+  assertPublicIdentity(identity, context);
+  return buildConversationPage(context, query);
 }
 
 /**
@@ -794,7 +854,10 @@ async function messageSnapshot(
 
   return JSON.stringify({
     messageId: String(message.message_id),
-    author: { id: String(message.author_user_id), kind: message.author_kind },
+    author: {
+      id: message.author_user_id === null ? "anonymous" : String(message.author_user_id),
+      kind: message.author_kind,
+    },
     text: message.content,
     attachments: attachments.map((attachment) => ({
       id: attachment.attachment_id,
@@ -818,6 +881,136 @@ function messageChangeOrigin(
     return "requester";
   }
   return hasAdministrativeAuditOrigin(actor.permissions) ? "admin" : "internal";
+}
+
+interface ConversationMessageAuthor {
+  readonly authorUserId: number | null;
+  readonly authorKind: "requester" | "responsible";
+  readonly email: string;
+  readonly auditUserId: number | null;
+  readonly changeOrigin: "requester" | "admin" | "internal";
+  /** Revalida estado/custódia depois do lock da solicitação. */
+  readonly revalidate: (context: repository.ConversationContextRow) => void;
+}
+
+/**
+ * Persiste a Mensagem (bytes já salvos), anexos, Referências, Auditoria e
+ * Notificação na mesma transação e publica os eventos depois do commit.
+ */
+async function persistConversationMessage(
+  context: repository.ConversationContextRow,
+  protocol: string,
+  text: string,
+  referenceInput: readonly ConversationReferenceInput[],
+  saved: SavedAttachment[],
+  author: ConversationMessageAuthor,
+  ipAddress: string | undefined,
+): Promise<ConversationMessageDTO> {
+  let committed = false;
+
+  try {
+    const created = await db.transaction(
+      async (
+        trx,
+      ): Promise<{
+        message: repository.ConversationMessageRow;
+        notifications: CommittedNotification[];
+      }> => {
+        const locked = await lockRequestForWrite(trx, context.request_id);
+        if (!locked) {
+          throw new AppError("Solicitação não encontrada", 404, "request_not_found");
+        }
+
+        const reloaded = await repository.findConversationContext(protocol, trx);
+        if (!reloaded) {
+          throw new AppError("Solicitação não encontrada", 404, "request_not_found");
+        }
+
+        // Revalida dentro da transação: designação, custódia, Status e o gate da
+        // resposta podem ter mudado entre a leitura e o lock da linha.
+        author.revalidate(reloaded);
+
+        await assertRequestAttachmentCapacity(trx, reloaded.request_id, saved.length);
+
+        const message = await repository.insertConversationMessage(trx, {
+          conversationId: reloaded.conversation_id,
+          authorUserId: author.authorUserId,
+          authorKind: author.authorKind,
+          content: text,
+        });
+
+        await insertConversationAttachments(trx, {
+          requestId: reloaded.request_id,
+          messageId: String(message.message_id),
+          uploadedBy: author.email,
+          attachments: saved,
+        });
+
+        if (referenceInput.length > 0) {
+          assertReferencesInCatalog(
+            referenceInput,
+            await conversationReferenceCatalog(reloaded, trx),
+          );
+          await repository.insertConversationMessageReferences(
+            trx,
+            String(message.message_id),
+            referenceInput,
+          );
+        }
+
+        const auditId = await recordAudit(trx, {
+          entityType: "conversation_message",
+          entityId: String(message.message_id),
+          actionType: "conversation_message.create",
+          userId: author.auditUserId,
+          previousValue: null,
+          newValue: await messageSnapshot(message, trx),
+          note: "Mensagem da Conversa criada",
+          ipAddress,
+          changeOrigin: author.changeOrigin,
+        });
+
+        const recipientUserIds = await messageNotificationRecipients(
+          reloaded,
+          author.authorKind,
+          trx,
+        );
+        const notifications = await emitConversationMessageNotification(trx, {
+          auditId,
+          eventType:
+            author.authorKind === "requester"
+              ? "conversation_message_from_requester"
+              : "conversation_message_from_responsible",
+          requestId: reloaded.request_id,
+          requestPointer: { protocol: reloaded.protocol, title: reloaded.title },
+          actor: {
+            id: author.authorUserId,
+            name: message.author_name,
+            kind: author.authorKind,
+          },
+          recipientUserIds,
+        });
+
+        return { message, notifications };
+      },
+    );
+
+    committed = true;
+    publishCommittedNotifications(created.notifications);
+
+    const messageIds = [String(created.message.message_id)];
+    const [attachments, referenceRows, referenceCatalog] = await Promise.all([
+      listConversationAttachments(messageIds),
+      repository.listConversationMessageReferences(messageIds),
+      conversationReferenceCatalog(context),
+    ]);
+    const dto = toMessage(created.message, attachments, referenceRows, referenceCatalog, protocol);
+    publishConversationEvent({ type: "message.created", protocol, message: dto });
+    return dto;
+  } catch (error) {
+    if (!committed) await removeFiles(saved);
+    throw error;
+  }
 }
 
 export async function createConversationMessage(
@@ -867,110 +1060,102 @@ export async function createConversationMessage(
 
   // Bytes só entram depois da validação; falha no banco remove o que foi salvo.
   const saved = files.length > 0 ? await saveFiles(files) : [];
-  let committed = false;
+  const authorKind = isRequester(actor, context) ? "requester" : "responsible";
 
-  try {
-    const created = await db.transaction(
-      async (
-        trx,
-      ): Promise<{
-        message: repository.ConversationMessageRow;
-        notifications: CommittedNotification[];
-      }> => {
-        const locked = await lockRequestForWrite(trx, context.request_id);
-        if (!locked) {
-          throw new AppError("Solicitação não encontrada", 404, "request_not_found");
-        }
+  return persistConversationMessage(
+    context,
+    protocol,
+    text,
+    referenceInput,
+    saved,
+    {
+      authorUserId: actor.id,
+      authorKind,
+      email: actor.email,
+      auditUserId: actor.id,
+      changeOrigin: messageChangeOrigin(context, actor),
+      revalidate: (reloaded) => assertMessageAllowed(reloaded, actor),
+    },
+    ipAddress,
+  );
+}
 
-        const reloaded = await repository.findConversationContext(protocol, trx);
-        if (!reloaded) {
-          throw new AppError("Solicitação não encontrada", 404, "request_not_found");
-        }
-
-        // Revalida dentro da transação: designação, custódia, Status e o gate da
-        // resposta podem ter mudado entre a leitura e o lock da linha.
-        assertMessageAllowed(reloaded, actor);
-
-        await assertRequestAttachmentCapacity(trx, reloaded.request_id, saved.length);
-
-        const authorKind = isRequester(actor, reloaded) ? "requester" : "responsible";
-
-        const message = await repository.insertConversationMessage(trx, {
-          conversationId: reloaded.conversation_id,
-          authorUserId: actor.id,
-          authorKind,
-          content: text,
-        });
-
-        await insertConversationAttachments(trx, {
-          requestId: reloaded.request_id,
-          messageId: String(message.message_id),
-          uploadedBy: actor.email,
-          attachments: saved,
-        });
-
-        if (referenceInput.length > 0) {
-          assertReferencesInCatalog(
-            referenceInput,
-            await conversationReferenceCatalog(reloaded, trx),
-          );
-          await repository.insertConversationMessageReferences(
-            trx,
-            String(message.message_id),
-            referenceInput,
-          );
-        }
-
-        const auditId = await recordAudit(trx, {
-          entityType: "conversation_message",
-          entityId: String(message.message_id),
-          actionType: "conversation_message.create",
-          userId: actor.id,
-          previousValue: null,
-          newValue: await messageSnapshot(message, trx),
-          note: "Mensagem da Conversa criada",
-          ipAddress,
-          changeOrigin:
-            authorKind === "requester"
-              ? "requester"
-              : hasAdministrativeAuditOrigin(actor.permissions)
-                ? "admin"
-                : "internal",
-        });
-
-        const recipientUserIds = await messageNotificationRecipients(reloaded, authorKind, trx);
-        const notifications = await emitConversationMessageNotification(trx, {
-          auditId,
-          eventType:
-            authorKind === "requester"
-              ? "conversation_message_from_requester"
-              : "conversation_message_from_responsible",
-          requestId: reloaded.request_id,
-          requestPointer: { protocol: reloaded.protocol, title: reloaded.title },
-          actor: { id: actor.id, name: message.author_name, kind: authorKind },
-          recipientUserIds,
-        });
-
-        return { message, notifications };
-      },
-    );
-
-    committed = true;
-    publishCommittedNotifications(created.notifications);
-
-    const messageIds = [String(created.message.message_id)];
-    const [attachments, referenceRows, referenceCatalog] = await Promise.all([
-      listConversationAttachments(messageIds),
-      repository.listConversationMessageReferences(messageIds),
-      conversationReferenceCatalog(context),
-    ]);
-    const dto = toMessage(created.message, attachments, referenceRows, referenceCatalog, protocol);
-    publishConversationEvent({ type: "message.created", protocol, message: dto });
-    return dto;
-  } catch (error) {
-    if (!committed) await removeFiles(saved);
-    throw error;
+/**
+ * Gate da resposta pública: terminal, designação e bloqueio são avaliados na
+ * operação. O anônimo só envia como Solicitante e nunca recebe Notificação.
+ */
+function assertPublicMessageAllowed(context: repository.ConversationContextRow): void {
+  if (context.status_is_terminal) {
+    throw new AppError(TERMINAL_CONVERSATION_MESSAGE, 409, "conversation_read_only");
   }
+
+  if (!hasDesignatedResponsible(context)) {
+    throw new AppError(AWAITING_RESPONSIBLE_MESSAGE, 409, "conversation_awaiting_responsible");
+  }
+
+  if (context.response_locked) {
+    throw new AppError(RESPONSE_LOCKED_MESSAGE, 409, "conversation_response_locked");
+  }
+}
+
+/**
+ * Resposta do Solicitante anônimo com protocolo + nome + e-mail. A Mensagem é
+ * auditada como `requester`, com autor nulo; a identidade exibida vem do
+ * snapshot da solicitação. Não cria checkpoint, recibo nem Notificação para o
+ * próprio anônimo.
+ */
+export async function createPublicConversationMessage(
+  protocol: string,
+  content: string | null,
+  references: readonly ConversationReferenceInput[],
+  files: Express.Multer.File[],
+  identity: { name: string; email: string } | null,
+  ipAddress: string | undefined,
+): Promise<ConversationMessageDTO> {
+  const text = content?.trim() ?? "";
+  const referenceInput = normalizeConversationReferences(references);
+
+  if (text === "" && files.length === 0) {
+    throw new AppError("A Mensagem não pode estar vazia.", 400, "conversation_message_empty");
+  }
+
+  assertConversationAttachments(files);
+
+  const mode = await getCachedSolicitationMode();
+  if (mode !== "PUBLIC") {
+    throw new AppError("Verificação indisponível no modo atual", 403);
+  }
+
+  const context = await repository.findConversationContext(protocol.trim());
+  if (!context || !identity) {
+    throw new AppError(PUBLIC_IDENTITY_ERROR, 401);
+  }
+
+  assertPublicIdentity(identity, context);
+  assertPublicMessageAllowed(context);
+
+  if (referenceInput.length > 0) {
+    assertReferencesInCatalog(referenceInput, await conversationReferenceCatalog(context));
+  }
+
+  const saved = files.length > 0 ? await saveFiles(files) : [];
+
+  return persistConversationMessage(
+    context,
+    protocol.trim(),
+    text,
+    referenceInput,
+    saved,
+    {
+      authorUserId: null,
+      authorKind: "requester",
+      email: identity.email,
+      auditUserId: null,
+      changeOrigin: "requester",
+      revalidate: assertPublicMessageAllowed,
+    },
+    ipAddress,
+  );
 }
 
 async function findMessageInConversation(
