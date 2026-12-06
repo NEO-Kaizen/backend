@@ -1,4 +1,8 @@
-import { SLA_POLICY_STATES } from "../../shared/types/sla.ts";
+import {
+  SLA_POLICY_STATES,
+  SLA_VERSION_CREATE_CONFLICT_CODES,
+  SLA_VERSION_WRITE_ERROR_CODES,
+} from "../../shared/types/sla.ts";
 import { error, json } from "../components/responses.ts";
 
 export default {
@@ -70,7 +74,8 @@ export default {
       tags: ["Política de SLA"],
       summary: "Criar versão da Política de SLA",
       description:
-        "Cria uma versão em `draft` com payload atômico. Exige `sla_policy:manage`. A versão é imutável; correções geram outra versão. Códigos estáveis: `validation_error`, `sla_stage_unknown`, `sla_stage_duplicate`, `sla_stage_incomplete`, `sla_target_stage_invalid`, `sla_target_incomplete`, `sla_target_context_invalid`, `sla_enabled_target_conflict`, `sla_development_bounds_invalid`, `sla_threshold_invalid`, `sla_calendar_interval_duplicate`, `sla_holiday_duplicate`.",
+        "Cria uma versão em `draft` com payload atômico. Exige `sla_policy:manage`. A versão é imutável; correções geram outra versão. " +
+        `Códigos estáveis: ${SLA_VERSION_WRITE_ERROR_CODES.map((code) => `\`${code}\``).join(", ")}.`,
       operationId: "createSlaPolicyVersion",
       security: [{ cookieAuth: [] }],
       requestBody: {
@@ -86,7 +91,11 @@ export default {
         "400": error("Payload inválido ou regra de negócio violada."),
         "401": error("Sem sessão ou token inválido."),
         "403": error("Perfil sem a permissão `sla_policy:manage`."),
-        "409": error("Meta em etapa com SLA desabilitado (`sla_enabled_target_conflict`)."),
+        "409": error(
+          `Conflito de escrita: ${SLA_VERSION_CREATE_CONFLICT_CODES.map(
+            (code) => `\`${code}\``,
+          ).join(" ou ")}.`,
+        ),
       },
     },
   },

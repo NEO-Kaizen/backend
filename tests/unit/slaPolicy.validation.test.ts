@@ -16,7 +16,8 @@ describe("validação da Versão da política", () => {
       toSlaPolicyVersionWrite(factoryInput(), []);
       expect.unreachable("deveria rejeitar");
     } catch (error) {
-      expectCode(error, "sla_priority_catalog_empty", 500);
+      expect(error).toMatchObject({ statusCode: 500 });
+      expect((error as { code?: string }).code).toBeUndefined();
     }
   });
 

@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import { it } from "vitest";
+import {
+  SLA_VERSION_CREATE_CONFLICT_CODES,
+  SLA_VERSION_WRITE_ERROR_CODES,
+} from "../../src/shared/types/sla.ts";
 import slaPolicyPaths from "../../src/docs/paths/slaPolicy.ts";
 import { schemas } from "../../src/docs/schemas/index.ts";
 
@@ -125,22 +129,21 @@ it("o contrato de versões cobre os três estados e o envelope paginado", () => 
   assert.equal(schemas.SlaDevelopmentParams.properties.maxHours.maximum, 160);
 });
 
-it("o contrato lista os códigos estáveis da criação de versão", () => {
-  const description = slaPolicyPaths["/sla-policy/versions"].post.description;
+it("o contrato expõe exatamente os códigos estáveis do domínio", () => {
+  const create = slaPolicyPaths["/sla-policy/versions"].post;
+  const codesIn = (text: string): Set<string> =>
+    new Set(
+      [...text.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)]
+        .map((match) => match[1])
+        .filter((code): code is string => code !== undefined),
+    );
 
-  for (const code of [
-    "sla_stage_unknown",
-    "sla_stage_duplicate",
-    "sla_stage_incomplete",
-    "sla_target_stage_invalid",
-    "sla_target_incomplete",
-    "sla_target_context_invalid",
-    "sla_enabled_target_conflict",
-    "sla_development_bounds_invalid",
-    "sla_threshold_invalid",
-    "sla_calendar_interval_duplicate",
-    "sla_holiday_duplicate",
-  ]) {
-    assert.ok(description.includes(code), `código ausente no contrato: ${code}`);
-  }
+  assert.deepEqual(
+    [...codesIn(create.description)].sort(),
+    [...SLA_VERSION_WRITE_ERROR_CODES].sort(),
+  );
+  assert.deepEqual(
+    [...codesIn(create.responses["409"].description)].sort(),
+    [...SLA_VERSION_CREATE_CONFLICT_CODES].sort(),
+  );
 });

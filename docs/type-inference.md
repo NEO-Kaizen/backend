@@ -6,9 +6,9 @@
 
 - Arquivos-fonte analisados: **253**.
 - Tipos nomeados: **499** — 354 interfaces, 141 aliases `type`, 4 classes e 0 enums.
-- Declarações sem anotação explícita: **3167** — 2255 variáveis, 457 parâmetros e 455 retornos de funções/métodos.
+- Declarações sem anotação explícita: **3173** — 2257 variáveis, 459 parâmetros e 457 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **51**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
-- Arquivos com pelo menos uma declaração sem anotação: **200**; arquivos sem ocorrências são omitidos das seções 2 e 3.
+- Arquivos com pelo menos uma declaração sem anotação: **201**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
 ## Como interpretar
@@ -5961,6 +5961,13 @@ interface GroupedIssues {
 - L50 — variável: `CONFLICT_ERROR_CODES`
 - L52 — variável: `STATUS_ERROR_CODES`
 
+### [src/docs/paths/slaPolicy.ts](../src/docs/paths/slaPolicy.ts)
+
+- L78 — parâmetro: `code`
+- L78 — retorno da função: `<anônima>()`
+- L96 — parâmetro: `code`
+- L96 — retorno da função: `<anônima>()`
+
 ### [src/docs/paths/users.ts](../src/docs/paths/users.ts)
 
 - L3 — variável: `idParam`
@@ -8813,8 +8820,8 @@ interface GroupedIssues {
 - L229 — parâmetro: `trigger`
 - L229 — retorno da função: `<anônima>()`
 - L239 — variável: `key`
-- L264 — variável: `stages`
-- L265 — variável: `enabledStages`
+- L265 — variável: `stages`
+- L266 — variável: `enabledStages`
 
 ### [src/modules/users/users.controller.ts](../src/modules/users/users.controller.ts)
 
@@ -9486,6 +9493,8 @@ interface GroupedIssues {
 - L32 — variável: `SLA_HOLIDAY_SCOPES`
 - L37 — variável: `SLA_TIMEZONE`
 - L44 — variável: `SLA_PRIORITY_IDS`
+- L50 — variável: `SLA_VERSION_WRITE_ERROR_CODES`
+- L67 — variável: `SLA_VERSION_CREATE_CONFLICT_CODES`
 
 ### [src/shared/types/status.ts](../src/shared/types/status.ts)
 

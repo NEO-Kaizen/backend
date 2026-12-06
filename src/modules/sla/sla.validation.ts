@@ -258,7 +258,8 @@ export function toSlaPolicyVersionWrite(
   priorityIds: readonly number[] = SLA_PRIORITY_IDS,
 ): SlaPolicyVersionWrite {
   if (priorityIds.length === 0) {
-    reject("Catálogo de prioridades vazio.", "sla_priority_catalog_empty", 500);
+    // Falha de integridade de dados: 500 genérico, sem `code` (padrão do repo).
+    throw new AppError("Catálogo de prioridades vazio.", 500);
   }
 
   const stages = validateStages(input);
