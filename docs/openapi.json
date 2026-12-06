@@ -7021,7 +7021,7 @@
       "get": {
         "tags": ["Auditoria"],
         "summary": "Baixar anexo original pela Auditoria",
-        "description": "Serve o binário de um anexo que aparece no snapshot de um evento da Conversa, inclusive quando o anexo já foi removido da Conversa e do limite global. Exige `audit:read` + Custódia da solicitação do evento. O evento válida o vínculo: só o UUID presente em `previous_value` ou `new_value` é servido; evento de outra entidade, UUID fora do snapshot, anexo de outra Mensagem ou arquivo ausente respondem 404. O Solicitante não lê a Auditoria. Respostas com `Cache-Control: private, no-store`.",
+        "description": "Serve o binário de um anexo que aparece no snapshot de um evento da Conversa, inclusive quando o anexo já foi removido da Conversa e do limite global. Exige `audit:read` + Custódia da solicitação do evento. O evento valida o vínculo: só o UUID presente em `previous_value` ou `new_value` é servido; evento de outra entidade, UUID fora do snapshot, anexo de outra Mensagem ou arquivo ausente respondem 404. O Solicitante não lê a Auditoria. Respostas com `Cache-Control: private, no-store`.",
         "operationId": "downloadAuditAttachment",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
