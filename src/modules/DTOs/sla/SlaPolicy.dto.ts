@@ -48,7 +48,7 @@ export interface SlaConsumptionTriggerDTO {
   readonly thresholdPercent: number;
 }
 
-export interface SlaPolicyVersionDTO {
+export interface SlaPolicyVersionSummaryDTO {
   readonly versionId: number;
   readonly versionNumber: number;
   readonly state: SlaPolicyState;
@@ -59,6 +59,9 @@ export interface SlaPolicyVersionDTO {
   readonly activatedAt: string | null;
   readonly effectiveFrom: string | null;
   readonly cutoverAt: string | null;
+}
+
+export interface SlaPolicyVersionDTO extends SlaPolicyVersionSummaryDTO {
   readonly stages: SlaStagePolicyDTO[];
   readonly targets: SlaTargetDTO[];
   readonly development: SlaDevelopmentParamsDTO;
