@@ -1,3 +1,4 @@
+import fs from "node:fs/promises";
 import type { PermissionActor } from "../../shared/access/requestAccess.ts";
 import {
   custodyFor,
@@ -6,6 +7,7 @@ import {
   recordAccessDeniedAttempt,
 } from "../../shared/access/requestAccess.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
+import { resolvePrivateAttachmentPath } from "../../shared/storage/fileStorage.ts";
 import { z } from "zod";
 import type {
   AuditActor,
@@ -132,6 +134,42 @@ function toDetail(
 }
 
 /**
+ * Em `assigned`, o evento precisa pertencer a uma solicitação sob a Custódia
+ * do ator. O vínculo explícito (`request_protocol`) cobre os eventos da
+ * Conversa; as entidades antigas continuam resolvidas pela linha.
+ */
+async function assertAuditRowVisible(
+  row: NonNullable<Awaited<ReturnType<typeof repository.findAuditHistoryById>>>,
+  actor: PermissionActor,
+  ipAddress: string | undefined,
+): Promise<void> {
+  const scope = auditScopeFor(actor);
+  if (scope.responsibleUserId === null) return;
+
+  const protocol =
+    row.request_protocol ??
+    (await repository.findAuditTargetProtocol(row.entity_type, row.entity_id));
+  const request = protocol ? await findRequestStatusContext(protocol) : undefined;
+  const isVisible =
+    request !== undefined &&
+    hasAnyResponsibleCustody(actor, "audit:read", [
+      request.assignee_user_id,
+      request.mapping_assignee_user_id,
+    ]);
+
+  if (!isVisible) {
+    await recordAccessDeniedAttempt(
+      protocol ?? `audit:${row.audit_id}`,
+      actor.id,
+      ipAddress,
+      "audit:read sem custódia",
+      ["audit:read"],
+    );
+    throw new AppError("Log não encontrado", 404);
+  }
+}
+
+/**
  * Detalhe administrativo. Em `assigned`, o evento precisa pertencer a uma
  * solicitação sob a Custódia do ator; a recusa é o mesmo 404 do id inexistente.
  */
@@ -151,30 +189,96 @@ export async function getAuditHistoryDetail(
     throw new AppError("Log não encontrado", 404);
   }
 
-  const scope = auditScopeFor(actor);
-  if (scope.responsibleUserId !== null) {
-    const protocol = await repository.findAuditTargetProtocol(row.entity_type, row.entity_id);
-    const request = protocol ? await findRequestStatusContext(protocol) : undefined;
-    const isVisible =
-      request !== undefined &&
-      hasAnyResponsibleCustody(actor, "audit:read", [
-        request.assignee_user_id,
-        request.mapping_assignee_user_id,
-      ]);
+  await assertAuditRowVisible(row, actor, ipAddress);
+  return toDetail(row);
+}
 
-    if (!isVisible) {
-      await recordAccessDeniedAttempt(
-        protocol ?? `audit:${row.audit_id}`,
-        actor.id,
-        ipAddress,
-        "audit:read sem custódia",
-        ["audit:read"],
-      );
-      throw new AppError("Log não encontrado", 404);
+/**
+ * Extrai os ids de anexo do snapshot canônico de um evento da Conversa. O
+ * evento prova o vínculo: só o anexo que aparece no `previous_value` ou no
+ * `new_value` pode ser baixado pela Auditoria.
+ */
+function snapshotAttachmentIds(value: string | null): Set<string> {
+  const ids = new Set<string>();
+  if (!value) return ids;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return ids;
+  }
+
+  if (typeof parsed !== "object" || parsed === null || !("attachments" in parsed)) return ids;
+  const attachments: unknown = (parsed as { attachments?: unknown }).attachments;
+  if (!Array.isArray(attachments)) return ids;
+
+  for (const attachment of attachments as unknown[]) {
+    if (
+      typeof attachment === "object" &&
+      attachment !== null &&
+      "id" in attachment &&
+      typeof (attachment as { id?: unknown }).id === "string"
+    ) {
+      ids.add((attachment as { id: string }).id);
     }
   }
 
-  return toDetail(row);
+  return ids;
+}
+
+/**
+ * Download do binário de um anexo pela Auditoria. Exige `audit:read` + Custódia
+ * do evento e valida que o UUID pertence ao snapshot daquele evento. Anexo
+ * removido da Conversa continua no armazenamento privado e só sai por aqui.
+ */
+export async function getAuditAttachmentDownload(
+  auditId: number,
+  attachmentId: string,
+  actor: PermissionActor,
+  ipAddress: string | undefined,
+): Promise<{ filePath: string; fileName: string; mimeType: string }> {
+  const row = await repository.findAuditHistoryById(auditId);
+  if (!row) {
+    await recordAccessDeniedAttempt(
+      `audit:${auditId}`,
+      actor.id,
+      ipAddress,
+      "audit:read log inexistente",
+    );
+    throw new AppError("Log não encontrado", 404);
+  }
+
+  await assertAuditRowVisible(row, actor, ipAddress);
+
+  if (row.entity_type !== "conversation_message") {
+    throw new AppError("Anexo não encontrado", 404);
+  }
+
+  const linkedAttachmentIds = new Set([
+    ...snapshotAttachmentIds(row.previous_value),
+    ...snapshotAttachmentIds(row.new_value),
+  ]);
+  if (!linkedAttachmentIds.has(attachmentId)) {
+    throw new AppError("Anexo não encontrado", 404);
+  }
+
+  const attachment = await repository.findAuditAttachment(attachmentId, row.entity_id);
+  if (!attachment) throw new AppError("Anexo não encontrado", 404);
+
+  const filePath = resolvePrivateAttachmentPath(attachment.file_path);
+  try {
+    const stat = await fs.stat(filePath);
+    if (!stat.isFile()) throw new Error("not a file");
+  } catch {
+    throw new AppError("Anexo não encontrado", 404);
+  }
+
+  return {
+    filePath,
+    fileName: attachment.file_name,
+    mimeType: attachment.content_type,
+  };
 }
 
 function parseStatusTransition(

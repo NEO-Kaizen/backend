@@ -404,6 +404,7 @@ Metadados dos anexos derivados no servidor.
 | `file_path`               | VARCHAR(1000) | Sim         | NOT NULL                             | Chave no diretório privado |
 | `content_type`            | VARCHAR(100)  | Sim         | CHECK de formato                     | MIME do anexo              |
 | `size_bytes`              | BIGINT        | Sim         | CHECK 1..30MB                        | Tamanho em bytes           |
+| `content_hash`            | VARCHAR(64)   | Não         | NULL permitido                       | SHA-256 do binário         |
 | `uploaded_by`             | VARCHAR(254)  | Não         | NULL permitido                       | Usuário/e-mail do envio    |
 | `uploaded_at`             | TIMESTAMPTZ   | Sim         | DEFAULT `CURRENT_TIMESTAMP`          | Data e hora do envio       |
 | `removed_at`              | TIMESTAMPTZ   | Não         | NULL permitido                       | Remoção lógica do anexo    |
@@ -423,6 +424,10 @@ Metadados dos anexos derivados no servidor.
 - `removed_at` marca o anexo substituído ou de Mensagem removida. A linha e os
   bytes permanecem no armazenamento privado para a Auditoria (#262), mas o
   anexo sai da Conversa, das listagens públicas e do limite global.
+- `content_hash` é o SHA-256 hexadecimal do binário. Ele é calculado apenas
+  nos uploads da Conversa e usado no snapshot canônico da Auditoria. A migration
+  `20261206120000_add_conversation_audit_protocol_and_hash` também preenche o
+  hash dos anexos de Mensagem existentes quando o arquivo está disponível.
 - A aplicação valida a assinatura do conteúdo além de extensão + MIME: PDF,
   PNG, JPEG, GIF e WEBP pela assinatura do formato; OOXML/ODF pelo container
   ZIP; DOC/XLS/PPT pelo container OLE2; RTF pelo cabeçalho e CSV como texto
@@ -613,6 +618,11 @@ ausência da Conversa é uma inconsistência, não um estado válido.
   liberação; o bloqueio muda apenas `response_locked` e preserva esses campos.
 - Cada liberação/bloqueio grava `conversation.unlock`/`conversation.lock` na
   mesma transação, com ator, momento e estado anterior/novo (ADR 0011).
+- Os eventos `conversation` e `conversation_message` gravam
+  `audit_history.request_protocol` (indexado) para a consulta por solicitação.
+  O download do anexo original usa
+  `GET /audit-history/:id/attachments/:attachmentId`, com `audit:read` +
+  Custódia, e valida o UUID no snapshot do evento.
 - `ON DELETE CASCADE` acompanha a remoção da solicitação (as Mensagens também
   caem), sem apagar a Auditoria, que guarda o evento e o snapshot.
 
@@ -794,6 +804,10 @@ conforme as regras em [`docs/rules/requests-lifecycle.md`](../rules/requests-lif
   de Status usam `ON DELETE SET NULL`; a trigger permite somente essa nulificação
   automática dos IDs quando um Status é removido. Os valores textuais do evento
   permanecem no histórico (`20261201150000_fix_status_audit_constraints.js`).
+  A migration `20261206120000_add_conversation_audit_protocol_and_hash` faz um
+  backfill one-time de `request_protocol` com o trigger desligado apenas na
+  própria transação, exceção registrada em
+  [`docs/rules/audit-trail.md`](../rules/audit-trail.md).
 - **Exclusão de anexos:** `attachments.request_id` usa `ON DELETE CASCADE`
   (anexo não existe sem o pedido), enquanto a referência a `pending_items` usa
   `ON DELETE SET NULL`.

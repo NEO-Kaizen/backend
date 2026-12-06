@@ -44,6 +44,7 @@ const conversationAttachmentSummaryRowSchema = z.object({
   file_name: z.string().min(1),
   content_type: z.string().min(1),
   size_bytes: z.union([z.string().min(1), z.number().int()]).transform((value) => Number(value)),
+  content_hash: z.string().length(64).nullable(),
 });
 
 export type ConversationAttachmentSummaryRow = z.infer<
@@ -158,7 +159,14 @@ export async function listConversationAttachments(
     .whereNull("removed_at")
     .orderBy("uploaded_at", "asc")
     .orderBy("attachment_id", "asc")
-    .select("attachment_id", "conversation_message_id", "file_name", "content_type", "size_bytes");
+    .select(
+      "attachment_id",
+      "conversation_message_id",
+      "file_name",
+      "content_type",
+      "size_bytes",
+      "content_hash",
+    );
 
   return rows.map((row) => parseRow(conversationAttachmentSummaryRowSchema, row));
 }
@@ -181,6 +189,7 @@ export async function insertConversationAttachments(
     file_path: attachment.storageKey,
     content_type: attachment.mimeType,
     size_bytes: attachment.sizeBytes,
+    content_hash: attachment.contentHash,
     uploaded_by: input.uploadedBy,
     uploaded_at: trx.fn.now(),
   }));
@@ -193,6 +202,7 @@ export async function insertConversationAttachments(
       "file_name",
       "content_type",
       "size_bytes",
+      "content_hash",
     ]);
 
   return inserted.map((row) => parseRow(conversationAttachmentSummaryRowSchema, row));

@@ -28,6 +28,11 @@ export interface AuditEntryBase {
   /** Origem da alteração — restrita aos valores gravados pelo sistema. */
   changeOrigin?: ChangeOrigin | null;
   /**
+   * Protocolo da solicitação vinculada ao evento. Obrigatório na prática para
+   * entidades da Conversa, que não carregam o protocolo no `entityId`.
+   */
+  requestProtocol?: string | null;
+  /**
    * Chaves de Permissão avaliadas na recusa (`*.access_denied`): ausentes no
    * gate ou presentes sem o vínculo suficiente (Custódia ou Posse) na linha.
    * Vazio nas demais ações: a chave que **autorizou** não é registrada.
@@ -141,6 +146,7 @@ export async function recordAudit<E extends AuditEntityType, A extends ComposedA
       last_technical_message: entry.lastTechnicalMessage ?? null,
       ip_address: entry.ipAddress ?? null,
       change_origin: entry.changeOrigin ?? null,
+      request_protocol: entry.requestProtocol ?? null,
       status_id: statusId,
       previous_status_id: previousStatusId,
       transaction_id: trx.raw("pg_current_xact_id()"),

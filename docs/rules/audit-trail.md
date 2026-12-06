@@ -13,6 +13,16 @@ as telas de auditoria derivam dela.
 - Linhas antigas sem ator após `SET NULL` legado são indistinguíveis de ações de
   sistema na leitura.
 
+### Exceção de migration
+
+A migration `20261206120000_add_conversation_audit_protocol_and_hash.js`
+faz um backfill **one-time** de `audit_history.request_protocol` para os eventos
+da Conversa já existentes. Ela desliga o trigger append-only apenas dentro da
+própria transação, grava somente o vínculo derivado e recria o trigger no
+`finally`. É a exceção registrada no espírito do
+[ADR 0008](../adr/0008-migrations-de-dados-sem-rollback.md): não é padrão para
+migrations novas e não reescreve conteúdo, valores anteriores/novos ou atores.
+
 ## Catálogo
 
 Os nomes das entidades e os valores de ação vigentes estão definidos na
@@ -53,13 +63,24 @@ no mesmo PR.
 - A liberação e o bloqueio da resposta gravam `conversation.unlock` e
   `conversation.lock`, com o estado anterior e o novo.
 - O binário dos anexos não entra no evento: ele permanece no armazenamento
-  privado, e o snapshot guarda os metadados e o vínculo para o download de
-  auditoria.
+  privado, e o snapshot guarda os metadados (incluindo o hash SHA-256) e o
+  vínculo para o download de auditoria.
+- Os eventos da Conversa guardam `request_protocol` para a consulta por
+  solicitação. O anexo original é baixado por
+  `GET /audit-history/:id/attachments/:attachmentId`, com `audit:read` +
+  Custódia, e o evento só serve o UUID que aparece no seu snapshot.
 - A exclusão na Conversa é lógica: a linha da Mensagem e o anexo permanecem, mas
   a Conversa e o acompanhamento público não devolvem o conteúdo removido.
 - Leitura, entrega, “digitando” e Notificações não geram evento de Auditoria.
 - A Auditoria da Conversa é interna: o Solicitante não lê. O acesso usa
   `audit:read` + custódia, sem chave nova.
+- Em `assigned`, a **listagem** dos eventos da Conversa usa a fase ativa:
+  o designado do mapeamento corrente ou, sem ele, o Responsável da triagem
+  (`mapping_assignee_user_id ?? responsible_user_id`). O **detalhe** e o
+  **download do anexo** mantêm a regra de `audit:read` da tabela do RBAC —
+  Responsável da triagem **ou** do mapeamento corrente. A diferença é
+  intencional: a listagem acompanha quem controla a Conversa agora, enquanto
+  a prova do evento continua acessível aos dois vínculos.
 
 ## Reconstrução de tempo por Status
 
