@@ -7,10 +7,12 @@ import {
 } from "../../shared/types/sla.ts";
 import type {
   SlaPolicyActiveResponseDTO,
+  SlaPolicyVersionDTO,
+  SlaPolicyVersionSummaryDTO,
   SlaStagePolicyDTO,
   SlaTargetDTO,
 } from "../DTOs/sla/SlaPolicy.dto.ts";
-import type { SlaPolicySnapshot, SlaTargetRow } from "./sla.repository.ts";
+import type { SlaPolicySnapshot, SlaTargetRow, SlaVersionRow } from "./sla.repository.ts";
 
 const STAGE_ORDER = new Map<SlaStageKey, number>(
   SLA_STAGES.map((stageKey, index) => [stageKey, index]),
@@ -63,12 +65,24 @@ function sortTargets(targets: readonly SlaTargetRow[]): SlaTargetRow[] {
   });
 }
 
-/**
- * Converte o snapshot persistido no DTO do contrato. A versão ativa é validada
- * contra os campos de ativação; uma linha incompleta é inconsistência de dados,
- * não um erro do cliente.
- */
-export function toSlaPolicyActiveResponse(snapshot: SlaPolicySnapshot): SlaPolicyActiveResponseDTO {
+/** Metadados da versão, sem os blocos de configuração (usados na listagem). */
+export function toSlaPolicyVersionSummary(version: SlaVersionRow): SlaPolicyVersionSummaryDTO {
+  return {
+    versionId: version.policy_version_id,
+    versionNumber: version.version_number,
+    state: version.state,
+    justification: version.justification,
+    createdBy: version.created_by,
+    createdAt: toIsoString(version.created_at),
+    activatedBy: version.activated_by,
+    activatedAt: version.activated_at === null ? null : toIsoString(version.activated_at),
+    effectiveFrom: version.effective_from,
+    cutoverAt: version.cutover_at === null ? null : toIsoString(version.cutover_at),
+  };
+}
+
+/** Detalhe completo de uma versão em qualquer estado. */
+export function toSlaPolicyVersion(snapshot: SlaPolicySnapshot): SlaPolicyVersionDTO {
   const { version } = snapshot;
 
   const stages: SlaStagePolicyDTO[] = [...snapshot.stages]
@@ -86,16 +100,7 @@ export function toSlaPolicyActiveResponse(snapshot: SlaPolicySnapshot): SlaPolic
   }));
 
   return {
-    versionId: version.policy_version_id,
-    versionNumber: version.version_number,
-    state: version.state,
-    justification: version.justification,
-    createdBy: version.created_by,
-    createdAt: toIsoString(version.created_at),
-    activatedBy: requireText(version.activated_by, "autor da ativação"),
-    activatedAt: requireIsoString(version.activated_at, "momento da ativação"),
-    effectiveFrom: requireText(version.effective_from, "vigência"),
-    cutoverAt: requireIsoString(version.cutover_at, "data de corte"),
+    ...toSlaPolicyVersionSummary(version),
     stages,
     targets,
     development: {
@@ -134,5 +139,24 @@ export function toSlaPolicyActiveResponse(snapshot: SlaPolicySnapshot): SlaPolic
         stageKey: trigger.stage_key,
         thresholdPercent: trigger.threshold_percent,
       })),
+  };
+}
+
+/**
+ * Converte a versão vigente para o contrato. Campos de ativação ausentes são
+ * inconsistência de dados (500), nunca erro do cliente.
+ */
+export function toSlaPolicyActiveResponse(snapshot: SlaPolicySnapshot): SlaPolicyActiveResponseDTO {
+  if (snapshot.version.state !== "active") {
+    throw new AppError("Versão da Política de SLA não está vigente.", 500);
+  }
+
+  return {
+    ...toSlaPolicyVersion(snapshot),
+    state: "active",
+    activatedBy: requireText(snapshot.version.activated_by, "autor da ativação"),
+    activatedAt: requireIsoString(snapshot.version.activated_at, "momento da ativação"),
+    effectiveFrom: requireText(snapshot.version.effective_from, "vigência"),
+    cutoverAt: requireIsoString(snapshot.version.cutover_at, "data de corte"),
   };
 }

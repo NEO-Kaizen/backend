@@ -3,6 +3,8 @@ import type { SlaPolicySnapshot } from "../../src/modules/sla/sla.repository.ts"
 
 vi.mock("../../src/modules/sla/sla.repository.ts", () => ({
   getActivePolicySnapshot: vi.fn(),
+  getVersionSnapshot: vi.fn(),
+  listVersionRows: vi.fn(),
 }));
 
 const repository = await import("../../src/modules/sla/sla.repository.ts");
@@ -101,5 +103,53 @@ describe("sla.service — leitura da versão vigente", () => {
 
     const refreshed = await service.getActivePolicy();
     expect(refreshed.versionNumber).toBe(2);
+  });
+});
+
+describe("sla.service — leitura do histórico de versões", () => {
+  it("monta o envelope paginado a partir das linhas do repository", async () => {
+    vi.mocked(repository.listVersionRows).mockResolvedValue({
+      rows: [SNAPSHOT.version],
+      total: 3,
+    });
+
+    const result = await service.listVersions({ page: 2, pageSize: 1, state: "active" });
+
+    expect(result).toMatchObject({
+      page: 2,
+      pageSize: 1,
+      total: 3,
+      totalPages: 3,
+      data: [{ versionId: 1, versionNumber: 1, state: "active" }],
+    });
+    expect(repository.listVersionRows).toHaveBeenCalledWith({
+      page: 2,
+      pageSize: 1,
+      state: "active",
+    });
+  });
+
+  it("devolve zero páginas quando não há versões", async () => {
+    vi.mocked(repository.listVersionRows).mockResolvedValue({ rows: [], total: 0 });
+
+    const result = await service.listVersions({ page: 1, pageSize: 20, state: undefined });
+
+    expect(result.totalPages).toBe(0);
+    expect(result.data).toEqual([]);
+  });
+
+  it("rejeita estado desconhecido com código estável", async () => {
+    await expect(
+      service.listVersions({ page: 1, pageSize: 20, state: "archived" }),
+    ).rejects.toMatchObject({ statusCode: 400, code: "validation_error" });
+  });
+
+  it("responde 404 com código estável para versão inexistente", async () => {
+    vi.mocked(repository.getVersionSnapshot).mockResolvedValue(null);
+
+    await expect(service.getVersion(99)).rejects.toMatchObject({
+      statusCode: 404,
+      code: "sla_policy_version_not_found",
+    });
   });
 });
