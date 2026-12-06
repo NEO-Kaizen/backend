@@ -6,7 +6,7 @@
 
 - Arquivos-fonte analisados: **233**.
 - Tipos nomeados: **466** — 317 interfaces, 146 aliases `type`, 3 classes e 0 enums.
-- Declarações sem anotação explícita: **2995** — 2170 variáveis, 413 parâmetros e 412 retornos de funções/métodos.
+- Declarações sem anotação explícita: **2990** — 2165 variáveis, 413 parâmetros e 412 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **53**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **183**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -499,7 +499,7 @@ interface ConversationParticipant {
 }
 ```
 
-#### L907 — interface ConversationMessageAuthor
+#### L910 — interface ConversationMessageAuthor
 
 ```ts
 interface ConversationMessageAuthor {
@@ -513,7 +513,7 @@ interface ConversationMessageAuthor {
 }
 ```
 
-#### L1265 — alias MessageDeletionMode
+#### L1268 — alias MessageDeletionMode
 
 ```ts
 type MessageDeletionMode = "delete" | "moderate";
@@ -5478,19 +5478,14 @@ interface GroupedIssues {
 
 ### [src/docs/schemas/audit.ts](../src/docs/schemas/audit.ts)
 
-- L3 — variável: `auditEntityTypes`
-- L4 — parâmetro: `[entity, definition]`
+- L3 — parâmetro: `[entity, definition]`
+- L3 — retorno da função: `<anônima>()`
+- L3 — variável: `auditActionTypes`
+- L4 — parâmetro: `action`
 - L4 — retorno da função: `<anônima>()`
-- L4 — variável: `auditActionTypes`
-- L5 — parâmetro: `action`
-- L5 — retorno da função: `<anônima>()`
-- L8 — variável: `AuditActor`
-- L18 — variável: `AuditHistorySummary`
-- L35 — variável: `AuditHistoryListResponse`
-- L49 — variável: `AuditHistoryDetail`
-- L98 — variável: `StatusTimeInterval`
-- L148 — variável: `StatusTimeByStatus`
-- L177 — variável: `StatusTimeResponse`
+- L7 — variável: `StatusTimeInterval`
+- L57 — variável: `StatusTimeByStatus`
+- L86 — variável: `StatusTimeResponse`
 
 ### [src/docs/schemas/auditHistory.ts](../src/docs/schemas/auditHistory.ts)
 
@@ -6203,126 +6198,126 @@ interface GroupedIssues {
 - L671 — variável: `participant`
 - L674 — variável: `newestPageMessage`
 - L676 — variável: `checkpoint`
-- L696 — variável: `[attachments, referenceRows, receipts]`
+- L696 — variável: `[attachments, referenceRows, receipts, parallelCatalog]`
 - L697 — parâmetro: `row`
 - L697 — retorno da função: `<anônima>()`
-- L705 — variável: `referenceCatalog`
-- L708 — variável: `orderedRows`
-- L709 — parâmetro: `row`
-- L709 — retorno da função: `<anônima>()`
-- L709 — variável: `items`
-- L717 — variável: `oldest`
-- L718 — variável: `newestMessageId`
-- L747 — variável: `context`
-- L762 — variável: `mode`
-- L767 — variável: `context`
-- L785 — variável: `{ context }`
-- L800 — variável: `context`
-- L801 — variável: `participant`
-- L813 — variável: `result`
-- L815 — parâmetro: `trx`
-- L826 — variável: `transitions`
-- L836 — variável: `readState`
-- L843 — variável: `checkpointAt`
-- L871 — variável: `[attachments, references]`
-- L883 — parâmetro: `attachment`
-- L883 — retorno da função: `<anônima>()`
-- L890 — parâmetro: `reference`
-- L890 — retorno da função: `<anônima>()`
-- L930 — variável: `committed`
-- L933 — variável: `created`
-- L935 — parâmetro: `trx`
-- L940 — variável: `locked`
-- L945 — variável: `reloaded`
-- L956 — variável: `message`
-- L982 — variável: `auditId`
-- L994 — variável: `recipientUserIds`
-- L999 — variável: `notifications`
-- L1022 — variável: `messageIds`
-- L1023 — variável: `[attachments, referenceRows, referenceCatalog]`
-- L1028 — variável: `dto`
-- L1031 — variável: `error`
-- L1045 — variável: `text`
-- L1046 — variável: `referenceInput`
-- L1054 — variável: `context`
-- L1060 — variável: `writeVinculo`
-- L1061 — variável: `replier`
-- L1083 — variável: `saved`
-- L1084 — variável: `authorKind`
-- L1098 — parâmetro: `reloaded`
-- L1098 — retorno da função: `<anônima>()`
-- L1136 — variável: `text`
-- L1137 — variável: `referenceInput`
-- L1145 — variável: `{ context, identity: provedIdentity }`
-- L1152 — variável: `saved`
-- L1177 — variável: `message`
-- L1251 — variável: `blocked`
-- L1278 — variável: `isAuthor`
-- L1279 — variável: `isModerator`
-- L1297 — variável: `blocked`
-- L1324 — variável: `contentProvided`
-- L1325 — variável: `referenceInput`
-- L1343 — variável: `context`
-- L1349 — variável: `message`
-- L1356 — variável: `saved`
-- L1357 — variável: `committed`
-- L1360 — variável: `updated`
-- L1361 — parâmetro: `trx`
-- L1362 — variável: `locked`
-- L1367 — variável: `reloaded`
-- L1374 — variável: `current`
-- L1377 — variável: `currentAttachments`
-- L1378 — parâmetro: `attachment`
-- L1378 — retorno da função: `<anônima>()`
-- L1378 — variável: `activeIds`
-- L1379 — variável: `uniqueRemoveIds`
-- L1381 — parâmetro: `attachmentId`
+- L707 — variável: `referenceCatalog`
+- L711 — variável: `orderedRows`
+- L712 — parâmetro: `row`
+- L712 — retorno da função: `<anônima>()`
+- L712 — variável: `items`
+- L720 — variável: `oldest`
+- L721 — variável: `newestMessageId`
+- L750 — variável: `context`
+- L765 — variável: `mode`
+- L770 — variável: `context`
+- L788 — variável: `{ context }`
+- L803 — variável: `context`
+- L804 — variável: `participant`
+- L816 — variável: `result`
+- L818 — parâmetro: `trx`
+- L829 — variável: `transitions`
+- L839 — variável: `readState`
+- L846 — variável: `checkpointAt`
+- L874 — variável: `[attachments, references]`
+- L886 — parâmetro: `attachment`
+- L886 — retorno da função: `<anônima>()`
+- L893 — parâmetro: `reference`
+- L893 — retorno da função: `<anônima>()`
+- L933 — variável: `committed`
+- L936 — variável: `created`
+- L938 — parâmetro: `trx`
+- L943 — variável: `locked`
+- L948 — variável: `reloaded`
+- L959 — variável: `message`
+- L985 — variável: `auditId`
+- L997 — variável: `recipientUserIds`
+- L1002 — variável: `notifications`
+- L1025 — variável: `messageIds`
+- L1026 — variável: `[attachments, referenceRows, referenceCatalog]`
+- L1031 — variável: `dto`
+- L1034 — variável: `error`
+- L1048 — variável: `text`
+- L1049 — variável: `referenceInput`
+- L1057 — variável: `context`
+- L1063 — variável: `writeVinculo`
+- L1064 — variável: `replier`
+- L1086 — variável: `saved`
+- L1087 — variável: `authorKind`
+- L1101 — parâmetro: `reloaded`
+- L1101 — retorno da função: `<anônima>()`
+- L1139 — variável: `text`
+- L1140 — variável: `referenceInput`
+- L1148 — variável: `{ context, identity: provedIdentity }`
+- L1155 — variável: `saved`
+- L1180 — variável: `message`
+- L1254 — variável: `blocked`
+- L1281 — variável: `isAuthor`
+- L1282 — variável: `isModerator`
+- L1300 — variável: `blocked`
+- L1327 — variável: `contentProvided`
+- L1328 — variável: `referenceInput`
+- L1346 — variável: `context`
+- L1352 — variável: `message`
+- L1359 — variável: `saved`
+- L1360 — variável: `committed`
+- L1363 — variável: `updated`
+- L1364 — parâmetro: `trx`
+- L1365 — variável: `locked`
+- L1370 — variável: `reloaded`
+- L1377 — variável: `current`
+- L1380 — variável: `currentAttachments`
+- L1381 — parâmetro: `attachment`
 - L1381 — retorno da função: `<anônima>()`
-- L1389 — variável: `finalAttachmentCount`
-- L1399 — variável: `keptIds`
-- L1401 — parâmetro: `attachment`
-- L1401 — retorno da função: `<anônima>()`
-- L1402 — parâmetro: `attachment`
-- L1402 — retorno da função: `<anônima>()`
-- L1404 — variável: `keptBytes`
+- L1381 — variável: `activeIds`
+- L1382 — variável: `uniqueRemoveIds`
+- L1384 — parâmetro: `attachmentId`
+- L1384 — retorno da função: `<anônima>()`
+- L1392 — variável: `finalAttachmentCount`
+- L1402 — variável: `keptIds`
+- L1404 — parâmetro: `attachment`
+- L1404 — retorno da função: `<anônima>()`
 - L1405 — parâmetro: `attachment`
 - L1405 — retorno da função: `<anônima>()`
-- L1406 — parâmetro: `attachment`
-- L1406 — parâmetro: `total`
-- L1406 — retorno da função: `<anônima>()`
-- L1407 — parâmetro: `attachment`
-- L1407 — parâmetro: `total`
-- L1407 — retorno da função: `<anônima>()`
-- L1407 — variável: `savedBytes`
-- L1417 — variável: `text`
-- L1429 — variável: `previousSnapshot`
-- L1451 — variável: `edited`
-- L1474 — variável: `messageIds`
-- L1475 — variável: `[attachments, referenceRows, referenceCatalog]`
-- L1480 — variável: `dto`
-- L1483 — variável: `error`
-- L1495 — variável: `context`
-- L1501 — variável: `message`
-- L1504 — parâmetro: `trx`
-- L1504 — variável: `deleted`
-- L1505 — variável: `locked`
-- L1510 — variável: `reloaded`
-- L1515 — variável: `current`
-- L1516 — variável: `currentMode`
-- L1518 — variável: `previousSnapshot`
-- L1520 — variável: `tombstone`
-- L1553 — variável: `dto`
-- L1560 — parâmetro: `responseLocked`
-- L1575 — variável: `context`
-- L1600 — variável: `result`
-- L1602 — parâmetro: `trx`
-- L1608 — variável: `locked`
-- L1613 — variável: `reloaded`
-- L1622 — variável: `previousLocked`
-- L1636 — variável: `marker`
-- L1643 — variável: `auditId`
-- L1655 — variável: `requesterUserId`
-- L1656 — variável: `notifications`
+- L1407 — variável: `keptBytes`
+- L1408 — parâmetro: `attachment`
+- L1408 — retorno da função: `<anônima>()`
+- L1409 — parâmetro: `attachment`
+- L1409 — parâmetro: `total`
+- L1409 — retorno da função: `<anônima>()`
+- L1410 — parâmetro: `attachment`
+- L1410 — parâmetro: `total`
+- L1410 — retorno da função: `<anônima>()`
+- L1410 — variável: `savedBytes`
+- L1420 — variável: `text`
+- L1432 — variável: `previousSnapshot`
+- L1454 — variável: `edited`
+- L1477 — variável: `messageIds`
+- L1478 — variável: `[attachments, referenceRows, referenceCatalog]`
+- L1483 — variável: `dto`
+- L1486 — variável: `error`
+- L1498 — variável: `context`
+- L1504 — variável: `message`
+- L1507 — parâmetro: `trx`
+- L1507 — variável: `deleted`
+- L1508 — variável: `locked`
+- L1513 — variável: `reloaded`
+- L1518 — variável: `current`
+- L1519 — variável: `currentMode`
+- L1521 — variável: `previousSnapshot`
+- L1523 — variável: `tombstone`
+- L1556 — variável: `dto`
+- L1563 — parâmetro: `responseLocked`
+- L1578 — variável: `context`
+- L1603 — variável: `result`
+- L1605 — parâmetro: `trx`
+- L1611 — variável: `locked`
+- L1616 — variável: `reloaded`
+- L1625 — variável: `previousLocked`
+- L1639 — variável: `marker`
+- L1646 — variável: `auditId`
+- L1658 — variável: `requesterUserId`
+- L1659 — variável: `notifications`
 
 ### [src/modules/conversations/conversations.websocket.ts](../src/modules/conversations/conversations.websocket.ts)
 
