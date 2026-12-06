@@ -10,6 +10,7 @@ import {
 import {
   closeTestDb,
   DEFAULT_TEST_PASSWORD,
+  insertAdmin,
   insertProfessional,
   insertUser,
   resetTestDb,
@@ -31,6 +32,7 @@ interface Fixture {
   requestId: string;
   requester: Awaited<ReturnType<typeof insertUser>>;
   triage: Awaited<ReturnType<typeof insertUser>>;
+  admin: Awaited<ReturnType<typeof insertAdmin>>;
   triageProfessionalId: string;
 }
 
@@ -106,6 +108,7 @@ beforeEach(async () => {
     email: "triagem@example.invalid",
     fullName: "Ana Triagem",
   });
+  const admin = await insertAdmin({ email: "admin.publico@example.invalid" });
   const triageProfessionalId = await insertProfessional(triage.user_id, "Analista");
 
   const { protocol } = await registerRequest(makeRequestPayload(), [], requester.user_id);
@@ -117,6 +120,7 @@ beforeEach(async () => {
     requestId: String(request.request_id),
     requester,
     triage,
+    admin,
     triageProfessionalId,
   };
 });
@@ -232,6 +236,37 @@ describe("Conversa pública — leitura anônima (Postgres real)", () => {
     await expect(testDb("conversation_message_receipts")).resolves.toHaveLength(0);
   });
 
+  it("pagina o polling quando há mais Mensagens novas que o limite", async () => {
+    await assignTriage();
+    const triage = await login(fixture.triage.email);
+    expect((await triage.post(messagesPath(), { content: "Primeira" })).status).toBe(201);
+
+    const anonymous = new TestClient(server.baseUrl);
+    const initial = await anonymous.get(conversationPath(), identity());
+    const initialCursor = (initial.body as ConversationBody).pollCursor;
+
+    expect((await triage.post(messagesPath(), { content: "Segunda" })).status).toBe(201);
+    expect((await triage.post(messagesPath(), { content: "Terceira" })).status).toBe(201);
+
+    const firstPoll = await anonymous.get(
+      `${conversationPath()}?after=${encodeURIComponent(initialCursor ?? "")}&limit=1`,
+      identity(),
+    );
+    expect(firstPoll.status).toBe(200);
+    const firstBody = firstPoll.body as ConversationBody;
+    expect(firstBody.items.map((item) => item.content)).toEqual(["Segunda"]);
+    expect(firstBody.pollCursor).toEqual(expect.any(String));
+
+    const secondPoll = await anonymous.get(
+      `${conversationPath()}?after=${encodeURIComponent(firstBody.pollCursor ?? "")}&limit=1`,
+      identity(),
+    );
+    expect(secondPoll.status).toBe(200);
+    expect((secondPoll.body as ConversationBody).items.map((item) => item.content)).toEqual([
+      "Terceira",
+    ]);
+  });
+
   it("mostra a Mensagem editada atual e o tombstone, nunca o conteúdo original", async () => {
     await assignTriage();
     const triage = await login(fixture.triage.email);
@@ -291,6 +326,7 @@ describe("Conversa pública — resposta anônima (Postgres real)", () => {
       identity(),
     );
     expect(created.status).toBe(201);
+    const createdId = (created.body as { id: string }).id;
     expect(created.body).toMatchObject({
       content: "Mensagem anônima do Solicitante",
       author: { id: "anonymous", name: "Solicitante Titular", kind: "requester" },
@@ -313,8 +349,27 @@ describe("Conversa pública — resposta anônima (Postgres real)", () => {
       .first("user_id", "change_origin", "new_value");
     expect(audit).toMatchObject({ user_id: null, change_origin: "requester" });
     expect(JSON.parse(String(audit?.new_value))).toMatchObject({
+      messageId: createdId,
       text: "Mensagem anônima do Solicitante",
       author: { id: "anonymous", kind: "requester" },
+    });
+
+    const admin = await login(fixture.admin.email);
+    const auditHistory = await admin.get("/audit-history?entityType=conversation_message");
+    expect(auditHistory.status).toBe(200);
+    const auditItem = (
+      auditHistory.body as {
+        items: Array<{
+          action_type: string;
+          actor: { kind: string; userId: number | null };
+        }>;
+      }
+    ).items.find((item) => item.action_type === "conversation_message.create");
+    expect(auditItem?.actor).toEqual({
+      kind: "requester",
+      userId: null,
+      displayName: null,
+      profile: null,
     });
 
     const notification = await testDb("notifications")
@@ -399,6 +454,35 @@ describe("Conversa pública — resposta anônima (Postgres real)", () => {
     const terminal = await anonymous.post(messagesPath(), { content: "No terminal" }, identity());
     expectErrorEnvelope(terminal, { statusCode: 409 });
     expect(terminal.body).toMatchObject({ code: "conversation_read_only" });
+  });
+
+  it("responde o mesmo 401 para protocolo inexistente no envio", async () => {
+    const anonymous = new TestClient(server.baseUrl);
+    expectErrorEnvelope(
+      await anonymous.post(
+        "/requests/MAAT-NAO-EXISTE/conversation/messages",
+        { content: "Tentativa" },
+        identity(),
+      ),
+      { statusCode: 401, message: PUBLIC_ERROR },
+    );
+  });
+
+  it("aplica o 429 da identidade pública depois de dez falhas", async () => {
+    const anonymous = new TestClient(server.baseUrl);
+    const wrongIdentity = identity("Outra Pessoa", fixture.requester.email);
+
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      expectErrorEnvelope(
+        await anonymous.post(messagesPath(), { content: "Tentativa" }, wrongIdentity),
+        { statusCode: 401, message: PUBLIC_ERROR },
+      );
+    }
+
+    expectErrorEnvelope(
+      await anonymous.post(messagesPath(), { content: "Tentativa" }, wrongIdentity),
+      { statusCode: 429, message: /Muitas tentativas/ },
+    );
   });
 
   it("não aceita resposta anônima com identidade divergente", async () => {
