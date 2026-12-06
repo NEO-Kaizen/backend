@@ -1,4 +1,5 @@
 import type { Knex } from "knex";
+import { ANONYMOUS_AUTHOR_ID } from "../access/publicIdentity.ts";
 import { emitNotification, type CommittedNotification } from "./emitNotification.ts";
 import type {
   NotificationEvent,
@@ -91,7 +92,7 @@ const RESPONSE_EVENT_BUILDERS = {
 
 function actorPayload(actor: ConversationNotificationActor): ConversationPayloadActor {
   return {
-    id: actor.id === null ? "anonymous" : String(actor.id),
+    id: actor.id === null ? ANONYMOUS_AUTHOR_ID : String(actor.id),
     name: actor.name,
     kind: actor.kind,
   };

@@ -4,6 +4,9 @@ import { normalizeEmail, normalizeName } from "../utils/normalizeIdentity.ts";
 /** Erro uniforme da prova de identidade pública do acompanhamento. */
 export const PUBLIC_IDENTITY_ERROR = "Valide seus dados para acompanhar esta solicitação.";
 
+/** Id exibido no autor sem conta; o `author_kind` continua `requester`. */
+export const ANONYMOUS_AUTHOR_ID = "anonymous";
+
 export interface PublicRequesterIdentity {
   name: string;
   email: string;

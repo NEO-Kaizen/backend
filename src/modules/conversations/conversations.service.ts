@@ -9,7 +9,11 @@ import {
   type PermissionActor,
 } from "../../shared/access/requestAccess.ts";
 import { hasAdministrativeAuditOrigin } from "../../shared/access/custody.ts";
-import { assertPublicIdentity, PUBLIC_IDENTITY_ERROR } from "../../shared/access/publicIdentity.ts";
+import {
+  ANONYMOUS_AUTHOR_ID,
+  assertPublicIdentity,
+  PUBLIC_IDENTITY_ERROR,
+} from "../../shared/access/publicIdentity.ts";
 import {
   assertConversationAttachments,
   MAX_CONVERSATION_ATTACHMENTS_PER_MESSAGE,
@@ -519,7 +523,7 @@ function toMessage(
     id: messageId,
     content: deletedAt ? null : row.content,
     author: {
-      id: row.author_user_id === null ? "anonymous" : String(row.author_user_id),
+      id: row.author_user_id === null ? ANONYMOUS_AUTHOR_ID : String(row.author_user_id),
       name: row.author_name,
       avatarUrl: row.author_avatar_url,
       kind: row.author_kind,
@@ -689,14 +693,17 @@ async function buildConversationPage(
     }
   }
 
-  const [attachments, referenceRows, referenceCatalog, receipts] = await Promise.all([
+  const [attachments, referenceRows, receipts] = await Promise.all([
     listConversationAttachments(pageRows.map((row) => row.message_id)),
     repository.listConversationMessageReferences(pageMessageIds),
-    conversationReferenceCatalog(context),
     actor && participant
       ? conversationReceipts(context, actor, participant, pageMessageIds)
       : Promise.resolve([]),
   ]);
+  // O polling de 2s não precisa recalcular o catálogo de Referências quando a
+  // página nova não trouxe nenhuma; o cliente já guarda o catálogo da abertura.
+  const referenceCatalog =
+    polling && referenceRows.length === 0 ? [] : await conversationReferenceCatalog(context);
 
   const orderedRows = polling ? pageRows : [...pageRows].reverse();
   const items = orderedRows.map((row) =>
@@ -742,26 +749,40 @@ export async function getConversation(
 }
 
 /**
- * Leitura pública da Conversa com protocolo + nome + e-mail. Não cria
- * checkpoint, recibo nem Notificação; divergência de identidade e protocolo
- * inexistente respondem o mesmo 401 do acompanhamento.
+ * Porta pública única da Conversa: modo, existência e prova de identidade.
+ * Divergência e protocolo inexistente respondem o mesmo 401 do acompanhamento.
  */
-export async function getPublicConversation(
+async function requirePublicConversation(
   protocol: string,
   identity: { name: string; email: string } | null,
-  query: ListConversationQuery,
-): Promise<ConversationResponseDTO> {
+): Promise<{
+  context: repository.ConversationContextRow;
+  identity: { name: string; email: string };
+}> {
   const mode = await getCachedSolicitationMode();
   if (mode !== "PUBLIC") {
     throw new AppError("Verificação indisponível no modo atual", 403);
   }
 
   const context = await repository.findConversationContext(protocol.trim());
-  if (!context) {
+  if (!context || !identity) {
     throw new AppError(PUBLIC_IDENTITY_ERROR, 401);
   }
 
   assertPublicIdentity(identity, context);
+  return { context, identity };
+}
+
+/**
+ * Leitura pública da Conversa com protocolo + nome + e-mail. Não cria
+ * checkpoint, recibo nem Notificação.
+ */
+export async function getPublicConversation(
+  protocol: string,
+  identity: { name: string; email: string } | null,
+  query: ListConversationQuery,
+): Promise<ConversationResponseDTO> {
+  const { context } = await requirePublicConversation(protocol, identity);
   return buildConversationPage(context, query);
 }
 
@@ -855,7 +876,7 @@ async function messageSnapshot(
   return JSON.stringify({
     messageId: String(message.message_id),
     author: {
-      id: message.author_user_id === null ? "anonymous" : String(message.author_user_id),
+      id: message.author_user_id === null ? ANONYMOUS_AUTHOR_ID : String(message.author_user_id),
       kind: message.author_kind,
     },
     text: message.content,
@@ -1121,17 +1142,7 @@ export async function createPublicConversationMessage(
 
   assertConversationAttachments(files);
 
-  const mode = await getCachedSolicitationMode();
-  if (mode !== "PUBLIC") {
-    throw new AppError("Verificação indisponível no modo atual", 403);
-  }
-
-  const context = await repository.findConversationContext(protocol.trim());
-  if (!context || !identity) {
-    throw new AppError(PUBLIC_IDENTITY_ERROR, 401);
-  }
-
-  assertPublicIdentity(identity, context);
+  const { context, identity: provedIdentity } = await requirePublicConversation(protocol, identity);
   assertPublicMessageAllowed(context);
 
   if (referenceInput.length > 0) {
@@ -1149,7 +1160,7 @@ export async function createPublicConversationMessage(
     {
       authorUserId: null,
       authorKind: "requester",
-      email: identity.email,
+      email: provedIdentity.email,
       auditUserId: null,
       changeOrigin: "requester",
       revalidate: assertPublicMessageAllowed,
