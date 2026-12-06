@@ -693,6 +693,7 @@ export const upsertMappingService = async (
           status_id: concludeTarget.status_id,
           name: concludeTarget.name,
           isPublic: concludeTarget.isPublic,
+          isTerminal: concludeTarget.isTerminal,
         },
         updatedBy: actor.email,
         lastTechnicalMessage: concludeTarget.isPublic ? payload.lastTechnicalMessage : null,

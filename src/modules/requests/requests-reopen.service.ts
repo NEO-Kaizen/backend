@@ -15,6 +15,7 @@ const REOPEN_TARGET = {
   status_id: STATUS_IDS.requestSent,
   name: "Solicitação enviada",
   isPublic: true,
+  isTerminal: false,
 } as const;
 const REOPEN_PUBLIC_MESSAGE = "Solicitação reaberta pelo titular.";
 

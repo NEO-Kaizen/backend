@@ -1,12 +1,14 @@
 import { AppError } from "../../shared/errors/AppError.ts";
 import type { Knex } from "knex";
 import { publishRequestProjection } from "../duplicates/projection.ts";
+import { closeOpenPause } from "../sla/sla.repository.ts";
 import { buildConcludedAtUpdate } from "./concludedAt.ts";
 
 export interface StatusTransitionTarget {
   status_id: number;
   name: string;
   isPublic: boolean;
+  isTerminal: boolean;
 }
 
 export interface StatusTransitionInput {
@@ -51,6 +53,12 @@ export async function applyStatusTransition(
         : "Solicitação foi atualizada por outra operação",
       input.expectedStatusId === undefined ? 404 : 409,
     );
+  }
+
+  // Conclusão/cancelamento encerra a pausa aberta na mesma transação; uma
+  // pausa órfã distorceria o histórico e o cálculo do motor de SLA.
+  if (input.target.isTerminal) {
+    await closeOpenPause(trx, input.requestId, new Date());
   }
 
   // Mudança de Status (PATCH direto ou conclusão de mapeamento) republica ou

@@ -52,4 +52,15 @@ describe("matriz de perfis base — composição", () => {
     expect(grantOf("Analista", "triage:write")?.custody).toBe("assigned");
     expect(grantOf("Analista", "pending_item:review")?.custody).toBe("assigned");
   });
+
+  it("a pausa de SLA fica com o Analista (assigned) e os administradores (all)", () => {
+    expect(grantOf("Analista", "request:sla_pause")).toEqual({
+      key: "request:sla_pause",
+      custody: "assigned",
+    });
+    expect(grantOf("Administrador", "request:sla_pause")?.custody).toBe("all");
+    expect(grantOf("Admin Root", "request:sla_pause")?.custody).toBe("all");
+    expect(grantOf("Visualizador", "request:sla_pause")).toBeUndefined();
+    expect(grantOf("Solicitante", "request:sla_pause")).toBeUndefined();
+  });
 });

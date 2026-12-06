@@ -3,7 +3,7 @@
  *
  * Módulo de domínio puro: sem HTTP, sem banco e sem configuração. O seed dos
  * perfis base, a sessão (`GET /auth/me`) e as guardas de composição consomem
- * este módulo; nenhuma outra cópia das 37 chaves existe no código.
+ * este módulo; nenhuma outra cópia das 38 chaves existe no código.
  *
  * Contrato: `docs/rbac.md` (§§ 1–3).
  */
@@ -31,7 +31,7 @@ export interface PermissionDefinition {
 }
 
 /**
- * As 37 chaves na ordem de referência da matriz de perfil (§ 4.1). A ordem é
+ * As 38 chaves na ordem de referência da matriz de perfil (§ 4.1). A ordem é
  * contrato: a lista efetiva da sessão sai nesta sequência.
  */
 export const PERMISSION_CATALOG = [
@@ -77,6 +77,12 @@ export const PERMISSION_CATALOG = [
     custodyType: "global",
     allowedCustodies: ["global"],
     dependencies: ["request:status_change"],
+  },
+  {
+    key: "request:sla_pause",
+    custodyType: "custodial",
+    allowedCustodies: ["assigned", "all"],
+    dependencies: ["request:read"],
   },
   // § 3.2 — Fila e relatórios
   {

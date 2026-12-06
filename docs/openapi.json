@@ -33,6 +33,7 @@
     { "name": "Auditoria", "description": "Trilha de auditoria" },
     { "name": "Notas internas", "description": "Notas internas de solicitações" },
     { "name": "Pendências", "description": "Pendências e verificação pública" },
+    { "name": "SLA", "description": "Pausa e retomada do SLA de uma solicitação" },
     { "name": "Notificações", "description": "Notificações in-app e entrega SSE" }
   ],
   "security": [{ "cookieAuth": [] }],
@@ -2170,6 +2171,8 @@
               "request.override_status_admin",
               "request.status_override",
               "request.access_denied",
+              "sla_pause.pause",
+              "sla_pause.resume",
               "queue.access_denied",
               "reports.access_denied",
               "mapping.assign",
@@ -2253,6 +2256,8 @@
               "request.override_status_admin",
               "request.status_override",
               "request.access_denied",
+              "sla_pause.pause",
+              "sla_pause.resume",
               "queue.access_denied",
               "reports.access_denied",
               "mapping.assign",
@@ -3285,7 +3290,7 @@
         "properties": {
           "permissions": {
             "type": "array",
-            "description": "As 37 chaves na ordem de referência da matriz de Perfil.",
+            "description": "As 38 chaves na ordem de referência da matriz de Perfil.",
             "items": { "$ref": "#/components/schemas/ProfilePermissionCatalogEntry" }
           },
           "assignabilityPredicates": {
@@ -3407,6 +3412,147 @@
         "properties": {
           "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
           "updated": { "type": "boolean", "enum": [true] }
+        }
+      },
+      "SlaPauseActor": {
+        "type": "object",
+        "required": ["userId", "displayName"],
+        "properties": {
+          "userId": { "type": "integer", "example": 101 },
+          "displayName": { "type": "string", "example": "Maria Silva" }
+        }
+      },
+      "SlaPauseStatusSnapshot": {
+        "type": "object",
+        "required": ["statusId", "name"],
+        "properties": {
+          "statusId": {
+            "type": "integer",
+            "nullable": true,
+            "description": "`null` quando o Status original foi excluído; o nome permanece histórico.",
+            "example": 7
+          },
+          "name": { "type": "string", "example": "Em mapeamento" }
+        }
+      },
+      "SlaCurrentPause": {
+        "type": "object",
+        "required": [
+          "pauseId",
+          "reason",
+          "justification",
+          "dependencyDescription",
+          "supplierName",
+          "externalProtocol",
+          "statusAtPause",
+          "startedAt",
+          "createdBy"
+        ],
+        "properties": {
+          "pauseId": { "type": "string", "format": "uuid" },
+          "reason": {
+            "type": "string",
+            "enum": ["requester", "third_party"],
+            "description": "`requester` = aguardando o Solicitante; `third_party` = aguardando terceiro/fornecedor."
+          },
+          "justification": { "type": "string", "maxLength": 1000 },
+          "dependencyDescription": { "type": "string", "maxLength": 1000 },
+          "supplierName": { "type": "string", "nullable": true, "maxLength": 150 },
+          "externalProtocol": { "type": "string", "nullable": true, "maxLength": 100 },
+          "statusAtPause": {
+            "type": "object",
+            "nullable": true,
+            "allOf": [{ "$ref": "#/components/schemas/SlaPauseStatusSnapshot" }],
+            "description": "Snapshot do Status vigente na abertura; imune a renomeações posteriores."
+          },
+          "startedAt": { "type": "string", "format": "date-time" },
+          "createdBy": {
+            "type": "object",
+            "nullable": true,
+            "allOf": [{ "$ref": "#/components/schemas/SlaPauseActor" }]
+          }
+        }
+      },
+      "SlaPauseHistoryEntry": {
+        "allOf": [
+          { "$ref": "#/components/schemas/SlaCurrentPause" },
+          {
+            "type": "object",
+            "required": ["endedAt", "durationMinutes", "endedBy", "resumeNote"],
+            "properties": {
+              "endedAt": { "type": "string", "format": "date-time" },
+              "durationMinutes": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Minutos corridos entre abertura e retomada, truncados."
+              },
+              "endedBy": {
+                "type": "object",
+                "nullable": true,
+                "allOf": [{ "$ref": "#/components/schemas/SlaPauseActor" }]
+              },
+              "resumeNote": { "type": "string", "nullable": true, "maxLength": 1000 }
+            }
+          }
+        ]
+      },
+      "SlaPauseStateResponse": {
+        "type": "object",
+        "required": [
+          "protocol",
+          "isPaused",
+          "currentPause",
+          "history",
+          "totalPausedMinutes",
+          "calculatedAt"
+        ],
+        "properties": {
+          "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
+          "isPaused": { "type": "boolean", "example": true },
+          "currentPause": {
+            "type": "object",
+            "nullable": true,
+            "allOf": [{ "$ref": "#/components/schemas/SlaCurrentPause" }]
+          },
+          "history": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SlaPauseHistoryEntry" }
+          },
+          "totalPausedMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Tempo corrido de pausa, não consumo oficial de SLA. O motor de horas úteis aplica calendário e calcula o consumo."
+          },
+          "calculatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "PauseSlaPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["reason", "justification", "dependencyDescription"],
+        "properties": {
+          "reason": { "type": "string", "enum": ["requester", "third_party"] },
+          "justification": { "type": "string", "minLength": 3, "maxLength": 1000 },
+          "dependencyDescription": { "type": "string", "minLength": 3, "maxLength": 1000 },
+          "supplierName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150,
+            "description": "Obrigatório quando `reason = third_party`."
+          },
+          "externalProtocol": { "type": "string", "minLength": 1, "maxLength": 100 }
+        }
+      },
+      "ResumeSlaPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "resumeNote": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "Como a dependência foi recebida e registrada no MAAT."
+          }
         }
       },
       "NotificationStatusChangedPayload": {
@@ -5351,7 +5497,7 @@
       "get": {
         "tags": ["Perfis"],
         "summary": "Catálogo de chaves do editor de perfis",
-        "description": "Devolve as 37 chaves na ordem de referência (tipo, vínculos permitidos, dependências) e os predicados de Atribuibilidade das flags.",
+        "description": "Devolve as 38 chaves na ordem de referência (tipo, vínculos permitidos, dependências) e os predicados de Atribuibilidade das flags.",
         "operationId": "getProfileKeyCatalog",
         "security": [{ "cookieAuth": [] }],
         "responses": {
@@ -6947,6 +7093,7 @@
                 "user",
                 "prioritization",
                 "request",
+                "sla_pause",
                 "queue",
                 "reports",
                 "mapping",
@@ -7911,6 +8058,180 @@
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/AuthenticationErrorResponse" }
               }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/sla": {
+      "get": {
+        "tags": ["SLA"],
+        "summary": "Consultar o estado da pausa de SLA",
+        "description": "Devolve a pausa em andamento, o histórico de pausas encerradas e o tempo pausado corrido. `totalPausedMinutes` não é consumo oficial de SLA: o motor de horas úteis aplica o calendário. A pausa é invisível ao Solicitante; a leitura exige a visão interna com custódia.",
+        "operationId": "getSlaPauseState",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Estado da pausa de SLA.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SlaPauseStateResponse" }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem a chave `request:read`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Solicitação não encontrada ou fora da custódia.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/sla/pause": {
+      "post": {
+        "tags": ["SLA"],
+        "summary": "Pausar o SLA",
+        "description": "Abre uma pausa com motivo, justificativa e descrição da dependência. `requester` atende à espera pelo Solicitante; `third_party` exige fornecedor. Só existe uma pausa aberta por solicitação e o Status terminal não aceita pausa.",
+        "operationId": "pauseSla",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/PauseSlaPayload" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Pausa aberta; estado atualizado.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SlaPauseStateResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Payload inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem a chave `request:sla_pause`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Solicitação não encontrada ou fora da custódia.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "`sla_already_paused`, `sla_request_closed` ou conflito de concorrência.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/sla/resume": {
+      "post": {
+        "tags": ["SLA"],
+        "summary": "Retomar o SLA",
+        "description": "Encerra a pausa aberta. A dependência deve ter sido recebida e registrada no MAAT; a nota de retomada é opcional. Retomar sem pausa aberta responde `409`.",
+        "operationId": "resumeSla",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/ResumeSlaPayload" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Pausa encerrada; estado atualizado.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SlaPauseStateResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Payload inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem a chave `request:sla_pause`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Solicitação não encontrada ou fora da custódia.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "`sla_not_paused` ou conflito de concorrência.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           }
         }
