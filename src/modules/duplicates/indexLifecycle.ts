@@ -2,9 +2,9 @@ import type { SimilarityDocument, SimilarityHit } from "../../shared/types/dupli
 import { sweepCompletedWindow } from "./completedWindowSweep.ts";
 import {
   isDuplicateDetectionEnabled,
-  isPublishedProjection,
+  isIndexableProjection,
+  listIndexableProjections,
   listProjectionChangesSince,
-  listPublishedProjections,
   type PublicProjectionRow,
 } from "./duplicates.repository.ts";
 import { createIndexPoller, type IndexPoller } from "./indexPoller.ts";
@@ -59,7 +59,7 @@ export async function rebuildDuplicateIndex(): Promise<void> {
     // que o poll não tenha passado desde a última mudança de configuração.
     await sweepCompletedWindow();
 
-    const projections = await listPublishedProjections();
+    const projections = await listIndexableProjections();
     index.rebuild(projections.map(toSimilarityDocument));
     ready = true;
   } catch {
@@ -89,13 +89,13 @@ export function startDuplicateIndexPolling(): void {
     readEnabled: isDuplicateDetectionEnabled,
     sweepCompletedWindow,
     readAll: async () => {
-      const projections = await listPublishedProjections();
+      const projections = await listIndexableProjections();
       return projections.map(toSimilarityDocument);
     },
     readChanges: async (since) => {
       const changes = await listProjectionChangesSince(since);
       return changes.map((change) =>
-        isPublishedProjection(change)
+        isIndexableProjection(change)
           ? {
               publicId: change.public_id,
               published: true,

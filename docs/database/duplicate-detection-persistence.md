@@ -14,31 +14,33 @@ decisões de arquitetura nos ADRs
 - Issue #210 — concluídas com texto tarjado, janela configurável,
   `concluded_at` e backfill.
 - Issues #211–#213 — Acompanhamento, administração e ativação.
+- Issue #277 — abertas com texto tarjado, templates fora do índice e match de
+  conteúdo; sem migration.
 
 ## Tabela `request_public_projections`
 
 Projeção curada, uma linha por Solicitação. É a **única** tabela lida pela busca
 pública; o endpoint nunca consulta `requests`.
 
-| Campo                  | Tipo                              | Obrigatório | Restrição / Default                        | Finalidade                                       |
-| ---------------------- | --------------------------------- | ----------- | ------------------------------------------ | ------------------------------------------------ |
-| `request_id`           | BIGINT                            | Sim         | PK; FK `requests.request_id` (CASCADE)     | Vínculo interno                                  |
-| `public_id`            | UUID                              | Sim         | UK; gerado na aplicação com `randomUUID()` | Identificador público, independente do Protocolo |
-| `public_title`         | VARCHAR(200)                      | Sim         | NOT NULL                                   | Título público (template ou tarjado)             |
-| `public_summary`       | TEXT                              | Sim         | NOT NULL                                   | Resumo público (template ou tarjado)             |
-| `public_category`      | VARCHAR(80)                       | Sim         | NOT NULL                                   | Snapshot do nome da Categoria                    |
-| `public_status`        | VARCHAR(100)                      | Sim         | NOT NULL                                   | `Em andamento` ou `Concluída`                    |
-| `public_period`        | VARCHAR(7)                        | Sim         | NOT NULL                                   | Trimestre `YYYY-Qn` em America/Sao_Paulo         |
-| `publication_status`   | ENUM `request_publication_status` | Sim         | `published`/`suppressed`                   | Publicada ou suprimida                           |
-| `is_publicly_listable` | BOOLEAN                           | Sim         | NOT NULL                                   | Snapshot da allowlist Categoria + Status         |
-| `redaction_version`    | VARCHAR(30)                       | Sim         | NOT NULL                                   | `v1-open-template`, `v1-regex` ou `v1-template`  |
-| `version`              | INTEGER                           | Sim         | DEFAULT 1; incrementa a cada upsert        | Versão da linha                                  |
-| `public_concluded_at`  | TIMESTAMPTZ                       | Não         | NULL permitido                             | Conclusão usada na janela (interno, fora do DTO) |
-| `published_at`         | TIMESTAMPTZ                       | Não         | NULL permitido                             | Primeira publicação                              |
-| `suppressed_at`        | TIMESTAMPTZ                       | Não         | NULL permitido                             | Supressão vigente                                |
-| `suppression_reason`   | VARCHAR(40)                       | Não         | NULL permitido                             | Motivo determinístico                            |
-| `created_at`           | TIMESTAMPTZ                       | Sim         | DEFAULT `CURRENT_TIMESTAMP`                | Criação                                          |
-| `updated_at`           | TIMESTAMPTZ                       | Sim         | DEFAULT `CURRENT_TIMESTAMP`                | Última atualização (cursor do poll)              |
+| Campo                  | Tipo                              | Obrigatório | Restrição / Default                        | Finalidade                                                       |
+| ---------------------- | --------------------------------- | ----------- | ------------------------------------------ | ---------------------------------------------------------------- |
+| `request_id`           | BIGINT                            | Sim         | PK; FK `requests.request_id` (CASCADE)     | Vínculo interno                                                  |
+| `public_id`            | UUID                              | Sim         | UK; gerado na aplicação com `randomUUID()` | Identificador público, independente do Protocolo                 |
+| `public_title`         | VARCHAR(200)                      | Sim         | NOT NULL                                   | Título público (template ou tarjado)                             |
+| `public_summary`       | TEXT                              | Sim         | NOT NULL                                   | Resumo público (template ou tarjado)                             |
+| `public_category`      | VARCHAR(80)                       | Sim         | NOT NULL                                   | Snapshot do nome da Categoria                                    |
+| `public_status`        | VARCHAR(100)                      | Sim         | NOT NULL                                   | `Em andamento` ou `Concluída`                                    |
+| `public_period`        | VARCHAR(7)                        | Sim         | NOT NULL                                   | Trimestre `YYYY-Qn` em America/Sao_Paulo                         |
+| `publication_status`   | ENUM `request_publication_status` | Sim         | `published`/`suppressed`                   | Publicada ou suprimida                                           |
+| `is_publicly_listable` | BOOLEAN                           | Sim         | NOT NULL                                   | Snapshot da allowlist Categoria + Status                         |
+| `redaction_version`    | VARCHAR(30)                       | Sim         | NOT NULL                                   | `v1-open-regex`, `v1-open-template`, `v1-regex` ou `v1-template` |
+| `version`              | INTEGER                           | Sim         | DEFAULT 1; incrementa a cada upsert        | Versão da linha                                                  |
+| `public_concluded_at`  | TIMESTAMPTZ                       | Não         | NULL permitido                             | Conclusão usada na janela (interno, fora do DTO)                 |
+| `published_at`         | TIMESTAMPTZ                       | Não         | NULL permitido                             | Primeira publicação                                              |
+| `suppressed_at`        | TIMESTAMPTZ                       | Não         | NULL permitido                             | Supressão vigente                                                |
+| `suppression_reason`   | VARCHAR(40)                       | Não         | NULL permitido                             | Motivo determinístico                                            |
+| `created_at`           | TIMESTAMPTZ                       | Sim         | DEFAULT `CURRENT_TIMESTAMP`                | Criação                                                          |
+| `updated_at`           | TIMESTAMPTZ                       | Sim         | DEFAULT `CURRENT_TIMESTAMP`                | Última atualização (cursor do poll)                              |
 
 ### Restrições e índices
 
@@ -106,10 +108,12 @@ o default da coluna é `TRUE`, a migration que criar o 19 deve defini-lo com
 2. `publishRequestProjection(trx, requestId)` lê Solicitação + Categoria +
    Status + janela, decide a supressão e faz upsert por `request_id`,
    preservando `public_id`.
-3. Status diferente de 16 publica o template de aberta (`v1-open-template`),
-   inclusive quando a linha está suprimida. Concluída (16) dentro da janela
-   publica título/resumo com `v1-regex` depois do gate de PII; PII, título ou
-   resumo vazio e qualquer supressão do 16 usam o template `v1-template`.
+3. Status diferente de 16 **publicado** usa título + descrição/problema
+   tarjados (`v1-open-regex`) depois do mesmo gate de PII das concluídas; PII,
+   título/resumo vazio e qualquer supressão usam o template de aberta
+   (`v1-open-template`). Concluída (16) dentro da janela publica título/resumo
+   com `v1-regex`; PII, título ou resumo vazio e qualquer supressão do 16 usam
+   o template `v1-template`.
 4. Publicada: `published_at` é mantido (ou preenchido na primeira vez),
    `suppressed_at` e `suppression_reason` ficam nulos.
 5. Suprimida: `suppressed_at` é mantido (ou preenchido na transição),
@@ -139,8 +143,9 @@ reconcilia nos dois sentidos:
    `publishRequestProjection`. A publicação relê `requests` e reavalia todas as
    regras, regenerando ou mantendo a supressão.
 
-`listPublishedProjections` também filtra a janela, como proteção contra a
-defasagem entre a mudança da configuração e a varredura.
+`listIndexableProjections` também filtra a janela e as versões de texto
+aprovado (`v1-open-regex`/`v1-regex`), como proteção contra a defasagem entre a
+mudança da configuração e a varredura.
 
 ### Backfill
 
@@ -165,19 +170,27 @@ não recebem data e não ganham projeção.
   caminho da requisição; o poll de 30 s executa a varredura da janela e lê
   mudanças desde o cursor da aplicação, com sobreposição de 5 min em
   `updated_at`.
+- Somente `redaction_version` em `v1-open-regex` e `v1-regex` é indexável
+  (`INDEXABLE_REDACTION_VERSIONS`). Abertas e concluídas com texto tarjado
+  formam um único corpus; `v1-open-template` e `v1-template` ficam fora.
 - A seção do Acompanhamento (issue #211) lê o `public_id` da própria projeção
-  publicada para excluí-la do resultado; projeção suprimida ou ausente devolve
-  lista vazia. Não há mudança de schema.
-- Linhas `suppressed`, com `is_publicly_listable = false` ou concluídas fora da
-  janela são removidas do índice. O índice é sempre reconstruível a partir do
-  banco.
+  **publicada** (não necessariamente indexável) para excluí-la do resultado;
+  projeção suprimida ou ausente devolve lista vazia. É o que mantém o
+  Acompanhamento de uma aberta funcionando mesmo quando o texto dela caiu para
+  template. Não há mudança de schema nem migration na #277.
+- Linhas `suppressed`, com `is_publicly_listable = false`, concluídas fora da
+  janela ou com template de fallback são removidas do índice. O índice é sempre
+  reconstruível a partir do banco.
 
 ## Testes
 
 A suíte `db` restaura no `resetTestDb`: todas as categorias publicáveis, todos
 os status elegíveis e, depois, os ids 10, 13, 17 e 19 inelegíveis. O 16 fica
 elegível desde a #210. Os testes `db` sobem apenas `app.ts` e chamam
-`rebuildDuplicateIndex()` explicitamente antes de consultar o endpoint.
+`rebuildDuplicateIndex()` explicitamente antes de consultar o endpoint. Os
+cenários da #277 cobrem aberta com `v1-open-regex`, aberta com PII em
+`v1-open-template` fora do índice, aberta ↔ concluída no mesmo corpus e o caso
+`Outros`.
 
 ## Fora do escopo
 

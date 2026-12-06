@@ -14,11 +14,12 @@ import {
   type ExistingProjection,
   type ProjectionSourceRow,
 } from "./duplicates.repository.ts";
-import { buildCompletedProjectionText } from "./redact.ts";
+import { buildCompletedProjectionText, buildOpenProjectionText } from "./redact.ts";
 import {
   buildCompletedRequestTemplate,
   buildOpenRequestTemplate,
   COMPLETED_REQUEST_PUBLIC_STATUS,
+  OPEN_REQUEST_PUBLIC_STATUS,
   type PublicRequestTemplate,
 } from "./template.ts";
 
@@ -105,10 +106,10 @@ export function resolveSuppressionReason(input: SuppressionSignals): Suppression
 }
 
 /**
- * Texto público da projeção. Aberta usa o template sem texto livre. Concluída
- * usa título + descrição/problema com o gate de PII; PII, texto vazio ou
- * qualquer supressão usam o template de concluída — a linha suprimida nunca
- * guarda texto livre.
+ * Texto público da projeção. Aberta publicada usa título + descrição/problema
+ * com o mesmo gate de PII das concluídas; concluída publicada idem. PII, texto
+ * vazio ou qualquer supressão caem para o template do respectivo Status — a
+ * linha suprimida nunca guarda texto livre e os templates não entram no índice.
  */
 function buildProjectionText(
   source: ProjectionSourceRow,
@@ -117,10 +118,31 @@ function buildProjectionText(
   const isCompleted = isCompletedStatus(source.status_id);
 
   if (!isCompleted) {
-    return buildOpenRequestTemplate({
+    const fallback = buildOpenRequestTemplate({
       category: source.category_name,
       createdAt: source.created_at,
     });
+
+    if (suppressionReason) {
+      return fallback;
+    }
+
+    const redacted = buildOpenProjectionText({
+      title: source.title,
+      description: source.need_description,
+      problem: source.problem_opportunity,
+      category: source.category_name,
+      createdAt: source.created_at,
+    });
+
+    return {
+      title: redacted.title,
+      summary: redacted.summary,
+      category: source.category_name,
+      status: OPEN_REQUEST_PUBLIC_STATUS,
+      period: fallback.period,
+      redactionVersion: redacted.redactionVersion,
+    };
   }
 
   const fallback = buildCompletedRequestTemplate({

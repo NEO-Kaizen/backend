@@ -56,6 +56,22 @@ describe("calibração do piso e da margem (issue #213)", () => {
     expect(result.best.score).toBe(0);
   });
 
+  it("em empate perfeito, prefere o piso com maior folga até os scores observados", () => {
+    const observations: CalibrationObservation[] = [
+      { hits: [makeHit("a", 1000)], relevantPublicIds: ["a"] },
+      { hits: [makeHit("b", 50)], relevantPublicIds: [] },
+    ];
+
+    const result = calibrateDuplicateConfidence(observations, {
+      version: "test-v1",
+      grid: { floors: [0.99, 0.992], margins: [1.1] },
+    });
+
+    // 0,99 fica mais longe do positivo (0,999) do que 0,992.
+    expect(result.best.config.floor).toBe(0.99);
+    expect(result.best.score).toBe(1);
+  });
+
   it("calcula precisão, recall e F1 da faixa alta e da faixa com alerta", () => {
     const observations: CalibrationObservation[] = [
       { hits: [makeHit("a", 100), makeHit("b", 1)], relevantPublicIds: ["a"] },
@@ -128,7 +144,7 @@ describe("calibração do piso e da margem (issue #213)", () => {
   });
 
   it("mantém a configuração adotada dentro da grade documentada", () => {
-    expect(DUPLICATE_CONFIDENCE_CONFIG.version).toBe("calibrated-v1");
+    expect(DUPLICATE_CONFIDENCE_CONFIG.version).toBe("calibrated-v2");
     expect(DEFAULT_CALIBRATION_GRID.floors).toContain(DUPLICATE_CONFIDENCE_CONFIG.floor);
     expect(DEFAULT_CALIBRATION_GRID.margins).toContain(DUPLICATE_CONFIDENCE_CONFIG.margin);
   });

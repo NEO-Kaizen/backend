@@ -21,19 +21,25 @@ describe("regra de confiança do Alerta de duplicidade", () => {
   });
 
   it("um candidato único acima do piso é alta (margem satisfeita)", () => {
-    expect(classifyDuplicateConfidence([1])).toBe("high");
+    expect(classifyDuplicateConfidence([200])).toBe("high");
   });
 
   it("topo forte e bem acima do segundo é alta", () => {
-    expect(classifyDuplicateConfidence([3, 1])).toBe("high");
+    expect(classifyDuplicateConfidence([300, 100])).toBe("high");
   });
 
   it("dois candidatos equivalentes são média (margem reprovada)", () => {
-    expect(classifyDuplicateConfidence([1, 1])).toBe("medium");
+    expect(classifyDuplicateConfidence([1000, 1000])).toBe("medium");
+  });
+
+  it("scores altos e próximos continuam média, sem saturar a margem", () => {
+    expect(classifyDuplicateConfidence([1000, 999])).toBe("medium");
+    expect(classifyDuplicateConfidence([652.66, 113.35])).toBe("high");
   });
 
   it("topo abaixo do piso é none", () => {
     expect(classifyDuplicateConfidence([0.1])).toBe("none");
+    expect(classifyDuplicateConfidence([50])).toBe("none");
   });
 
   it("borda do piso: logo abaixo é none e logo acima é alta", () => {
@@ -44,24 +50,16 @@ describe("regra de confiança do Alerta de duplicidade", () => {
   });
 
   it("aceita configuração injetada para a calibração", () => {
-    const calibrated = { version: "calibrated-v1", floor: 0.75, margin: 1.15 };
+    const calibrated = { version: "test-v1", floor: 0.75, margin: 1.15 };
 
     expect(classifyDuplicateConfidence([1], calibrated)).toBe("none");
     expect(classifyDuplicateConfidence([3], calibrated)).toBe("high");
   });
 
-  it("aplica a margem relativa entre topo e segundo", () => {
-    const second = 2;
-    const normalizedSecond = normalizeSimilarityScore(second);
-    const rawForNormalized = (value: number) => value / (1 - value);
-    const atMargin = rawForNormalized(
-      DUPLICATE_CONFIDENCE_CONFIG.margin * normalizedSecond + 0.0001,
-    );
-    const belowMargin = rawForNormalized(
-      DUPLICATE_CONFIDENCE_CONFIG.margin * normalizedSecond - 0.0001,
-    );
+  it("aplica a margem relativa entre os scores brutos do topo e do segundo", () => {
+    const calibrated = { version: "test-v1", floor: 0.5, margin: 1.15 };
 
-    expect(classifyDuplicateConfidence([atMargin, second])).toBe("high");
-    expect(classifyDuplicateConfidence([belowMargin, second])).toBe("medium");
+    expect(classifyDuplicateConfidence([115, 100], calibrated)).toBe("high");
+    expect(classifyDuplicateConfidence([114, 100], calibrated)).toBe("medium");
   });
 });

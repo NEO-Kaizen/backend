@@ -2,6 +2,7 @@ import type { SimilarityHit } from "../../shared/types/duplicates.ts";
 import {
   classifyDuplicateConfidence,
   duplicateConfidenceItemLimit,
+  normalizeSimilarityScore,
   type DuplicateConfidenceConfig,
 } from "./confidence.ts";
 
@@ -14,8 +15,9 @@ import {
  * as observações com o `MiniSearchIndex` real e grava o relatório.
  *
  * O objetivo privilegia a faixa alta (bloqueante): 60% do F1 de `high` e 40%
- * do F1 de `high + medium`. Empates preferem o piso mais alto (mais
- * conservador) e depois a margem mais alta.
+ * do F1 de `high + medium`. Empates preferem o piso com maior folga até o
+ * score observado mais próximo (evita overfitar a amostra pequena), depois o
+ * piso mais alto e a margem mais alta.
  */
 export interface CalibrationObservation {
   /** Hits já ordenados do melhor para o pior (top 20 do motor). */
@@ -50,7 +52,7 @@ export interface CalibrationGrid {
 }
 
 export interface CalibrationOptions {
-  /** Versão gravada na configuração adotada, ex.: `calibrated-v1`. */
+  /** Versão gravada na configuração adotada, ex.: `calibrated-v2`. */
   readonly version: string;
   readonly grid?: CalibrationGrid;
 }
@@ -68,8 +70,8 @@ const HIGH_WEIGHT = 0.6;
 const ANY_WEIGHT = 0.4;
 
 const CALIBRATION_FLOOR_MIN = 0.2;
-const CALIBRATION_FLOOR_MAX = 0.48;
-const CALIBRATION_FLOOR_STEP = 0.01;
+const CALIBRATION_FLOOR_MAX = 0.999;
+const CALIBRATION_FLOOR_STEP = 0.001;
 const CALIBRATION_MARGIN_MIN = 1.1;
 const CALIBRATION_MARGIN_MAX = 1.3;
 const CALIBRATION_MARGIN_STEP = 0.01;
@@ -82,21 +84,22 @@ const CALIBRATION_MARGIN_COUNT = Math.round(
 );
 
 /**
- * Faixa varrida: piso de 0,20 a 0,48 em passos de 0,01; margem de 1,10 a 1,30
- * em passos de 0,01. A faixa é deliberadamente estreita em torno do piso
- * provisório (0,34) e da margem (1,15); ver docs/rules/duplicate-detection.md.
+ * Faixa varrida: piso de 0,20 a 0,999 em passos de 0,001; margem de 1,10 a
+ * 1,30 em passos de 0,01. O piso foi ampliado na #277 porque, sem os templates
+ * no índice, os scores normalizados das duplicatas reais ficam próximos de 1;
+ * ver docs/rules/duplicate-detection.md.
  */
 export const DEFAULT_CALIBRATION_GRID = {
   floors: Array.from({ length: CALIBRATION_FLOOR_COUNT }, (_, index) =>
-    roundToHundredths(CALIBRATION_FLOOR_MIN + index * CALIBRATION_FLOOR_STEP),
+    roundToThousandths(CALIBRATION_FLOOR_MIN + index * CALIBRATION_FLOOR_STEP),
   ),
   margins: Array.from({ length: CALIBRATION_MARGIN_COUNT }, (_, index) =>
-    roundToHundredths(CALIBRATION_MARGIN_MIN + index * CALIBRATION_MARGIN_STEP),
+    roundToThousandths(CALIBRATION_MARGIN_MIN + index * CALIBRATION_MARGIN_STEP),
   ),
 } as const satisfies CalibrationGrid;
 
-function roundToHundredths(value: number): number {
-  return Math.round(value * 100) / 100;
+function roundToThousandths(value: number): number {
+  return Math.round(value * 1000) / 1000;
 }
 
 function safeRatio(numerator: number, denominator: number): number {
@@ -239,12 +242,38 @@ export function calibrateDuplicateConfidence(
     }
   }
 
+  const observedTopScores = observations.flatMap((observation) => {
+    const top = observation.hits[0];
+    return top === undefined ? [] : [normalizeSimilarityScore(top.score)];
+  });
+
+  /**
+   * Folga do piso até o score observado mais próximo. Entre candidatos com o
+   * mesmo objetivo, o maior afastamento das duas classes evita escolher um
+   * piso colado em uma única paráfrase da amostra. A folga é pré-calculada por
+   * piso: o comparador roda muitas vezes durante a ordenação.
+   */
+  const floorSeparationByFloor = new Map<number, number>();
+  for (const floor of grid.floors) {
+    let separation = 0;
+    if (observedTopScores.length > 0) {
+      separation = Number.POSITIVE_INFINITY;
+      for (const score of observedTopScores) {
+        separation = Math.min(separation, Math.abs(score - floor));
+      }
+    }
+    floorSeparationByFloor.set(floor, separation);
+  }
+
+  const floorSeparation = (floor: number): number => floorSeparationByFloor.get(floor) ?? 0;
+
   candidates.sort((left, right) => {
     return (
       right.score - left.score ||
       right.high.f1 - left.high.f1 ||
       right.high.precision - left.high.precision ||
       right.any.f1 - left.any.f1 ||
+      floorSeparation(right.config.floor) - floorSeparation(left.config.floor) ||
       right.config.floor - left.config.floor ||
       right.config.margin - left.config.margin
     );

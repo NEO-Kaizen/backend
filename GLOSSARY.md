@@ -69,7 +69,7 @@ Período configurável (1 a 36 meses, padrão 3) em que uma solicitação conclu
 _Evitar_: validade, retenção.
 
 **Texto tarjado**:
-Título e resumo de uma solicitação concluída publicados no alerta depois do gate de PII. Se houver suspeita de dado pessoal, os dois campos caem para o template e o texto bruto não é publicado.
+Título e resumo de uma solicitação aberta ou concluída publicados no alerta depois do gate de PII. Se houver suspeita de dado pessoal, os dois campos caem para o template de fallback e o texto bruto não é publicado; somente o texto tarjado entra no índice de similaridade.
 _Evitar_: texto mascarado, texto anonimizado, tarjamento parcial.
 
 **Marcação de duplicidade**:

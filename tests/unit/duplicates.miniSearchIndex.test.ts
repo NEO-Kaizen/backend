@@ -67,4 +67,85 @@ describe("adaptador MiniSearch do índice de duplicidade", () => {
 
     expect(index.search("conciliacao", 100)).toHaveLength(DUPLICATE_SEARCH_LIMIT);
   });
+
+  it("descarta hit que casou apenas Categoria ou período", () => {
+    const index = new MiniSearchIndex();
+    index.rebuild([
+      {
+        publicId: "categoria-apenas",
+        title: "Rotina administrativa",
+        summary: "Atividade operacional sem relação com a consulta.",
+        category: "Automação",
+        status: "Em andamento",
+        period: "2026-Q4",
+      },
+    ]);
+
+    expect(index.search("automacao", DUPLICATE_SEARCH_LIMIT)).toEqual([]);
+    expect(index.search("2026", DUPLICATE_SEARCH_LIMIT)).toEqual([]);
+  });
+
+  it("não aceita o nome da Categoria repetido no título como conteúdo", () => {
+    const index = new MiniSearchIndex();
+    index.rebuild([
+      {
+        publicId: "c07",
+        title: "Estudo de viabilidade para unificar o checklist",
+        summary: "Avaliar a unificação dos checklists de abertura de loja.",
+        category: "Estudo de viabilidade",
+        status: "Concluída",
+        period: "2026-Q4",
+      },
+    ]);
+
+    // Só os termos da Categoria casam; o termo raro não existe no conteúdo.
+    expect(index.search("zzqxestudoraro estudo viabilidade", DUPLICATE_SEARCH_LIMIT)).toEqual([]);
+  });
+
+  it("filtra o match de conteúdo antes de cortar no limite", () => {
+    const index = new MiniSearchIndex();
+    index.rebuild([
+      {
+        publicId: "categoria-primeiro",
+        title: "Rotina administrativa",
+        summary: "Atividade operacional.",
+        category: "Conciliação",
+        status: "Em andamento",
+        period: "2026-Q4",
+      },
+      {
+        publicId: "titulo-segundo",
+        title: "Conciliação bancária",
+        summary: "Conferência de extratos.",
+        category: "Automação",
+        status: "Concluída",
+        period: "2026-Q4",
+      },
+    ]);
+
+    expect(index.search("conciliacao", 1)).toMatchObject([{ publicId: "titulo-segundo" }]);
+  });
+
+  it("mantém plural e sinônimo funcionando no processamento do motor", () => {
+    const index = new MiniSearchIndex();
+    index.rebuild([
+      {
+        ...document("relatorios", "Relatórios mensais de vendas"),
+        summary: "Consolidação de vendas por regional.",
+        category: "Indicador",
+      },
+      {
+        ...document("painel", "Painel comercial"),
+        summary: "Indicadores de vendas por regional.",
+        category: "Dashboard ou relatório",
+      },
+    ]);
+
+    expect(index.search("relatorios", DUPLICATE_SEARCH_LIMIT)).toMatchObject([
+      { publicId: "relatorios" },
+    ]);
+    expect(index.search("dashboard", DUPLICATE_SEARCH_LIMIT)).toMatchObject([
+      { publicId: "painel" },
+    ]);
+  });
 });

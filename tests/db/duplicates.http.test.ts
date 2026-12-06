@@ -41,6 +41,90 @@ const DEMAND: DemandBlock = {
   justification: "Reduzir esforço manual do time financeiro.",
 };
 
+/** Texto público da C01 do staging (2026-12-04), sem PII. */
+const INVOICE_DEMAND: DemandBlock = {
+  title: "Automatizar a conferência de notas fiscais de fornecedores",
+  requestType: "Automação",
+  category: "Automação",
+  processName: "Conferência de notas fiscais",
+  description:
+    "O time fiscal confere manualmente as notas fiscais recebidas dos fornecedores, comparando o valor, os impostos e o pedido de compra antes do lançamento no SAP.",
+  problem:
+    "São cerca de 600 notas por mês conferidas em planilhas, o que gera retrabalho, atraso no fechamento e risco de lançamento com divergência.",
+  expectedResult:
+    "Conferência automática das notas fiscais, com validação de impostos e vínculo ao pedido de compra.",
+  justification: "Reduzir o trabalho manual e evitar lançamentos divergentes no fechamento.",
+};
+
+const BOLETO_DEMAND: DemandBlock = {
+  title: "Automatizar a emissão de boletos de cobrança",
+  requestType: "Automação",
+  category: "Automação",
+  processName: "Emissão de boletos",
+  description:
+    "A emissão dos boletos de cobrança é feita manualmente no internet banking, um a um.",
+  problem: "Emissão lenta e sujeita a erro de valor ou vencimento.",
+  expectedResult: "Boletos emitidos automaticamente a partir da base de cobrança.",
+  justification: "Reduzir o tempo do time financeiro com cobrança.",
+};
+
+const DELINQUENCY_DEMAND: DemandBlock = {
+  title: "Automatizar o relatório de inadimplência",
+  requestType: "Automação",
+  category: "Automação",
+  processName: "Relatório de inadimplência",
+  description:
+    "O relatório de inadimplência é montado em planilhas com dados de fontes diferentes.",
+  problem: "Consolidação demorada e sem histórico confiável.",
+  expectedResult: "Relatório de inadimplência gerado automaticamente com histórico.",
+  justification: "Acompanhar a cobrança com dados atualizados.",
+};
+
+const TRAINING_DEMAND: DemandBlock = {
+  title: "Automatizar o envio de lembretes de treinamento",
+  requestType: "Automação",
+  category: "Automação",
+  processName: "Lembretes de treinamento",
+  description: "Os lembretes de treinamento são enviados manualmente por e-mail.",
+  problem: "Colaboradores esquecem os prazos e a equipe repete o envio.",
+  expectedResult: "Lembretes automáticos antes de cada prazo de treinamento.",
+  justification: "Aumentar a adesão aos treinamentos obrigatórios.",
+};
+
+const STORE_CHECKLIST_DEMAND: DemandBlock = {
+  title: "Estudo de viabilidade para unificar o checklist de abertura de loja",
+  requestType: "Estudo de viabilidade",
+  category: "Estudo de viabilidade",
+  processName: "Checklist de abertura de loja",
+  description:
+    "Avaliar a viabilidade de unificar os checklists de abertura de loja em um único modelo digital, com responsáveis e evidências de conferência.",
+  problem:
+    "Cada regional usa um checklist diferente, o que dificulta a auditoria e a comparação entre lojas.",
+  expectedResult: "Modelo único de checklist com responsáveis e evidências.",
+  justification: "Padronizar a abertura de lojas e facilitar a auditoria.",
+};
+
+const ARCHIVE_DEMAND: DemandBlock = {
+  title: "Organizar o arquivo físico do almoxarifado",
+  requestType: "Melhoria",
+  category: "Outros",
+  processName: "Arquivo do almoxarifado",
+  description: "Separar e etiquetar os documentos antigos do almoxarifado por ano e tipo.",
+  problem: "Os documentos estão misturados e são difíceis de localizar.",
+  expectedResult: "Arquivo organizado por ano e tipo, com índice de consulta.",
+  justification: "Facilitar consultas e auditorias.",
+};
+
+function demand(overrides: Partial<DemandBlock> = {}): DemandBlock {
+  return { ...DEMAND, ...overrides };
+}
+
+function payloadForDemand(source: DemandBlock): CreateRequestPayload {
+  const payload = makeRequestPayload();
+  payload.demand = { ...source };
+  return payload;
+}
+
 let server: TestServer;
 
 beforeAll(async () => {
@@ -102,7 +186,8 @@ async function setStatusAndPublish(protocol: string, statusId: number): Promise<
 }
 
 async function loginAdmin(client: TestClient): Promise<void> {
-  await insertAdmin({ email: "admin@neo.com" });
+  const existing = await testDb("users").where({ email: "admin@neo.com" }).first("user_id");
+  if (!existing) await insertAdmin({ email: "admin@neo.com" });
   const login = await client.post("/auth/login", {
     email: "admin@neo.com",
     password: "SenhaTeste@123",
@@ -110,21 +195,34 @@ async function loginAdmin(client: TestClient): Promise<void> {
   expect(login.status).toBe(200);
 }
 
+/** Conclui pela rota HTTP para gravar `concluded_at` e republicar a projeção. */
+async function concludeRequest(protocol: string): Promise<void> {
+  const client = new TestClient(server.baseUrl);
+  await loginAdmin(client);
+
+  const response = await client.patch(`/requests/${protocol}/status`, {
+    targetStatus: 16,
+    justification: "Demanda atendida.",
+    lastTechnicalMessage: "Sua solicitação foi concluída.",
+  });
+  expect(response.status).toBe(200);
+}
+
 describe("DB — projeção pública e Alerta de duplicidade", () => {
-  it("cria a projeção com template e public_id independente do protocolo", async () => {
+  it("cria a projeção de aberta com texto tarjado e public_id independente do protocolo", async () => {
     const created = await createRequest(makeRequestPayload());
     const request = await requestRow(created.protocol);
     const projection = await projectionRow(created.protocol);
-    const period = toSaoPauloQuarter(request.created_at);
 
     expect(projection).toMatchObject({
       publication_status: "published",
       is_publicly_listable: true,
-      public_title: "Solicitação de Automação em andamento",
-      public_summary: `Solicitação em andamento da categoria Automação, registrada no período ${period}.`,
+      public_title: "Automatizar conciliação",
+      public_summary:
+        "Descrição detalhada do processo e do problema.\n\nProcesso manual e sujeito a erros.",
       public_category: "Automação",
       public_status: "Em andamento",
-      redaction_version: "v1-open-template",
+      redaction_version: "v1-open-regex",
       version: 1,
       suppressed_at: null,
       suppression_reason: null,
@@ -136,10 +234,10 @@ describe("DB — projeção pública e Alerta de duplicidade", () => {
   });
 
   it("abertas elegíveis aparecem com exatamente seis chaves e sem protocolo", async () => {
-    const created = await createRequest(makeRequestPayload());
+    const created = await createRequest(payloadForDemand(INVOICE_DEMAND));
     const projection = await projectionRow(created.protocol);
 
-    const body = await checkDuplicates(DEMAND);
+    const body = await checkDuplicates(INVOICE_DEMAND);
 
     expect(body.confidence).toBe("high");
     expect(body.items).toHaveLength(1);
@@ -162,14 +260,205 @@ describe("DB — projeção pública e Alerta de duplicidade", () => {
     expect(JSON.stringify(body)).not.toContain(created.protocol);
   });
 
-  it("dois templates iguais produzem confiança média", async () => {
-    await createRequest(makeRequestPayload());
-    await createRequest(makeRequestPayload());
+  it("duas abertas idênticas produzem alerta de confiança média", async () => {
+    await createRequest(payloadForDemand(INVOICE_DEMAND));
+    await createRequest(payloadForDemand(INVOICE_DEMAND));
 
-    const body = await checkDuplicates(DEMAND);
+    const body = await checkDuplicates(INVOICE_DEMAND);
 
     expect(body.confidence).toBe("medium");
     expect(body.items).toHaveLength(2);
+    expect(body.items.every((item) => item["status"] === "Em andamento")).toBe(true);
+  });
+
+  it("aberta e concluída com texto formam o mesmo corpus", async () => {
+    const open = await createRequest(payloadForDemand(INVOICE_DEMAND));
+    const completed = await createRequest(payloadForDemand(INVOICE_DEMAND));
+    await concludeRequest(completed.protocol);
+
+    const openProjection = await projectionRow(open.protocol);
+    const completedProjection = await projectionRow(completed.protocol);
+    expect(openProjection).toMatchObject({ redaction_version: "v1-open-regex" });
+    expect(completedProjection).toMatchObject({ redaction_version: "v1-regex" });
+
+    const body = await checkDuplicates(INVOICE_DEMAND);
+
+    expect(body.confidence).not.toBe("none");
+    expect(body.items).toContainEqual({
+      publicId: completedProjection.public_id,
+      title: completedProjection.public_title,
+      summary: completedProjection.public_summary,
+      category: "Automação",
+      status: "Concluída",
+      period: completedProjection.public_period,
+    });
+    expect(body.items).toContainEqual({
+      publicId: openProjection.public_id,
+      title: openProjection.public_title,
+      summary: openProjection.public_summary,
+      category: "Automação",
+      status: "Em andamento",
+      period: openProjection.public_period,
+    });
+  });
+
+  it("consulta sem relação em categoria com uma aberta retorna none", async () => {
+    const repair = await createRequest(
+      payloadForDemand({
+        title: "Reparo no ar-condicionado do prédio",
+        requestType: "Apoio técnico",
+        category: "Apoio técnico",
+        processName: "Manutenção predial",
+        description: "A sala de reuniões está sem climatização desde a semana passada.",
+        problem: "Equipamento com falha e atendimento externo pendente.",
+        expectedResult: "Ar-condicionado reparado e sala liberada.",
+        justification: "Garantir o uso da sala de reuniões.",
+      }),
+    );
+    expect(await projectionRow(repair.protocol)).toMatchObject({
+      redaction_version: "v1-open-regex",
+      publication_status: "published",
+    });
+
+    const body = await checkDuplicates({
+      title: "Solicitar novo teclado para a recepção",
+      requestType: "Apoio técnico",
+      category: "Apoio técnico",
+      processName: "Compra de periféricos",
+      description: "Preciso de um teclado novo para a recepção.",
+      problem: "Teclado com teclas falhando.",
+      expectedResult: "Teclado substituído.",
+      justification: "Evitar interrupção no atendimento.",
+    });
+
+    expect(body).toEqual({ confidence: "none", items: [] });
+  });
+
+  it("consulta sem relação em categoria com uma concluída única retorna none (Q9/C07)", async () => {
+    const checklist = await createRequest(payloadForDemand(STORE_CHECKLIST_DEMAND));
+    await concludeRequest(checklist.protocol);
+    expect(await projectionRow(checklist.protocol)).toMatchObject({
+      redaction_version: "v1-regex",
+      publication_status: "published",
+    });
+
+    // Q9 do staging: termo sem relação na categoria da C07 (que agora tem
+    // texto real). Só Categoria/termo comum não pode sustentar o alerta.
+    const body = await checkDuplicates({
+      title: "zzqxestudoraro",
+      requestType: "Estudo de viabilidade",
+      category: "Estudo de viabilidade",
+      processName: "zzqxestudoraro",
+      description: "zzqxestudoraro",
+      problem: "zzqxestudoraro",
+      expectedResult: "zzqxestudoraro",
+      justification: "zzqxestudoraro",
+    });
+
+    expect(body).toEqual({ confidence: "none", items: [] });
+  });
+
+  it("duplicata exata de concluída em Automação populada retorna high sem templates", async () => {
+    const completed = await createRequest(payloadForDemand(INVOICE_DEMAND));
+    await concludeRequest(completed.protocol);
+    await createRequest(payloadForDemand(BOLETO_DEMAND));
+    await createRequest(payloadForDemand(DELINQUENCY_DEMAND));
+    await createRequest(payloadForDemand(TRAINING_DEMAND));
+
+    const projection = await projectionRow(completed.protocol);
+    const body = await checkDuplicates(INVOICE_DEMAND);
+
+    expect(body.confidence).toBe("high");
+    expect(body.items.length).toBeLessThanOrEqual(3);
+    expect(body.items[0]).toEqual({
+      publicId: projection.public_id,
+      title: projection.public_title,
+      summary: projection.public_summary,
+      category: "Automação",
+      status: "Concluída",
+      period: projection.public_period,
+    });
+    expect(body.items.some((item) => String(item["title"]).startsWith("Solicitação de"))).toBe(
+      false,
+    );
+  });
+
+  it("paráfrase da concluída retorna medium ou high com o item presente", async () => {
+    const completed = await createRequest(payloadForDemand(INVOICE_DEMAND));
+    await concludeRequest(completed.protocol);
+    await createRequest(payloadForDemand(BOLETO_DEMAND));
+    await createRequest(payloadForDemand(DELINQUENCY_DEMAND));
+    await createRequest(payloadForDemand(TRAINING_DEMAND));
+
+    const projection = await projectionRow(completed.protocol);
+    const body = await checkDuplicates({
+      title: "Conferir notas fiscais de fornecedores automaticamente",
+      requestType: "Automação",
+      category: "Automação",
+      processName: "Conferência de notas fiscais",
+      description:
+        "Validar impostos e pedido de compra das notas recebidas antes do lançamento no SAP.",
+      problem: "A conferência manual de 600 notas por mês atrasa o fechamento e gera divergência.",
+      expectedResult: "Notas conferidas automaticamente com validação de impostos.",
+      justification: "Reduzir retrabalho e risco de lançamento incorreto.",
+    });
+
+    expect(["medium", "high"]).toContain(body.confidence);
+    expect(body.items).toContainEqual({
+      publicId: projection.public_id,
+      title: projection.public_title,
+      summary: projection.public_summary,
+      category: "Automação",
+      status: "Concluída",
+      period: projection.public_period,
+    });
+  });
+
+  it("mesma categoria com assunto não relacionado retorna none", async () => {
+    const completed = await createRequest(payloadForDemand(INVOICE_DEMAND));
+    await concludeRequest(completed.protocol);
+
+    const body = await checkDuplicates({
+      title: "Padronizar o atendimento telefônico",
+      requestType: "Automação",
+      category: "Automação",
+      processName: "Atendimento telefônico",
+      description: "Criar um roteiro único para o atendimento telefônico.",
+      problem: "Cada atendente usa um roteiro diferente.",
+      expectedResult: "Roteiro padronizado e treinado com a equipe.",
+      justification: "Melhorar a experiência de quem liga.",
+    });
+
+    expect(body).toEqual({ confidence: "none", items: [] });
+  });
+
+  it("Outros casa por conteúdo e a consulta só de categoria é descartada", async () => {
+    const archive = await createRequest(payloadForDemand(ARCHIVE_DEMAND));
+    const projection = await projectionRow(archive.protocol);
+
+    const related = await checkDuplicates(demand({ ...ARCHIVE_DEMAND }));
+    expect(related.confidence).not.toBe("none");
+    expect(related.items).toContainEqual({
+      publicId: projection.public_id,
+      title: projection.public_title,
+      summary: projection.public_summary,
+      category: "Outros",
+      status: "Em andamento",
+      period: projection.public_period,
+    });
+
+    const categoryOnly = await checkDuplicates({
+      title: "Outros",
+      requestType: "Outros",
+      category: "Outros",
+      processName: "Outros",
+      description: "zzqx",
+      problem: "zzqy",
+      expectedResult: "zzqz",
+      justification: "zzqw",
+    });
+
+    expect(categoryOnly).toEqual({ confidence: "none", items: [] });
   });
 
   it("termo sem correspondência retorna none com lista vazia", async () => {
@@ -298,19 +587,21 @@ describe("DB — projeção pública e Alerta de duplicidade", () => {
   });
 
   it("flag desligada e índice resetado degradam para 200 vazio", async () => {
-    await createRequest(makeRequestPayload());
-    expect((await checkDuplicates(DEMAND)).confidence).toBe("high");
+    await createRequest(payloadForDemand(INVOICE_DEMAND));
+    expect((await checkDuplicates(INVOICE_DEMAND)).confidence).toBe("high");
 
     resetDuplicateIndex();
     const client = new TestClient(server.baseUrl);
-    const resetResponse = await client.post("/requests/duplicates/check", { demand: DEMAND });
+    const resetResponse = await client.post("/requests/duplicates/check", {
+      demand: INVOICE_DEMAND,
+    });
     expect(resetResponse.status).toBe(200);
     expect(resetResponse.body).toEqual({ confidence: "none", items: [] });
 
     await testDb("system_settings")
       .where({ settings_id: 1 })
       .update({ duplicate_detection_enabled: false });
-    const disabled = await checkDuplicates(DEMAND);
+    const disabled = await checkDuplicates(INVOICE_DEMAND);
     expect(disabled).toEqual({ confidence: "none", items: [] });
   });
 

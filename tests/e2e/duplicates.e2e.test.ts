@@ -54,8 +54,8 @@ const DEMAND: DemandBlock = {
 
 const ITEM = {
   publicId: "8f14e45f-ea3a-4b2c-9c1d-1f7a5e6b2c90",
-  title: "Solicitação de Automação em andamento",
-  summary: "Solicitação em andamento da categoria Automação, registrada no período 2026-Q4.",
+  title: "Automatizar conciliação bancária",
+  summary: "Conferência manual de extratos.\n\nRetrabalho no fechamento.",
   category: "Automação",
   status: "Em andamento",
   period: "2026-Q4",
@@ -84,7 +84,7 @@ afterAll(async () => {
 
 describe("E2E — POST /requests/duplicates/check", () => {
   it("responde 200 com o contrato exato e Cache-Control: no-store", async () => {
-    vi.mocked(indexLifecycle.searchDuplicateIndex).mockReturnValue([{ ...ITEM, score: 1 }]);
+    vi.mocked(indexLifecycle.searchDuplicateIndex).mockReturnValue([{ ...ITEM, score: 1000 }]);
 
     const client = new TestClient(server.baseUrl);
     const response = await client.post("/requests/duplicates/check", { demand: DEMAND });
@@ -207,7 +207,7 @@ describe("E2E — GET /requests/:protocol/duplicates", () => {
     vi.mocked(duplicatesRepository.findPublishedPublicIdByRequestId).mockResolvedValue(
       OWN_PUBLIC_ID,
     );
-    vi.mocked(indexLifecycle.searchDuplicateIndex).mockReturnValue([{ ...ITEM, score: 1 }]);
+    vi.mocked(indexLifecycle.searchDuplicateIndex).mockReturnValue([{ ...ITEM, score: 1000 }]);
 
     const token = makeToken({ id: "1", email: "maria@neo.com" });
     const client = new TestClient(server.baseUrl);
@@ -238,8 +238,8 @@ describe("E2E — GET /requests/:protocol/duplicates", () => {
       OWN_PUBLIC_ID,
     );
     vi.mocked(indexLifecycle.searchDuplicateIndex).mockReturnValue([
-      { ...ITEM, publicId: OWN_PUBLIC_ID, score: 2 },
-      { ...ITEM, score: 1 },
+      { ...ITEM, publicId: OWN_PUBLIC_ID, score: 2000 },
+      { ...ITEM, score: 1000 },
     ]);
 
     const client = new TestClient(server.baseUrl);
@@ -254,7 +254,7 @@ describe("E2E — GET /requests/:protocol/duplicates", () => {
     mockSolicitanteSession();
     vi.mocked(requestsRepository.findInternalRequestByProtocol).mockResolvedValue(makeRequestRow());
     vi.mocked(duplicatesRepository.findPublishedPublicIdByRequestId).mockResolvedValue(undefined);
-    vi.mocked(indexLifecycle.searchDuplicateIndex).mockReturnValue([{ ...ITEM, score: 1 }]);
+    vi.mocked(indexLifecycle.searchDuplicateIndex).mockReturnValue([{ ...ITEM, score: 1000 }]);
 
     const client = new TestClient(server.baseUrl);
     const response = await client.get(`/requests/${PROTOCOL}/duplicates`, solicitanteCookie());
@@ -268,7 +268,7 @@ describe("E2E — GET /requests/:protocol/duplicates", () => {
     vi.mocked(duplicatesRepository.findPublishedPublicIdByRequestId).mockResolvedValue(
       OWN_PUBLIC_ID,
     );
-    vi.mocked(indexLifecycle.searchDuplicateIndex).mockReturnValue([{ ...ITEM, score: 1 }]);
+    vi.mocked(indexLifecycle.searchDuplicateIndex).mockReturnValue([{ ...ITEM, score: 1000 }]);
 
     const client = new TestClient(server.baseUrl);
     const response = await client.get(`/requests/${PROTOCOL}/duplicates`, {

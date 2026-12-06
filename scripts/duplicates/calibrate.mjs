@@ -25,7 +25,7 @@ import { readOption } from "./options.mjs";
 const ROOT_DIR = fileURLToPath(new URL("../../", import.meta.url));
 const DEFAULT_DATASET = resolve(ROOT_DIR, "scripts/duplicates/calibration-dataset.json");
 const DEFAULT_OUTPUT = resolve(ROOT_DIR, "docs/operations/duplicate-detection-calibration.md");
-const DEFAULT_VERSION = "calibrated-v1";
+const DEFAULT_VERSION = "calibrated-v2";
 
 function fail(message) {
   throw new Error(`[duplicates:calibrate] ${message}`);
@@ -129,7 +129,7 @@ function formatNumber(value) {
 }
 
 function candidateRow(candidate, index) {
-  return `| ${index + 1} | ${candidate.config.floor.toFixed(2)} | ${candidate.config.margin.toFixed(2)} | ${formatNumber(candidate.score)} | ${formatPercent(candidate.high.f1)} | ${formatPercent(candidate.any.f1)} | ${formatPercent(candidate.high.precision)} | ${formatPercent(candidate.high.recall)} |`;
+  return `| ${index + 1} | ${candidate.config.floor.toFixed(3)} | ${candidate.config.margin.toFixed(2)} | ${formatNumber(candidate.score)} | ${formatPercent(candidate.high.f1)} | ${formatPercent(candidate.any.f1)} | ${formatPercent(candidate.high.precision)} | ${formatPercent(candidate.high.recall)} |`;
 }
 
 function buildReport({ dataset, result, generatedAt }) {
@@ -147,15 +147,16 @@ Gerado por \`npm run duplicates:calibrate\` em ${generatedAt}.
 - **Consultas rotuladas:** ${result.observations} (${result.positives} positivas, ${result.negatives} negativas)
 ${dataset.description ? `- **Descrição:** ${dataset.description}` : ""}
 
-O conjunto vive em \`scripts/duplicates/calibration-dataset.json\`. Ele é um
-seed sintético, sem PII, e precisa ser substituído por uma amostra rotulada do
-corpus real antes do piloto em produção.
+O conjunto vive em \`scripts/duplicates/calibration-dataset.json\`. Ele é uma
+amostra realista e pequena do staging de 2026-12-04, sem PII, derivada das
+Solicitações reais daquele teste. Ela cobre os falsos positivos observados,
+mas precisa ser ampliada com o corpus real antes do piloto em produção.
 
 ## Configuração adotada
 
 | Versão           | Piso  | Margem |
 | ---------------- | ----- | ------ |
-| \`${best.config.version}\` | ${best.config.floor.toFixed(2)} | ${best.config.margin.toFixed(2)} |
+| \`${best.config.version}\` | ${best.config.floor.toFixed(3)} | ${best.config.margin.toFixed(2)} |
 
 | Faixa        | Precisão | Recall | F1    | Previstos | TP | FP | FN |
 | ------------ | -------- | ------ | ----- | --------- | -- | -- | -- |
@@ -164,12 +165,13 @@ corpus real antes do piloto em produção.
 
 A faixa **alta** é a bloqueante ("Possível duplicidade"); a faixa **alta +
 média** é a que exibe algum alerta. O objetivo da varredura é
-\`0,6 × F1(alta) + 0,4 × F1(alta + média)\`. Empates preferem o piso mais alto
-(mais conservador) e depois a margem mais alta.
+\`0,6 × F1(alta) + 0,4 × F1(alta + média)\`. Empates preferem o piso com maior
+folga até o score observado mais próximo, depois o piso mais alto e a margem
+mais alta.
 
 ## Faixa varrida
 
-- **Piso:** ${result.grid.floors[0]?.toFixed(2)} a ${result.grid.floors.at(-1)?.toFixed(2)} (${result.grid.floors.length} valores)
+- **Piso:** ${result.grid.floors[0]?.toFixed(3)} a ${result.grid.floors.at(-1)?.toFixed(3)} (${result.grid.floors.length} valores)
 - **Margem:** ${result.grid.margins[0]?.toFixed(2)} a ${result.grid.margins.at(-1)?.toFixed(2)} (${result.grid.margins.length} valores)
 - **Combinações avaliadas:** ${result.candidates.length}
 
@@ -185,8 +187,9 @@ ${topCandidates.map(candidateRow).join("\n")}
 2. Cada consulta passa por \`buildDuplicateQuery\` e pelo motor real, com o
    mesmo limite de top 20 da produção.
 3. Cada combinação de piso e margem classifica os hits com
-   \`classifyDuplicateConfidence\`; os itens considerados são os mesmos limites
-   do DTO (3 em alta, 5 em média).
+   \`classifyDuplicateConfidence\`; o piso usa o score normalizado e a margem
+   compara os scores brutos do topo e do segundo. Os itens considerados são os
+   mesmos limites do DTO (3 em alta, 5 em média).
 4. Uma consulta é verdadeira quando pelo menos um item selecionado pertence a
    \`relevantPublicIds\`.
 5. A configuração de maior objetivo é registrada em
@@ -194,10 +197,16 @@ ${topCandidates.map(candidateRow).join("\n")}
 
 ## Limitações
 
-- O conjunto é pequeno e sintético; ele valida o mecanismo, não a qualidade
-  final do corpus.
-- A calibração precisa ser repetida com uma amostra rotulada real, por motor,
-  antes de ligar a flag em produção.
+- O conjunto é uma amostra realista, porém pequena, do staging; ele valida o
+  mecanismo e os falsos positivos conhecidos, não a qualidade final do corpus.
+- A amostra precisa ser ampliada com o corpus real antes de ligar a flag em
+  produção, e a calibração repetida por motor.
+- O piso alto é conservador: ele reduz o ruído de termos genéricos, mas pode
+  diminuir o recall de paráfrases mais distantes.
+- A margem fica no limite superior da grade porque todas as positivas da
+  amostra têm o topo bem acima do segundo. A amostra não identifica o ponto
+  ótimo da margem; ela deve ser revista com casos ambíguos (positivos que
+  deveriam sair como média).
 - O resultado não substitui a revisão humana do canário de RN04.
 `;
 }

@@ -162,7 +162,8 @@ export default {
         "Público no modo `PUBLIC` e com sessão obrigatória no modo `AUTHENTICATED`; sujeito a rate limit por IP. " +
         "A resposta nunca ecoa o texto enviado e pode trazer apenas `publicId`, `title`, `summary`, `category`, `status` e `period`. " +
         'Flag desligada, índice indisponível ou falha de busca degradam para `200` com `confidence: "none"` e `items: []`. ' +
-        "Solicitações em aberto aparecem apenas com o resumo de template; concluídas dentro da janela configurável entram com texto tarjado e caem para o template quando o gate de PII encontra suspeita (issue #210). " +
+        "Abertas e concluídas com texto tarjado formam um único corpus; templates de fallback não entram no índice e o alerta exige match em título/resumo, ignorando match apenas de Categoria/período (issue #277). " +
+        "O texto passa pelo gate de PII e cai para o template do respectivo Status quando há suspeita. " +
         "O Alerta não vincula registros nem altera Status — a Marcação de duplicidade é o ato formal do RF25.",
       operationId: "postDuplicateCheck",
       security: [{}, { cookieAuth: [] }],
@@ -447,6 +448,7 @@ export default {
         "Seção do Acompanhamento (RF16 — issue #211). Usa a mesma credencial dual do `tracking`: cookie de sessão do Solicitante ou `X-Requester-Identity` no modo `PUBLIC`. " +
         "Espelha a autorização do Acompanhamento (Posse, modo de acesso e perfil interno recusado) e exclui a própria Solicitação. " +
         "Se a própria Solicitação não estiver publicada, a resposta é vazia. " +
+        "Usa o mesmo corpus de abertas e concluídas com texto tarjado e exige match em título/resumo, ignorando match apenas de Categoria/período (issue #277). " +
         "Sujeito a rate limit por IP e com `Cache-Control: no-store`, porque a resposta varia por chamador. " +
         "O DTO é o mesmo do Alerta de duplicidade, com no máximo 5 itens e sem Protocolo, medida de Similaridade, total ou PII.",
       operationId: "getRequestDuplicates",
