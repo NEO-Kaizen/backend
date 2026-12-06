@@ -1,10 +1,12 @@
 import { AppError } from "../../shared/errors/AppError.ts";
 import type { Knex } from "knex";
+import { closeOpenPause } from "../sla/sla.repository.ts";
 
 export interface StatusTransitionTarget {
   status_id: number;
   name: string;
   isPublic: boolean;
+  isTerminal: boolean;
 }
 
 export interface StatusTransitionInput {
@@ -49,5 +51,12 @@ export async function applyStatusTransition(
       input.expectedStatusId === undefined ? 404 : 409,
     );
   }
+
+  // Conclusão/cancelamento encerra a pausa aberta na mesma transação; uma
+  // pausa órfã distorceria o histórico e o cálculo do motor de SLA.
+  if (input.target.isTerminal) {
+    await closeOpenPause(trx, input.requestId, new Date());
+  }
+
   return new Date(row.updated_at).toISOString();
 }
