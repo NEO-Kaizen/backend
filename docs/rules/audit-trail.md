@@ -74,6 +74,13 @@ no mesmo PR.
 - Leitura, entrega, “digitando” e Notificações não geram evento de Auditoria.
 - A Auditoria da Conversa é interna: o Solicitante não lê. O acesso usa
   `audit:read` + custódia, sem chave nova.
+- Em `assigned`, a **listagem** dos eventos da Conversa usa a fase ativa:
+  o designado do mapeamento corrente ou, sem ele, o Responsável da triagem
+  (`mapping_assignee_user_id ?? responsible_user_id`). O **detalhe** e o
+  **download do anexo** mantêm a regra de `audit:read` da tabela do RBAC —
+  Responsável da triagem **ou** do mapeamento corrente. A diferença é
+  intencional: a listagem acompanha quem controla a Conversa agora, enquanto
+  a prova do evento continua acessível aos dois vínculos.
 
 ## Reconstrução de tempo por Status
 
