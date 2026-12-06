@@ -30,7 +30,8 @@ export default {
         "e-mail) no modo `PUBLIC`. O anônimo lê o histórico e baixa anexos, mas recebe " +
         "`unread` zerado e `receipts` vazio: não há checkpoint, recibo nem Notificação. " +
         "`pollCursor` é o cursor da Mensagem mais nova e `after` devolve só as Mensagens " +
-        "posteriores, em ordem cronológica, para o polling de 2s do frontend público. " +
+        "posteriores, em ordem cronológica, para o polling de 2s do frontend público; nesse " +
+        "modo o catálogo só é recalculado quando a página nova traz Referências. " +
         "Mensagens trazem `references` com o nome e o valor atual do alvo; a Conversa não " +
         "guarda snapshot e alvo removido vira `available: false` com o nome `Indisponível`. " +
         "O catálogo deriva do recorte do acompanhamento (campos, anexos e Pendências) e " +
