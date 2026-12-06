@@ -44,6 +44,10 @@ export const auditCatalog = {
       "access_denied",
     ],
   },
+  sla_pause: {
+    label: "Pausas de SLA",
+    actions: ["pause", "resume"],
+  },
   queue: {
     label: "Fila",
     actions: ["access_denied"],
