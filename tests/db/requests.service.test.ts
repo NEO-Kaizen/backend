@@ -53,6 +53,7 @@ describe("requests.service (Postgres real)", () => {
         fileName: "documento.pdf",
         mimeType: "application/pdf",
         sizeBytes: 1234,
+        contentHash: "0".repeat(64),
         storageKey: "documento.pdf",
         storagePath: "/tmp/nao-existe/documento.pdf",
       },
@@ -174,6 +175,7 @@ describe("requests.service (Postgres real)", () => {
           fileName: "vazio.pdf",
           mimeType: "application/pdf",
           sizeBytes: 0, // CHECK size_bytes > 0 falha depois do INSERT da request
+          contentHash: "0".repeat(64),
           storageKey: "vazio.pdf",
           storagePath: "/tmp/nao-existe/vazio.pdf",
         },

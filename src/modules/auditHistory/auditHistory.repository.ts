@@ -39,6 +39,7 @@ interface AuditHistoryDetailRow {
   actor_name: string | null;
   actor_profile_id: number | null;
   actor_profile_name: string | null;
+  request_protocol: string | null;
   previous_value: string | null;
   new_value: string | null;
   note: string | null;
@@ -107,6 +108,56 @@ function applyAuditScope(builder: Knex.QueryBuilder, scope: AuditAccessScope): v
             .whereIn("a.entity_id", responsibleProtocols(userId))
             .orWhereIn("a.entity_id", responsiblePendingItemIds(userId));
         });
+      })
+      .orWhere((conversationScope) => {
+        conversationScope
+          .whereIn("a.entity_type", ["conversation", "conversation_message"])
+          .whereIn("a.request_protocol", responsibleProtocols(userId));
+      });
+  });
+}
+
+/** Ids de mapeamento textual da solicitação, para o filtro por protocolo. */
+function mappingIdsForProtocol(protocol: string) {
+  return db("mappings as m")
+    .join("requests as r", "r.request_id", "m.request_id")
+    .where("r.protocol", protocol)
+    .select(db.raw("m.mapping_id::text"));
+}
+
+/** Ids de pendência textual da solicitação, para o filtro por protocolo. */
+function pendingItemIdsForProtocol(protocol: string) {
+  return db("pending_items as pi")
+    .join("requests as r", "r.request_id", "pi.request_id")
+    .where("r.protocol", protocol)
+    .select(db.raw("pi.pending_item_id::text"));
+}
+
+/**
+ * Recorte por solicitação na listagem administrativa. O vínculo explícito
+ * (`request_protocol`) cobre os eventos da Conversa; as entidades históricas
+ * continuam resolvidas pelas suas próprias chaves.
+ */
+function applyProtocolFilter(builder: Knex.QueryBuilder, protocol: string): void {
+  builder.where((where) => {
+    where
+      .where("a.request_protocol", protocol)
+      .orWhere((requestScope) => {
+        requestScope
+          .whereIn("a.entity_type", ["request", "prioritization"])
+          .where("a.entity_id", protocol);
+      })
+      .orWhere((mappingScope) => {
+        mappingScope
+          .where("a.entity_type", "mapping")
+          .whereIn("a.entity_id", mappingIdsForProtocol(protocol));
+      })
+      .orWhere((pendingScope) => {
+        pendingScope.where("a.entity_type", "pending_item").where((pendingTarget) => {
+          pendingTarget
+            .where("a.entity_id", protocol)
+            .orWhereIn("a.entity_id", pendingItemIdsForProtocol(protocol));
+        });
       });
   });
 }
@@ -133,11 +184,17 @@ export async function listAuditHistory(
   if (filters.entityType) {
     query.where("a.entity_type", filters.entityType);
   }
+  if (filters.protocol) {
+    applyProtocolFilter(query, filters.protocol);
+  }
   applyAuditScope(query, scope);
 
   const countQuery = db("audit_history as a");
   if (filters.entityType) {
     countQuery.where("a.entity_type", filters.entityType);
+  }
+  if (filters.protocol) {
+    applyProtocolFilter(countQuery, filters.protocol);
   }
   applyAuditScope(countQuery, scope);
 
@@ -166,6 +223,7 @@ export async function findAuditHistoryById(
       "u.full_name as actor_name",
       "a.actor_profile_id",
       "a.actor_profile_name",
+      "a.request_protocol",
       "a.previous_value",
       "a.new_value",
       "a.note",
@@ -216,9 +274,50 @@ export async function findAuditTargetProtocol(
       return byItem?.protocol ?? null;
     }
 
+    case "conversation": {
+      const row = await db("request_conversations as c")
+        .join("requests as r", "r.request_id", "c.request_id")
+        .whereRaw("c.conversation_id::text = ?", [entityId])
+        .first<{ protocol: string }>("r.protocol");
+      return row?.protocol ?? null;
+    }
+
+    case "conversation_message": {
+      const row = await db("conversation_messages as m")
+        .join("request_conversations as c", "c.conversation_id", "m.conversation_id")
+        .join("requests as r", "r.request_id", "c.request_id")
+        .whereRaw("m.message_id::text = ?", [entityId])
+        .first<{ protocol: string }>("r.protocol");
+      return row?.protocol ?? null;
+    }
+
     default:
       return null;
   }
+}
+
+/**
+ * Anexo vinculado à Mensagem de um evento de Auditoria. A rota de download
+ * valida antes que o UUID aparece no snapshot do evento; aqui a linha é lida
+ * mesmo quando `removed_at` está preenchido.
+ */
+export async function findAuditAttachment(
+  attachmentId: string,
+  messageId: string,
+): Promise<{
+  file_path: string;
+  file_name: string;
+  content_type: string;
+} | null> {
+  const row = await db("attachments")
+    .where({ attachment_id: attachmentId, conversation_message_id: messageId })
+    .first<{ file_path: string; file_name: string; content_type: string }>(
+      "file_path",
+      "file_name",
+      "content_type",
+    );
+
+  return row ?? null;
 }
 
 /**
@@ -240,6 +339,7 @@ export async function listAuditHistoryByProtocol(
       "u.full_name as actor_name",
       "a.actor_profile_id",
       "a.actor_profile_name",
+      "a.request_protocol",
       "a.previous_value",
       "a.new_value",
       "a.note",
@@ -252,8 +352,11 @@ export async function listAuditHistoryByProtocol(
       "a.status_id",
       "a.previous_status_id",
     )
-    .where("a.entity_type", "request")
-    .andWhere("a.entity_id", protocol)
+    .where((where) => {
+      where.where("a.request_protocol", protocol).orWhere((requestScope) => {
+        requestScope.where("a.entity_type", "request").andWhere("a.entity_id", protocol);
+      });
+    })
     .orderBy("a.occurred_at", "desc")
     .orderBy("a.audit_id", "desc")
     .then((rows) => rows as AuditHistoryDetailRow[]);

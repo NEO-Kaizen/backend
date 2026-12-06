@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { randomUUID } from "node:crypto";
+import { randomUUID, webcrypto } from "node:crypto";
 import path from "node:path";
 import Config from "../../configs.ts";
 import { AppError } from "../errors/AppError.ts";
@@ -8,8 +8,15 @@ export interface SavedAttachment {
   fileName: string; // nome original do arquivo
   mimeType: string; // MIME detectado no upload
   sizeBytes: number; // tamanho em bytes
+  contentHash: string; // SHA-256 do binário, em hexadecimal
   storageKey: string; // chave relativa persistida no banco (basename)
   storagePath: string; // caminho absoluto em disco — uso interno, nunca exposto na API
+}
+
+/** SHA-256 assíncrono do binário, usado pelo snapshot canônico da Auditoria. */
+async function hashContent(buffer: Buffer): Promise<string> {
+  const digest = await webcrypto.subtle.digest("SHA-256", new Uint8Array(buffer));
+  return Buffer.from(digest).toString("hex");
 }
 
 export async function saveFiles(
@@ -36,6 +43,7 @@ export async function saveFiles(
         fileName: file.originalname,
         mimeType: file.mimetype,
         sizeBytes: file.size,
+        contentHash: await hashContent(file.buffer),
         storageKey: filename,
         storagePath,
       });

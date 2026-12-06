@@ -6,6 +6,7 @@ export interface AuditHistoryQuery {
   page?: number;
   limit?: number;
   entityType?: AuditEntityType;
+  protocol?: string;
 }
 
 export interface AuditActor {

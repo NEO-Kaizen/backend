@@ -53,8 +53,12 @@ no mesmo PR.
 - A liberação e o bloqueio da resposta gravam `conversation.unlock` e
   `conversation.lock`, com o estado anterior e o novo.
 - O binário dos anexos não entra no evento: ele permanece no armazenamento
-  privado, e o snapshot guarda os metadados e o vínculo para o download de
-  auditoria.
+  privado, e o snapshot guarda os metadados (incluindo o hash SHA-256) e o
+  vínculo para o download de auditoria.
+- Os eventos da Conversa guardam `request_protocol` para a consulta por
+  solicitação. O anexo original é baixado por
+  `GET /audit-history/:id/attachments/:attachmentId`, com `audit:read` +
+  Custódia, e o evento só serve o UUID que aparece no seu snapshot.
 - A exclusão na Conversa é lógica: a linha da Mensagem e o anexo permanecem, mas
   a Conversa e o acompanhamento público não devolvem o conteúdo removido.
 - Leitura, entrega, “digitando” e Notificações não geram evento de Auditoria.

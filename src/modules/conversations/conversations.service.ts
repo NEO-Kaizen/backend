@@ -888,6 +888,7 @@ async function messageSnapshot(
       fileName: attachment.file_name,
       mimeType: attachment.content_type,
       sizeBytes: Number(attachment.size_bytes),
+      hash: attachment.content_hash,
     })),
     // Só a identidade da Referência; o valor do alvo não é congelado.
     references: references.map((reference) => ({
@@ -992,6 +993,7 @@ async function persistConversationMessage(
           note: "Mensagem da Conversa criada",
           ipAddress,
           changeOrigin: author.changeOrigin,
+          requestProtocol: reloaded.protocol,
         });
 
         const recipientUserIds = await messageNotificationRecipients(
@@ -1466,6 +1468,7 @@ export async function updateConversationMessage(
           note: "Mensagem da Conversa editada pelo autor",
           ipAddress,
           changeOrigin: messageChangeOrigin(reloaded, actor),
+          requestProtocol: reloaded.protocol,
         });
 
         return edited;
@@ -1546,6 +1549,7 @@ export async function deleteConversationMessage(
           : "Mensagem da Conversa excluída pelo autor",
       ipAddress,
       changeOrigin: messageChangeOrigin(reloaded, actor),
+      requestProtocol: reloaded.protocol,
     });
 
     return tombstone;
@@ -1653,6 +1657,7 @@ export async function updateConversationResponse(
         note: isUnlocked ? "Resposta da Conversa liberada" : "Resposta da Conversa bloqueada",
         ipAddress,
         changeOrigin: hasAdministrativeAuditOrigin(actor.permissions) ? "admin" : "internal",
+        requestProtocol: reloaded.protocol,
       });
 
       const requesterUserId = await requesterNotificationUserId(reloaded, trx);
