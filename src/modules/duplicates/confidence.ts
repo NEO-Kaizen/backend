@@ -1,12 +1,16 @@
 import type { DuplicateConfidence } from "../../shared/types/duplicates.ts";
 
 /**
- * Regra de faixa do Alerta de duplicidade (issue #209, calibrada na #213).
+ * Regra de faixa do Alerta de duplicidade (issue #209; calibrada na #213 e
+ * revista na #277).
  *
- * A similaridade bruta do motor (BM25 no MiniSearch) é normalizada para
- * `score / (score + 1)` antes de comparar com o piso, para que a regra seja
- * portável entre motores. A versão `calibrated-v1` foi adotada pela varredura
- * de `npm run duplicates:calibrate` sobre o conjunto rotulado
+ * O piso usa a similaridade bruta normalizada para `score / (score + 1)`,
+ * porque o valor absoluto do BM25 não é portável entre motores. A margem
+ * compara os scores **brutos** do topo e do segundo: normalizar antes da
+ * margem satura os dois perto de 1 e destrói a razão entre candidatos fortes,
+ * impedindo que uma duplicata exata vire `high` quando existe um segundo
+ * item relacionado. A versão `calibrated-v2` foi adotada pela varredura de
+ * `npm run duplicates:calibrate` sobre
  * `scripts/duplicates/calibration-dataset.json`; o relatório com a faixa
  * varrida e as métricas fica em
  * `docs/operations/duplicate-detection-calibration.md`.
@@ -24,9 +28,9 @@ export interface DuplicateConfidenceConfig {
  * do piloto em produção.
  */
 export const DUPLICATE_CONFIDENCE_CONFIG = {
-  version: "calibrated-v1",
-  floor: 0.48,
-  margin: 1.24,
+  version: "calibrated-v2",
+  floor: 0.982,
+  margin: 1.3,
 } as const satisfies DuplicateConfidenceConfig;
 
 /**
@@ -52,6 +56,9 @@ export function normalizeSimilarityScore(score: number): number {
 /**
  * Classifica a faixa a partir dos scores brutos já ordenados do melhor para o
  * pior (`hits[0]` é o topo). Sem candidatos, a faixa é `none`.
+ *
+ * Piso: score normalizado. Margem: razão entre os scores brutos, para não
+ * saturar quando o topo e o segundo são ambos fortes.
  */
 export function classifyDuplicateConfidence(
   scores: readonly number[],
@@ -65,9 +72,7 @@ export function classifyDuplicateConfidence(
   if (normalizedTop < config.floor) return "none";
 
   const second = scores[1];
-  const normalizedSecond = second === undefined ? 0 : normalizeSimilarityScore(second);
-  const marginSatisfied =
-    normalizedSecond === 0 || normalizedTop >= config.margin * normalizedSecond;
+  const marginSatisfied = second === undefined || second <= 0 || top >= config.margin * second;
 
   return marginSatisfied ? "high" : "medium";
 }
