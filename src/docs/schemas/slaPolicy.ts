@@ -1,4 +1,4 @@
-import { SLA_STAGES, SLA_TARGET_STAGES } from "../../shared/types/sla.ts";
+import { SLA_POLICY_STATES, SLA_STAGES, SLA_TARGET_STAGES } from "../../shared/types/sla.ts";
 
 export const SlaStagePolicy = {
   type: "object",
@@ -165,5 +165,103 @@ export const SlaPolicyActiveResponse = {
       type: "array",
       items: { $ref: "#/components/schemas/SlaConsumptionTrigger" },
     },
+  },
+};
+
+const versionMetadata = {
+  versionId: { type: "integer", example: 2 },
+  versionNumber: { type: "integer", example: 2 },
+  state: { type: "string", enum: SLA_POLICY_STATES, example: "draft" },
+  justification: { type: "string", example: "Ajuste trimestral das metas" },
+  createdBy: { type: "string", example: "12" },
+  createdAt: { type: "string", format: "date-time", example: "2026-12-06T12:00:00.000Z" },
+  activatedBy: { type: "string", nullable: true, example: null },
+  activatedAt: { type: "string", format: "date-time", nullable: true, example: null },
+  effectiveFrom: { type: "string", format: "date", nullable: true, example: null },
+  cutoverAt: { type: "string", format: "date-time", nullable: true, example: null },
+};
+
+const versionBlocks = {
+  stages: { type: "array", items: { $ref: "#/components/schemas/SlaStagePolicy" } },
+  targets: { type: "array", items: { $ref: "#/components/schemas/SlaTarget" } },
+  development: { $ref: "#/components/schemas/SlaDevelopmentParams" },
+  calendar: { $ref: "#/components/schemas/SlaCalendar" },
+  consumptionTriggers: {
+    type: "array",
+    items: { $ref: "#/components/schemas/SlaConsumptionTrigger" },
+  },
+};
+
+export const SlaPolicyVersionSummary = {
+  type: "object",
+  required: [
+    "versionId",
+    "versionNumber",
+    "state",
+    "justification",
+    "createdBy",
+    "createdAt",
+    "activatedBy",
+    "activatedAt",
+    "effectiveFrom",
+    "cutoverAt",
+  ],
+  properties: versionMetadata,
+};
+
+export const SlaPolicyVersion = {
+  type: "object",
+  required: [
+    "versionId",
+    "versionNumber",
+    "state",
+    "justification",
+    "createdBy",
+    "createdAt",
+    "activatedBy",
+    "activatedAt",
+    "effectiveFrom",
+    "cutoverAt",
+    "stages",
+    "targets",
+    "development",
+    "calendar",
+    "consumptionTriggers",
+  ],
+  properties: { ...versionMetadata, ...versionBlocks },
+};
+
+export const CreateSlaPolicyVersionRequest = {
+  type: "object",
+  required: [
+    "justification",
+    "stages",
+    "targets",
+    "development",
+    "calendar",
+    "consumptionTriggers",
+  ],
+  properties: {
+    justification: { type: "string", minLength: 1, example: "Ajuste trimestral das metas" },
+    stages: { type: "array", items: { $ref: "#/components/schemas/SlaStagePolicy" } },
+    targets: { type: "array", items: { $ref: "#/components/schemas/SlaTarget" } },
+    development: { $ref: "#/components/schemas/SlaDevelopmentParams" },
+    calendar: { $ref: "#/components/schemas/SlaCalendar" },
+    consumptionTriggers: {
+      type: "array",
+      items: { $ref: "#/components/schemas/SlaConsumptionTrigger" },
+    },
+  },
+};
+
+export const SlaPolicyVersionListResponse = {
+  type: "object",
+  required: ["data", "page", "pageSize", "total", "totalPages"],
+  properties: {
+    data: { type: "array", items: { $ref: "#/components/schemas/SlaPolicyVersionSummary" } },
+    page: { type: "integer", minimum: 1, example: 1 },
+    pageSize: { type: "integer", minimum: 1, maximum: 100, example: 20 },
+    total: { type: "integer", minimum: 0, example: 3 },
+    totalPages: { type: "integer", minimum: 0, example: 1 },
   },
 };

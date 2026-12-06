@@ -1,12 +1,12 @@
 # Contrato HTTP — Política de SLA (RF10)
 
-**Parcialmente implementado.** `GET /sla-policy` está em
+**Implementado.** `GET /sla-policy` veio da issue #293; as rotas de criação,
+listagem, detalhe e ativação de versões vieram da #294. Todas estão em
 `src/docs/paths/slaPolicy.ts`, em `src/docs/schemas/slaPolicy.ts` e no artefato
-`docs/openapi.json` desde a issue #293. As rotas de versões/ativação (#294) e de
-calendário/feriados/gatilhos (#295) permanecem propostas aqui e entram na
-especificação quando forem implementadas — documentar rota inexistente em
-`src/docs/` faria `npm run docs:openapi:check` falhar. A regra de negócio vive em
-[`sla.md`](../rules/sla.md).
+`docs/openapi.json`. A configuração de calendário, feriados e gatilhos (#295)
+permanece proposta aqui e entra na especificação quando for implementada —
+documentar rota inexistente em `src/docs/` faria `npm run docs:openapi:check`
+falhar. A regra de negócio vive em [`sla.md`](../rules/sla.md).
 
 Convenções herdadas do contrato atual: envelopes de erro
 `{ status, statusCode, message, code?, fields? }`, `code` em `snake_case`,
@@ -121,7 +121,8 @@ Validações e códigos estáveis:
 | Situação                                           | Status | `code`                           |
 | -------------------------------------------------- | ------ | -------------------------------- |
 | Body inválido ou justificativa vazia               | 400    | `validation_error`               |
-| Metas incompletas para alguma prioridade           | 400    | `sla_target_incomplete`          |
+| Matriz incompleta para alguma prioridade/contexto  | 400    | `sla_target_incomplete`          |
+| Número de versão já existente (concorrência)       | 409    | `sla_policy_version_conflict`    |
 | Contexto informado em etapa que não é `assignment` | 400    | `sla_target_context_invalid`     |
 | `slaEnabled=false` com meta ativa                  | 409    | `sla_enabled_target_conflict`    |
 | Limites de desenvolvimento inconsistentes          | 400    | `sla_development_bounds_invalid` |

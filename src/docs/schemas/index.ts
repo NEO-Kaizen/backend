@@ -107,6 +107,10 @@ import {
   SlaCalendar,
   SlaConsumptionTrigger,
   SlaPolicyActiveResponse,
+  SlaPolicyVersionSummary,
+  SlaPolicyVersion,
+  CreateSlaPolicyVersionRequest,
+  SlaPolicyVersionListResponse,
 } from "./slaPolicy.ts";
 
 import {
@@ -417,4 +421,8 @@ export const schemas = {
   SlaCalendar,
   SlaConsumptionTrigger,
   SlaPolicyActiveResponse,
+  SlaPolicyVersionSummary,
+  SlaPolicyVersion,
+  CreateSlaPolicyVersionRequest,
+  SlaPolicyVersionListResponse,
 } as const;
