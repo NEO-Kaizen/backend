@@ -69,10 +69,14 @@ payload não altera nenhum campo, não há `UPDATE` nem auditoria.
 
 Os blocos editáveis são os mesmos da edição interna (`requester` sem
 `fullName`/`corporateEmail`, `demand`, `operational`, `complementary`): nome e
-e-mail enviados são ignorados. A auditoria `request.update` registra, na mesma
-transação, somente os campos alterados, com valor anterior e novo e origem
-`requester`. A rota é exclusiva do titular; a edição interna do Analista e do
-Administrador não é alterada.
+e-mail enviados são ignorados. A categoria (`demand.category`) viaja como nome
+e é resolvida para `category_id` ativo na gravação; nome inexistente ou inativo
+recusa a edição com 400, como no POST. A edição do titular toca também
+`last_external_update_at` — a percepção de "Última atualização" do
+acompanhamento; a edição interna não toca essa coluna. A auditoria
+`request.update` registra, na mesma transação, somente os campos alterados, com
+valor anterior e novo e origem `requester`. A rota é exclusiva do titular; a
+edição interna do Analista e do Administrador não é alterada.
 
 ## Triagem
 

@@ -199,7 +199,9 @@ export default {
           description: "Edição aplicada, ou `updated: false` quando nada mudou.",
           ...json("RequesterUpdateResponse"),
         },
-        "400": error("Protocolo vazio ou composto apenas por espaços em branco."),
+        "400": error(
+          "Protocolo vazio ou composto apenas por espaços em branco; ou categoria inexistente/inativa em `demand.category`.",
+        ),
         "401": error("Sem sessão ou token inválido."),
         "403": error("Sem `request:track`."),
         "404": error(

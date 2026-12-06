@@ -3665,7 +3665,7 @@
             }
           },
           "400": {
-            "description": "Protocolo vazio ou composto apenas por espaços em branco.",
+            "description": "Protocolo vazio ou composto apenas por espaços em branco; ou categoria inexistente/inativa em `demand.category`.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

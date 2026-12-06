@@ -10,6 +10,7 @@ import type {
 import type { UpdateInternalRequestPayload } from "../DTOs/requests/RequestRequests.dto.ts";
 import { assertRequesterUpdateDeadline, type UpdateRequestPayload } from "./requests.schema.ts";
 import {
+  findActiveCategoryId,
   lockRequestByDirectOwner,
   updateRequestBlocks,
   updateRequesterEditable,
@@ -182,6 +183,13 @@ export async function updateRequesterRequest(
     }
     assertRequesterUpdateDeadline(payload, toDateOnly(request.desired_deadline));
 
+    // A categoria viaja como nome e vira `category_id` aqui, com o mesmo erro
+    // 400 do POST (`createRequest`). Sem resolução a edição descartava o campo.
+    const categoryId = await findActiveCategoryId(payload.demand.category, trx);
+    if (categoryId === null) {
+      throw new AppError("Categoria inválida — selecione uma opção da lista.", 400);
+    }
+
     const changes: Changes = {};
     collectChanges(previousEditableBlocks(request), payload, "", changes);
 
@@ -190,7 +198,13 @@ export async function updateRequesterRequest(
       return { protocol, updated: false };
     }
 
-    await updateRequestBlocks(trx, request.request_id, payload, actor.email);
+    await updateRequestBlocks(trx, request.request_id, payload, actor.email, {
+      categoryId,
+      // O acompanhamento do titular usa `last_external_update_at` como
+      // "Última atualização" (requests.service.ts, buildPublicDetails); sem
+      // isto o painel mostrava a data antiga após a edição.
+      touchLastExternalUpdate: true,
+    });
     await updateRequesterEditable(trx, request.requester_id, payload.requester);
 
     const values = auditValues(changes);

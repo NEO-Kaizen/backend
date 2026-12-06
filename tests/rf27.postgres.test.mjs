@@ -247,6 +247,75 @@ test("edita antes da triagem; nome/e-mail ignorados; auditoria só dos campos al
   assert.equal((await audit(request, "request.update")).length, 1);
 });
 
+test("categoria alterada é gravada e aparece na auditoria", async () => {
+  const request = await fixture();
+  const before = await current(request);
+  const [target] = await db("categories")
+    .where({ status: "active" })
+    .whereNot("category_id", before.category_id)
+    .select("category_id", "name")
+    .orderBy("category_id")
+    .limit(1);
+  const payload = await payloadFor(request, { demand: { category: target.name } });
+
+  assert.deepEqual(await edit(request, payload), {
+    status: 200,
+    body: { protocol: request.protocol, updated: true },
+  });
+
+  assert.equal((await current(request)).category_id, target.category_id);
+
+  const events = await audit(request, "request.update");
+  assert.equal(events.length, 1);
+  const previous = JSON.parse(events[0].previous_value);
+  const next = JSON.parse(events[0].new_value);
+  const beforeCategory = await db("categories")
+    .where({ category_id: before.category_id })
+    .first("name");
+  assert.equal(previous["demand.category"], beforeCategory.name);
+  assert.equal(next["demand.category"], target.name);
+});
+
+test("categoria inexistente recusa a edição com 400 e não grava nada", async () => {
+  const request = await fixture();
+  const before = await current(request);
+  const payload = await payloadFor(request, {
+    title: "Título que não deve gravar",
+    demand: { category: "Categoria Inexistente RF27" },
+  });
+
+  const response = await edit(request, payload);
+  assert.equal(response.status, 400);
+  assert.equal(response.body.statusCode, 400);
+  assert.equal((await current(request)).category_id, before.category_id);
+  assert.equal((await current(request)).title, before.title);
+  assert.equal((await audit(request, "request.update")).length, 0);
+});
+
+test("edição do titular atualiza a Última atualização do acompanhamento", async () => {
+  const request = await fixture();
+  // A fixture herda a linha original; zera a percepção externa para provar a gravação.
+  await db("requests")
+    .where({ request_id: request.request_id })
+    .update({ last_external_update_at: null });
+  const trackingBefore = await call(request, "tracking", { method: "GET" });
+  assert.equal(trackingBefore.status, 200);
+
+  const payload = await payloadFor(request, { title: "Edição que toca a percepção" });
+  assert.deepEqual(await edit(request, payload), {
+    status: 200,
+    body: { protocol: request.protocol, updated: true },
+  });
+
+  const after = await current(request);
+  assert.ok(after.last_external_update_at);
+  assert.ok(after.updated_at);
+
+  const trackingAfter = await call(request, "tracking", { method: "GET" });
+  assert.equal(trackingAfter.status, 200);
+  assert.notEqual(trackingAfter.body.details.lastUpdate, trackingBefore.body.details.lastUpdate);
+});
+
 test("analista atribuído não bloqueia a edição do titular", async () => {
   const request = await fixture();
   const candidate = await db("details_professional").where({ user_id: 101 }).first();
