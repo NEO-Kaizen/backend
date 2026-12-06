@@ -43,8 +43,10 @@ anterior.
 **RN-SLA-06**: uma versão só passa a valer quando ativada explicitamente.
 A ativação registra autor, momento e vigência, além da data de corte usada pelo
 motor para não classificar retroativamente solicitações anteriores. Solicitações
-em andamento mantêm a versão vigente na criação; reabertura usa a versão vigente
-no momento da reabertura.
+em andamento **congelam a versão vigente na criação** para todo o seu ciclo de
+vida; a data de corte separa solicitações criadas antes e depois e não troca a
+versão de quem já está aberta. Reabertura usa a versão vigente no momento da
+reabertura.
 
 **RN-SLA-07**: alteração de calendário com vigência futura não apaga consumo já
 acumulado, não reinicia ciclos e não altera metas das versões anteriores.

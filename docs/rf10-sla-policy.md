@@ -137,7 +137,7 @@ não foi inventado aqui.
 5. Defaults/mín/máx de desenvolvimento definitivos (aqui 40/4/160).
 6. Limite operacional de "sem próximo passo" e aging de espera.
 7. Visibilidade de Gestor/Visualizador sobre SLA, espera e decisão.
-8. Data de corte e regra exatas para solicitações em andamento.
+8. Regra para solicitações em andamento: decidida na ADR 0017 (congelamento na versão de criação); revisar se a v2.2 optar por próximo evento de etapa ou data de corte.
 9. Exibição de "pausado — vencido" e "sem SLA ativo".
 10. Canal de notificação além da plataforma.
 

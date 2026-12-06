@@ -51,39 +51,45 @@ ambiente novo, após remoção controlada dos dados ou durante uma futura janela
 sem versão vigente. O endpoint não cria uma versão implícita para evitar o
 `404`.
 
-### 2. O grandfathering exato permanece com Produto
+### 2. O grandfathering congela a versão na criação
 
-Esta fatia **não define** a regra operacional exata para solicitações em
-andamento — próximo evento de etapa ou data de corte. A decisão permanece com
-**Produto**, citando a política v2.2 §9 e a pendência 8.
+Decisão vigente: **opção A — congelamento na criação**. A solicitação usa a
+versão vigente no momento da criação para todo o seu ciclo de vida; a reabertura
+usa a versão vigente no momento da reabertura. A `cutover_at` separa solicitações
+criadas antes e depois da ativação, mas **não troca a versão** de quem já está
+aberta.
 
-A RN-SLA-06 já registra o princípio aceito: solicitações em andamento mantêm a
-versão vigente na criação e a reabertura usa a versão vigente no momento da
-reabertura. O que permanece com Produto é a regra operacional exata — qual evento
-marca a transição e como o motor associa a solicitação à versão —, não o
-princípio de versionamento.
+Consequências operacionais:
 
-O registro formal é:
+- Congela a **versão inteira** no escopo da solicitação: metas, calendário,
+  `slaEnabled`, limiares e parâmetros de desenvolvimento. Não há troca de meta,
+  calendário ou limiar no meio do ciclo.
+- Solicitações criadas antes da primeira versão ativa ficam **sem SLA** até uma
+  reabertura; não há backfill retroativo para a versão de fábrica.
+- A reabertura cria um novo ciclo com a versão vigente naquele momento; o
+  histórico e o consumo do ciclo anterior permanecem sob a versão antiga.
+- Solicitações sem prioridade/score permanecem **sem classificação de SLA** até
+  serem priorizadas. A mudança de prioridade segue a regra do motor (recalcula o
+  ciclo ativo sem reiniciar o relógio) e usa a versão congelada.
+- O vínculo persistente entre solicitação e versão continua fora desta fatia:
+  a #293 registra a regra, mas não adiciona coluna em `requests` nem vínculo por
+  ciclo. O motor deverá persistir ou derivar esse vínculo.
 
-- **Responsável:** Produto — Product Owner da RF10; a Squad 5 é a contraparte
-  técnica.
-- **Prazo:** antes do início da implementação do motor de SLA, que depende desta
-  definição para classificar solicitações já abertas. A data calendário será
-  fixada na aprovação da revisão da política v2.2; até lá, o marco de bloqueio é
-  a abertura da fatia do motor.
-- **O que fica garantido nesta fatia:** a ativação registra `effective_from` e
-  `cutover_at`; o backend não altera `requests` e não reaplica a política
-  retroativamente. Não há coluna de versão em `requests` nem vínculo persistente
-  por solicitação — isso pertence à fatia do motor.
+**Data da decisão:** 06/12/2026. A decisão vale como regra corrente do motor. Se
+Produto aprovar, na revisão da v2.2, a opção B (próximo evento de etapa) ou C
+(data de corte), esta ADR é substituída e a RN-SLA-06/ADR 0014 precisam ser
+revisados; até lá, não há troca de versão para solicitações em andamento.
 
 ## Alternativas consideradas
 
 - **Versão de fábrica em rascunho:** preservaria a leitura literal da RN-SLA-06
   ("ativação explícita"), mas deixaria `GET /sla-policy` em `404` até a #294, sem
   rota de ativação nesta entrega. A política de fábrica ficaria inutilizável.
-- **Definir agora a regra de próximo evento de etapa:** exigiria semântica de
-  ciclo e de transição de etapa que ainda não existe. Seria uma regra inventada,
-  não implementável nem testável nesta fatia.
+- **Adotar próximo evento de etapa (B) ou data de corte (C):** faria a nova
+  versão alcançar solicitações em andamento. B muda a próxima etapa e preserva a
+  corrente; C muda no `cutover_at`, inclusive no meio do ciclo. Ficam rejeitadas
+  por enquanto em favor da previsibilidade da opção A; se Produto as escolher na
+  v2.2, exigem ADR substituta e revisão da RN-SLA-06/ADR 0014.
 - **Criar a versão sob demanda no primeiro GET:** transformaria uma leitura em
   escrita, com corrida entre instâncias e sem autor explícito.
 
@@ -93,6 +99,8 @@ O registro formal é:
   seed. Ela é idempotente e não reativa uma versão que já foi substituída.
 - A #294 deve invalidar o cache `sla:active-policy` após o commit de criação e
   ativação; até lá, a leitura é cacheada por `CACHE_TTL_SLA_MS`.
-- A pendência de Produto fica rastreável nesta ADR e na issue #293. Quando o
-  motor for implementado, a regra escolhida deve virar ADR complementar ou
-  atualização da especificação, sem backfill silencioso.
+- A regra A vale para o motor a partir de 06/12/2026. Se Produto aprovar B ou C
+  na v2.2, a mudança exige ADR substituta e revisão da RN-SLA-06/ADR 0014, sem
+  backfill silencioso.
+- Solicitações criadas antes da primeira versão ativa entram como "sem SLA" até
+  a reabertura; não há backfill retroativo para a versão de fábrica.
