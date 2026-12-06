@@ -107,7 +107,9 @@ justificativa.
 
 **RN-SLA-16**: o _Calendário oficial_ usa o fuso `America/Sao_Paulo`, de segunda
 a sexta, das 09h às 12h e das 13h às 18h. O intervalo das 12h às 13h não conta.
-Fora do expediente, fins de semana e feriados não consomem.
+Fora do expediente, fins de semana e feriados não consomem. Na #294 o `POST`
+persiste a grade informada no payload (desde que íntegra e sem intervalos
+duplicados); a gestão dedicada e a validação da grade de fábrica pertencem à #295.
 
 **RN-SLA-17**: feriados nacionais, estaduais e municipais são cadastrados
 manualmente como datas concretas, com escopo e descrição. Não há recorrência

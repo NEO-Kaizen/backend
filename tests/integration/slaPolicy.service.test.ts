@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SlaPolicySnapshot } from "../../src/modules/sla/sla.repository.ts";
+import { listSlaPolicyVersionsQuerySchema } from "../../src/modules/sla/sla.schema.ts";
 
 vi.mock("../../src/modules/sla/sla.repository.ts", () => ({
   getActivePolicySnapshot: vi.fn(),
@@ -138,10 +139,9 @@ describe("sla.service — leitura do histórico de versões", () => {
     expect(result.data).toEqual([]);
   });
 
-  it("rejeita estado desconhecido com código estável", async () => {
-    await expect(
-      service.listVersions({ page: 1, pageSize: 20, state: "archived" }),
-    ).rejects.toMatchObject({ statusCode: 400, code: "validation_error" });
+  it("o schema da borda rejeita estado desconhecido", () => {
+    expect(listSlaPolicyVersionsQuerySchema.safeParse({ state: "archived" }).success).toBe(false);
+    expect(listSlaPolicyVersionsQuerySchema.safeParse({ state: "draft" }).success).toBe(true);
   });
 
   it("responde 404 com código estável para versão inexistente", async () => {

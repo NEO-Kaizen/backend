@@ -2,12 +2,13 @@ import type { Knex } from "knex";
 import db from "../../database/conection.ts";
 import { recordAudit } from "../../shared/audit/auditLogger.ts";
 import {
+  getCheckViolationConstraint,
   getUniqueViolationConstraint,
+  isCheckViolation,
   isUniqueViolation,
 } from "../../shared/errors/databaseErrors.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import type { PaginatedResponse } from "../../shared/types/pagination.ts";
-import { SLA_POLICY_STATES } from "../../shared/types/sla.ts";
 import { canonicalJson } from "../../shared/utils/json.ts";
 import type {
   SlaPolicyActiveResponseDTO,
@@ -20,15 +21,57 @@ import {
   toSlaPolicyVersion,
   toSlaPolicyVersionSummary,
 } from "./sla.mappers.ts";
+import type { SlaPolicySnapshot } from "./sla.repository.ts";
 import * as repository from "./sla.repository.ts";
 import type { CreateSlaPolicyVersionInput, ListSlaPolicyVersionsQuery } from "./sla.schema.ts";
 import { toSlaPolicyVersionWrite } from "./sla.validation.ts";
 
 /** A invalidação só roda depois do commit: rollback não pode descartar cache válido. */
-async function runSlaWrite<T>(operation: (trx: Knex.Transaction) => Promise<T>): Promise<T> {
+async function runSlaWrite<T>(
+  operation: (trx: Knex.Transaction) => Promise<T>,
+  invalidateActive = false,
+): Promise<T> {
   const result = await db.transaction(operation);
-  invalidateActivePolicyCache();
+  if (invalidateActive) {
+    invalidateActivePolicyCache();
+  }
   return result;
+}
+
+function versionNotFound(): AppError {
+  return new AppError(
+    "Versão da Política de SLA não encontrada.",
+    404,
+    "sla_policy_version_not_found",
+  );
+}
+
+function requireVersionSnapshot(snapshot: SlaPolicySnapshot | null | undefined): SlaPolicySnapshot {
+  if (!snapshot) {
+    throw new AppError("Versão da Política de SLA incompleta.", 500);
+  }
+  return snapshot;
+}
+
+/** Defesa em profundidade: CHECK do banco violado vira erro de domínio, não 500. */
+function checkViolationError(error: unknown): AppError | undefined {
+  if (!isCheckViolation(error)) return undefined;
+
+  const constraint = getCheckViolationConstraint(error) ?? "";
+  if (constraint.startsWith("ck_sla_development")) {
+    return new AppError(
+      "Limites de desenvolvimento inconsistentes.",
+      400,
+      "sla_development_bounds_invalid",
+    );
+  }
+  if (constraint.startsWith("ck_sla_targets")) {
+    return new AppError("Meta ou contexto inválido.", 400, "sla_target_incomplete");
+  }
+  if (constraint.startsWith("ck_sla_alert_rules")) {
+    return new AppError("Limiar de consumo inválido.", 400, "sla_threshold_invalid");
+  }
+  return new AppError("Payload da Política de SLA inválido.", 400, "validation_error");
 }
 
 async function loadActivePolicy(): Promise<SlaPolicyActiveResponseDTO> {
@@ -54,12 +97,12 @@ export async function createVersion(
   input: CreateSlaPolicyVersionInput,
   actorId: number,
 ): Promise<SlaPolicyVersionDTO> {
-  const write = toSlaPolicyVersionWrite(input);
-
   try {
     return await runSlaWrite(async (trx) => {
       await repository.lockVersionWrites(trx);
 
+      // A matriz é validada contra as prioridades reais do catálogo, não contra ids fixos.
+      const write = toSlaPolicyVersionWrite(input, await repository.listPriorityIds(trx));
       const versionRow = await repository.insertVersion(trx, {
         versionNumber: await repository.getNextVersionNumber(trx),
         justification: write.justification,
@@ -73,11 +116,9 @@ export async function createVersion(
         String(actorId),
       );
 
-      const snapshot = await repository.loadVersionSnapshot(trx, versionRow.policy_version_id);
-      if (!snapshot) {
-        throw new AppError("Versão da Política de SLA incompleta.", 500);
-      }
-
+      const snapshot = requireVersionSnapshot(
+        await repository.loadVersionSnapshot(trx, versionRow.policy_version_id),
+      );
       const response = toSlaPolicyVersion(snapshot);
       await recordAudit(trx, {
         entityType: "sla_policy",
@@ -99,17 +140,13 @@ export async function createVersion(
         "sla_policy_version_conflict",
       );
     }
-    throw error;
+    throw checkViolationError(error) ?? error;
   }
 }
 
 export async function listVersions(
   query: ListSlaPolicyVersionsQuery,
 ): Promise<PaginatedResponse<SlaPolicyVersionSummaryDTO>> {
-  if (query.state !== undefined && !SLA_POLICY_STATES.some((state) => state === query.state)) {
-    throw new AppError("Estado de versão inválido.", 400, "validation_error");
-  }
-
   const { rows, total } = await repository.listVersionRows(query);
 
   return {
@@ -125,11 +162,7 @@ export async function getVersion(policyVersionId: number): Promise<SlaPolicyVers
   const snapshot = await repository.getVersionSnapshot(policyVersionId);
 
   if (!snapshot) {
-    throw new AppError(
-      "Versão da Política de SLA não encontrada.",
-      404,
-      "sla_policy_version_not_found",
-    );
+    throw versionNotFound();
   }
 
   return toSlaPolicyVersion(snapshot);
@@ -146,11 +179,7 @@ export async function activateVersion(
 
       const version = await repository.findVersionRow(trx, policyVersionId);
       if (!version) {
-        throw new AppError(
-          "Versão da Política de SLA não encontrada.",
-          404,
-          "sla_policy_version_not_found",
-        );
+        throw versionNotFound();
       }
       if (version.state === "active") {
         throw new AppError(
@@ -168,28 +197,31 @@ export async function activateVersion(
       }
 
       const previous = await repository.findActiveVersion(trx);
+      const previousSnapshot = previous
+        ? await repository.loadVersionSnapshot(trx, previous.policy_version_id)
+        : undefined;
       const clock = await repository.getActivationClock(trx);
       await repository.activateVersionRow(trx, policyVersionId, actorId, clock);
 
-      const snapshot = await repository.loadVersionSnapshot(trx, policyVersionId);
-      if (!snapshot) {
-        throw new AppError("Versão da Política de SLA incompleta.", 500);
-      }
-
+      const snapshot = requireVersionSnapshot(
+        await repository.loadVersionSnapshot(trx, policyVersionId),
+      );
       const response = toSlaPolicyActiveResponse(snapshot);
       await recordAudit(trx, {
         entityType: "sla_policy",
         entityId: String(policyVersionId),
         actionType: "sla_policy.activate",
         userId: actorId,
-        previousValue: previous ? canonicalJson(toSlaPolicyVersionSummary(previous)) : null,
+        previousValue: previousSnapshot
+          ? canonicalJson(toSlaPolicyVersion(previousSnapshot))
+          : null,
         newValue: canonicalJson(response),
         note: version.justification,
         changeOrigin: "user",
       });
 
       return response;
-    });
+    }, true);
   } catch (error) {
     if (
       isUniqueViolation(error) &&
@@ -201,6 +233,6 @@ export async function activateVersion(
         "sla_policy_version_already_active",
       );
     }
-    throw error;
+    throw checkViolationError(error) ?? error;
   }
 }

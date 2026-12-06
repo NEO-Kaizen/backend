@@ -2,6 +2,7 @@ import { AppError } from "../../shared/errors/AppError.ts";
 import {
   SLA_ASSIGNMENT_CONTEXTS,
   SLA_HOLIDAY_SCOPES,
+  SLA_PRIORITY_IDS,
   SLA_STAGES,
   SLA_TARGET_STAGES,
   type SlaAssignmentContext,
@@ -18,7 +19,10 @@ import type {
 } from "../DTOs/sla/SlaPolicy.dto.ts";
 import type { CreateSlaPolicyVersionInput } from "./sla.schema.ts";
 
-const PRIORITY_IDS = [1, 2, 3, 4] as const;
+const MIN_DEVELOPMENT_HOURS = 4;
+const MAX_DEVELOPMENT_HOURS = 160;
+const MIN_THRESHOLD_PERCENT = 1;
+const MAX_THRESHOLD_PERCENT = 100;
 
 /** Modelo normalizado da versão: só tipos de domínio, pronto para persistência. */
 export interface SlaPolicyVersionWrite {
@@ -58,14 +62,14 @@ function validateStages(input: CreateSlaPolicyVersionInput): SlaStagePolicyDTO[]
       reject(`Etapa de SLA desconhecida: ${stage.stageKey}.`, "sla_stage_unknown");
     }
     if (seen.has(stage.stageKey)) {
-      reject(`Etapa de SLA duplicada: ${stage.stageKey}.`, "sla_stage_unknown");
+      reject(`Etapa de SLA duplicada: ${stage.stageKey}.`, "sla_stage_duplicate");
     }
     seen.add(stage.stageKey);
   }
 
   for (const stageKey of SLA_STAGES) {
     if (!seen.has(stageKey)) {
-      reject(`Etapa de SLA ausente: ${stageKey}.`, "sla_stage_unknown");
+      reject(`Etapa de SLA ausente: ${stageKey}.`, "sla_stage_incomplete");
     }
   }
 
@@ -82,10 +86,11 @@ function enabledStageKeys(stages: readonly SlaStagePolicyDTO[]): ReadonlySet<Sla
 function validateTargets(
   input: CreateSlaPolicyVersionInput,
   enabledStages: ReadonlySet<SlaStageKey>,
+  priorityIds: readonly number[],
 ): SlaTargetDTO[] {
   const targets: SlaTargetDTO[] = input.targets.map((target) => {
     if (!isTargetStage(target.stageKey)) {
-      reject(`Etapa de SLA sem linha de meta: ${target.stageKey}.`, "sla_stage_unknown");
+      reject(`Etapa de SLA sem linha de meta: ${target.stageKey}.`, "sla_target_stage_invalid");
     }
     if (target.context !== null && !isContext(target.context)) {
       reject(`Contexto de distribuição inválido: ${target.context}.`, "sla_target_context_invalid");
@@ -99,7 +104,7 @@ function validateTargets(
         "sla_target_context_invalid",
       );
     }
-    if (!PRIORITY_IDS.some((priorityId) => priorityId === target.priorityId)) {
+    if (!priorityIds.some((priorityId) => priorityId === target.priorityId)) {
       reject(`Prioridade desconhecida: ${target.priorityId}.`, "sla_target_incomplete");
     }
 
@@ -127,7 +132,7 @@ function validateTargets(
       stageKey === "assignment" ? SLA_ASSIGNMENT_CONTEXTS : [null];
 
     for (const context of contexts) {
-      for (const priorityId of PRIORITY_IDS) {
+      for (const priorityId of priorityIds) {
         const present = targets.some(
           (target) =>
             target.stageKey === stageKey &&
@@ -145,8 +150,9 @@ function validateTargets(
   }
 
   const expectedCount =
-    [...SLA_TARGET_STAGES].filter((stageKey) => enabledStages.has(stageKey)).length * 4 +
-    (enabledStages.has("assignment") ? 4 : 0);
+    [...SLA_TARGET_STAGES].filter((stageKey) => enabledStages.has(stageKey)).length *
+      priorityIds.length +
+    (enabledStages.has("assignment") ? priorityIds.length : 0);
 
   if (targets.length !== expectedCount) {
     reject("Matriz incompleta ou com metas duplicadas.", "sla_target_incomplete");
@@ -158,7 +164,12 @@ function validateTargets(
 function validateDevelopment(input: CreateSlaPolicyVersionInput): SlaDevelopmentParamsDTO {
   const { minHours, defaultHours, maxHours } = input.development;
 
-  if (minHours > defaultHours || defaultHours > maxHours) {
+  if (
+    minHours < MIN_DEVELOPMENT_HOURS ||
+    minHours > defaultHours ||
+    defaultHours > maxHours ||
+    maxHours > MAX_DEVELOPMENT_HOURS
+  ) {
     reject("Limites de desenvolvimento inconsistentes.", "sla_development_bounds_invalid");
   }
 
@@ -197,14 +208,14 @@ function validateCalendar(input: CreateSlaPolicyVersionInput): SlaCalendarDTO {
 
   const slots = new Set(intervals.map((interval) => `${interval.weekday}:${interval.startTime}`));
   if (slots.size !== intervals.length) {
-    reject("Intervalo de expediente duplicado.", "validation_error");
+    reject("Intervalo de expediente duplicado.", "sla_calendar_interval_duplicate");
   }
 
   const holidayKeys = new Set(
     holidays.map((holiday) => `${holiday.date}:${holiday.scope}:${holiday.scopeValue ?? ""}`),
   );
   if (holidayKeys.size !== holidays.length) {
-    reject("Feriado duplicado na mesma data e escopo.", "validation_error");
+    reject("Feriado duplicado na mesma data e escopo.", "sla_holiday_duplicate");
   }
 
   return { timezone: input.calendar.timezone, intervals, holidays };
@@ -219,6 +230,12 @@ function validateConsumptionTriggers(
     if (!isStage(trigger.stageKey)) {
       reject(`Etapa de SLA desconhecida: ${trigger.stageKey}.`, "sla_stage_unknown");
     }
+    if (
+      trigger.thresholdPercent < MIN_THRESHOLD_PERCENT ||
+      trigger.thresholdPercent > MAX_THRESHOLD_PERCENT
+    ) {
+      reject("Limiar de consumo deve estar entre 1 e 100.", "sla_threshold_invalid");
+    }
     const key = `${trigger.stageKey}:${trigger.thresholdPercent}`;
     if (seen.has(key)) {
       reject("Limiar de consumo duplicado na mesma etapa.", "sla_threshold_invalid");
@@ -232,15 +249,21 @@ function validateConsumptionTriggers(
   });
 }
 
-/** Valida o payload atômico e devolve o modelo normalizado da versão. */
-export function toSlaPolicyVersionWrite(input: CreateSlaPolicyVersionInput): SlaPolicyVersionWrite {
+/**
+ * Valida o payload atômico e devolve o modelo normalizado da versão. `priorityIds`
+ * vem do catálogo no banco; o default cobre a validação pura dos testes.
+ */
+export function toSlaPolicyVersionWrite(
+  input: CreateSlaPolicyVersionInput,
+  priorityIds: readonly number[] = SLA_PRIORITY_IDS,
+): SlaPolicyVersionWrite {
   const stages = validateStages(input);
   const enabledStages = enabledStageKeys(stages);
 
   return {
     justification: input.justification,
     stages,
-    targets: validateTargets(input, enabledStages),
+    targets: validateTargets(input, enabledStages, priorityIds),
     development: validateDevelopment(input),
     calendar: validateCalendar(input),
     consumptionTriggers: validateConsumptionTriggers(input),

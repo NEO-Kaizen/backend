@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { toSlaPolicyVersionWrite } from "../../src/modules/sla/sla.validation.ts";
-import { factorySlaPolicyPayload } from "../helpers/slaPolicyFactory.ts";
+import { makeSlaPolicyPayload } from "../helpers/factories.ts";
 
 function factoryInput() {
-  return factorySlaPolicyPayload();
+  return makeSlaPolicyPayload();
 }
 
 function expectCode(error: unknown, code: string, statusCode = 400): void {
@@ -37,7 +37,21 @@ describe("validação da Versão da política", () => {
       targetMinutes: 240,
     });
     expect(() => toSlaPolicyVersionWrite(input)).toThrow(
-      expect.objectContaining({ code: "sla_stage_unknown" }),
+      expect.objectContaining({ code: "sla_target_stage_invalid" }),
+    );
+  });
+
+  it("distingue etapa duplicada e ausente de etapa desconhecida", () => {
+    const duplicated = factoryInput();
+    duplicated.stages[1] = { stageKey: "assignment", slaEnabled: true };
+    expect(() => toSlaPolicyVersionWrite(duplicated)).toThrow(
+      expect.objectContaining({ code: "sla_stage_duplicate" }),
+    );
+
+    const missing = factoryInput();
+    missing.stages = missing.stages.filter((stage) => stage.stageKey !== "triage");
+    expect(() => toSlaPolicyVersionWrite(missing)).toThrow(
+      expect.objectContaining({ code: "sla_stage_incomplete" }),
     );
   });
 
@@ -132,8 +146,43 @@ describe("validação da Versão da política", () => {
       { date: "2026-12-25", scope: "national", scopeValue: null, description: "Natal" },
     );
     expect(() => toSlaPolicyVersionWrite(input)).toThrow(
-      expect.objectContaining({ code: "validation_error" }),
+      expect.objectContaining({ code: "sla_holiday_duplicate" }),
     );
+  });
+
+  it("rejeita intervalo de expediente duplicado", () => {
+    const input = factoryInput();
+    input.calendar.intervals.push({ weekday: 1, startTime: "09:00", endTime: "12:00" });
+    expect(() => toSlaPolicyVersionWrite(input)).toThrow(
+      expect.objectContaining({ code: "sla_calendar_interval_duplicate" }),
+    );
+  });
+
+  it("rejeita limites de desenvolvimento fora de 4–160h", () => {
+    const aboveMax = factoryInput();
+    aboveMax.development = { defaultHours: 200, minHours: 4, maxHours: 200 };
+    expect(() => toSlaPolicyVersionWrite(aboveMax)).toThrow(
+      expect.objectContaining({ code: "sla_development_bounds_invalid" }),
+    );
+
+    const belowMin = factoryInput();
+    belowMin.development = { defaultHours: 40, minHours: 2, maxHours: 160 };
+    expect(() => toSlaPolicyVersionWrite(belowMin)).toThrow(
+      expect.objectContaining({ code: "sla_development_bounds_invalid" }),
+    );
+  });
+
+  it("rejeita limiar de consumo fora de 1–100 com código do contrato", () => {
+    for (const thresholdPercent of [0, 101]) {
+      const input = factoryInput();
+      input.consumptionTriggers[0] = {
+        stageKey: "assignment",
+        thresholdPercent,
+      };
+      expect(() => toSlaPolicyVersionWrite(input)).toThrow(
+        expect.objectContaining({ code: "sla_threshold_invalid" }),
+      );
+    }
   });
 
   it("rejeita escopo de feriado desconhecido", () => {

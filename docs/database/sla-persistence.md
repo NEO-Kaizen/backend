@@ -58,9 +58,10 @@ solicitação e versão será introduzido quando o motor existir.
 - Criação e ativação acontecem em uma transação com lock advisory
   (`pg_advisory_xact_lock`) para serializar a numeração e a troca da versão
   vigente. `sla_policy.create` registra o payload completo como `new_value`;
-  `sla_policy.activate` registra o snapshot da versão anterior e o da vigente,
-  ambos com `note` igual à justificativa da versão. O cache
-  `sla:active-policy` é invalidado depois do commit.
+  `sla_policy.activate` registra o snapshot completo da versão anterior e o da
+  vigente, ambos com `note` igual à justificativa da versão. A criação de um
+  rascunho não altera a vigente e não invalida cache; a ativação invalida
+  `sla:active-policy` depois do commit.
 
 ## `sla_policy_versions`
 

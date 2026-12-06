@@ -1,6 +1,7 @@
 import type { Knex } from "knex";
 import db from "../../database/conection.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
+import { SLA_TIMEZONE } from "../../shared/types/sla.ts";
 import type {
   SlaAssignmentContext,
   SlaHolidayScope,
@@ -218,6 +219,14 @@ export async function lockVersionWrites(trx: Knex.Transaction): Promise<void> {
   await trx.raw("SELECT pg_advisory_xact_lock(hashtext('sla_policy_versions'))");
 }
 
+/** Ids de prioridade vigentes no catálogo, para validar a matriz da versão. */
+export async function listPriorityIds(trx: Knex.Transaction): Promise<number[]> {
+  const rows = (await trx("priorities").select("priority_id").orderBy("priority_id")) as Array<{
+    priority_id: number;
+  }>;
+  return rows.map((row) => Number(row.priority_id));
+}
+
 export async function getNextVersionNumber(trx: Knex.Transaction): Promise<number> {
   const row = await trx("sla_policy_versions").max("version_number as value").first();
   return Number(row?.value ?? 0) + 1;
@@ -320,7 +329,8 @@ export async function getActivationClock(trx: Knex.Transaction): Promise<{
   cutoverAt: Date;
 }> {
   const result = await trx.raw(
-    "SELECT to_char(now() AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS effective_from, now() AS cutover_at",
+    "SELECT to_char(now() AT TIME ZONE ?, 'YYYY-MM-DD') AS effective_from, now() AS cutover_at",
+    [SLA_TIMEZONE],
   );
   const row = result.rows[0] as { effective_from: string; cutover_at: Date } | undefined;
   if (!row) {

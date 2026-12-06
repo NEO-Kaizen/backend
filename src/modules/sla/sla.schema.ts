@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SLA_POLICY_STATES } from "../../shared/types/sla.ts";
 
 const hourMinuteSchema = z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, "Horário inválido.");
 
@@ -58,7 +59,8 @@ export const createSlaPolicyVersionSchema = z
     consumptionTriggers: z.array(
       z.object({
         stageKey: requiredText,
-        thresholdPercent: z.number().int().min(1, "Limiar inválido.").max(100, "Limiar inválido."),
+        // A faixa 1–100 é regra de domínio (`sla_threshold_invalid`), não shape.
+        thresholdPercent: z.number().int("Limiar inválido."),
       }),
     ),
   })
@@ -77,7 +79,7 @@ export const listSlaPolicyVersionsQuerySchema = z
       .positive("Deve ser maior que zero.")
       .max(100, "Máximo de 100 itens por página.")
       .default(20),
-    state: z.string().optional(),
+    state: z.enum(SLA_POLICY_STATES).optional(),
   })
   .strict();
 

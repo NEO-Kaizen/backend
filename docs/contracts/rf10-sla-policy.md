@@ -116,19 +116,27 @@ obrigatórios; uma versão parcial não é aceita.
 
 Resposta `201` com `SlaPolicyVersion` (`state: "draft"`).
 
+Nesta fatia o bloco `calendar` é persistido com grade livre (`weekday` 1–7 e
+horários `HH:mm`); a aplicação da grade de fábrica de segunda a sexta, 09h–12h e
+13h–18h, e a gestão dedicada de calendário/feriados pertencem à #295 (RN-SLA-16).
+
 Validações e códigos estáveis:
 
-| Situação                                           | Status | `code`                           |
-| -------------------------------------------------- | ------ | -------------------------------- |
-| Body inválido ou justificativa vazia               | 400    | `validation_error`               |
-| Matriz incompleta para alguma prioridade/contexto  | 400    | `sla_target_incomplete`          |
-| Número de versão já existente (concorrência)       | 409    | `sla_policy_version_conflict`    |
-| Contexto informado em etapa que não é `assignment` | 400    | `sla_target_context_invalid`     |
-| `slaEnabled=false` com meta ativa                  | 409    | `sla_enabled_target_conflict`    |
-| Limites de desenvolvimento inconsistentes          | 400    | `sla_development_bounds_invalid` |
-| Limiar fora de 1–100 ou duplicado                  | 400    | `sla_threshold_invalid`          |
-| Etapa desconhecida                                 | 400    | `sla_stage_unknown`              |
-| Sem permissão                                      | 403    | envelope padrão                  |
+| Situação                                                    | Status | `code`                                         |
+| ----------------------------------------------------------- | ------ | ---------------------------------------------- |
+| Body inválido ou justificativa vazia                        | 400    | `validation_error`                             |
+| Matriz incompleta para alguma prioridade/contexto           | 400    | `sla_target_incomplete`                        |
+| Número de versão já existente (concorrência)                | 409    | `sla_policy_version_conflict`                  |
+| Contexto informado em etapa que não é `assignment`          | 400    | `sla_target_context_invalid`                   |
+| Linha de meta em `development`                              | 400    | `sla_target_stage_invalid`                     |
+| `slaEnabled=false` com meta ativa                           | 409    | `sla_enabled_target_conflict`                  |
+| Limites de desenvolvimento fora de 4–160h ou inconsistentes | 400    | `sla_development_bounds_invalid`               |
+| Limiar fora de 1–100 ou duplicado                           | 400    | `sla_threshold_invalid`                        |
+| Etapa desconhecida                                          | 400    | `sla_stage_unknown`                            |
+| Etapa duplicada ou ausente no catálogo fixo                 | 400    | `sla_stage_duplicate` / `sla_stage_incomplete` |
+| Intervalo de expediente duplicado                           | 400    | `sla_calendar_interval_duplicate`              |
+| Feriado duplicado na mesma data/escopo                      | 400    | `sla_holiday_duplicate`                        |
+| Sem permissão                                               | 403    | envelope padrão                                |
 
 ## `POST /sla-policy/versions/{versionId}/activate`
 

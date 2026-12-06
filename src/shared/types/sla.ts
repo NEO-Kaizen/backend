@@ -32,3 +32,13 @@ export type SlaPolicyState = (typeof SLA_POLICY_STATES)[number];
 export const SLA_HOLIDAY_SCOPES = ["national", "state", "municipal"] as const;
 
 export type SlaHolidayScope = (typeof SLA_HOLIDAY_SCOPES)[number];
+
+/** Fuso da medição e do cálculo da vigência (RN-SLA-16). */
+export const SLA_TIMEZONE = "America/Sao_Paulo";
+
+/**
+ * Ids canônicos das quatro prioridades do seed (`seeds/requester_request/003_priorities.js`).
+ * A escrita de versão consulta o catálogo no banco; este valor é o default para
+ * validação pura (testes unitários) e para a migration de fábrica.
+ */
+export const SLA_PRIORITY_IDS = [1, 2, 3, 4] as const;

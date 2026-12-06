@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { permissionActorFromRequest } from "../../shared/access/requestAccess.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { formatZodIssues } from "../../shared/validation/zodErrors.ts";
 import * as service from "./sla.service.ts";
@@ -8,16 +9,9 @@ import {
   slaVersionIdParamSchema,
 } from "./sla.schema.ts";
 
-/** Id do ator autenticado; o gate de chave já validou a sessão. */
+/** Ator autenticado: o gate de chave já carregou sessão e Permissões efetivas. */
 function actorIdFromRequest(req: Request): number {
-  if (!req.user) {
-    throw new AppError("Token inválido ou expirado", 401);
-  }
-  const actorId = Number(req.user.id);
-  if (!Number.isInteger(actorId)) {
-    throw new AppError("Token inválido ou expirado", 401);
-  }
-  return actorId;
+  return permissionActorFromRequest(req).id;
 }
 
 function parseVersionId(req: Request): number {

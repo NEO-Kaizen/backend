@@ -10,7 +10,7 @@ import {
   restoreAuditWrites,
   testDb,
 } from "../helpers/testDb.ts";
-import { factorySlaPolicyPayload } from "../helpers/slaPolicyFactory.ts";
+import { makeSlaPolicyPayload } from "../helpers/factories.ts";
 
 vi.mock("../../src/database/conection.ts", async () => {
   const { testDb } = await import("../helpers/testDb.ts");
@@ -29,7 +29,7 @@ async function loginAs(profileName: string, email: string) {
 }
 
 async function createPayload() {
-  return factorySlaPolicyPayload();
+  return makeSlaPolicyPayload();
 }
 
 function versionCount(): Promise<number> {
@@ -149,6 +149,18 @@ describe("POST /sla-policy/versions", () => {
     const stageResponse = await client.post("/sla-policy/versions", unknownStage);
     expect(stageResponse.status).toBe(400);
     expect(stageResponse.body).toMatchObject({ code: "sla_stage_unknown" });
+
+    const aboveMax = await createPayload();
+    aboveMax.development = { defaultHours: 200, minHours: 4, maxHours: 200 };
+    const maxResponse = await client.post("/sla-policy/versions", aboveMax);
+    expect(maxResponse.status).toBe(400);
+    expect(maxResponse.body).toMatchObject({ code: "sla_development_bounds_invalid" });
+
+    const badThreshold = await createPayload();
+    badThreshold.consumptionTriggers[0] = { stageKey: "assignment", thresholdPercent: 101 };
+    const thresholdResponse = await client.post("/sla-policy/versions", badThreshold);
+    expect(thresholdResponse.status).toBe(400);
+    expect(thresholdResponse.body).toMatchObject({ code: "sla_threshold_invalid" });
 
     const badShape = await client.post("/sla-policy/versions", { justification: "" });
     expect(badShape.status).toBe(400);
