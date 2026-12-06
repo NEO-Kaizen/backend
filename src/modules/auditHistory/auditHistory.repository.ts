@@ -15,6 +15,7 @@ interface AuditSummaryRow {
   actor_name: string | null;
   actor_profile_id: number | null;
   actor_profile_name: string | null;
+  change_origin: string | null;
   occurred_at: Date;
 }
 
@@ -124,6 +125,7 @@ export async function listAuditHistory(
       "u.full_name as actor_name",
       "a.actor_profile_id",
       "a.actor_profile_name",
+      "a.change_origin",
       "a.occurred_at",
     )
     .orderBy("a.occurred_at", "desc");

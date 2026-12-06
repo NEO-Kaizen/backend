@@ -8,6 +8,7 @@ import {
 import { AppError } from "../../shared/errors/AppError.ts";
 import { z } from "zod";
 import type {
+  AuditActor,
   AuditHistoryQuery,
   AuditHistorySummary,
   AuditHistoryDetail,
@@ -39,6 +40,15 @@ function entityTypeLabel(entityType: string): string {
   return isAuditEntityName(entityType) ? auditCatalog[entityType].label : entityType;
 }
 
+/**
+ * Ator do evento: usuário autenticado, Solicitante anônimo (`requester`) ou
+ * sistema. O anônimo é identificado pela origem `requester` sem `user_id`.
+ */
+function auditActorKind(userId: number | null, changeOrigin: string | null): AuditActor["kind"] {
+  if (userId !== null) return "user";
+  return changeOrigin === "requester" ? "requester" : "system";
+}
+
 /** Recorte da Custódia `audit:read` para as consultas administrativas. */
 function auditScopeFor(actor: PermissionActor): AuditAccessScope {
   const custody = custodyFor(actor, "audit:read");
@@ -67,7 +77,7 @@ export async function listAuditHistoryLogs(
     entity_type_label: entityTypeLabel(row.entity_type),
     action_type: row.action_type,
     actor: {
-      kind: row.user_id === null ? "system" : "user",
+      kind: auditActorKind(row.user_id === null ? null : Number(row.user_id), row.change_origin),
       userId: row.user_id,
       displayName: row.actor_name,
       profile: toActorProfileSnapshot(row.actor_profile_id, row.actor_profile_name),
@@ -104,7 +114,7 @@ function toDetail(
     entity_id: row.entity_id,
     action_type: row.action_type,
     actor: {
-      kind: userId === null ? "system" : "user",
+      kind: auditActorKind(userId, row.change_origin),
       userId,
       displayName: row.actor_name,
       profile: toActorProfileSnapshot(row.actor_profile_id, row.actor_profile_name),

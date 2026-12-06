@@ -33,6 +33,9 @@ no mesmo PR.
 
 ## Origens
 
+- Na listagem/detalhe, `actor.kind` é `user` quando há `user_id`,
+  `requester` para a ação anônima do Solicitante (sem conta, origem
+  `requester`) e `system` nas ações sem ator humano.
 - `self` — ação do próprio usuário no autoatendimento.
 - `admin` — ação de Administrador.
 - `system` — ação automática (RN-010, transição de pendência, liberação de
