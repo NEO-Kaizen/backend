@@ -622,7 +622,7 @@ ausência da Conversa é uma inconsistência, não um estado válido.
 | -------------------- | ----------- | ----------- | ---------------------------------------------------------------- | -------------------- |
 | `message_id`         | BIGSERIAL   | Sim         | PK                                                               | Identificador        |
 | `conversation_id`    | BIGINT      | Sim         | FK `request_conversations` (CASCADE)                             | Conversa             |
-| `author_user_id`     | INTEGER     | Sim         | FK `users` (RESTRICT)                                            | Autor da Mensagem    |
+| `author_user_id`     | INTEGER     | Não         | FK `users` (RESTRICT); nulo no autor anônimo                     | Autor da Mensagem    |
 | `author_kind`        | ENUM        | Sim         | `responsible`/`requester`/`system`                               | Lado do autor        |
 | `content`            | TEXT        | Sim         | CHECK 0..2000 (após `btrim`)                                     | Texto simples        |
 | `created_at`         | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`                                      | Criação              |
@@ -636,6 +636,12 @@ ausência da Conversa é uma inconsistência, não um estado válido.
   `author_user_id` é o ator e `created_at` é o momento. O marcador entra na
   timeline paginada e não emite `conversation_message.create`; o evento do gate
   fica em `conversation.unlock`/`conversation.lock`.
+- O autor anônimo (Solicitante sem conta, #253) tem `author_user_id` nulo e
+  `author_kind = 'requester'`; o CHECK
+  `ck_conversation_messages_anonymous_author` exige o vínculo para os demais
+  lados. A projeção resolve o nome pelo snapshot do Solicitante e devolve
+  `author.id = anonymous`. O rollback dessa migration é fail-closed com
+  Mensagens anônimas (ADR 0008).
 - `idx_conversation_messages_history` (`conversation_id`, `message_id`) atende a
   paginação por cursor. Não há índice dedicado a `deleted_at`: o tombstone é
   lido na mesma página por `message_id` e filtrado na projeção.

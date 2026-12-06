@@ -28,13 +28,24 @@ conversationsRoutes.get(
   downloadConversationAttachment,
 );
 
-conversationsRoutes.use(authMiddleware);
-
+// Leitura e resposta aceitam a porta pública do acompanhamento (protocolo +
+// nome + e-mail) ou a sessão interna. Com sessão, o gate de chave continua
+// valendo; sem sessão, a identidade é provada no service.
 conversationsRoutes.get(
   "/",
-  requireAnyPermission(["conversation:read", "request:track"]),
+  requesterDualAuth,
+  requirePermissionIfSession(["conversation:read", "request:track"]),
   getConversation,
 );
+conversationsRoutes.post(
+  "/messages",
+  requesterDualAuth,
+  requirePermissionIfSession(["conversation:write", "conversation:reply"]),
+  uploadConversationFiles,
+  createConversationMessage,
+);
+
+conversationsRoutes.use(authMiddleware);
 conversationsRoutes.put(
   "/read",
   requireAnyPermission(["conversation:read", "request:track"]),
@@ -44,12 +55,6 @@ conversationsRoutes.patch(
   "/response",
   requirePermission("conversation:write"),
   updateConversationResponse,
-);
-conversationsRoutes.post(
-  "/messages",
-  requireAnyPermission(["conversation:write", "conversation:reply"]),
-  uploadConversationFiles,
-  createConversationMessage,
 );
 conversationsRoutes.patch(
   "/messages/:messageId",

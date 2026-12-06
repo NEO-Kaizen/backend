@@ -1,4 +1,5 @@
 import type { Knex } from "knex";
+import { ANONYMOUS_AUTHOR_ID } from "../access/publicIdentity.ts";
 import { emitNotification, type CommittedNotification } from "./emitNotification.ts";
 import type {
   NotificationEvent,
@@ -8,7 +9,8 @@ import type {
 
 /** Identidade mínima do ator da Conversa exposta no Payload ponteiro. */
 export interface ConversationNotificationActor {
-  readonly id: number;
+  /** Nulo no envio do Solicitante anônimo, sem conta. */
+  readonly id: number | null;
   readonly name: string;
   readonly kind: "requester" | "responsible";
 }
@@ -38,8 +40,18 @@ interface ConversationPayloadActor {
   kind: "requester" | "responsible";
 }
 
+type MessageEventBase = Omit<NotificationEventBase, "actorUserId"> & {
+  actorUserId: number | null;
+};
+
 type EventBuilder = (
   base: NotificationEventBase,
+  requestPointer: RequestPointer,
+  actor: ConversationPayloadActor,
+) => NotificationEvent;
+
+type MessageEventBuilder = (
+  base: MessageEventBase,
   requestPointer: RequestPointer,
   actor: ConversationPayloadActor,
 ) => NotificationEvent;
@@ -63,7 +75,7 @@ const MESSAGE_EVENT_BUILDERS = {
       actor,
     },
   }),
-} satisfies Record<ConversationMessageNotificationInput["eventType"], EventBuilder>;
+} satisfies Record<ConversationMessageNotificationInput["eventType"], MessageEventBuilder>;
 
 const RESPONSE_EVENT_BUILDERS = {
   unlock: (base, requestPointer, actor) => ({
@@ -80,7 +92,7 @@ const RESPONSE_EVENT_BUILDERS = {
 
 function actorPayload(actor: ConversationNotificationActor): ConversationPayloadActor {
   return {
-    id: String(actor.id),
+    id: actor.id === null ? ANONYMOUS_AUTHOR_ID : String(actor.id),
     name: actor.name,
     kind: actor.kind,
   };
@@ -90,27 +102,41 @@ function recipientsOf(input: ConversationNotificationBase): number[] {
   return [...new Set(input.recipientUserIds)];
 }
 
-function eventBase(input: ConversationNotificationBase, eventKey: string): NotificationEventBase {
+function baseFields(
+  input: ConversationNotificationBase,
+  eventKey: string,
+): Omit<NotificationEventBase, "actorUserId"> {
   return {
     eventKey,
     requestId: input.requestId,
-    actorUserId: input.actor.id,
     recipientUserIds: recipientsOf(input),
   };
+}
+
+function eventBase(input: ConversationNotificationBase, eventKey: string): NotificationEventBase {
+  if (input.actor.id === null) {
+    throw new Error("Notificação de resposta exige ator autenticado.");
+  }
+
+  return { ...baseFields(input, eventKey), actorUserId: input.actor.id };
+}
+
+function messageEventBase(input: ConversationNotificationBase, eventKey: string): MessageEventBase {
+  return { ...baseFields(input, eventKey), actorUserId: input.actor.id };
 }
 
 /**
  * Emite o Evento de Mensagem da Conversa na mesma transação da criação.
  *
  * O Payload é um ponteiro (protocolo, título, tipo e autor) e nunca contém o
- * texto da Mensagem. O emissor remove o ator; lista vazia (por exemplo,
- * Solicitante anônimo) não grava Notificação in-app.
+ * texto da Mensagem. O emissor remove o ator; lista de destinatários vazia não
+ * grava Notificação in-app.
  */
 export async function emitConversationMessageNotification(
   trx: Knex.Transaction,
   input: ConversationMessageNotificationInput,
 ): Promise<CommittedNotification[]> {
-  const base = eventBase(input, `conversation_message.create:${input.auditId}`);
+  const base = messageEventBase(input, `conversation_message.create:${input.auditId}`);
   if (base.recipientUserIds.length === 0) return [];
 
   return emitNotification(

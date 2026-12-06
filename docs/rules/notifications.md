@@ -78,7 +78,8 @@ ponteiro; nunca carrega o texto da Mensagem.
 - Emitidos na mesma transação da Mensagem ou da liberação/bloqueio.
 - O ator nunca recebe a própria ação.
 - O solicitante anônimo não recebe Notificação in-app; vê ao abrir. E-mail é
-  RF31.
+  RF31. A Mensagem anônima notifica o Responsável com `actor.id: anonymous` e o
+  nome do snapshot; o texto nunca entra no Payload.
 - A Mensagem do Responsável notifica mesmo com a resposta bloqueada; a
   Notificação não promete resposta.
 - Sem Responsável, a Mensagem do Solicitante cai nos Administradores ativos. O

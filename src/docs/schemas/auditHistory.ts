@@ -8,7 +8,14 @@ export const AuditActor = {
   type: "object",
   required: ["kind", "userId", "displayName", "profile"],
   properties: {
-    kind: { type: "string", enum: ["system", "user"], example: "user" },
+    kind: {
+      type: "string",
+      enum: ["system", "user", "requester"],
+      description:
+        "`requester` identifica a ação anônima (sem conta) do Solicitante; " +
+        "`system` identifica ações sem ator humano.",
+      example: "user",
+    },
     userId: { type: "integer", nullable: true, example: 101 },
     displayName: { type: "string", nullable: true, example: "Maria Silva" },
     profile: {
