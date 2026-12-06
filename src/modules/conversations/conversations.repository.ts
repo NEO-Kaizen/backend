@@ -197,7 +197,7 @@ export async function findNewestConversationMessageId(
   const row = await source("conversation_messages")
     .where({ conversation_id: conversationId })
     .orderBy("message_id", "desc")
-    .first("message_id");
+    .first<{ message_id: string | number }>("message_id");
 
   return row?.message_id === undefined ? null : String(row.message_id);
 }
