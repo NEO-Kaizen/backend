@@ -37,7 +37,7 @@ A custódia não vai no token e não envelhece com ele. As fontes do vínculo co
 
 A Conversa usa o Responsável da fase ativa: triagem durante a triagem; mapeamento durante o mapeamento. O Responsável do mapeamento corrente conta durante o mapeamento.
 
-**Ações comuns** (`request:read`, `request:write`, `request:status_change`, `internal_note:*`, `audit:read`, `queue:*`) e a **leitura de cada etapa** (`triage:read`, `mapping:read`) valem para o Responsável da triagem **ou** do mapeamento corrente. A etapa do Status não depende de quem age: o alvo precisa ser ativo e ter `triageMode` ou `mappingMode` `free`; restrito ou fora do modo exige `request:status_override` global.
+**Ações comuns** (`request:read`, `request:write`, `request:status_change`, `request:sla_pause`, `internal_note:*`, `audit:read`, `queue:*`) e a **leitura de cada etapa** (`triage:read`, `mapping:read`) valem para o Responsável da triagem **ou** do mapeamento corrente. A etapa do Status não depende de quem age: o alvo precisa ser ativo e ter `triageMode` ou `mappingMode` `free`; restrito ou fora do modo exige `request:status_override` global.
 
 `triage:write` é exclusivo da triagem e `mapping:write` é exclusivo do mapeamento: a triagem não edita nem designa o mapeamento, e o mapeamento não registra triagem. A leitura de ambas as etapas é simétrica.
 
@@ -116,13 +116,14 @@ As dependências abaixo são validadas no servidor. Uma composição que viole q
 | `request:assign`          | `assignee_directory:read` | quem escolhe o Responsável precisa ler o diretório de quem pode ser escolhido          |
 | `request:write`           | `request:read`            | editar o conteúdo interno sem poder ler a solicitação não é uma capability válida      |
 | `request:status_override` | `request:status_change`   | o override libera o alvo protegido; a decisão sobre qual solicitação continua na outra |
+| `request:sla_pause`       | `request:read`            | pausar o SLA de uma linha exige lê-la antes                                            |
 | `pending_item:respond`    | `request:track`           | a pendência vive dentro de uma solicitação; responder sem acompanhar é agir às cegas   |
 | `conversation:reply`      | `request:track`           | a Conversa vive dentro de uma solicitação; responder sem acompanhar é agir às cegas    |
 | `user:manage`             | `profile:read`            | gerir contas exige ler os perfis que podem ser atribuídos                              |
 
 `request:track` sozinho é um Solicitante somente-leitura, que vê a própria solicitação mas não responde pendências nem Conversa. A chave `request:write` também precisa de `request:read`; suas Custódias podem ter alcances diferentes, e a resposta da mutação não revela conteúdo fora da Custódia de leitura.
 
-## 2. Os doze verbos
+## 2. Os treze verbos
 
 Toda chave termina em um destes verbos. O verbo é parte do contrato: `export` não é `read`, `track` não é `read`, e `status_override` não é `status_change`.
 
@@ -138,10 +139,11 @@ Toda chave termina em um destes verbos. O verbo é parte do contrato: `export` n
 | `export`          | extrair a fila em arquivo                                       | `queue:export`                             |
 | `review`          | validar um lote de pendências                                   | `pending_item:review`                      |
 | `respond`         | responder às pendências da própria solicitação                  | `pending_item:respond`                     |
+| `sla_pause`       | pausar e retomar o SLA da solicitação                           | `request:sla_pause`                        |
 | `reply`           | responder na Conversa da própria solicitação                    | `conversation:reply`                       |
 | `manage`          | criar, editar, ativar ou desativar uma entidade ou configuração | `user:manage`, `profile:manage`            |
 
-## 3. Catálogo das 40 chaves
+## 3. Catálogo das 41 chaves
 
 A coluna **Custódia** diz se a chave depende da linha. A coluna **O que permite** descreve a capability, não o perfil: quem recebe a chave é decisão da matriz da § 4.
 
@@ -156,6 +158,7 @@ A coluna **Custódia** diz se a chave depende da linha. A coluna **O que permite
 | `request:assign`          | request | assign          | `custodial` | Atribuir e reatribuir o Responsável                                                                                                                                               |
 | `request:status_change`   | request | status_change   | `custodial` | Mudar o status para um alvo permitido pelo fluxo                                                                                                                                  |
 | `request:status_override` | request | status_override | `global`    | Mudar o status para alvo restrito ou fora do modo da etapa; também libera a Triagem em Status restrito quando há `triage:write` + Custódia, sem tornar o alvo da Triagem elegível |
+| `request:sla_pause`       | request | sla_pause       | `custodial` | Pausar e retomar o SLA da solicitação; exige também `request:read`                                                                                                                |
 
 ### 3.2 Fila e relatórios
 
@@ -225,7 +228,7 @@ A coluna **Custódia** diz se a chave depende da linha. A coluna **O que permite
 | `conversation:write` | conversation | write | `custodial` | Enviar, liberar/bloquear a resposta e moderar Mensagens; custódia do Responsável da fase ativa                |
 | `conversation:reply` | conversation | reply | `custodial` | Responder na própria Conversa quando a resposta está liberada; custódia fixa em `own` e exige `request:track` |
 
-**Totais:** 40 chaves em doze verbos. **22 `custodial`** e **18 `global`**. As chaves `form:read` e `form:manage` existiram até a Rodada 01 e foram removidas por não terem rota nem consumidor.
+**Totais:** 41 chaves em treze verbos. **23 `custodial`** e **18 `global`**. As chaves `form:read` e `form:manage` existiram até a Rodada 01 e foram removidas por não terem rota nem consumidor.
 
 Detalhes que costumam gerar bug:
 
@@ -237,7 +240,7 @@ Detalhes que costumam gerar bug:
 - `assignee_directory:read` não é `user:read`: é o diretório de quem pode receber solicitações — extensão de profissional, flag, predicado e conta ativa —, não a lista de usuários.
 - `queue:read` e `queue:export` são a própria Fila do ator: `assigned` inclui o Responsável da solicitação ou do Mapeamento corrente; `all` dispensa o filtro.
 - `audit:read` tem uma porta por domínio: `request:read` lê a solicitação; `triage:read`, `mapping:read`, `pending_item:read`, `internal_note:read` e `audit:read` leem as suas; `audit:read` também lê a Auditoria da Conversa, com o Conteúdo original e os anexos.
-- A Auditoria da Conversa usa `audit:read`; não existe chave `conversation:audit`, e os totais continuam 40 chaves em doze verbos.
+- A Auditoria da Conversa usa `audit:read`; não existe chave `conversation:audit`, e os totais continuam 41 chaves em treze verbos.
 - `theme` cobre tema e assets. `portal_setting` cobre modo de acesso e identidade (nome da plataforma e máscara do protocolo).
 - `conversation:read` lê e baixa anexos, mas não envia; `conversation:write` inclui envio, liberação/bloqueio e moderação. Edição/exclusão do autor é regra da Mensagem, não uma chave.
 - `conversation:reply` é a porta do Solicitante; a liberação da resposta é um gate separado da chave. Ter a chave não permite enviar enquanto a resposta está bloqueada.
@@ -315,16 +318,17 @@ Legenda: `—` = o perfil não tem a chave; `global` = chave global; `own` = pos
 | 38  | `conversation:read`            | —           | assigned | all          | all           | all        |
 | 39  | `conversation:write`           | —           | assigned | —            | all           | all        |
 | 40  | `conversation:reply`           | own         | own      | own          | own           | own        |
+| 41  | `request:sla_pause`            | —           | assigned | —            | all           | all        |
 
 **Contagem por perfil**
 
 | Perfil        | Chaves | `custodial` | `global` |
 | ------------- | ------ | ----------- | -------- |
 | Solicitante   | 4      | 3           | 1        |
-| Analista      | 21     | 19          | 2        |
+| Analista      | 22     | 20          | 2        |
 | Visualizador  | 16     | 13          | 3        |
-| Administrador | 40     | 22          | 18       |
-| Admin Root    | 40     | 22          | 18       |
+| Administrador | 41     | 23          | 18       |
+| Admin Root    | 41     | 23          | 18       |
 
 Todo perfil base recebe `request:track`, `pending_item:respond` e `conversation:reply` em `own`: qualquer usuário autenticado é também um Solicitante. `own` é posse; `assigned` é custódia; autoria nunca vira custódia interna.
 
