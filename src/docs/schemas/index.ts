@@ -193,6 +193,16 @@ import {
   ProfileDuplicateRequest,
 } from "./profile.ts";
 
+import {
+  SlaPauseActor,
+  SlaPauseStatusSnapshot,
+  SlaCurrentPause,
+  SlaPauseHistoryEntry,
+  SlaPauseStateResponse,
+  PauseSlaPayload,
+  ResumeSlaPayload,
+} from "./sla.ts";
+
 export const schemas = {
   ErrorResponse,
   ValidationErrorResponse,
@@ -367,6 +377,15 @@ export const schemas = {
   ProfileStatusResponse,
   ProfileDuplicateRequest,
   RequestMutationAcknowledgement,
+
+  // SLA
+  SlaPauseActor,
+  SlaPauseStatusSnapshot,
+  SlaCurrentPause,
+  SlaPauseHistoryEntry,
+  SlaPauseStateResponse,
+  PauseSlaPayload,
+  ResumeSlaPayload,
 
   // Notifications
   NotificationStatusChangedPayload,
