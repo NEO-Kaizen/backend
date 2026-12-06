@@ -35,7 +35,7 @@ it("SlaPolicyActiveResponse exige a versão e todos os blocos", () => {
     "targets",
     "development",
     "calendar",
-    "alertRules",
+    "consumptionTriggers",
   ]) {
     assert.ok(required.includes(field), `campo obrigatório ausente: ${field}`);
   }
@@ -55,7 +55,7 @@ it("os enums de etapa distinguem matriz, desenvolvimento e gatilhos", () => {
     "mapping",
     "homologation",
   ]);
-  assert.deepEqual(schemas.SlaAlertRule.properties.stageKey.enum, [
+  assert.deepEqual(schemas.SlaConsumptionTrigger.properties.stageKey.enum, [
     "assignment",
     "triage",
     "mapping",
@@ -65,5 +65,6 @@ it("os enums de etapa distinguem matriz, desenvolvimento e gatilhos", () => {
   assert.deepEqual(schemas.SlaTarget.properties.context.enum, [
     "assignment_triage",
     "assignment_mapping",
+    null,
   ]);
 });

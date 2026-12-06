@@ -105,7 +105,7 @@ import {
   SlaCalendarInterval,
   SlaHoliday,
   SlaCalendar,
-  SlaAlertRule,
+  SlaConsumptionTrigger,
   SlaPolicyActiveResponse,
 } from "./slaPolicy.ts";
 
@@ -415,6 +415,6 @@ export const schemas = {
   SlaCalendarInterval,
   SlaHoliday,
   SlaCalendar,
-  SlaAlertRule,
+  SlaConsumptionTrigger,
   SlaPolicyActiveResponse,
 } as const;

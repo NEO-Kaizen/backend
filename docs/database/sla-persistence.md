@@ -50,6 +50,11 @@ solicitação e versão será introduzido quando o motor existir.
   controlado do trigger append-only, para que o rollback do CHECK de
   `entity_type` funcione. A primeira escrita administrativa auditada pertence à
   #294.
+- A leitura da versão vigente é uma **única operação lógica**: uma transação de
+  leitura com consultas sequenciais na mesma connection, garantindo um snapshot
+  consistente entre a versão e os filhos. Não é uma única query SQL consolidada;
+  o cache em processo evita repetir a composição a cada requisição. A ausência
+  de versão ativa não entra no cache.
 
 ## `sla_policy_versions`
 

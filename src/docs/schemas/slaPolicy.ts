@@ -1,10 +1,12 @@
+import { SLA_STAGES, SLA_TARGET_STAGES } from "../../shared/types/sla.ts";
+
 export const SlaStagePolicy = {
   type: "object",
   required: ["stageKey", "slaEnabled"],
   properties: {
     stageKey: {
       type: "string",
-      enum: ["assignment", "triage", "mapping", "development", "homologation"],
+      enum: SLA_STAGES,
       description: "Etapa de SLA do catálogo fixo.",
       example: "assignment",
     },
@@ -23,14 +25,14 @@ export const SlaTarget = {
   properties: {
     stageKey: {
       type: "string",
-      enum: ["assignment", "triage", "mapping", "homologation"],
+      enum: SLA_TARGET_STAGES,
       description: "Desenvolvimento não tem linha de meta: o prazo é manual por solicitação.",
       example: "triage",
     },
     context: {
       type: "string",
       nullable: true,
-      enum: ["assignment_triage", "assignment_mapping"],
+      enum: ["assignment_triage", "assignment_mapping", null],
       description:
         "Preenchido somente em `assignment`, distinguindo o destino da distribuição; `null` nas demais etapas.",
       example: null,
@@ -107,13 +109,13 @@ export const SlaCalendar = {
   },
 };
 
-export const SlaAlertRule = {
+export const SlaConsumptionTrigger = {
   type: "object",
   required: ["stageKey", "thresholdPercent"],
   properties: {
     stageKey: {
       type: "string",
-      enum: ["assignment", "triage", "mapping", "development", "homologation"],
+      enum: SLA_STAGES,
       example: "triage",
     },
     thresholdPercent: {
@@ -142,7 +144,7 @@ export const SlaPolicyActiveResponse = {
     "targets",
     "development",
     "calendar",
-    "alertRules",
+    "consumptionTriggers",
   ],
   properties: {
     versionId: { type: "integer", example: 1 },
@@ -159,6 +161,9 @@ export const SlaPolicyActiveResponse = {
     targets: { type: "array", items: { $ref: "#/components/schemas/SlaTarget" } },
     development: { $ref: "#/components/schemas/SlaDevelopmentParams" },
     calendar: { $ref: "#/components/schemas/SlaCalendar" },
-    alertRules: { type: "array", items: { $ref: "#/components/schemas/SlaAlertRule" } },
+    consumptionTriggers: {
+      type: "array",
+      items: { $ref: "#/components/schemas/SlaConsumptionTrigger" },
+    },
   },
 };

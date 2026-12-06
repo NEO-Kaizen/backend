@@ -86,7 +86,7 @@ describe("GET /sla-policy", () => {
         intervals: Array<{ weekday: number; startTime: string; endTime: string }>;
         holidays: unknown[];
       };
-      alertRules: Array<{ stageKey: string; thresholdPercent: number }>;
+      consumptionTriggers: Array<{ stageKey: string; thresholdPercent: number }>;
     };
 
     expect(body.stages).toHaveLength(5);
@@ -121,7 +121,7 @@ describe("GET /sla-policy", () => {
       endTime: "12:00",
     });
 
-    expect(body.alertRules).toHaveLength(15);
+    expect(body.consumptionTriggers).toHaveLength(15);
   });
 
   it("permite a leitura ao Visualizador", async () => {

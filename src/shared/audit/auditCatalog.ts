@@ -80,6 +80,8 @@ export const auditCatalog = {
     label: "Feriados de SLA",
     actions: ["create", "remove"],
   },
+  // Chave de auditoria mantida como `sla_alert_rule` pela issue #293 e pela
+  // tabela `sla_alert_rules`; o termo de domínio público é Gatilho de consumo.
   sla_alert_rule: {
     label: "Gatilhos de consumo",
     actions: ["update"],

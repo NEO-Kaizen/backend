@@ -124,15 +124,15 @@ export function toSlaPolicyActiveResponse(snapshot: SlaPolicySnapshot): SlaPolic
           description: holiday.description,
         })),
     },
-    alertRules: [...snapshot.alertRules]
+    consumptionTriggers: [...snapshot.consumptionTriggers]
       .sort(
         (left, right) =>
           stageRank(left.stage_key) - stageRank(right.stage_key) ||
           left.threshold_percent - right.threshold_percent,
       )
-      .map((rule) => ({
-        stageKey: rule.stage_key,
-        thresholdPercent: rule.threshold_percent,
+      .map((trigger) => ({
+        stageKey: trigger.stage_key,
+        thresholdPercent: trigger.threshold_percent,
       })),
   };
 }

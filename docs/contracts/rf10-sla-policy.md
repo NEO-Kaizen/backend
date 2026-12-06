@@ -106,7 +106,7 @@ obrigatórios; uma versão parcial não é aceita.
     ],
     "holidays": []
   },
-  "alertRules": [
+  "consumptionTriggers": [
     { "stageKey": "triage", "thresholdPercent": 70 },
     { "stageKey": "triage", "thresholdPercent": 90 },
     { "stageKey": "triage", "thresholdPercent": 100 }
@@ -147,7 +147,7 @@ Resposta `200` com `SlaPolicyVersion` (`state: "active"`). Erros:
 
 **`SlaPolicyVersion`**: `versionId`, `versionNumber`, `state`, `justification`,
 `createdBy`, `createdAt`, `activatedBy?`, `activatedAt?`, `effectiveFrom?`,
-`cutoverAt?`, `stages`, `targets`, `development`, `calendar`, `alertRules`.
+`cutoverAt?`, `stages`, `targets`, `development`, `calendar`, `consumptionTriggers`.
 
 **`SlaStagePolicy`**: `stageKey` (enum das cinco etapas), `slaEnabled`.
 
@@ -160,7 +160,7 @@ Resposta `200` com `SlaPolicyVersion` (`state: "active"`). Erros:
 **`SlaCalendar`**: `timezone`, `intervals` (`weekday` 1–7, `startTime`,
 `endTime`), `holidays` (`date`, `scope`, `scopeValue?`, `description`).
 
-**`SlaAlertRule`**: `stageKey`, `thresholdPercent` (1–100).
+**`SlaConsumptionTrigger`**: `stageKey`, `thresholdPercent` (1–100).
 
 **`SlaPolicyActiveResponse`**: `SlaPolicyVersion` com `state = "active"` e
 `effectiveFrom`, `cutoverAt` obrigatórios.

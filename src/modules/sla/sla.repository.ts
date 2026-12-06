@@ -56,7 +56,7 @@ export interface SlaHolidayRow {
   readonly description: string;
 }
 
-export interface SlaAlertRuleRow {
+export interface SlaConsumptionTriggerRow {
   readonly stage_key: SlaStageKey;
   readonly threshold_percent: number;
 }
@@ -69,7 +69,7 @@ export interface SlaPolicySnapshot {
   readonly calendar: SlaCalendarRow;
   readonly intervals: SlaCalendarIntervalRow[];
   readonly holidays: SlaHolidayRow[];
-  readonly alertRules: SlaAlertRuleRow[];
+  readonly consumptionTriggers: SlaConsumptionTriggerRow[];
 }
 
 async function findActiveVersion(trx: Knex.Transaction): Promise<SlaVersionRow | undefined> {
@@ -126,15 +126,17 @@ async function loadVersionBlocks(
       "description",
     )) as SlaHolidayRow[];
 
-  const alertRules = (await trx("sla_alert_rules")
+  // A tabela física continua `sla_alert_rules`; o termo de domínio público é
+  // Gatilho de consumo (`consumptionTriggers`).
+  const consumptionTriggers = (await trx("sla_alert_rules")
     .where({ policy_version_id: policyVersionId })
-    .select("stage_key", "threshold_percent")) as SlaAlertRuleRow[];
+    .select("stage_key", "threshold_percent")) as SlaConsumptionTriggerRow[];
 
   if (!development || !calendar) {
     throw new AppError("Versão da Política de SLA incompleta.", 500);
   }
 
-  return { stages, targets, development, calendar, intervals, holidays, alertRules };
+  return { stages, targets, development, calendar, intervals, holidays, consumptionTriggers };
 }
 
 /**

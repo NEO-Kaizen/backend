@@ -1559,7 +1559,7 @@
           },
           "scheduledFor": { "type": "string", "format": "date-time", "nullable": true },
           "durationMinutes": { "type": "integer", "minimum": 15, "maximum": 480, "nullable": true },
-          "modality": { "type": "string", "enum": ["REMOTE", "IN_PERSON"], "nullable": true },
+          "modality": { "type": "string", "enum": ["REMOTE", "IN_PERSON", null], "nullable": true },
           "meetingLink": { "type": "string", "nullable": true },
           "location": { "type": "string", "nullable": true },
           "participants": {
@@ -1592,7 +1592,7 @@
           },
           "scheduledFor": { "type": "string", "format": "date-time", "nullable": true },
           "durationMinutes": { "type": "integer", "minimum": 15, "maximum": 480, "nullable": true },
-          "modality": { "type": "string", "enum": ["REMOTE", "IN_PERSON"], "nullable": true },
+          "modality": { "type": "string", "enum": ["REMOTE", "IN_PERSON", null], "nullable": true },
           "meetingLink": { "type": "string", "nullable": true },
           "location": { "type": "string", "nullable": true },
           "participants": {
@@ -3633,7 +3633,7 @@
           "context": {
             "type": "string",
             "nullable": true,
-            "enum": ["assignment_triage", "assignment_mapping"],
+            "enum": ["assignment_triage", "assignment_mapping", null],
             "description": "Preenchido somente em `assignment`, distinguindo o destino da distribuição; `null` nas demais etapas.",
             "example": null
           },
@@ -3707,7 +3707,7 @@
           "holidays": { "type": "array", "items": { "$ref": "#/components/schemas/SlaHoliday" } }
         }
       },
-      "SlaAlertRule": {
+      "SlaConsumptionTrigger": {
         "type": "object",
         "required": ["stageKey", "thresholdPercent"],
         "properties": {
@@ -3736,7 +3736,7 @@
           "targets",
           "development",
           "calendar",
-          "alertRules"
+          "consumptionTriggers"
         ],
         "properties": {
           "versionId": { "type": "integer", "example": 1 },
@@ -3765,9 +3765,9 @@
           "targets": { "type": "array", "items": { "$ref": "#/components/schemas/SlaTarget" } },
           "development": { "$ref": "#/components/schemas/SlaDevelopmentParams" },
           "calendar": { "$ref": "#/components/schemas/SlaCalendar" },
-          "alertRules": {
+          "consumptionTriggers": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/SlaAlertRule" }
+            "items": { "$ref": "#/components/schemas/SlaConsumptionTrigger" }
           }
         }
       }

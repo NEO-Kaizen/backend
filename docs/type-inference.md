@@ -1620,10 +1620,10 @@ export interface SlaCalendarDTO {
 }
 ```
 
-#### L46 — interface SlaAlertRuleDTO
+#### L46 — interface SlaConsumptionTriggerDTO
 
 ```ts
-export interface SlaAlertRuleDTO {
+export interface SlaConsumptionTriggerDTO {
   readonly stageKey: SlaStageKey;
   readonly thresholdPercent: number;
 }
@@ -1647,7 +1647,7 @@ export interface SlaPolicyVersionDTO {
   readonly targets: SlaTargetDTO[];
   readonly development: SlaDevelopmentParamsDTO;
   readonly calendar: SlaCalendarDTO;
-  readonly alertRules: SlaAlertRuleDTO[];
+  readonly consumptionTriggers: SlaConsumptionTriggerDTO[];
 }
 ```
 
@@ -3563,10 +3563,10 @@ export interface SlaHolidayRow {
 }
 ```
 
-#### L59 — interface SlaAlertRuleRow
+#### L59 — interface SlaConsumptionTriggerRow
 
 ```ts
-export interface SlaAlertRuleRow {
+export interface SlaConsumptionTriggerRow {
   readonly stage_key: SlaStageKey;
   readonly threshold_percent: number;
 }
@@ -3583,7 +3583,7 @@ export interface SlaPolicySnapshot {
   readonly calendar: SlaCalendarRow;
   readonly intervals: SlaCalendarIntervalRow[];
   readonly holidays: SlaHolidayRow[];
-  readonly alertRules: SlaAlertRuleRow[];
+  readonly consumptionTriggers: SlaConsumptionTriggerRow[];
 }
 ```
 
@@ -3836,26 +3836,26 @@ export interface AccessDeniedAttempt {
 
 ### [src/shared/audit/auditCatalog.ts](../src/shared/audit/auditCatalog.ts)
 
-#### L90 — alias AuditEntityType
+#### L92 — alias AuditEntityType
 
 ```ts
 export type AuditEntityType = keyof typeof auditCatalog;
 ```
 
-#### L98 — alias ChangeOrigin
+#### L100 — alias ChangeOrigin
 
 ```ts
 export type ChangeOrigin =
   "user" | "admin" | "system" | "requester" | "manual" | "internal" | "self";
 ```
 
-#### L102 — alias AuditActionOf
+#### L104 — alias AuditActionOf
 
 ```ts
 export type AuditActionOf<E extends AuditEntityType> = (typeof auditCatalog)[E]["actions"][number];
 ```
 
-#### L105 — alias ComposedAuditAction
+#### L107 — alias ComposedAuditAction
 
 ```ts
 export type ComposedAuditAction<E extends AuditEntityType> = `${E}.${AuditActionOf<E>}`;
@@ -6150,14 +6150,14 @@ interface GroupedIssues {
 
 ### [src/docs/schemas/slaPolicy.ts](../src/docs/schemas/slaPolicy.ts)
 
-- L1 — variável: `SlaStagePolicy`
-- L20 — variável: `SlaTarget`
-- L52 — variável: `SlaDevelopmentParams`
-- L62 — variável: `SlaCalendarInterval`
-- L80 — variável: `SlaHoliday`
-- L100 — variável: `SlaCalendar`
-- L110 — variável: `SlaAlertRule`
-- L128 — variável: `SlaPolicyActiveResponse`
+- L3 — variável: `SlaStagePolicy`
+- L22 — variável: `SlaTarget`
+- L54 — variável: `SlaDevelopmentParams`
+- L64 — variável: `SlaCalendarInterval`
+- L82 — variável: `SlaHoliday`
+- L102 — variável: `SlaCalendar`
+- L112 — variável: `SlaConsumptionTrigger`
+- L130 — variável: `SlaPolicyActiveResponse`
 
 ### [src/docs/schemas/triage.ts](../src/docs/schemas/triage.ts)
 
@@ -8628,7 +8628,7 @@ interface GroupedIssues {
 - L129 — parâmetro: `left`
 - L129 — parâmetro: `right`
 - L129 — retorno da função: `<anônima>()`
-- L133 — parâmetro: `rule`
+- L133 — parâmetro: `trigger`
 - L133 — retorno da função: `<anônima>()`
 
 ### [src/modules/sla/sla.repository.ts](../src/modules/sla/sla.repository.ts)
@@ -8639,11 +8639,11 @@ interface GroupedIssues {
 - L112 — variável: `calendar`
 - L116 — variável: `intervals`
 - L120 — variável: `holidays`
-- L129 — variável: `alertRules`
-- L147 — parâmetro: `trx`
-- L147 — retorno da função: `<anônima>()`
-- L148 — variável: `version`
-- L154 — variável: `blocks`
+- L131 — variável: `consumptionTriggers`
+- L149 — parâmetro: `trx`
+- L149 — retorno da função: `<anônima>()`
+- L150 — variável: `version`
+- L156 — variável: `blocks`
 
 ### [src/modules/sla/sla.router.ts](../src/modules/sla/sla.router.ts)
 
@@ -8950,8 +8950,8 @@ interface GroupedIssues {
 ### [src/shared/audit/auditCatalog.ts](../src/shared/audit/auditCatalog.ts)
 
 - L13 — variável: `auditCatalog`
-- L118 — parâmetro: `action`
-- L118 — retorno da função: `<anônima>()`
+- L120 — parâmetro: `action`
+- L120 — retorno da função: `<anônima>()`
 
 ### [src/shared/audit/auditLogger.ts](../src/shared/audit/auditLogger.ts)
 

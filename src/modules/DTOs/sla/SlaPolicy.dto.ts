@@ -43,7 +43,7 @@ export interface SlaCalendarDTO {
   readonly holidays: SlaHolidayDTO[];
 }
 
-export interface SlaAlertRuleDTO {
+export interface SlaConsumptionTriggerDTO {
   readonly stageKey: SlaStageKey;
   readonly thresholdPercent: number;
 }
@@ -63,7 +63,7 @@ export interface SlaPolicyVersionDTO {
   readonly targets: SlaTargetDTO[];
   readonly development: SlaDevelopmentParamsDTO;
   readonly calendar: SlaCalendarDTO;
-  readonly alertRules: SlaAlertRuleDTO[];
+  readonly consumptionTriggers: SlaConsumptionTriggerDTO[];
 }
 
 export interface SlaPolicyActiveResponseDTO extends SlaPolicyVersionDTO {

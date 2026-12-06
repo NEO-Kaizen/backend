@@ -39,7 +39,7 @@ const SNAPSHOT = {
   calendar: { timezone: "America/Sao_Paulo" },
   intervals: [{ weekday: 1, start_time: "09:00:00", end_time: "12:00:00" }],
   holidays: [],
-  alertRules: [{ stage_key: "triage", threshold_percent: 70 }],
+  consumptionTriggers: [{ stage_key: "triage", threshold_percent: 70 }],
 } satisfies SlaPolicySnapshot;
 
 beforeEach(() => {
@@ -73,6 +73,7 @@ describe("sla.service — leitura da versão vigente", () => {
       },
       { stageKey: "triage", context: null, priorityId: 4, targetMinutes: 480 },
     ]);
+    expect(response.consumptionTriggers).toEqual([{ stageKey: "triage", thresholdPercent: 70 }]);
   });
 
   it("responde 404 com código estável quando não há versão ativa", async () => {
