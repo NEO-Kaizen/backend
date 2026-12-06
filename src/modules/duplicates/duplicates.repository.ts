@@ -10,10 +10,12 @@ import {
   type DuplicateCompletedWindowFallbackWarner,
 } from "./completedWindow.ts";
 import {
+  COMPLETED_REQUEST_REDACTION_VERSION,
   COMPLETED_REQUEST_TEMPLATE_VERSION,
   COMPLETED_SUMMARY_TEMPLATE,
   COMPLETED_TEMPLATE_COLUMNS,
   COMPLETED_TITLE_TEMPLATE,
+  OPEN_REQUEST_REDACTION_VERSION,
   type CompletedTemplatePart,
 } from "./template.ts";
 
@@ -96,12 +98,41 @@ export const PUBLISHED_PROJECTION_FILTER = {
   is_publicly_listable: true,
 } as const satisfies Partial<PublicProjectionRow>;
 
+/**
+ * Versões de texto aprovado que entram no índice de similaridade (#277).
+ *
+ * Os templates de fallback (`v1-open-template` e `v1-template`) ficam fora:
+ * eles só repetem Categoria/Status/período e não podem, sozinhos, gerar um
+ * alerta. Abertas e concluídas com texto tarjado formam um único corpus.
+ */
+export const INDEXABLE_REDACTION_VERSIONS: readonly string[] = [
+  OPEN_REQUEST_REDACTION_VERSION,
+  COMPLETED_REQUEST_REDACTION_VERSION,
+];
+
 export function isPublishedProjection(
   projection: Pick<PublicProjectionRow, "publication_status" | "is_publicly_listable">,
 ): boolean {
   return (
     projection.publication_status === PUBLISHED_PROJECTION_FILTER.publication_status &&
     projection.is_publicly_listable === PUBLISHED_PROJECTION_FILTER.is_publicly_listable
+  );
+}
+
+/**
+ * Projeção indexável: publicada, listável e com texto aprovado (#277).
+ * `findPublishedPublicIdByRequestId` continua usando apenas o filtro de
+ * publicação, para o Acompanhamento de uma aberta seguir funcionando.
+ */
+export function isIndexableProjection(
+  projection: Pick<
+    PublicProjectionRow,
+    "publication_status" | "is_publicly_listable" | "redaction_version"
+  >,
+): boolean {
+  return (
+    isPublishedProjection(projection) &&
+    INDEXABLE_REDACTION_VERSIONS.includes(projection.redaction_version)
   );
 }
 
@@ -407,11 +438,12 @@ export async function getDuplicateCompletedWindow({
 }
 
 /**
- * Somente projeções publicadas e listáveis entram no índice. Concluídas ainda
- * são filtradas pela janela: a varredura marca `suppressed`, mas o filtro
- * protege contra defasagem entre a mudança da janela e o próximo poll/rebuild.
+ * Projeções que entram no índice: publicadas, listáveis e com texto aprovado
+ * (#277). Templates de fallback ficam de fora. Concluídas ainda são filtradas
+ * pela janela: a varredura marca `suppressed`, mas o filtro protege contra
+ * defasagem entre a mudança da janela e o próximo poll/rebuild.
  */
-export async function listPublishedProjections(
+export async function listIndexableProjections(
   trx?: Knex.Transaction,
 ): Promise<PublicProjectionRow[]> {
   const source = trx ?? db;
@@ -422,6 +454,7 @@ export async function listPublishedProjections(
 
   const rows: Record<string, unknown>[] = await source("request_public_projections")
     .where(PUBLISHED_PROJECTION_FILTER)
+    .whereIn("redaction_version", INDEXABLE_REDACTION_VERSIONS)
     .andWhere((builder) => {
       builder
         .whereNull("public_concluded_at")
