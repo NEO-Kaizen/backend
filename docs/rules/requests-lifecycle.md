@@ -132,10 +132,12 @@ edição interna do Analista e do Administrador não é alterada.
   Responsável; ver [`conversations.md`](conversations.md).
 - No `PATCH /status`, `Concluído` e `Cancelado` só podem transitar entre si.
   Uma saída direta ou por outro terminal recebe 409. A reabertura formal
-  volta ao status inicial e remove as custódias e projeções vigentes.
+  volta ao status inicial, limpa `requests.concluded_at` e remove as custódias
+  e projeções vigentes.
 - Após a reabertura, pendências e mapeamentos anteriores permanecem no histórico
   e ficam fora das operações do ciclo atual. A avaliação de prioridade anterior
-  também fica fora da projeção vigente.
+  também fica fora da projeção vigente, e a projeção de duplicidade volta ao
+  template de aberta.
 - A RF02 exige sessão de Solicitante, vínculo direto, justificativa e a
   referência do encerramento corrente. A capacidade aparece no acompanhamento
   autenticado. O retorno ao fluxo ativo e o evento `request.reopen` ocorrem na

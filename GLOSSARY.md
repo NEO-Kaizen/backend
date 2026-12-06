@@ -64,6 +64,14 @@ _Evitar_: score, pontuação, match.
 Aviso ao solicitante, ao concluir a aba de Demanda, de que existem solicitações com características em comum. Não vincula registros nem altera status; é a detecção do RF16.
 _Evitar_: sugestão, aviso de duplicata, alerta de similaridade.
 
+**Janela de conclusão**:
+Período configurável (1 a 36 meses, padrão 3) em que uma solicitação concluída continua no corpus do alerta após a conclusão. Fora da janela, a solicitação é suprimida do corpus; ampliar a janela pode trazê-la de volta, sempre com reavaliação das regras de publicação.
+_Evitar_: validade, retenção.
+
+**Texto tarjado**:
+Título e resumo de uma solicitação aberta ou concluída publicados no alerta depois do gate de PII. Se houver suspeita de dado pessoal, os dois campos caem para o template de fallback e o texto bruto não é publicado; somente o texto tarjado entra no índice de similaridade.
+_Evitar_: texto mascarado, texto anonimizado, tarjamento parcial.
+
 **Marcação de duplicidade**:
 Ato formal do RF25 que vincula uma _Solicitação duplicada_ à _Solicitação principal_ e altera o status. Diferente do alerta, que só informa.
 _Evitar_: vinculação, associação, merge.
@@ -192,6 +200,56 @@ _Evitar_: recibo, delivery.
 Sinal de que o destinatário atual leu a Mensagem. Compartilha o estado da Leitura da conversa; outros leitores internos não geram confirmação. Não é auditada.
 _Evitar_: recibo de leitura, visto.
 
+## Política de SLA
+
+**SLA**:
+Medição do atendimento de uma solicitação em horas úteis, conforme as metas e o calendário da _Política de SLA_. Não é o _Prazo desejado_, a _Previsão de conclusão_ nem o tempo por _Status_.
+_Evitar_: prazo de atendimento, tempo de resposta.
+
+**Política de SLA**:
+Conjunto versionado de regras de medição do atendimento: metas por _Etapa de SLA_ e _Prioridade_, habilitação de etapa, _Calendário oficial_, parâmetros de desenvolvimento e _Gatilhos de consumo_. Existe uma política global, com uma versão vigente por vez.
+_Evitar_: regime de SLA, configuração de SLA.
+
+**Versão da política**:
+Estado imutável da _Política de SLA_ criado para uma alteração de meta, habilitação, calendário ou gatilho. A versão vigente é ativada explicitamente e preservada para as solicitações criadas sob ela.
+_Evitar_: revisão, release, snapshot (quando usado como sinônimo de versão ativa).
+
+**Etapa de SLA**:
+Unidade estável de medição do atendimento — distribuição/atribuição, triagem, mapeamento, desenvolvimento e homologação. Não é um _Status_: vários Status podem medir a mesma etapa, e um Status pode não medir nenhuma. No texto, use o termo composto; "etapa" sozinho continua reservado como sinônimo a evitar de _Bloco_.
+_Evitar_: Trecho, Fase, Estágio.
+
+**Ciclo de SLA**:
+Uma execução de uma _Etapa de SLA_ para uma solicitação, com início, meta, _Consumo_, pausas, esperas e resultado.
+_Evitar_: rodada, período de medição.
+
+**Consumo**:
+Tempo transcorrido dentro do _Calendário oficial_ enquanto o relógio da etapa está ativo. Não inclui pausas, esperas, fora do expediente nem feriados.
+_Evitar_: tempo gasto, tempo decorrido, idade.
+
+**Calendário oficial**:
+Conjunto de dias e intervalos em que o _Consumo_ avança, com fuso, expediente e feriados cadastrados. Pertence à _Versão da política_, não a cada solicitação.
+_Evitar_: jornada, horário comercial (quando usado como sinônimo do calendário configurado).
+
+**Pausa de SLA**:
+Suspensão do _Consumo_ por uma dependência registrada. Preserva o _Ciclo de SLA_; a idade da solicitação continua.
+_Evitar_: suspensão, espera, bloqueio.
+
+**Espera**:
+Período em que a solicitação aguarda priorização, carteira ou backlog. Encerra o _Ciclo de SLA_ e não consome SLA.
+_Evitar_: pausa, suspensão, fila de espera.
+
+**Gatilho de consumo**:
+Limiar de _Consumo_ configurado na _Versão da política_ que origina uma _Notificação_ interna ao responsável. Não é o _Alerta de duplicidade_ nem escalonamento automático.
+_Evitar_: alerta de SLA, aviso de prazo, semáforo.
+
+**Prazo desejado**:
+Data informada pelo solicitante no cadastro da solicitação. É independente da meta de SLA e nunca a substitui.
+_Evitar_: prazo de SLA, deadline, SLA.
+
+**Previsão de conclusão**:
+Data estimada exibida ao solicitante, calculada a partir do calendário, das metas e do estado atual da solicitação. Não é garantia nem expõe indicadores internos.
+_Evitar_: previsão de entrega, ETA, data prometida.
+
 ## Notificações e audiência
 
 **Notificação**:
@@ -279,6 +337,14 @@ _Evitar_: atribuição, alocação, assign.
 **Modo de acesso**:
 Configuração que determina se a abertura de solicitação exige autenticação ou está liberada ao público.
 _Evitar_: modo de portal, visibilidade, tipo de acesso.
+
+**Sessão autenticada**:
+Vínculo entre um navegador e uma conta, criado no login e transportado pelo cookie `session_id` (JWT). É identificada pelo claim `sid`, que separa janelas de inatividade; não se confunde com a sessão de levantamento do _Mapeamento_.
+_Evitar_: sessão (sozinho, quando ambíguo), login, token.
+
+**Inatividade da sessão**:
+Tempo desde a última atividade do usuário na _Sessão autenticada_. O servidor impõe uma janela deslizante; SSE e leituras de notificações não contam como atividade.
+_Evitar_: timeout de login, expiração do token.
 
 **Aparência**:
 Conjunto de cores e estilos que o portal apresenta. Há mais de uma; duas são vigentes ao mesmo tempo, uma para o slot claro e outra para o slot escuro, e o solicitante escolhe entre as oferecidas.

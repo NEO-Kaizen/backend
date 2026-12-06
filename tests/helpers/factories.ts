@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken";
+import { randomUUID } from "node:crypto";
 import type { AuthUserRow, UserRow } from "../../src/shared/types/user.ts";
 import type { AuthState } from "../../src/modules/auth/auth.repository.ts";
 import { generateToken, type TokenPayload } from "../../src/shared/utils/jwtUtil.ts";
@@ -129,6 +130,7 @@ export function makeTokenPayload(overrides: Partial<TokenPayload> = {}): TokenPa
     name: "Usuário de Teste",
     email: "teste@neo.com",
     password_changed_at: new Date("2026-01-01T00:00:00.000Z").getTime(),
+    sid: randomUUID(),
     scope: "session",
     ...overrides,
   };
@@ -139,7 +141,7 @@ export function makeToken(overrides: Partial<TokenPayload> = {}): string {
   return generateToken(makeTokenPayload(overrides));
 }
 
-/** JWT já expirado — para o caminho `TokenExpiredError` do middleware. */
+/** JWT já expirado — exercita o caminho de token inválido em `verifyToken`. */
 export function makeExpiredToken(overrides: Partial<TokenPayload> = {}): string {
   const secret = Config.JWT_SECRET;
   if (!secret) throw new Error("JWT_SECRET ausente no ambiente de teste");
@@ -362,6 +364,7 @@ function makePortalStatus(overrides: Partial<PortalStatus> = {}): PortalStatus {
     isRestricted: false,
     tone: "info",
     isActive: true,
+    isDuplicateCorpusEligible: true,
     ...overrides,
   };
 }
@@ -384,7 +387,9 @@ export function makePortalConfig(overrides: Partial<PortalConfig> = {}): PortalC
       faviconLightUrl: "",
       faviconDarkUrl: "",
     },
-    categories: [{ id: 1, name: "Automação", description: "", isActive: true }],
+    categories: [
+      { id: 1, name: "Automação", description: "", isActive: true, isPubliclyListable: true },
+    ],
     statuses: [makePortalStatus()],
     prioritizationWeights: {
       operationalImpact: 5,

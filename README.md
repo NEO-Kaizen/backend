@@ -24,17 +24,19 @@ Copie o arquivo de exemplo e ajuste as variáveis conforme necessário:
 cp .env.example .env
 ```
 
-| Variável           | Descrição                                                                                  | Exemplo / Padrão        |
-| ------------------ | ------------------------------------------------------------------------------------------ | ----------------------- |
-| `PORT`             | Porta do servidor HTTP                                                                     | `3000`                  |
-| `JWT_SECRET`       | Chave secreta usada para assinar e validar os tokens JWT                                   | `sua-chave-secreta`     |
-| `JWT_EXPIRES_IN`   | Tempo de expiração dos tokens gerados                                                      | `1d`                    |
-| `NODE_ENV`         | Ambiente de execução (`development`, `production`)                                         | `development`           |
-| `CORS_ORIGINS`     | Origens permitidas para requisições cross-origin, separadas por `,`                        | `http://localhost:5173` |
-| `COOKIE_NAME`      | Nome do cookie de sessão de autenticação                                                   | `session_id`            |
-| `PROTOCOL_FPE_KEY` | Chave secreta do FPE/Feistel que gera o protocolo não enumerável (obrigatória em produção) | `sua-chave-fpe`         |
-| `UPLOAD_DIR`       | Diretório onde os anexos das solicitações são gravados                                     | `uploads`               |
-| `SWAGGER_ENABLED`  | Habilita a documentação Swagger/OpenAPI (somente em desenvolvimento)                       | `true`                  |
+| Variável                         | Descrição                                                                                  | Exemplo / Padrão        |
+| -------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------- |
+| `PORT`                           | Porta do servidor HTTP                                                                     | `3000`                  |
+| `JWT_SECRET`                     | Chave secreta usada para assinar e validar os tokens JWT                                   | `sua-chave-secreta`     |
+| `JWT_EXPIRES_IN`                 | Tempo de expiração dos tokens gerados                                                      | `1d`                    |
+| `SESSION_IDLE_TIMEOUT_SECONDS`   | Janela de inatividade da sessão autenticada (RF23)                                         | `1800`                  |
+| `SESSION_WARNING_BEFORE_SECONDS` | Antecedência do aviso de expiração exibido pelo frontend (deve ser menor que o timeout)    | `60`                    |
+| `NODE_ENV`                       | Ambiente de execução (`development`, `production`)                                         | `development`           |
+| `CORS_ORIGINS`                   | Origens permitidas para requisições cross-origin, separadas por `,`                        | `http://localhost:5173` |
+| `COOKIE_NAME`                    | Nome do cookie de sessão de autenticação                                                   | `session_id`            |
+| `PROTOCOL_FPE_KEY`               | Chave secreta do FPE/Feistel que gera o protocolo não enumerável (obrigatória em produção) | `sua-chave-fpe`         |
+| `UPLOAD_DIR`                     | Diretório onde os anexos das solicitações são gravados                                     | `uploads`               |
+| `SWAGGER_ENABLED`                | Habilita a documentação Swagger/OpenAPI (somente em desenvolvimento)                       | `true`                  |
 
 ## Rodando com Docker
 

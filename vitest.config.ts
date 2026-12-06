@@ -46,7 +46,7 @@ const mockReset = {
 
 export default defineConfig({
   test: {
-    setupFiles: ["./tests/helpers/resetCache.ts"],
+    setupFiles: ["./tests/helpers/resetCache.ts", "./tests/helpers/resetSession.ts"],
     projects: [
       {
         test: {

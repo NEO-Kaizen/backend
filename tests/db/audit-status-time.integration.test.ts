@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, beforeEach, describe, it, vi } from "vitest";
 import { cleanupTestUploads, startTestServer, type TestServer } from "../helpers/http.ts";
@@ -60,6 +61,7 @@ describe("integração HTTP de auditoria e transições de Status (Postgres real
         name: account.full_name,
         email: account.email,
         password_changed_at: new Date(account.password_changed_at).getTime(),
+        sid: randomUUID(),
       });
 
     context = {

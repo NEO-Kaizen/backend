@@ -15,6 +15,7 @@ import {
   emitStatusChangedNotification,
   type StatusTarget,
 } from "../../../shared/notifications/statusChangedNotification.ts";
+import { publishRequestProjection } from "../../duplicates/projection.ts";
 import { lockRequestForWrite } from "../requests.repository.ts";
 import type { CreateTriagePayload, TriageAssessment } from "./triage.schema.ts";
 import type { NamedPermissionActor } from "../../../shared/access/permissionActor.ts";
@@ -102,6 +103,9 @@ async function commitTriageDecision(
       updatedBy: actor.email,
       trx,
     });
+
+    // Status e Categoria da triagem são snapshots da projeção pública.
+    await publishRequestProjection(trx, request.request_id);
 
     const triageAuditId = await recordAudit(trx, {
       entityType: "request",

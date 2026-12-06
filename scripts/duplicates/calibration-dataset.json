@@ -1,0 +1,402 @@
+{
+  "version": "staging-sample-2026-12-04",
+  "description": "Amostra realista e pequena do staging de 2026-12-04, sem PII. Cobre abertas com texto tarjado, concluídas da janela e os falsos positivos observados; deve ser ampliada com o corpus real antes do piloto.",
+  "documents": [
+    {
+      "publicId": "c01",
+      "title": "Automatizar a conferência de notas fiscais de fornecedores",
+      "summary": "O time fiscal confere manualmente as notas fiscais recebidas dos fornecedores, comparando o valor, os impostos e o pedido de compra antes do lançamento no SAP.\n\nSão cerca de 600 notas por mês conferidas em planilhas, o que gera retrabalho, atraso no fechamento e risco de lançamento com divergência.",
+      "category": "Automação",
+      "status": "Concluída",
+      "period": "2026-Q4"
+    },
+    {
+      "publicId": "c02",
+      "title": "Automatizar a emissão de boletos de cobrança",
+      "summary": "A emissão dos boletos de cobrança é feita manualmente no internet banking, um a um, a partir da lista de clientes em atraso.\n\nO processo consome horas do time financeiro e está sujeito a erro de valor, vencimento ou cliente.",
+      "category": "Automação",
+      "status": "Em andamento",
+      "period": "2026-Q4"
+    },
+    {
+      "publicId": "c03",
+      "title": "Automatizar o relatório de inadimplência",
+      "summary": "O relatório de inadimplência é montado em planilhas com dados extraídos de fontes diferentes e consolidado manualmente todo mês.\n\nA consolidação demora e não há histórico confiável para acompanhar a evolução da carteira.",
+      "category": "Automação",
+      "status": "Em andamento",
+      "period": "2026-Q4"
+    },
+    {
+      "publicId": "c04",
+      "title": "Relatório de notas fiscais pendentes de aprovação",
+      "summary": "Hoje a lista de notas fiscais pendentes de aprovação é consultada em uma planilha alimentada manualmente pelo time fiscal.\n\nA planilha fica desatualizada e os aprovadores não têm uma visão única das notas aguardando decisão.",
+      "category": "Dashboard ou relatório",
+      "status": "Em andamento",
+      "period": "2026-Q4"
+    },
+    {
+      "publicId": "c05",
+      "title": "Melhorar o processo de solicitação de compras",
+      "summary": "A solicitação de compras é feita por e-mail e planilhas, sem um fluxo único de aprovação e acompanhamento.\n\nPedidos se perdem, o status é desconhecido e o time de compras refaz o levantamento de informações.",
+      "category": "Melhoria de processo",
+      "status": "Em andamento",
+      "period": "2026-Q4"
+    },
+    {
+      "publicId": "c06",
+      "title": "Automatizar o envio de lembretes de treinamento",
+      "summary": "Os lembretes de treinamento obrigatório são enviados manualmente por e-mail para cada turma.\n\nColaboradores esquecem os prazos e a equipe de RH repete o envio várias vezes por semana.",
+      "category": "Automação",
+      "status": "Em andamento",
+      "period": "2026-Q4"
+    },
+    {
+      "publicId": "c07",
+      "title": "Estudo de viabilidade para unificar o checklist de abertura de loja",
+      "summary": "Avaliar a viabilidade de unificar os checklists de abertura de loja em um único modelo digital, com responsáveis e evidências de conferência.\n\nCada regional usa um checklist diferente, o que dificulta a auditoria e a comparação entre lojas.",
+      "category": "Estudo de viabilidade",
+      "status": "Concluída",
+      "period": "2026-Q4"
+    },
+    {
+      "publicId": "c11",
+      "title": "Dashboard de absenteísmo por área",
+      "summary": "O absenteísmo é acompanhado por planilhas separadas de cada área, sem uma visão consolidada.\n\nA liderança não consegue comparar indicadores nem identificar tendências com rapidez.",
+      "category": "Dashboard ou relatório",
+      "status": "Em andamento",
+      "period": "2026-Q4"
+    },
+    {
+      "publicId": "c12",
+      "title": "Organizar o arquivo físico do almoxarifado",
+      "summary": "Separar e etiquetar os documentos antigos do almoxarifado por ano e tipo.\n\nOs documentos estão misturados e são difíceis de localizar.",
+      "category": "Outros",
+      "status": "Em andamento",
+      "period": "2026-Q4"
+    }
+  ],
+  "queries": [
+    {
+      "id": "q01-c01-exato",
+      "relevantPublicIds": ["c01"],
+      "demand": {
+        "title": "Automatizar a conferência de notas fiscais de fornecedores",
+        "requestType": "Automação",
+        "category": "Automação",
+        "processName": "Conferência de notas fiscais",
+        "description": "O time fiscal confere manualmente as notas fiscais recebidas dos fornecedores, comparando o valor, os impostos e o pedido de compra antes do lançamento no SAP.",
+        "problem": "São cerca de 600 notas por mês conferidas em planilhas, o que gera retrabalho, atraso no fechamento e risco de lançamento com divergência.",
+        "expectedResult": "Conferência automática das notas fiscais, com validação de impostos e vínculo ao pedido de compra.",
+        "justification": "Reduzir o trabalho manual e evitar lançamentos divergentes no fechamento."
+      }
+    },
+    {
+      "id": "q02-c01-parafrase",
+      "relevantPublicIds": ["c01"],
+      "demand": {
+        "title": "Conferir notas fiscais de fornecedores automaticamente",
+        "requestType": "Automação",
+        "category": "Automação",
+        "processName": "Validação de notas fiscais",
+        "description": "Validar impostos e pedido de compra das notas recebidas dos fornecedores antes do lançamento no SAP.",
+        "problem": "A conferência manual de 600 notas por mês atrasa o fechamento e gera risco de divergência.",
+        "expectedResult": "Notas conferidas automaticamente com validação de impostos.",
+        "justification": "Reduzir retrabalho e risco de lançamento incorreto."
+      }
+    },
+    {
+      "id": "q03-c02-exato",
+      "relevantPublicIds": ["c02"],
+      "demand": {
+        "title": "Automatizar a emissão de boletos de cobrança",
+        "requestType": "Automação",
+        "category": "Automação",
+        "processName": "Emissão de boletos",
+        "description": "A emissão dos boletos de cobrança é feita manualmente no internet banking, um a um, a partir da lista de clientes em atraso.",
+        "problem": "O processo consome horas do time financeiro e está sujeito a erro de valor, vencimento ou cliente.",
+        "expectedResult": "Boletos emitidos automaticamente a partir da base de cobrança.",
+        "justification": "Reduzir o tempo do time financeiro com cobrança."
+      }
+    },
+    {
+      "id": "q04-c02-parafrase",
+      "relevantPublicIds": ["c02"],
+      "demand": {
+        "title": "Gerar boletos de cobrança automaticamente",
+        "requestType": "Automação",
+        "category": "Automação",
+        "processName": "Cobrança bancária",
+        "description": "Emitir os boletos dos clientes em atraso direto do sistema, sem digitar um a um no banco.",
+        "problem": "A emissão manual consome horas e causa erro de valor ou vencimento.",
+        "expectedResult": "Boletos gerados em lote com conferência automática.",
+        "justification": "Ganhar tempo e reduzir erros na cobrança."
+      }
+    },
+    {
+      "id": "q05-c03-exato",
+      "relevantPublicIds": ["c03"],
+      "demand": {
+        "title": "Automatizar o relatório de inadimplência",
+        "requestType": "Automação",
+        "category": "Automação",
+        "processName": "Relatório de inadimplência",
+        "description": "O relatório de inadimplência é montado em planilhas com dados extraídos de fontes diferentes e consolidado manualmente todo mês.",
+        "problem": "A consolidação demora e não há histórico confiável para acompanhar a evolução da carteira.",
+        "expectedResult": "Relatório mensal de inadimplência consolidado automaticamente.",
+        "justification": "Acompanhar a carteira com histórico confiável."
+      }
+    },
+    {
+      "id": "q06-c04-exato",
+      "relevantPublicIds": ["c04"],
+      "demand": {
+        "title": "Relatório de notas fiscais pendentes de aprovação",
+        "requestType": "Dashboard ou relatório",
+        "category": "Dashboard ou relatório",
+        "processName": "Aprovação de notas fiscais",
+        "description": "Hoje a lista de notas fiscais pendentes de aprovação é consultada em uma planilha alimentada manualmente pelo time fiscal.",
+        "problem": "A planilha fica desatualizada e os aprovadores não têm uma visão única das notas aguardando decisão.",
+        "expectedResult": "Relatório atualizado das notas pendentes de aprovação.",
+        "justification": "Dar visão única aos aprovadores."
+      }
+    },
+    {
+      "id": "q07-c05-exato",
+      "relevantPublicIds": ["c05"],
+      "demand": {
+        "title": "Melhorar o processo de solicitação de compras",
+        "requestType": "Melhoria de processo",
+        "category": "Melhoria de processo",
+        "processName": "Solicitação de compras",
+        "description": "A solicitação de compras é feita por e-mail e planilhas, sem um fluxo único de aprovação e acompanhamento.",
+        "problem": "Pedidos se perdem, o status é desconhecido e o time de compras refaz o levantamento de informações.",
+        "expectedResult": "Fluxo único de solicitação, aprovação e acompanhamento de compras.",
+        "justification": "Evitar perda de pedidos e retrabalho."
+      }
+    },
+    {
+      "id": "q08-c06-exato",
+      "relevantPublicIds": ["c06"],
+      "demand": {
+        "title": "Automatizar o envio de lembretes de treinamento",
+        "requestType": "Automação",
+        "category": "Automação",
+        "processName": "Lembretes de treinamento",
+        "description": "Os lembretes de treinamento obrigatório são enviados manualmente por e-mail para cada turma.",
+        "problem": "Colaboradores esquecem os prazos e a equipe de RH repete o envio várias vezes por semana.",
+        "expectedResult": "Lembretes automáticos antes de cada prazo de treinamento.",
+        "justification": "Aumentar a adesão aos treinamentos obrigatórios."
+      }
+    },
+    {
+      "id": "q09-c07-exato",
+      "relevantPublicIds": ["c07"],
+      "demand": {
+        "title": "Estudo de viabilidade para unificar o checklist de abertura de loja",
+        "requestType": "Estudo de viabilidade",
+        "category": "Estudo de viabilidade",
+        "processName": "Checklist de abertura de loja",
+        "description": "Avaliar a viabilidade de unificar os checklists de abertura de loja em um único modelo digital, com responsáveis e evidências de conferência.",
+        "problem": "Cada regional usa um checklist diferente, o que dificulta a auditoria e a comparação entre lojas.",
+        "expectedResult": "Modelo único de checklist com responsáveis e evidências.",
+        "justification": "Padronizar a abertura de lojas e facilitar a auditoria."
+      }
+    },
+    {
+      "id": "q10-c07-parafrase",
+      "relevantPublicIds": ["c07"],
+      "demand": {
+        "title": "Unificar os checklists de abertura de lojas",
+        "requestType": "Estudo de viabilidade",
+        "category": "Estudo de viabilidade",
+        "processName": "Padronização da abertura de loja",
+        "description": "Criar um checklist digital único para todas as regionais, com responsáveis e evidências de conferência.",
+        "problem": "Os checklists diferentes por regional dificultam a auditoria e a comparação entre lojas.",
+        "expectedResult": "Checklist único com evidências de conferência.",
+        "justification": "Padronizar a abertura e facilitar a auditoria."
+      }
+    },
+    {
+      "id": "q11-c11-exato",
+      "relevantPublicIds": ["c11"],
+      "demand": {
+        "title": "Dashboard de absenteísmo por área",
+        "requestType": "Dashboard ou relatório",
+        "category": "Dashboard ou relatório",
+        "processName": "Indicador de absenteísmo",
+        "description": "O absenteísmo é acompanhado por planilhas separadas de cada área, sem uma visão consolidada.",
+        "problem": "A liderança não consegue comparar indicadores nem identificar tendências com rapidez.",
+        "expectedResult": "Dashboard consolidado de absenteísmo por área.",
+        "justification": "Apoiar a gestão de pessoas com dados comparáveis."
+      }
+    },
+    {
+      "id": "q12-c12-exato",
+      "relevantPublicIds": ["c12"],
+      "demand": {
+        "title": "Organizar o arquivo físico do almoxarifado",
+        "requestType": "Melhoria",
+        "category": "Outros",
+        "processName": "Arquivo do almoxarifado",
+        "description": "Separar e etiquetar os documentos antigos do almoxarifado por ano e tipo.",
+        "problem": "Os documentos estão misturados e são difíceis de localizar.",
+        "expectedResult": "Arquivo organizado por ano e tipo, com índice de consulta.",
+        "justification": "Facilitar consultas e auditorias."
+      }
+    },
+    {
+      "id": "q13-c12-parafrase",
+      "relevantPublicIds": ["c12"],
+      "demand": {
+        "title": "Organizar documentos antigos do almoxarifado",
+        "requestType": "Melhoria",
+        "category": "Outros",
+        "processName": "Arquivo físico",
+        "description": "Separar e etiquetar os documentos antigos do almoxarifado por ano e tipo.",
+        "problem": "Os documentos estão misturados e difíceis de localizar.",
+        "expectedResult": "Documentos organizados com índice de consulta.",
+        "justification": "Facilitar auditorias e consultas."
+      }
+    },
+    {
+      "id": "n01-teclado-recepcao",
+      "relevantPublicIds": [],
+      "demand": {
+        "title": "Solicitar novo teclado para a recepção",
+        "requestType": "Apoio técnico",
+        "category": "Apoio técnico",
+        "processName": "Compra de periféricos",
+        "description": "Preciso de um teclado novo para a recepção.",
+        "problem": "Teclado com teclas falhando.",
+        "expectedResult": "Teclado substituído.",
+        "justification": "Evitar interrupção no atendimento."
+      }
+    },
+    {
+      "id": "n02-agendamento-salas",
+      "relevantPublicIds": [],
+      "demand": {
+        "title": "Automatizar o agendamento de salas de reunião",
+        "requestType": "Automação",
+        "category": "Automação",
+        "processName": "Agendamento de salas",
+        "description": "Criar uma automação para reservar salas de reunião e evitar conflitos de horário.",
+        "problem": "As reservas são informais e geram conflitos.",
+        "expectedResult": "Agendamento automático com confirmação.",
+        "justification": "Organizar a agenda."
+      }
+    },
+    {
+      "id": "n03-estudo-sem-relacao",
+      "relevantPublicIds": [],
+      "demand": {
+        "title": "zzqxestudoraro",
+        "requestType": "Estudo de viabilidade",
+        "category": "Estudo de viabilidade",
+        "processName": "zzqxestudoraro",
+        "description": "zzqxestudoraro",
+        "problem": "zzqxestudoraro",
+        "expectedResult": "zzqxestudoraro",
+        "justification": "zzqxestudoraro"
+      }
+    },
+    {
+      "id": "n04-apoio-sem-relacao",
+      "relevantPublicIds": [],
+      "demand": {
+        "title": "zzqxapoioraro",
+        "requestType": "Apoio técnico",
+        "category": "Apoio técnico",
+        "processName": "zzqxapoioraro",
+        "description": "zzqxapoioraro",
+        "problem": "zzqxapoioraro",
+        "expectedResult": "zzqxapoioraro",
+        "justification": "zzqxapoioraro"
+      }
+    },
+    {
+      "id": "n05-genericos",
+      "relevantPublicIds": [],
+      "demand": {
+        "title": "Padronizar o controle de planilhas de estoque",
+        "requestType": "Melhoria de processo",
+        "category": "Melhoria de processo",
+        "processName": "Controle de estoque",
+        "description": "Criar uma planilha padrão para controlar o estoque do almoxarifado.",
+        "problem": "Cada área usa uma planilha diferente.",
+        "expectedResult": "Planilha única de controle.",
+        "justification": "Reduzir divergências."
+      }
+    },
+    {
+      "id": "n06-outros-categoria",
+      "relevantPublicIds": [],
+      "demand": {
+        "title": "Outros",
+        "requestType": "Outros",
+        "category": "Outros",
+        "processName": "Outros",
+        "description": "zzqxoutros",
+        "problem": "zzqxoutros",
+        "expectedResult": "zzqxoutros",
+        "justification": "zzqxoutros"
+      }
+    },
+    {
+      "id": "n07-outros-generico",
+      "relevantPublicIds": [],
+      "demand": {
+        "title": "Tratar outros assuntos administrativos",
+        "requestType": "Outros",
+        "category": "Outros",
+        "processName": "Rotinas administrativas",
+        "description": "Demandas administrativas diversas sem responsável definido.",
+        "problem": "Não há um fluxo para encaminhar esses assuntos.",
+        "expectedResult": "Assuntos encaminhados ao responsável.",
+        "justification": "Melhorar a organização interna."
+      }
+    },
+    {
+      "id": "n08-restrita-termo-raro",
+      "relevantPublicIds": [],
+      "demand": {
+        "title": "zzrf16restrito",
+        "requestType": "Revisão de processo",
+        "category": "Revisão de processo",
+        "processName": "zzrf16restrito",
+        "description": "zzrf16restrito",
+        "problem": "zzrf16restrito",
+        "expectedResult": "zzrf16restrito",
+        "justification": "zzrf16restrito"
+      }
+    },
+    {
+      "id": "n09-cancelada-termo-raro",
+      "relevantPublicIds": [],
+      "demand": {
+        "title": "zzrf16cancelado",
+        "requestType": "Apoio técnico",
+        "category": "Apoio técnico",
+        "processName": "zzrf16cancelado",
+        "description": "zzrf16cancelado",
+        "problem": "zzrf16cancelado",
+        "expectedResult": "zzrf16cancelado",
+        "justification": "zzrf16cancelado"
+      }
+    },
+    {
+      "id": "n10-teste-generico",
+      "relevantPublicIds": [],
+      "demand": {
+        "title": "Teste de duplicidade e confiança",
+        "requestType": "Outros",
+        "category": "Outros",
+        "processName": "Teste do alerta",
+        "description": "Solicitação criada apenas para testar o alerta de duplicidade.",
+        "problem": "Não representa uma necessidade real.",
+        "expectedResult": "Validar o comportamento do alerta.",
+        "justification": "Apoiar a homologação."
+      }
+    }
+  ]
+}
