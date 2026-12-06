@@ -25,7 +25,7 @@ import { readOption } from "./options.mjs";
 const ROOT_DIR = fileURLToPath(new URL("../../", import.meta.url));
 const DEFAULT_DATASET = resolve(ROOT_DIR, "scripts/duplicates/calibration-dataset.json");
 const DEFAULT_OUTPUT = resolve(ROOT_DIR, "docs/operations/duplicate-detection-calibration.md");
-const DEFAULT_VERSION = "calibrated-v2";
+const DEFAULT_VERSION = "calibrated-v3";
 
 function fail(message) {
   throw new Error(`[duplicates:calibrate] ${message}`);
@@ -129,14 +129,14 @@ function formatNumber(value) {
 }
 
 function candidateRow(candidate, index) {
-  return `| ${index + 1} | ${candidate.config.floor.toFixed(3)} | ${candidate.config.margin.toFixed(2)} | ${formatNumber(candidate.score)} | ${formatPercent(candidate.high.f1)} | ${formatPercent(candidate.any.f1)} | ${formatPercent(candidate.high.precision)} | ${formatPercent(candidate.high.recall)} |`;
+  return `| ${index + 1} | ${candidate.config.floor.toFixed(3)} | ${candidate.config.margin.toFixed(2)} | ${formatNumber(candidate.score)} | ${formatPercent(candidate.high.f1)} | ${formatPercent(candidate.high.precision)} | ${formatPercent(candidate.high.recall)} |`;
 }
 
 function buildReport({ dataset, result, generatedAt }) {
   const { best } = result;
   const topCandidates = result.candidates.slice(0, 10);
 
-  return `# Calibração do piso e da margem do Alerta de duplicidade
+  return `# Calibração high-only do piso e da margem do Alerta de duplicidade
 
 Gerado por \`npm run duplicates:calibrate\` em ${generatedAt}.
 
@@ -158,16 +158,20 @@ mas precisa ser ampliada com o corpus real antes do piloto em produção.
 | ---------------- | ----- | ------ |
 | \`${best.config.version}\` | ${best.config.floor.toFixed(3)} | ${best.config.margin.toFixed(2)} |
 
-| Faixa        | Precisão | Recall | F1    | Previstos | TP | FP | FN |
-| ------------ | -------- | ------ | ----- | --------- | -- | -- | -- |
-| Alta         | ${formatPercent(best.high.precision)} | ${formatPercent(best.high.recall)} | ${formatPercent(best.high.f1)} | ${best.high.predicted} | ${best.high.truePositives} | ${best.high.falsePositives} | ${best.high.falseNegatives} |
-| Alta + média | ${formatPercent(best.any.precision)} | ${formatPercent(best.any.recall)} | ${formatPercent(best.any.f1)} | ${best.any.predicted} | ${best.any.truePositives} | ${best.any.falsePositives} | ${best.any.falseNegatives} |
+| Faixa | Precisão | Recall | F1    | Previstos | TP | FP | FN |
+| ----- | -------- | ------ | ----- | --------- | -- | -- | -- |
+| Alta  | ${formatPercent(best.high.precision)} | ${formatPercent(best.high.recall)} | ${formatPercent(best.high.f1)} | ${best.high.predicted} | ${best.high.truePositives} | ${best.high.falsePositives} | ${best.high.falseNegatives} |
 
-A faixa **alta** é a bloqueante ("Possível duplicidade"); a faixa **alta +
-média** é a que exibe algum alerta. O objetivo da varredura é
-\`0,6 × F1(alta) + 0,4 × F1(alta + média)\`. Empates preferem o piso com maior
-folga até o score observado mais próximo, depois o piso mais alto e a margem
-mais alta.
+| Resultado                          | Consultas |
+| ---------------------------------- | --------- |
+| \`none\` em consultas sem relação   | ${best.none.trueNegatives} de ${result.negatives} |
+| \`none\` em consultas com relação   | ${best.none.falseNegatives} de ${result.positives} |
+
+A faixa **alta** é a única que exibe o modal bloqueante ("Possível duplicidade");
+não há faixa média. O objetivo da varredura é \`F1(alta)\`. O piso decide a
+faixa; a margem filtra os itens que acompanham o topo. Empates preferem o piso
+com maior folga até o score observado mais próximo, depois o piso mais alto e a
+margem mais alta.
 
 ## Faixa varrida
 
@@ -177,8 +181,8 @@ mais alta.
 
 ## Melhores candidatos
 
-| # | Piso | Margem | Objetivo | F1 alta | F1 alta + média | Precisão alta | Recall alta |
-| - | ---- | ------ | -------- | ------- | --------------- | ------------- | ----------- |
+| # | Piso | Margem | Objetivo | F1 alta | Precisão alta | Recall alta |
+| - | ---- | ------ | -------- | ------- | ------------- | ----------- |
 ${topCandidates.map(candidateRow).join("\n")}
 
 ## Metodologia
@@ -187,9 +191,9 @@ ${topCandidates.map(candidateRow).join("\n")}
 2. Cada consulta passa por \`buildDuplicateQuery\` e pelo motor real, com o
    mesmo limite de top 20 da produção.
 3. Cada combinação de piso e margem classifica os hits com
-   \`classifyDuplicateConfidence\`; o piso usa o score normalizado e a margem
-   compara os scores brutos do topo e do segundo. Os itens considerados são os
-   mesmos limites do DTO (3 em alta, 5 em média).
+   \`classifyDuplicateConfidence\`: o piso usa o score normalizado e decide
+   \`high\`/\`none\`. \`selectDuplicateAlertHits\` usa a margem sobre os scores
+   brutos para escolher até 3 itens próximos do topo; não há faixa média.
 4. Uma consulta é verdadeira quando pelo menos um item selecionado pertence a
    \`relevantPublicIds\`.
 5. A configuração de maior objetivo é registrada em
@@ -203,10 +207,9 @@ ${topCandidates.map(candidateRow).join("\n")}
   produção, e a calibração repetida por motor.
 - O piso alto é conservador: ele reduz o ruído de termos genéricos, mas pode
   diminuir o recall de paráfrases mais distantes.
-- A margem fica no limite superior da grade porque todas as positivas da
-  amostra têm o topo bem acima do segundo. A amostra não identifica o ponto
-  ótimo da margem; ela deve ser revista com casos ambíguos (positivos que
-  deveriam sair como média).
+- A margem não é identificada por esta amostra: ela só afeta a lista de itens do
+  modal e as positivas atuais têm apenas o topo relevante. O valor deve ser
+  revisto com casos de múltiplas duplicatas.
 - O resultado não substitui a revisão humana do canário de RN04.
 `;
 }
@@ -260,7 +263,7 @@ try {
           adopted: result.best.config,
           metrics: {
             high: result.best.high,
-            any: result.best.any,
+            none: result.best.none,
             objective: result.best.score,
           },
         },
