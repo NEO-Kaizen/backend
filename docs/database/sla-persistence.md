@@ -1,8 +1,8 @@
-# Persistência da política de SLA (RF10) — proposta
+# Persistência da política de SLA (RF10)
 
-Modelo proposto para a implementação futura da RF10. **Nenhuma migration foi
-aplicada nesta etapa**: o documento registra o desenho acordado no
-[plano](../rf10-sla-policy.md) e nas [regras](../rules/sla.md).
+Modelo implementado pela fundação da RF10 (issue #293). O documento registra o
+desenho acordado no [plano](../rf10-sla-policy.md) e nas [regras](../rules/sla.md),
+com as decisões tomadas na implementação.
 
 Convenções: tabelas e colunas em `snake_case`, DTOs em `camelCase`, tempos em
 `timestamptz`, datas puras em `date`, IDs de catálogo como inteiro e IDs de
@@ -26,6 +26,35 @@ solicitação e versão será introduzido quando o motor existir.
 | `sla_calendar_intervals` | Intervalos de expediente por dia da semana                      |
 | `sla_holidays`           | Feriados com data concreta e escopo                             |
 | `sla_alert_rules`        | Limiares de _Gatilho de consumo_ por etapa                      |
+
+## Decisões de implementação
+
+- A versão de fábrica é a **versão 1, ativa**, criada de forma idempotente pela
+  migration de dados `20261205120200_seed_default_sla_policy.js`. A migration
+  usa o sentinela `seed` em `created_by`/`activated_by`, registra
+  `effective_from` como a data corrente em `America/Sao_Paulo` e
+  `cutover_at`/`activated_at` com o instante da execução.
+- A migration é auto-contida: os defaults são o snapshot de fábrica daquele
+  ponto do tempo e não importam `src/` (o artefato de produção não inclui
+  `src/`). Como `sla_targets.priority_id` referencia `priorities` e o seed 003
+  roda depois das migrations, a migration garante as quatro prioridades
+  canônicas com `onConflict(...).ignore()` antes de inserir as metas. Em banco
+  já existente, as prioridades não são alteradas.
+- `GET /sla-policy` responde `404 sla_policy_no_active_version` enquanto não
+  houver versão ativa; o contrato não inventa uma versão implícita.
+- Os filhos da versão usam `ON DELETE CASCADE` no banco; apagar a versão remove
+  etapas, metas, parâmetros, calendário, intervalos, feriados e gatilhos.
+- A migration audita a criação e a ativação de bootstrap como ações de sistema:
+  `sla_policy.create` e `sla_policy.activate`, com autor nulo e origem
+  `system`. O `down` remove a versão e esses dois eventos com o bypass
+  controlado do trigger append-only, para que o rollback do CHECK de
+  `entity_type` funcione. A primeira escrita administrativa auditada pertence à
+  #294.
+- A leitura da versão vigente é uma **única operação lógica**: uma transação de
+  leitura com consultas sequenciais na mesma connection, garantindo um snapshot
+  consistente entre a versão e os filhos. Não é uma única query SQL consolidada;
+  o cache em processo evita repetir a composição a cada requisição. A ausência
+  de versão ativa não entra no cache.
 
 ## `sla_policy_versions`
 
@@ -132,7 +161,7 @@ unique (calendar_version_id, holiday_date, scope, coalesce(scope_value, ''))
 - Data concreta, sem recorrência automática (ADR 0015). `scope_value`
   identifica estado ou município quando aplicável; é `null` para feriado
   nacional.
-- Seed de fábrica: nenhum feriado cadastrado.
+- Configuração de fábrica: nenhum feriado cadastrado.
 
 ## `sla_alert_rules`
 
@@ -150,14 +179,14 @@ unique (policy_version_id, stage_key, threshold_percent)
 
 ## Auditoria
 
-Estender o CHECK `chk_audit_history_entity_type` com `sla_policy`,
+O CHECK `chk_audit_history_entity_type` foi ampliado com `sla_policy`,
 `sla_calendar`, `sla_holiday` e `sla_alert_rule`, e registrar as ações no
 catálogo tipado de auditoria (`sla_policy.create`, `sla_policy.activate`,
 `sla_calendar.update`, `sla_holiday.create`, `sla_holiday.remove`,
 `sla_alert_rule.update`). Cada registro guarda `previous_value` e `new_value` em
 JSON canônico, autor e momento da transação.
 
-## Fora do modelo nesta proposta
+## Fora do modelo nesta entrega
 
 - `sla_cycles`, `sla_clocks`, `sla_pauses`, `sla_waits`, `sla_alerts_sent` e
   `status_transitions`: pertencem ao motor.
@@ -167,11 +196,14 @@ JSON canônico, autor e momento da transação.
   motor e do catálogo de Status, não da política.
 - Múltiplas políticas ou coluna `is_default`: decisão rejeitada no ADR 0014.
 
-## Migrations planejadas (não aplicadas)
+## Implementação (issue #293)
 
-1. `YYYYMMDDHHMMSS_create_sla_policy_schema.js` — tabelas acima, constraints e
-   índice parcial de versão ativa; `up` e `down` reversíveis.
-2. `YYYYMMDDHHMMSS_extend_audit_history_sla_entities.js` — amplia o CHECK de
-   `entity_type`.
-3. `YYYYMMDDHHMMSS_seed_default_sla_policy.js` — versão 1 com defaults de
-   metas, etapas, calendário e gatilhos; idempotente, sem feriados.
+1. `migrations/20261205120000_create_sla_policy_schema.js` — tabelas acima,
+   constraints, índice parcial de versão ativa e FKs em cascata; `up` e `down`
+   reversíveis.
+2. `migrations/20261205120100_extend_audit_history_sla_entities.js` — amplia o
+   CHECK de `entity_type` com as quatro entidades de SLA.
+3. `migrations/20261205120200_seed_default_sla_policy.js` — versão 1 ativa com
+   os defaults de metas, etapas, desenvolvimento, calendário e gatilhos;
+   idempotente, sem feriados, com bootstrap auditado e prioridades garantidas
+   de forma não destrutiva.

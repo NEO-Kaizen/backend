@@ -16,7 +16,9 @@ as telas de auditoria derivam dela.
 ## Catálogo
 
 Os nomes das entidades e os valores de ação vigentes estão definidos na
-[OpenAPI](../openapi.json).
+[OpenAPI](../openapi.json). A fundação da Política de SLA (#293) acrescenta
+`sla_policy` (`create`, `activate`), `sla_calendar` (`update`), `sla_holiday`
+(`create`, `remove`) e `sla_alert_rule` (`update`).
 
 Entidade nova exige atualização do catálogo em código **e** do `CHECK` do banco
 no mesmo PR.

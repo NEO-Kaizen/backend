@@ -99,6 +99,17 @@ import {
 import { TriageAssignee, TriagemResponse, CreateTriagePayload } from "./triage.ts";
 
 import {
+  SlaStagePolicy,
+  SlaTarget,
+  SlaDevelopmentParams,
+  SlaCalendarInterval,
+  SlaHoliday,
+  SlaCalendar,
+  SlaConsumptionTrigger,
+  SlaPolicyActiveResponse,
+} from "./slaPolicy.ts";
+
+import {
   PendingFieldRef,
   PendingAttachment,
   PendingItem,
@@ -396,4 +407,14 @@ export const schemas = {
   NotificationUnreadCountResponse,
   NotificationMarkReadResponse,
   NotificationMarkAllReadResponse,
+
+  // Política de SLA
+  SlaStagePolicy,
+  SlaTarget,
+  SlaDevelopmentParams,
+  SlaCalendarInterval,
+  SlaHoliday,
+  SlaCalendar,
+  SlaConsumptionTrigger,
+  SlaPolicyActiveResponse,
 } as const;

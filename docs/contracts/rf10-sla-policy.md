@@ -1,10 +1,11 @@
-# Contrato HTTP proposto — Política de SLA (RF10)
+# Contrato HTTP — Política de SLA (RF10)
 
-**Proposto, não implementado.** Este documento está fora de `src/docs/`
-deliberadamente: `scripts/check-openapi.mjs` compara as rotas reais do Express
-com a especificação, e documentar rotas inexistentes em `src/docs/` faria
-`npm run docs:openapi:check` falhar. Na implementação, este conteúdo migra para
-`src/docs/paths/`, `src/docs/schemas/`, `docs/openapi.json` e para a regra
+**Parcialmente implementado.** `GET /sla-policy` está em
+`src/docs/paths/slaPolicy.ts`, em `src/docs/schemas/slaPolicy.ts` e no artefato
+`docs/openapi.json` desde a issue #293. As rotas de versões/ativação (#294) e de
+calendário/feriados/gatilhos (#295) permanecem propostas aqui e entram na
+especificação quando forem implementadas — documentar rota inexistente em
+`src/docs/` faria `npm run docs:openapi:check` falhar. A regra de negócio vive em
 [`sla.md`](../rules/sla.md).
 
 Convenções herdadas do contrato atual: envelopes de erro
@@ -105,7 +106,7 @@ obrigatórios; uma versão parcial não é aceita.
     ],
     "holidays": []
   },
-  "alertRules": [
+  "consumptionTriggers": [
     { "stageKey": "triage", "thresholdPercent": 70 },
     { "stageKey": "triage", "thresholdPercent": 90 },
     { "stageKey": "triage", "thresholdPercent": 100 }
@@ -146,7 +147,7 @@ Resposta `200` com `SlaPolicyVersion` (`state: "active"`). Erros:
 
 **`SlaPolicyVersion`**: `versionId`, `versionNumber`, `state`, `justification`,
 `createdBy`, `createdAt`, `activatedBy?`, `activatedAt?`, `effectiveFrom?`,
-`cutoverAt?`, `stages`, `targets`, `development`, `calendar`, `alertRules`.
+`cutoverAt?`, `stages`, `targets`, `development`, `calendar`, `consumptionTriggers`.
 
 **`SlaStagePolicy`**: `stageKey` (enum das cinco etapas), `slaEnabled`.
 
@@ -159,7 +160,7 @@ Resposta `200` com `SlaPolicyVersion` (`state: "active"`). Erros:
 **`SlaCalendar`**: `timezone`, `intervals` (`weekday` 1–7, `startTime`,
 `endTime`), `holidays` (`date`, `scope`, `scopeValue?`, `description`).
 
-**`SlaAlertRule`**: `stageKey`, `thresholdPercent` (1–100).
+**`SlaConsumptionTrigger`**: `stageKey`, `thresholdPercent` (1–100).
 
 **`SlaPolicyActiveResponse`**: `SlaPolicyVersion` com `state = "active"` e
 `effectiveFrom`, `cutoverAt` obrigatórios.
