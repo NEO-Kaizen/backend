@@ -30,14 +30,25 @@ export async function seed(knex) {
     throw new Error("Responsável da triagem da solicitação 1 não encontrado.");
   }
 
+  const content =
+    "Olá! Recebemos sua solicitação e vamos acompanhar o andamento por aqui. " +
+    "Use este espaço para complementar as informações.";
+
+  const seedMessage = await knex("conversation_messages")
+    .where({ conversation_id: request.conversation_id, content })
+    .first("message_id");
+
+  // Backfill: bancos semeados antes da Auditoria no seed recebem o evento sem
+  // duplicar a Mensagem nem o evento em execuções seguintes.
+  if (seedMessage) {
+    await ensureAudit(knex, request, String(seedMessage.message_id), content);
+    return;
+  }
+
   const existing = await knex("conversation_messages")
     .where({ conversation_id: request.conversation_id })
     .count("* as total");
   if (Number(existing[0]?.total ?? 0) > 0) return;
-
-  const content =
-    "Olá! Recebemos sua solicitação e vamos acompanhar o andamento por aqui. " +
-    "Use este espaço para complementar as informações.";
 
   await knex.transaction(async (trx) => {
     const [message] = await trx("conversation_messages")
@@ -50,21 +61,34 @@ export async function seed(knex) {
       })
       .returning("message_id");
 
-    await recordAudit(trx, {
-      entityType: "conversation_message",
-      entityId: String(message.message_id),
-      actionType: "conversation_message.create",
-      userId: request.responsible_user_id,
-      previousValue: null,
-      newValue: JSON.stringify({
-        messageId: String(message.message_id),
-        author: { id: String(request.responsible_user_id), kind: "responsible" },
-        text: content,
-        attachments: [],
-        references: [],
-      }),
-      note: "Mensagem da Conversa criada (seed)",
-      changeOrigin: "internal",
-    });
+    await ensureAudit(trx, request, String(message.message_id), content);
+  });
+}
+
+async function ensureAudit(source, request, messageId, content) {
+  const existingAudit = await source("audit_history")
+    .where({
+      entity_type: "conversation_message",
+      entity_id: messageId,
+      action_type: "conversation_message.create",
+    })
+    .first("audit_id");
+  if (existingAudit) return;
+
+  await recordAudit(source, {
+    entityType: "conversation_message",
+    entityId: messageId,
+    actionType: "conversation_message.create",
+    userId: request.responsible_user_id,
+    previousValue: null,
+    newValue: JSON.stringify({
+      messageId,
+      author: { id: String(request.responsible_user_id), kind: "responsible" },
+      text: content,
+      attachments: [],
+      references: [],
+    }),
+    note: "Mensagem da Conversa criada (seed)",
+    changeOrigin: "internal",
   });
 }

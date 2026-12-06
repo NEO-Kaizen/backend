@@ -531,4 +531,39 @@ describe("integração HTTP de auditoria e transições de Status (Postgres real
     assert.equal(automaticEvent.change_origin, "system");
     assert.ok(automaticEvent.transaction_id);
   });
+
+  it("mantém um único evento da Conversa semeada ao reexecutar o seed", async () => {
+    const message = await testDb("conversation_messages as m")
+      .join("request_conversations as c", "c.conversation_id", "m.conversation_id")
+      .where("c.request_id", 1)
+      .whereLike("m.content", "Olá! Recebemos%")
+      .first<{ message_id: string | number }>("m.message_id");
+    assert.ok(message);
+
+    const countEvents = async () => {
+      const row = await testDb("audit_history")
+        .where({
+          entity_type: "conversation_message",
+          entity_id: String(message.message_id),
+          action_type: "conversation_message.create",
+        })
+        .count("* as total")
+        .first<{ total: string | number }>();
+      return Number(row?.total ?? 0);
+    };
+
+    assert.equal(await countEvents(), 1);
+
+    await testDb.seed.run({
+      directory: seedDirectory,
+      extension: "js",
+      specific: "016_conversations.js",
+    });
+
+    const stillThere = await testDb("conversation_messages")
+      .where({ message_id: message.message_id })
+      .first();
+    assert.ok(stillThere);
+    assert.equal(await countEvents(), 1);
+  });
 });
