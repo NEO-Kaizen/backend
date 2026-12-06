@@ -70,22 +70,22 @@ demais pendências continuam em validação.
 | 6   | Gatilhos 70/90/100 configuráveis por etapa, um disparo por ciclo, Notificação interna, sem escalonamento.                                                                                                                                                |
 | 7   | Priorização manual é regra de fronteira (autor + justificativa), sem endpoint novo e fora do payload versionado.                                                                                                                                         |
 | 8   | Chaves RBAC `sla_policy:read` e `sla_policy:manage`; demais `sla:*` pendentes de fatias futuras.                                                                                                                                                         |
-| 9   | Contrato com cinco rotas, sem `PATCH` em versão; as cinco estão implementadas em `src/docs/`.                                                                                                                                                          |
-| 10  | ADRs 0014–0017 registram versionamento, calendário, gatilhos e grandfathering.                                                                                                                                                                         |
+| 9   | Contrato com cinco rotas, sem `PATCH` em versão; as cinco estão implementadas em `src/docs/`.                                                                                                                                                            |
+| 10  | ADRs 0014–0017 registram versionamento, calendário, gatilhos e grandfathering.                                                                                                                                                                           |
 
 ## Artefatos deste plano
 
-| Artefato                                                                                                               | Conteúdo                                                    |
-| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| [`rules/sla.md`](rules/sla.md)                                                                                         | Regras de negócio RN-SLA-01…25 e fronteiras do escopo       |
-| [`database/sla-persistence.md`](database/sla-persistence.md)                                                           | Persistência implementada: schema, factory e auditoria      |
-| [`contracts/rf10-sla-policy.md`](contracts/rf10-sla-policy.md)                                                         | Contrato HTTP das cinco rotas; demais propostas             |
-| [`adr/0014-versao-imutavel-da-politica-de-sla.md`](adr/0014-versao-imutavel-da-politica-de-sla.md)                     | Versão imutável, ativação e grandfathering                  |
-| [`adr/0015-calendario-e-feriados-versionados.md`](adr/0015-calendario-e-feriados-versionados.md)                       | Calendário e feriados na versão, datas concretas            |
-| [`adr/0016-gatilhos-de-consumo-como-notificacoes.md`](adr/0016-gatilhos-de-consumo-como-notificacoes.md)               | Gatilhos como Notificação interna                           |
-| [`adr/0017-estado-da-versao-de-fabrica-e-grandfathering.md`](adr/0017-estado-da-versao-de-fabrica-e-grandfathering.md) | Versão de fábrica ativa e congelamento na criação           |
-| `GLOSSARY.md`                                                                                                          | Termos canônicos do domínio de SLA                          |
-| [`rules/README.md`](rules/README.md)                                                                                   | Índice das regras atualizado                                |
+| Artefato                                                                                                               | Conteúdo                                               |
+| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| [`rules/sla.md`](rules/sla.md)                                                                                         | Regras de negócio RN-SLA-01…25 e fronteiras do escopo  |
+| [`database/sla-persistence.md`](database/sla-persistence.md)                                                           | Persistência implementada: schema, factory e auditoria |
+| [`contracts/rf10-sla-policy.md`](contracts/rf10-sla-policy.md)                                                         | Contrato HTTP das cinco rotas; demais propostas        |
+| [`adr/0014-versao-imutavel-da-politica-de-sla.md`](adr/0014-versao-imutavel-da-politica-de-sla.md)                     | Versão imutável, ativação e grandfathering             |
+| [`adr/0015-calendario-e-feriados-versionados.md`](adr/0015-calendario-e-feriados-versionados.md)                       | Calendário e feriados na versão, datas concretas       |
+| [`adr/0016-gatilhos-de-consumo-como-notificacoes.md`](adr/0016-gatilhos-de-consumo-como-notificacoes.md)               | Gatilhos como Notificação interna                      |
+| [`adr/0017-estado-da-versao-de-fabrica-e-grandfathering.md`](adr/0017-estado-da-versao-de-fabrica-e-grandfathering.md) | Versão de fábrica ativa e congelamento na criação      |
+| `GLOSSARY.md`                                                                                                          | Termos canônicos do domínio de SLA                     |
+| [`rules/README.md`](rules/README.md)                                                                                   | Índice das regras atualizado                           |
 
 ## Plano de implementação futura
 
