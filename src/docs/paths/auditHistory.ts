@@ -63,7 +63,7 @@ export default {
           name: "search",
           in: "query",
           description:
-            "Busca literal por usuário, códigos de ação e entidade, identificadores ou descrição.",
+            "Busca literal por usuário, códigos ou rótulos de ação e entidade, identificadores ou descrição.",
           schema: { type: "string", minLength: 1, maxLength: 200 },
         },
         {

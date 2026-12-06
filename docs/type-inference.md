@@ -5,8 +5,8 @@
 ## Resumo
 
 - Arquivos-fonte analisados: **174**.
-- Tipos nomeados: **293** â€” 204 interfaces, 87 aliases `type`, 2 classes e 0 enums.
-- DeclaraÃ§Ãµes sem anotaÃ§Ã£o explÃ­cita: **1844** â€” 1384 variÃ¡veis, 231 parÃ¢metros e 229 retornos de funÃ§Ãµes/mÃ©todos.
+- Tipos nomeados: **294** â€” 204 interfaces, 88 aliases `type`, 2 classes e 0 enums.
+- DeclaraÃ§Ãµes sem anotaÃ§Ã£o explÃ­cita: **1854** â€” 1386 variÃ¡veis, 235 parÃ¢metros e 233 retornos de funÃ§Ãµes/mÃ©todos.
 - DeclaraÃ§Ãµes com tipo efetivo `any` detectado pelo checker: **48**; ocorrÃªncias com a palavra-chave `any` explÃ­cita no cÃ³digo-fonte: **0**.
 - Arquivos com pelo menos uma declaraÃ§Ã£o sem anotaÃ§Ã£o: **132**; arquivos sem ocorrÃªncias sÃ£o omitidos das seÃ§Ãµes 2 e 3.
 - Erros de typecheck no momento da geraÃ§Ã£o: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -34,7 +34,7 @@ interface SwaggerInterceptorRequest {
 
 ### [src/modules/auditHistory/auditHistory.repository.ts](../src/modules/auditHistory/auditHistory.repository.ts)
 
-#### L5 â€” interface AuditSummaryRow
+#### L6 â€” interface AuditSummaryRow
 
 ```ts
 interface AuditSummaryRow {
@@ -49,7 +49,7 @@ interface AuditSummaryRow {
 }
 ```
 
-#### L16 â€” interface AuditCountRow
+#### L17 â€” interface AuditCountRow
 
 ```ts
 interface AuditCountRow {
@@ -57,7 +57,7 @@ interface AuditCountRow {
 }
 ```
 
-#### L20 â€” interface AuditHistoryDetailRow
+#### L21 â€” interface AuditHistoryDetailRow
 
 ```ts
 interface AuditHistoryDetailRow {
@@ -2170,6 +2170,14 @@ export type AuditActionOf<E extends AuditEntityType> = (typeof auditCatalog)[E][
 export type ComposedAuditAction<E extends AuditEntityType> = `${E}.${AuditActionOf<E>}`;
 ```
 
+#### L78 â€” alias AuditActionName
+
+```ts
+export type AuditActionName = {
+  [E in AuditEntityType]: ComposedAuditAction<E>;
+}[AuditEntityType];
+```
+
 ### [src/shared/audit/auditLogger.ts](../src/shared/audit/auditLogger.ts)
 
 #### L12 â€” interface AuditEntryBase
@@ -3706,20 +3714,30 @@ interface GroupedIssues {
 
 ### [src/modules/auditHistory/auditHistory.repository.ts](../src/modules/auditHistory/auditHistory.repository.ts)
 
-- L36 â€” variÃ¡vel: `ACTOR_NAME`
-- L42 â€” retorno da funÃ§Ã£o: `filteredAuditHistory()`
-- L43 â€” variÃ¡vel: `query`
-- L62 â€” variÃ¡vel: `pattern`
-- L63 â€” parÃ¢metro: `search`
+- L37 â€” variÃ¡vel: `ACTOR_NAME`
+- L56 â€” variÃ¡vel: `normalizedTerm`
+- L60 â€” parÃ¢metro: `[, label]`
+- L60 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
+- L61 â€” parÃ¢metro: `[actionType]`
+- L61 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
+- L63 â€” parÃ¢metro: `[, entity]`
 - L63 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
-- L65 â€” variÃ¡vel: `column`
-- L79 â€” retorno da funÃ§Ã£o: `selectAuditHistory()`
-- L80 â€” variÃ¡vel: `order`
-- L99 â€” variÃ¡vel: `page`
-- L100 â€” variÃ¡vel: `limit`
-- L101 â€” variÃ¡vel: `[items, count]`
-- L169 â€” parÃ¢metro: `rows`
-- L169 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
+- L64 â€” parÃ¢metro: `[entityType]`
+- L64 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
+- L68 â€” retorno da funÃ§Ã£o: `filteredAuditHistory()`
+- L69 â€” variÃ¡vel: `query`
+- L88 â€” variÃ¡vel: `pattern`
+- L89 â€” variÃ¡vel: `labelMatches`
+- L90 â€” parÃ¢metro: `search`
+- L90 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
+- L92 â€” variÃ¡vel: `column`
+- L112 â€” retorno da funÃ§Ã£o: `selectAuditHistory()`
+- L113 â€” variÃ¡vel: `order`
+- L132 â€” variÃ¡vel: `page`
+- L133 â€” variÃ¡vel: `limit`
+- L134 â€” variÃ¡vel: `[items, count]`
+- L202 â€” parÃ¢metro: `rows`
+- L202 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
 
 ### [src/modules/auditHistory/auditHistory.router.ts](../src/modules/auditHistory/auditHistory.router.ts)
 
@@ -5334,8 +5352,8 @@ interface GroupedIssues {
 ### [src/shared/audit/auditCatalog.ts](../src/shared/audit/auditCatalog.ts)
 
 - L13 â€” variÃ¡vel: `auditCatalog`
-- L88 â€” parÃ¢metro: `action`
-- L88 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
+- L127 â€” parÃ¢metro: `action`
+- L127 â€” retorno da funÃ§Ã£o: `<anÃ´nima>()`
 
 ### [src/shared/audit/auditLogger.ts](../src/shared/audit/auditLogger.ts)
 

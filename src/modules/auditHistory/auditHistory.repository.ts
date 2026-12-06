@@ -1,5 +1,6 @@
 import db from "../../database/conection.ts";
 import type { AuditHistoryQuery } from "../DTOs/auditHistory/AuditHistory.dto.ts";
+import { auditActionLabels, auditCatalog } from "../../shared/audit/auditCatalog.ts";
 import { AUDIT_TIME_ZONE } from "./auditHistory.presentation.ts";
 
 interface AuditSummaryRow {
@@ -39,6 +40,31 @@ function literalPattern(value: string): string {
   return "%" + value.replace(/[!%_]/g, "!$&") + "%";
 }
 
+/** Normaliza texto para comparar rótulos sem diferenciar caixa ou acento. */
+function normalizeSearchText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
+}
+
+/**
+ * Códigos cujos rótulos contêm o termo. A busca precisa encontrar o que a tela
+ * exibe ("Solicitação atribuída"), não só o código persistido ("request.assign").
+ */
+function findLabelMatches(term: string): { actionTypes: string[]; entityTypes: string[] } {
+  const normalizedTerm = normalizeSearchText(term);
+
+  return {
+    actionTypes: Object.entries(auditActionLabels)
+      .filter(([, label]) => normalizeSearchText(label).includes(normalizedTerm))
+      .map(([actionType]) => actionType),
+    entityTypes: Object.entries(auditCatalog)
+      .filter(([, entity]) => normalizeSearchText(entity.label).includes(normalizedTerm))
+      .map(([entityType]) => entityType),
+  };
+}
+
 function filteredAuditHistory(filters: AuditHistoryQuery) {
   const query = db("audit_history as a").leftJoin("users as u", "u.user_id", "a.user_id");
   if (filters.entityType) query.where("a.entity_type", filters.entityType);
@@ -60,6 +86,7 @@ function filteredAuditHistory(filters: AuditHistoryQuery) {
   }
   if (filters.search) {
     const pattern = literalPattern(filters.search);
+    const labelMatches = findLabelMatches(filters.search);
     query.where((search) => {
       search.whereRaw(`${ACTOR_NAME} ILIKE ? ESCAPE '!'`, [pattern]);
       for (const column of [
@@ -70,6 +97,12 @@ function filteredAuditHistory(filters: AuditHistoryQuery) {
         "a.audit_id",
       ]) {
         search.orWhereRaw("??::text ILIKE ? ESCAPE '!'", [column, pattern]);
+      }
+      if (labelMatches.actionTypes.length > 0) {
+        search.orWhereIn("a.action_type", labelMatches.actionTypes);
+      }
+      if (labelMatches.entityTypes.length > 0) {
+        search.orWhereIn("a.entity_type", labelMatches.entityTypes);
       }
     });
   }
