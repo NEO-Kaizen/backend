@@ -5,11 +5,17 @@ que existem Solicitações com características em comum. Ele **não vincula
 registros nem altera Status**: a Marcação de duplicidade continua sendo o ato
 formal do RF25.
 
-A implementação cobre o corpus de Solicitações **abertas** (issue #209) e
-**concluídas com texto tarjado dentro da janela** (issue #210), o índice lexical,
-o `POST /requests/duplicates/check` e a seção do Acompanhamento em
-`GET /requests/:protocol/duplicates` (issue #211), além da administração da
-flag/janela/allowlists (#212); canário, calibração e carga à #213.
+A implementação cobre o corpus de Solicitações **abertas com texto tarjado**
+(issues #209 e #277) e **concluídas com texto tarjado dentro da janela** (issue
+#210), o índice lexical, o `POST /requests/duplicates/check` e a seção do
+Acompanhamento em `GET /requests/:protocol/duplicates` (issue #211), além da
+administração da flag/janela/allowlists (#212); canário, calibração e carga à
+#213.
+
+Abertas e concluídas formam **um único corpus** de texto tarjado. Os templates
+de fallback (`v1-open-template` e `v1-template`) não entram no índice de
+similaridade: eles só repetem Categoria/Status/período e não podem, sozinhos,
+gerar um alerta (#277).
 
 ## Corpus público
 
@@ -56,28 +62,19 @@ RF25 ainda não existe.
 > Status `Duplicada` no catálogo é trabalho das fatias de Marcação de
 > duplicidade (RF25) e de administração (#212).
 
-### Template de aberta
+### Texto tarjado de aberta e de concluída
 
-Aberta entra **sem texto livre** — título, descrição, problema, resultado e
-justificativa nunca são copiados. O snapshot é materializado com:
-
-- `title`: `Solicitação de <categoria> em andamento`
-- `summary`: `Solicitação em andamento da categoria <categoria>, registrada no período <YYYY-Qn>.`
-- `status`: `Em andamento`
-- `period`: trimestre de `created_at` no fuso `America/Sao_Paulo`
-- `redaction_version`: `v1-open-template`
-
-O trimestre é calculado pela data local de São Paulo, não por UTC.
-
-### Texto tarjado de concluída
-
-Dentro da janela, a concluída entra com:
+Aberta publicada e concluída dentro da janela entram com o **mesmo texto
+tarjado**:
 
 - `title`: `requests.title`;
 - `summary`: `requests.need_description` + `"\n\n"` + `requests.problem_opportunity`;
-- `status`: `Concluída`;
+- `status`: `Em andamento` para aberta e `Concluída` para o Status 16;
 - `period`: trimestre de `created_at` no fuso `America/Sao_Paulo`;
-- `redaction_version`: `v1-regex`.
+- `redaction_version`: `v1-open-regex` para aberta e `v1-regex` para concluída.
+
+Assim, abertas e concluídas formam um único corpus e podem ser comparadas entre
+si (#277). O trimestre é calculado pela data local de São Paulo, não por UTC.
 
 Antes de publicar, o título e o resumo passam pelo **gate de PII**: CPF, CNPJ
 (numérico e alfanumérico), e-mail, telefone com DDD/`+55` ou celular de 9
@@ -97,19 +94,22 @@ o template por conservadorismo; valores no formato 1.3.3 (`R$ 1.500.000`,
 `2.000.000 de registros`) não casam.
 
 É um gate, não mascaramento parcial: **qualquer match em qualquer um dos dois
-campos derruba os dois** para o template. Título ou resumo vazio após `trim()`
-também cai para o template. O fallback usa:
+campos derruba os dois** para o template do respectivo Status. Título ou resumo
+vazio após `trim()` também cai para o template. Os fallbacks são:
 
-- `title`: `Solicitação de <categoria> concluída`
-- `summary`: `Solicitação concluída da categoria <categoria>, registrada no período <YYYY-Qn>.`
-- `redaction_version`: `v1-template`
+- aberta: `v1-open-template`, título `Solicitação de <categoria> em andamento`,
+  resumo `Solicitação em andamento da categoria <categoria>, registrada no período <YYYY-Qn>.`
+  e status `Em andamento`;
+- concluída: `v1-template`, título `Solicitação de <categoria> concluída`,
+  resumo `Solicitação concluída da categoria <categoria>, registrada no período <YYYY-Qn>.`
+  e status `Concluída`.
 
-Assim, `v1-regex` identifica texto livre aprovado pelo gate. `v1-template`
-identifica o fallback de PII/texto vazio e qualquer linha do Status 16
-suprimida (inativa, restrição, Status restrito, `missing_concluded_at`,
-`outside_window`, Categoria/Status inelegível). Status diferente de 16 usa o
-template de aberta (`v1-open-template`), inclusive quando a linha está
-suprimida; a linha suprimida nunca guarda texto livre. A republicação futura
+`v1-open-regex` e `v1-regex` identificam texto livre aprovado pelo gate. Os
+templates identificam o fallback de PII/texto vazio e qualquer linha suprimida
+(inativa, restrição, Status restrito, `missing_concluded_at`, `outside_window`,
+Categoria/Status inelegível); a linha suprimida nunca guarda texto livre. O
+índice de similaridade aceita **somente** `v1-open-regex` e `v1-regex`: nenhum
+template entra, nem de aberta nem de concluída (#277). A republicação futura
 relê `requests` e regenera o snapshot. Nomes próprios sem contexto ainda podem
 passar; por isso a flag nasce desligada e o canário de RN04 é obrigatório.
 
@@ -127,8 +127,9 @@ A varredura da janela roda nos dois sentidos e não depende só da publicação:
 
 - o **poll de 30 s** executa `sweepCompletedWindow()` antes de ler mudanças;
 - o **rebuild** do índice executa a mesma varredura antes de listar a projeção;
-- `listPublishedProjections` ainda filtra concluídas fora da janela, cobrindo a
-  defasagem entre a mudança da configuração e o próximo ciclo.
+- `listIndexableProjections` ainda filtra concluídas fora da janela e as
+  versões não indexáveis, cobrindo a defasagem entre a mudança da configuração
+  e o próximo ciclo.
 
 No sentido de encolhimento, `suppressCompletedOutsideWindow(window)` marca
 `publication_status = 'suppressed'`, `suppression_reason = 'outside_window'`,
@@ -224,13 +225,24 @@ O motor inicial é o **MiniSearch in-process**, atrás da interface
 projeção está no
 [ADR 0005](../adr/0005-projecao-publica-para-deteccao-de-duplicidade.md).
 
+- Só entram projeções com `redaction_version` em `v1-open-regex` e `v1-regex`
+  (texto aprovado de aberta/concluída). `v1-open-template` e `v1-template`
+  ficam fora do índice; o poll também remove do índice uma projeção que passou
+  a ser template ou foi suprimida.
 - Campos indexados: título (boost 3), resumo (1,2), Categoria (0,15) e período
   (0,15). O Status é apenas armazenado para o DTO.
 - Fuzzy e prefix ficam desligados na v1; a combinação é `OR`.
 - A consulta usa título, Categoria, processo, descrição, problema, resultado
   esperado e justificativa; stopwords saem, plurais são reduzidos, sinônimos
   são canonicalizados, os termos são deduplicados por stem e limitados a 12,
-  priorizando título/Categoria/processo.
+  priorizando título/Categoria/processo. O token vai ao motor normalizado e
+  **sem stem**, e o `processTerm` roda uma única vez — isso mantém a consulta
+  idempotente e corrige `Outros` (`outros` não vira `outro` antes do motor).
+- **Match de conteúdo:** um hit só conta se ao menos um termo casar em título
+  ou resumo sem ser o nome literal da Categoria do próprio documento.
+  Categoria e período servem para ranking/desempate; match só neles é
+  descartado. O nome da Categoria repetido no título (caso Q9/C07) não sustenta
+  o alerta.
 - O índice é reconstruído a partir da projeção no boot, **fora do caminho da
   requisição**. Enquanto não estiver pronto, a busca degrada para vazio.
 - Um poll de 30 s lê somente a projeção, com sobreposição de 5 min em
@@ -241,24 +253,30 @@ projeção está no
 
 ## Regra de confiança
 
-A similaridade bruta do motor é normalizada para `score / (score + 1)` e a faixa
-sai do topo do ranking:
+O **piso** usa a similaridade bruta normalizada para `score / (score + 1)`,
+porque o valor absoluto do BM25 não é portável entre motores. A **margem**
+compara os scores brutos do topo e do segundo: normalizar antes da margem
+satura os dois perto de 1 e destrói a razão entre candidatos fortes, impedindo
+que uma duplicata exata vire `high` quando existe um segundo item relacionado.
+A faixa sai do topo do ranking:
 
 ```text
-alta    = topo >= piso && topo >= margem * segundo
-média   = topo >= piso
+alta    = normalizado(topo) >= piso && bruto(topo) >= margem * bruto(segundo)
+média   = normalizado(topo) >= piso
 nenhuma = resto
 ```
 
 Com um único candidato, a margem é satisfeita (segundo = 0) e o piso decide. A
-configuração foi calibrada na issue #213 com o conjunto rotulado em
-`scripts/duplicates/calibration-dataset.json` e a varredura de piso/margem em
-`npm run duplicates:calibrate`; a versão adotada é `calibrated-v1`, com
-`piso = 0,48` e `margem = 1,24`, documentada em
+configuração foi recalibrada na issue #277 com a amostra realista do staging de
+2026-12-04 em `scripts/duplicates/calibration-dataset.json` e a varredura de
+piso/margem em `npm run duplicates:calibrate`; a versão adotada é
+`calibrated-v2`, com `piso = 0,982` e `margem = 1,30`, documentada em
 `docs/operations/duplicate-detection-calibration.md`. A faixa varrida foi piso
-`0,20`–`0,48` e margem `1,10`–`1,30`. A recalibração com uma amostra rotulada
-do corpus real é pré-requisito para ligar a flag em produção. Não existe limiar
-absoluto universal de 0,80.
+`0,200`–`0,999` e margem `1,10`–`1,30`. Em empate de objetivo, a calibração
+prefere o piso com maior folga até o score observado mais próximo, para não
+colar em uma única paráfrase da amostra. A amostra é pequena e deve ser
+ampliada com o corpus real antes do piloto; a recalibração é pré-requisito para
+ligar a flag em produção. Não existe limiar absoluto universal de 0,80.
 
 - **Alta:** "Possível duplicidade", até **3** itens.
 - **Média:** "Características em comum", até **5** itens.
@@ -277,7 +295,7 @@ registra as regras de negócio.
   `period`, sem Protocolo, medida de Similaridade, total, contagem, Notas internas, Triagem,
   Prioridade, Responsável, Anexos ou PII de terceiros;
 - a faixa de confiança (`high`, `medium` ou `none`) aplica piso e margem da
-  configuração `calibrated-v1` e limita a 3 itens em `high` e 5 em `medium`;
+  configuração `calibrated-v2` e limita a 3 itens em `high` e 5 em `medium`;
 - flag desligada, índice indisponível ou falha de busca degradam para `none`
   com lista vazia; o limite de requisições por IP segue a especificação.
 
@@ -296,9 +314,10 @@ registra as regras de negócio.
 
 - A busca só lê a projeção pública; a base interna fica fora do caminho.
 - O `public_id` não é derivado do Protocolo.
-- O template de aberta não copia texto livre.
-- O texto de concluída passa pelo gate de PII; qualquer suspeita cai para o
-  template, sem mascaramento parcial.
+- O texto de aberta e de concluída passa pelo mesmo gate de PII; qualquer
+  suspeita derruba os dois campos para o template do respectivo Status, sem
+  mascaramento parcial. Abertas e concluídas só entram no índice com texto
+  aprovado (`v1-open-regex`/`v1-regex`); templates ficam fora.
 - O canário de RN04 (issue #213) deve provar que termo raro, chave proibida e
   PII não aparecem no DTO, no índice ou no log.
 
@@ -323,9 +342,10 @@ A calibração é offline e reproduzível:
   MiniSearch real, executa as consultas rotuladas e grava
   `docs/operations/duplicate-detection-calibration.md`.
 
-A configuração adotada é `calibrated-v1` (`piso = 0,48`, `margem = 1,24`),
-registrada em `DUPLICATE_CONFIDENCE_CONFIG`. A recalibração com uma amostra
-rotulada do corpus real é pré-requisito para ligar a flag em produção.
+A configuração adotada é `calibrated-v2` (`piso = 0,982`, `margem = 1,30`),
+registrada em `DUPLICATE_CONFIDENCE_CONFIG`. A amostra é realista, mas pequena;
+ampliá-la com o corpus real e recalibrar é pré-requisito para ligar a flag em
+produção.
 
 ### Carga
 
@@ -354,17 +374,21 @@ ADR 0006. Produção permanece desligada até o piloto.
 
 ### Riscos conhecidos
 
-- A faixa **alta** é conservadora na versão `calibrated-v1` (recall de 13% no
-  conjunto rotulado): a maioria dos alertas sai como **média**, porque a
-  normalização `score / (score + 1)` satura e a margem exige isolamento do topo.
-  Recalibrar com corpus real antes do piloto.
+- O piso `0,982` é alto e conservador: ele elimina o ruído de termos genéricos
+  na amostra, mas pode reduzir o recall de paráfrases mais distantes e de
+  corpora pequenos, em que o IDF do BM25 é menor. A amostra é pequena e o piso
+  deve ser revisto com o corpus real antes do piloto.
+- A margem passou a comparar scores brutos porque a normalização saturava a
+  razão entre candidatos fortes. A faixa `medium` continua existindo para topo
+  forte sem isolamento suficiente; a remoção global de `medium` é uma issue
+  separada.
 - A memória do índice in-process para 50 mil documentos fica próxima de 0,9 GB
   em cenários de carga; o ADR 0004 já prevê migração para um motor externo se a
   escala crescer.
 - O gate de PII é conservador mas não valida dígito verificador de CPF/CNPJ e
   não detecta nomes próprios sem contexto; por isso a flag nasce desligada e o
   canário é obrigatório.
-- O conjunto rotulado da calibração é sintético e pequeno; as métricas são
-  indicativas do mecanismo, não da qualidade final.
+- O conjunto rotulado da calibração é uma amostra realista, porém pequena, do
+  staging; as métricas são indicativas do mecanismo, não da qualidade final.
 - A defasagem do índice é de 30–60 s; alertas podem não refletir Solicitações
   recém-criadas.

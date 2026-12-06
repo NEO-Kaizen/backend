@@ -6,7 +6,7 @@
 
 - Arquivos-fonte analisados: **241**.
 - Tipos nomeados: **472** — 334 interfaces, 134 aliases `type`, 4 classes e 0 enums.
-- Declarações sem anotação explícita: **2979** — 2146 variáveis, 413 parâmetros e 420 retornos de funções/métodos.
+- Declarações sem anotação explícita: **2999** — 2158 variáveis, 417 parâmetros e 424 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **50**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **190**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -1821,7 +1821,7 @@ interface ConcludedCandidate {
 
 ### [src/modules/duplicates/calibration.ts](../src/modules/duplicates/calibration.ts)
 
-#### L20 — interface CalibrationObservation
+#### L22 — interface CalibrationObservation
 
 ```ts
 export interface CalibrationObservation {
@@ -1832,7 +1832,7 @@ export interface CalibrationObservation {
 }
 ```
 
-#### L27 — interface CalibrationMetrics
+#### L29 — interface CalibrationMetrics
 
 ```ts
 export interface CalibrationMetrics {
@@ -1849,7 +1849,7 @@ export interface CalibrationMetrics {
 }
 ```
 
-#### L40 — interface CalibrationCandidate
+#### L42 — interface CalibrationCandidate
 
 ```ts
 export interface CalibrationCandidate {
@@ -1860,7 +1860,7 @@ export interface CalibrationCandidate {
 }
 ```
 
-#### L47 — interface CalibrationGrid
+#### L49 — interface CalibrationGrid
 
 ```ts
 export interface CalibrationGrid {
@@ -1869,17 +1869,17 @@ export interface CalibrationGrid {
 }
 ```
 
-#### L52 — interface CalibrationOptions
+#### L54 — interface CalibrationOptions
 
 ```ts
 export interface CalibrationOptions {
-  /** Versão gravada na configuração adotada, ex.: `calibrated-v1`. */
+  /** Versão gravada na configuração adotada, ex.: `calibrated-v2`. */
   readonly version: string;
   readonly grid?: CalibrationGrid;
 }
 ```
 
-#### L58 — interface CalibrationResult
+#### L60 — interface CalibrationResult
 
 ```ts
 export interface CalibrationResult {
@@ -1939,7 +1939,7 @@ export interface AuditEventForReplay {
 
 ### [src/modules/duplicates/confidence.ts](../src/modules/duplicates/confidence.ts)
 
-#### L14 — interface DuplicateConfidenceConfig
+#### L18 — interface DuplicateConfidenceConfig
 
 ```ts
 export interface DuplicateConfidenceConfig {
@@ -1951,7 +1951,7 @@ export interface DuplicateConfidenceConfig {
 
 ### [src/modules/duplicates/duplicates.repository.ts](../src/modules/duplicates/duplicates.repository.ts)
 
-#### L29 — interface PublicProjectionRow
+#### L31 — interface PublicProjectionRow
 
 ```ts
 export interface PublicProjectionRow {
@@ -1971,7 +1971,7 @@ export interface PublicProjectionRow {
 }
 ```
 
-#### L46 — interface ProjectionSourceRow
+#### L48 — interface ProjectionSourceRow
 
 ```ts
 export interface ProjectionSourceRow {
@@ -1998,7 +1998,7 @@ export interface ProjectionSourceRow {
 }
 ```
 
-#### L69 — interface ExistingProjection
+#### L71 — interface ExistingProjection
 
 ```ts
 export interface ExistingProjection {
@@ -2010,7 +2010,7 @@ export interface ExistingProjection {
 }
 ```
 
-#### L379 — interface GetDuplicateCompletedWindowOptions
+#### L410 — interface GetDuplicateCompletedWindowOptions
 
 ```ts
 export interface GetDuplicateCompletedWindowOptions {
@@ -2069,7 +2069,7 @@ export interface IndexPoller {
 
 ### [src/modules/duplicates/miniSearchIndex.ts](../src/modules/duplicates/miniSearchIndex.ts)
 
-#### L26 — interface IndexedDocument
+#### L29 — interface IndexedDocument
 
 ```ts
 interface IndexedDocument extends SimilarityDocument {
@@ -2077,7 +2077,7 @@ interface IndexedDocument extends SimilarityDocument {
 }
 ```
 
-#### L47 — class MiniSearchIndex
+#### L75 — class MiniSearchIndex
 
 ```ts
 export class MiniSearchIndex implements SimilarityIndex {
@@ -2102,6 +2102,7 @@ export class MiniSearchIndex implements SimilarityIndex {
 
     return this.engine
       .search(query, SEARCH_OPTIONS)
+      .filter(matchesContent)
       .slice(0, cappedLimit)
       .flatMap((result) => {
         const publicId = typeof result.id === "string" ? result.id : "";
@@ -2147,7 +2148,7 @@ export class MiniSearchIndex implements SimilarityIndex {
 
 ### [src/modules/duplicates/projection.ts](../src/modules/duplicates/projection.ts)
 
-#### L36 — interface ProjectionValues
+#### L37 — interface ProjectionValues
 
 ```ts
 interface ProjectionValues {
@@ -2168,7 +2169,7 @@ interface ProjectionValues {
 }
 ```
 
-#### L54 — interface ProjectionRow
+#### L55 — interface ProjectionRow
 
 ```ts
 export interface ProjectionRow extends ProjectionValues {
@@ -2178,7 +2179,7 @@ export interface ProjectionRow extends ProjectionValues {
 }
 ```
 
-#### L61 — interface SuppressionSignals
+#### L62 — interface SuppressionSignals
 
 ```ts
 export interface SuppressionSignals {
@@ -2196,20 +2197,20 @@ export interface SuppressionSignals {
 
 ### [src/modules/duplicates/redact.ts](../src/modules/duplicates/redact.ts)
 
-#### L64 — interface CompletedProjectionText
+#### L67 — interface RedactedProjectionText
 
 ```ts
-export interface CompletedProjectionText {
+export interface RedactedProjectionText {
   title: string;
   summary: string;
   redactionVersion: string;
 }
 ```
 
-#### L70 — interface CompletedProjectionTextInput
+#### L73 — interface RedactedProjectionTextInput
 
 ```ts
-export interface CompletedProjectionTextInput {
+export interface RedactedProjectionTextInput {
   title: string;
   description: string;
   problem: string;
@@ -2220,7 +2221,7 @@ export interface CompletedProjectionTextInput {
 
 ### [src/modules/duplicates/similarityIndex.ts](../src/modules/duplicates/similarityIndex.ts)
 
-#### L11 — interface SimilarityIndex
+#### L17 — interface SimilarityIndex
 
 ```ts
 export interface SimilarityIndex {
@@ -2233,20 +2234,20 @@ export interface SimilarityIndex {
 
 ### [src/modules/duplicates/template.ts](../src/modules/duplicates/template.ts)
 
-#### L29 — alias CompletedTemplateField
+#### L33 — alias CompletedTemplateField
 
 ```ts
 export type CompletedTemplateField = keyof typeof COMPLETED_TEMPLATE_COLUMNS;
 ```
 
-#### L36 — alias CompletedTemplatePart
+#### L40 — alias CompletedTemplatePart
 
 ```ts
 export type CompletedTemplatePart =
   { readonly literal: string } | { readonly field: CompletedTemplateField };
 ```
 
-#### L53 — interface PublicRequestTemplate
+#### L57 — interface PublicRequestTemplate
 
 ```ts
 export interface PublicRequestTemplate {
@@ -6231,57 +6232,66 @@ interface GroupedIssues {
 
 ### [src/modules/duplicates/calibration.ts](../src/modules/duplicates/calibration.ts)
 
-- L67 — variável: `HIGH_WEIGHT`
-- L68 — variável: `ANY_WEIGHT`
-- L70 — variável: `CALIBRATION_FLOOR_MIN`
-- L71 — variável: `CALIBRATION_FLOOR_MAX`
-- L72 — variável: `CALIBRATION_FLOOR_STEP`
-- L73 — variável: `CALIBRATION_MARGIN_MIN`
-- L74 — variável: `CALIBRATION_MARGIN_MAX`
-- L75 — variável: `CALIBRATION_MARGIN_STEP`
-- L77 — variável: `CALIBRATION_FLOOR_COUNT`
-- L80 — variável: `CALIBRATION_MARGIN_COUNT`
-- L89 — variável: `DEFAULT_CALIBRATION_GRID`
-- L90 — parâmetro: `_`
-- L90 — parâmetro: `index`
-- L90 — retorno da função: `<anônima>()`
+- L69 — variável: `HIGH_WEIGHT`
+- L70 — variável: `ANY_WEIGHT`
+- L72 — variável: `CALIBRATION_FLOOR_MIN`
+- L73 — variável: `CALIBRATION_FLOOR_MAX`
+- L74 — variável: `CALIBRATION_FLOOR_STEP`
+- L75 — variável: `CALIBRATION_MARGIN_MIN`
+- L76 — variável: `CALIBRATION_MARGIN_MAX`
+- L77 — variável: `CALIBRATION_MARGIN_STEP`
+- L79 — variável: `CALIBRATION_FLOOR_COUNT`
+- L82 — variável: `CALIBRATION_MARGIN_COUNT`
+- L92 — variável: `DEFAULT_CALIBRATION_GRID`
 - L93 — parâmetro: `_`
 - L93 — parâmetro: `index`
 - L93 — retorno da função: `<anônima>()`
-- L107 — variável: `sum`
-- L131 — variável: `predicted`
-- L132 — variável: `truePositives`
-- L133 — variável: `falsePositives`
-- L134 — variável: `actualPositive`
-- L135 — variável: `selectedItems`
-- L136 — variável: `relevantSelectedItems`
-- L138 — variável: `observation`
-- L139 — variável: `relevant`
-- L140 — variável: `confidence`
-- L141 — parâmetro: `hit`
-- L141 — retorno da função: `<anônima>()`
-- L144 — variável: `inBand`
-- L151 — variável: `selected`
-- L152 — parâmetro: `hit`
-- L152 — retorno da função: `<anônima>()`
-- L152 — variável: `relevantSelected`
-- L166 — variável: `precision`
-- L167 — variável: `recall`
-- L188 — variável: `high`
-- L189 — variável: `any`
-- L204 — variável: `floor`
-- L210 — variável: `margin`
-- L225 — variável: `grid`
-- L230 — variável: `floor`
-- L231 — variável: `margin`
-- L242 — parâmetro: `left`
-- L242 — parâmetro: `right`
-- L242 — retorno da função: `<anônima>()`
-- L253 — variável: `best`
-- L263 — parâmetro: `observation`
-- L263 — retorno da função: `<anônima>()`
-- L265 — parâmetro: `observation`
-- L265 — retorno da função: `<anônima>()`
+- L96 — parâmetro: `_`
+- L96 — parâmetro: `index`
+- L96 — retorno da função: `<anônima>()`
+- L110 — variável: `sum`
+- L134 — variável: `predicted`
+- L135 — variável: `truePositives`
+- L136 — variável: `falsePositives`
+- L137 — variável: `actualPositive`
+- L138 — variável: `selectedItems`
+- L139 — variável: `relevantSelectedItems`
+- L141 — variável: `observation`
+- L142 — variável: `relevant`
+- L143 — variável: `confidence`
+- L144 — parâmetro: `hit`
+- L144 — retorno da função: `<anônima>()`
+- L147 — variável: `inBand`
+- L154 — variável: `selected`
+- L155 — parâmetro: `hit`
+- L155 — retorno da função: `<anônima>()`
+- L155 — variável: `relevantSelected`
+- L169 — variável: `precision`
+- L170 — variável: `recall`
+- L191 — variável: `high`
+- L192 — variável: `any`
+- L207 — variável: `floor`
+- L213 — variável: `margin`
+- L228 — variável: `grid`
+- L233 — variável: `floor`
+- L234 — variável: `margin`
+- L245 — parâmetro: `observation`
+- L245 — retorno da função: `<anônima>()`
+- L245 — variável: `observedTopScores`
+- L246 — variável: `top`
+- L256 — variável: `floorSeparationByFloor`
+- L257 — variável: `floor`
+- L258 — variável: `separation`
+- L261 — variável: `score`
+- L268 — variável: `floorSeparation`
+- L270 — parâmetro: `left`
+- L270 — parâmetro: `right`
+- L270 — retorno da função: `<anônima>()`
+- L282 — variável: `best`
+- L292 — parâmetro: `observation`
+- L292 — retorno da função: `<anônima>()`
+- L294 — parâmetro: `observation`
+- L294 — retorno da função: `<anônima>()`
 
 ### [src/modules/duplicates/completedWindow.ts](../src/modules/duplicates/completedWindow.ts)
 
@@ -6312,13 +6322,12 @@ interface GroupedIssues {
 
 ### [src/modules/duplicates/confidence.ts](../src/modules/duplicates/confidence.ts)
 
-- L26 — variável: `DUPLICATE_CONFIDENCE_CONFIG`
-- L36 — variável: `DUPLICATE_CONFIDENCE_ITEM_LIMITS`
-- L60 — variável: `top`
-- L64 — variável: `normalizedTop`
-- L67 — variável: `second`
-- L68 — variável: `normalizedSecond`
-- L69 — variável: `marginSatisfied`
+- L30 — variável: `DUPLICATE_CONFIDENCE_CONFIG`
+- L40 — variável: `DUPLICATE_CONFIDENCE_ITEM_LIMITS`
+- L67 — variável: `top`
+- L71 — variável: `normalizedTop`
+- L74 — variável: `second`
+- L75 — variável: `marginSatisfied`
 
 ### [src/modules/duplicates/duplicates.controller.ts](../src/modules/duplicates/duplicates.controller.ts)
 
@@ -6337,35 +6346,35 @@ interface GroupedIssues {
 
 ### [src/modules/duplicates/duplicates.repository.ts](../src/modules/duplicates/duplicates.repository.ts)
 
-- L77 — variável: `PROJECTION_COLUMNS`
-- L94 — variável: `PUBLISHED_PROJECTION_FILTER`
-- L118 — variável: `{ request_id, public_id, public_title, public_summary, public_category, public_status, public_period, publication_status, is_publicly_listable, redaction_version, version, public_concluded_at, updated_at, }`
-- L177 — variável: `{ request_id, created_at, title, need_description, problem_opportunity, concluded_at, is_within_window, handles_restricted_info, category_name, category_is_publicly_listable, status_id, status_is_active, status_is_terminal, status_is_restricted, status_is_duplicate_corpus_eligible, }`
-- L235 — variável: `{ public_id, publication_status, published_at, suppressed_at, version }`
-- L299 — variável: `rows`
-- L323 — parâmetro: `row`
-- L323 — retorno da função: `<anônima>()`
-- L324 — variável: `{ request_id }`
-- L337 — variável: `rows`
-- L353 — variável: `source`
-- L393 — variável: `source`
-- L398 — variável: `window`
-- L417 — variável: `source`
-- L418 — variável: `window`
-- L425 — parâmetro: `builder`
-- L425 — retorno da função: `<anônima>()`
-- L447 — variável: `part`
-- L472 — variável: `source`
-- L500 — variável: `source`
-- L511 — parâmetro: `row`
-- L511 — retorno da função: `<anônima>()`
-- L512 — variável: `{ request_id }`
-- L529 — variável: `source`
-- L540 — parâmetro: `row`
-- L540 — retorno da função: `<anônima>()`
-- L541 — variável: `{ request_id }`
-- L563 — parâmetro: `builder`
-- L563 — retorno da função: `<anônima>()`
+- L79 — variável: `PROJECTION_COLUMNS`
+- L96 — variável: `PUBLISHED_PROJECTION_FILTER`
+- L149 — variável: `{ request_id, public_id, public_title, public_summary, public_category, public_status, public_period, publication_status, is_publicly_listable, redaction_version, version, public_concluded_at, updated_at, }`
+- L208 — variável: `{ request_id, created_at, title, need_description, problem_opportunity, concluded_at, is_within_window, handles_restricted_info, category_name, category_is_publicly_listable, status_id, status_is_active, status_is_terminal, status_is_restricted, status_is_duplicate_corpus_eligible, }`
+- L266 — variável: `{ public_id, publication_status, published_at, suppressed_at, version }`
+- L330 — variável: `rows`
+- L354 — parâmetro: `row`
+- L354 — retorno da função: `<anônima>()`
+- L355 — variável: `{ request_id }`
+- L368 — variável: `rows`
+- L384 — variável: `source`
+- L424 — variável: `source`
+- L429 — variável: `window`
+- L449 — variável: `source`
+- L450 — variável: `window`
+- L458 — parâmetro: `builder`
+- L458 — retorno da função: `<anônima>()`
+- L480 — variável: `part`
+- L505 — variável: `source`
+- L533 — variável: `source`
+- L544 — parâmetro: `row`
+- L544 — retorno da função: `<anônima>()`
+- L545 — variável: `{ request_id }`
+- L562 — variável: `source`
+- L573 — parâmetro: `row`
+- L573 — retorno da função: `<anônima>()`
+- L574 — variável: `{ request_id }`
+- L596 — parâmetro: `builder`
+- L596 — retorno da função: `<anônima>()`
 
 ### [src/modules/duplicates/duplicates.republish.ts](../src/modules/duplicates/duplicates.republish.ts)
 
@@ -6436,14 +6445,20 @@ interface GroupedIssues {
 
 ### [src/modules/duplicates/miniSearchIndex.ts](../src/modules/duplicates/miniSearchIndex.ts)
 
-- L16 — variável: `INDEXED_FIELDS`
-- L17 — variável: `STORED_FIELDS`
-- L19 — variável: `SEARCH_OPTIONS`
-- L64 — variável: `cappedLimit`
-- L70 — parâmetro: `result`
+- L18 — variável: `INDEXED_FIELDS`
+- L19 — variável: `CONTENT_FIELDS`
+- L20 — variável: `STORED_FIELDS`
+- L22 — variável: `SEARCH_OPTIONS`
+- L67 — variável: `categoryTerms`
+- L70 — parâmetro: `[term, fields]`
 - L70 — retorno da função: `<anônima>()`
-- L71 — variável: `publicId`
-- L89 — variável: `indexedDocument`
+- L71 — parâmetro: `field`
+- L71 — retorno da função: `<anônima>()`
+- L92 — variável: `cappedLimit`
+- L99 — parâmetro: `result`
+- L99 — retorno da função: `<anônima>()`
+- L100 — variável: `publicId`
+- L118 — variável: `indexedDocument`
 
 ### [src/modules/duplicates/normalize.ts](../src/modules/duplicates/normalize.ts)
 
@@ -6462,63 +6477,69 @@ interface GroupedIssues {
 
 ### [src/modules/duplicates/projection.ts](../src/modules/duplicates/projection.ts)
 
-- L117 — variável: `isCompleted`
-- L126 — variável: `fallback`
-- L135 — variável: `redacted`
-- L164 — variável: `suppressionReason`
-- L165 — variável: `template`
-- L166 — variável: `isPubliclyListable`
-- L173 — variável: `now`
-- L174 — variável: `publishedAt`
-- L178 — variável: `suppressedAt`
-- L223 — variável: `resolvedWindow`
-- L226 — variável: `source`
-- L231 — variável: `existing`
-- L232 — variável: `row`
+- L118 — variável: `isCompleted`
+- L121 — variável: `fallback`
+- L130 — variável: `redacted`
+- L148 — variável: `fallback`
+- L157 — variável: `redacted`
+- L186 — variável: `suppressionReason`
+- L187 — variável: `template`
+- L188 — variável: `isPubliclyListable`
+- L195 — variável: `now`
+- L196 — variável: `publishedAt`
+- L200 — variável: `suppressedAt`
+- L245 — variável: `resolvedWindow`
+- L248 — variável: `source`
+- L253 — variável: `existing`
+- L254 — variável: `row`
 
 ### [src/modules/duplicates/query.ts](../src/modules/duplicates/query.ts)
 
-- L13 — variável: `DUPLICATE_QUERY_TERM_LIMIT`
-- L26 — variável: `rawTerm`
-- L27 — variável: `processed`
-- L30 — variável: `candidates`
-- L31 — variável: `candidate`
-- L46 — variável: `seen`
-- L48 — variável: `field`
+- L18 — variável: `DUPLICATE_QUERY_TERM_LIMIT`
+- L31 — variável: `rawTerm`
+- L32 — variável: `processed`
+- L35 — variável: `candidates`
+- L36 — parâmetro: `candidate`
+- L36 — retorno da função: `<anônima>()`
+- L38 — variável: `candidate`
+- L54 — variável: `seen`
+- L56 — variável: `field`
 
 ### [src/modules/duplicates/redact.ts](../src/modules/duplicates/redact.ts)
 
-- L61 — parâmetro: `pattern`
-- L61 — retorno da função: `<anônima>()`
-- L86 — variável: `title`
-- L87 — variável: `summary`
-- L88 — parâmetro: `part`
-- L88 — retorno da função: `<anônima>()`
-- L97 — variável: `template`
+- L64 — parâmetro: `pattern`
+- L64 — retorno da função: `<anônima>()`
+- L92 — variável: `title`
+- L93 — variável: `summary`
+- L94 — parâmetro: `part`
+- L94 — retorno da função: `<anônima>()`
+- L121 — variável: `fallback`
+- L133 — variável: `fallback`
 
 ### [src/modules/duplicates/similarityIndex.ts](../src/modules/duplicates/similarityIndex.ts)
 
-- L9 — variável: `DUPLICATE_SEARCH_LIMIT`
+- L15 — variável: `DUPLICATE_SEARCH_LIMIT`
 
 ### [src/modules/duplicates/template.ts](../src/modules/duplicates/template.ts)
 
-- L11 — variável: `OPEN_REQUEST_PUBLIC_STATUS`
-- L12 — variável: `OPEN_REQUEST_REDACTION_VERSION`
-- L13 — variável: `COMPLETED_REQUEST_PUBLIC_STATUS`
-- L15 — variável: `COMPLETED_REQUEST_REDACTION_VERSION`
-- L17 — variável: `COMPLETED_REQUEST_TEMPLATE_VERSION`
-- L24 — variável: `COMPLETED_TEMPLATE_COLUMNS`
-- L39 — variável: `COMPLETED_TITLE_TEMPLATE`
-- L45 — variável: `COMPLETED_SUMMARY_TEMPLATE`
-- L66 — parâmetro: `part`
-- L66 — retorno da função: `<anônima>()`
-- L74 — variável: `dateOnly`
-- L80 — variável: `[yearPart, monthPart]`
-- L81 — variável: `year`
-- L82 — variável: `month`
-- L95 — variável: `period`
-- L116 — variável: `period`
-- L117 — variável: `values`
+- L12 — variável: `OPEN_REQUEST_PUBLIC_STATUS`
+- L14 — variável: `OPEN_REQUEST_REDACTION_VERSION`
+- L16 — variável: `OPEN_REQUEST_TEMPLATE_VERSION`
+- L17 — variável: `COMPLETED_REQUEST_PUBLIC_STATUS`
+- L19 — variável: `COMPLETED_REQUEST_REDACTION_VERSION`
+- L21 — variável: `COMPLETED_REQUEST_TEMPLATE_VERSION`
+- L28 — variável: `COMPLETED_TEMPLATE_COLUMNS`
+- L43 — variável: `COMPLETED_TITLE_TEMPLATE`
+- L49 — variável: `COMPLETED_SUMMARY_TEMPLATE`
+- L70 — parâmetro: `part`
+- L70 — retorno da função: `<anônima>()`
+- L78 — variável: `dateOnly`
+- L84 — variável: `[yearPart, monthPart]`
+- L85 — variável: `year`
+- L86 — variável: `month`
+- L103 — variável: `period`
+- L124 — variável: `period`
+- L125 — variável: `values`
 
 ### [src/modules/internalNotes/internalNotes.controller.ts](../src/modules/internalNotes/internalNotes.controller.ts)
 
