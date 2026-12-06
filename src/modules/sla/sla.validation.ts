@@ -200,6 +200,13 @@ function validateCalendar(input: CreateSlaPolicyVersionInput): SlaCalendarDTO {
     reject("Intervalo de expediente duplicado.", "validation_error");
   }
 
+  const holidayKeys = new Set(
+    holidays.map((holiday) => `${holiday.date}:${holiday.scope}:${holiday.scopeValue ?? ""}`),
+  );
+  if (holidayKeys.size !== holidays.length) {
+    reject("Feriado duplicado na mesma data e escopo.", "validation_error");
+  }
+
   return { timezone: input.calendar.timezone, intervals, holidays };
 }
 

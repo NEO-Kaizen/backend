@@ -125,6 +125,17 @@ describe("validação da Versão da política", () => {
     );
   });
 
+  it("rejeita feriado duplicado na mesma data e escopo", () => {
+    const input = factoryInput();
+    input.calendar.holidays.push(
+      { date: "2026-12-25", scope: "national", scopeValue: null, description: "Natal" },
+      { date: "2026-12-25", scope: "national", scopeValue: null, description: "Natal" },
+    );
+    expect(() => toSlaPolicyVersionWrite(input)).toThrow(
+      expect.objectContaining({ code: "validation_error" }),
+    );
+  });
+
   it("rejeita escopo de feriado desconhecido", () => {
     const input = factoryInput();
     input.calendar.holidays.push({

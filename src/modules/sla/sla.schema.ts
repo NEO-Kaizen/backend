@@ -2,7 +2,7 @@ import { z } from "zod";
 
 const hourMinuteSchema = z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, "Horário inválido.");
 
-const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida.");
+const isoDateSchema = z.iso.date("Data inválida.");
 
 const requiredText = z.string().trim().min(1, "Campo obrigatório.").max(500);
 

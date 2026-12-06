@@ -6,7 +6,7 @@
 
 - Arquivos-fonte analisados: **253**.
 - Tipos nomeados: **499** — 354 interfaces, 141 aliases `type`, 4 classes e 0 enums.
-- Declarações sem anotação explícita: **3156** — 2247 variáveis, 455 parâmetros e 454 retornos de funções/métodos.
+- Declarações sem anotação explícita: **3159** — 2248 variáveis, 456 parâmetros e 455 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **51**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **200**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -8800,12 +8800,15 @@ interface GroupedIssues {
 - L198 — parâmetro: `interval`
 - L198 — retorno da função: `<anônima>()`
 - L198 — variável: `slots`
-- L209 — variável: `seen`
-- L211 — parâmetro: `trigger`
-- L211 — retorno da função: `<anônima>()`
-- L215 — variável: `key`
-- L230 — variável: `stages`
-- L231 — variável: `enabledStages`
+- L203 — variável: `holidayKeys`
+- L204 — parâmetro: `holiday`
+- L204 — retorno da função: `<anônima>()`
+- L216 — variável: `seen`
+- L218 — parâmetro: `trigger`
+- L218 — retorno da função: `<anônima>()`
+- L222 — variável: `key`
+- L237 — variável: `stages`
+- L238 — variável: `enabledStages`
 
 ### [src/modules/users/users.controller.ts](../src/modules/users/users.controller.ts)
 
