@@ -78,6 +78,7 @@ before(async () => {
       name: user.full_name,
       email: user.email,
       password_changed_at: user.password_changed_at.getTime(),
+      sid: randomUUID(),
     });
     cookies[key] = `${config.COOKIE_NAME}=${token}`;
   }

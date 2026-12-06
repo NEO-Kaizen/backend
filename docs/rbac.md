@@ -89,17 +89,17 @@ Atribuibilidade não é `request:assign`: atribuir é escolher o Responsável; s
 
 O termo _Solicitante_ cobre dois casos que não são o mesmo ator:
 
-|                | Público                                                        | Autenticado                                                                                                 |
-| -------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Quem é         | pessoa sem conta                                               | conta com sessão; qualquer perfil                                                                           |
-| Perfil         | não existe                                                     | perfil vigente; o perfil `Solicitante` tem as quatro chaves de autoatendimento                              |
-| Identidade     | e-mail declarado (`X-Requester-Identity` ou query) + protocolo | e-mail da conta, vindo da sessão, + protocolo                                                               |
-| Autorização    | porta pública, sem chave                                       | `request:create`, `request:track` em `own`, `pending_item:respond` em `own` e `conversation:reply` em `own` |
-| Abertura       | `POST /requests` sem chave                                     | `POST /requests` com `request:create`                                                                       |
-| Acompanhamento | `GET /requests?email=`, `/:protocol`, `/tracking` sem chave    | as mesmas rotas com `request:track` em `own`                                                                |
-| Pendências     | leitura e resposta sem chave                                   | `pending_item:respond` em `own`                                                                             |
-| Conversa       | leitura e resposta sem chave, quando a resposta está liberada  | `request:track` em `own` para ler; `conversation:reply` em `own` para enviar                                |
-| Visão interna  | nenhuma                                                        | só com a chave interna e a custódia                                                                         |
+|                | Público                                                                    | Autenticado                                                                                                 |
+| -------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Quem é         | pessoa sem conta                                                           | conta com sessão; qualquer perfil                                                                           |
+| Perfil         | não existe                                                                 | perfil vigente; o perfil `Solicitante` tem as quatro chaves de autoatendimento                              |
+| Identidade     | e-mail declarado (`X-Requester-Identity` ou query) + protocolo             | e-mail da conta, vindo da sessão, + protocolo                                                               |
+| Autorização    | porta pública, sem chave                                                   | `request:create`, `request:track` em `own`, `pending_item:respond` em `own` e `conversation:reply` em `own` |
+| Abertura       | `POST /requests` sem chave                                                 | `POST /requests` com `request:create`                                                                       |
+| Acompanhamento | `GET /requests?email=`, `/:protocol`, `/tracking`, `/duplicates` sem chave | as mesmas rotas com `request:track` em `own`                                                                |
+| Pendências     | leitura e resposta sem chave                                               | `pending_item:respond` em `own`                                                                             |
+| Conversa       | leitura e resposta sem chave, quando a resposta está liberada              | `request:track` em `own` para ler; `conversation:reply` em `own` para enviar                                |
+| Visão interna  | nenhuma                                                                    | só com a chave interna e a custódia                                                                         |
 
 A porta pública existe apenas porque não há ator: sem sessão, não há perfil nem chave para avaliar, e ela só opera no modo `PUBLIC`. Com sessão, qualquer perfil é um Solicitante **por chaves** — o Administrador que abre uma solicitação vê a própria solicitação exatamente como o perfil Solicitante, não como a porta pública. A sessão decide qual porta o ator usa; o modo de acesso decide se a porta pública é permitida.
 
@@ -421,6 +421,7 @@ sem mudar a permissão.
 | `GET /requests?email=`                                                                                | `request:track` em `own` com sessão; porta pública sem sessão                                                                                                                                                                                                |
 | `GET /requests/:protocol`                                                                             | `request:track` em `own` com sessão; porta pública sem sessão                                                                                                                                                                                                |
 | `GET /requests/:protocol/tracking`                                                                    | `request:track` em `own` com sessão; porta pública sem sessão                                                                                                                                                                                                |
+| `GET /requests/:protocol/duplicates`                                                                  | `request:track` em `own` com sessão; porta pública sem sessão                                                                                                                                                                                                |
 | `POST /requests/:protocol/cancel`                                                                     | `request:track` em `own` com sessão; linha de terceiro retorna 404; solicitação inelegível retorna 422 `rf07_not_eligible`                                                                                                                                   |
 | `GET /requests/:protocol/internal`                                                                    | `request:read` + custódia do Responsável da triagem **ou** do Mapeamento corrente; fora dela retorna 404                                                                                                                                                     |
 | `PATCH /requests/:protocol/internal`                                                                  | `request:write` + custódia do Responsável da triagem **ou** do Mapeamento corrente; exige também `request:read`; sem custódia de leitura retorna acknowledgement                                                                                             |
@@ -456,10 +457,11 @@ sem mudar a permissão.
 | `POST /profiles`, `PATCH /profiles/:id`, `PATCH /profiles/:id/status`, `POST /profiles/:id/duplicate` | `profile:manage`                                                                                                                                                                                                                                             |
 | `GET /portal-config`                                                                                  | nenhuma; projeção pública                                                                                                                                                                                                                                    |
 | `GET /portal-config/sections`                                                                         | seções legíveis ao ator; devolve só as seções cujas chaves de leitura o ator tem (`theme:read`, `category:read`, `status:read`, `portal_setting:read`, `prioritization_config:read`)                                                                         |
+| `GET /portal-config/duplicates`                                                                       | `portal_setting:read`                                                                                                                                                                                                                                        |
 | `PATCH /portal-config/theme`, `/assets`                                                               | `theme:manage`                                                                                                                                                                                                                                               |
 | `PATCH /portal-config/categories`                                                                     | `category:manage`                                                                                                                                                                                                                                            |
 | `PATCH /portal-config/statuses`                                                                       | `status:manage`                                                                                                                                                                                                                                              |
-| `PATCH /portal-config/access`, `/identity`                                                            | `portal_setting:manage`                                                                                                                                                                                                                                      |
+| `PATCH /portal-config/access`, `/identity`, `/duplicates`                                             | `portal_setting:manage`                                                                                                                                                                                                                                      |
 | `PATCH /portal-config/prioritization-weights`                                                         | `prioritization_config:manage`                                                                                                                                                                                                                               |
 | rotas de formulário                                                                                   | removidas na Rodada 01; as chaves `form:read` / `form:manage` saíram do catálogo                                                                                                                                                                             |
 | `GET /auth/me`                                                                                        | sessão válida, sem chave específica                                                                                                                                                                                                                          |
@@ -491,7 +493,13 @@ A leitura administrativa do portal é por seção: a resposta devolve apenas as 
     { "key": "request:read", "custody": "assigned" },
     { "key": "queue:read", "custody": "assigned" },
     { "key": "assignee_directory:read", "custody": "global" }
-  ]
+  ],
+  "session": {
+    "idleTimeoutSeconds": 1800,
+    "warningBeforeSeconds": 60,
+    "expiresAt": "2026-12-03T12:30:00.000Z",
+    "serverTime": "2026-12-03T12:00:00.000Z"
+  }
 }
 ```
 

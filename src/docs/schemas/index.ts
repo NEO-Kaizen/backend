@@ -1,8 +1,10 @@
-import { ErrorResponse, ValidationErrorResponse } from "./common.ts";
+import { ErrorResponse, ValidationErrorResponse, AuthenticationErrorResponse } from "./common.ts";
 
 import {
   SessionProfileReference,
   AuthenticatedUser,
+  SessionInfo,
+  MeResponse,
   LoginRequest,
   LoginResponse,
   LogoutResponse,
@@ -82,9 +84,17 @@ import {
   MappingParticipantInput,
   MappingAssignee,
   MappingResponse,
-  MappingHistoryResponse,
   MappingPayload,
 } from "./queue.ts";
+
+import {
+  DuplicateCheckRequest,
+  DuplicateCheckDemand,
+  DuplicateAlertItem,
+  DuplicateCheckResponse,
+  DuplicateDetectionSettings,
+  DuplicateDetectionPatchBody,
+} from "./duplicates.ts";
 
 import { TriageAssignee, TriagemResponse, CreateTriagePayload } from "./triage.ts";
 
@@ -213,10 +223,13 @@ import {
 export const schemas = {
   ErrorResponse,
   ValidationErrorResponse,
+  AuthenticationErrorResponse,
 
   // Auth
   SessionProfileReference,
   AuthenticatedUser,
+  SessionInfo,
+  MeResponse,
   LoginRequest,
   LoginResponse,
   LogoutResponse,
@@ -284,6 +297,14 @@ export const schemas = {
   UpdateStatusPayload,
   UpdateStatusResponse,
 
+  // Duplicate alert (RF16)
+  DuplicateCheckRequest,
+  DuplicateCheckDemand,
+  DuplicateAlertItem,
+  DuplicateCheckResponse,
+  DuplicateDetectionSettings,
+  DuplicateDetectionPatchBody,
+
   // Queue + mapping
   QueueMetrics,
   QueueAssignee,
@@ -293,7 +314,6 @@ export const schemas = {
   MappingParticipantInput,
   MappingAssignee,
   MappingResponse,
-  MappingHistoryResponse,
   MappingPayload,
 
   // Triage

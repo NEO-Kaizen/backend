@@ -92,6 +92,11 @@ A Conversa faz parte do acompanhamento; o histórico é visível ao Solicitante.
   marcadores, nunca o conteúdo original de uma Mensagem editada ou removida nem
   a Auditoria.
 
+A exceção é a seção "Solicitações com características em comum" (issue #211):
+ela mostra itens públicos de outras Solicitações, sem Protocolo nem dados
+internos, conforme
+[`duplicate-detection.md`](duplicate-detection.md).
+
 ## Anti-enumeração
 
 - Identidade inválida não distingue “protocolo inexistente” de “dados

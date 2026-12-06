@@ -1,0 +1,444 @@
+{
+  "version": "calibration-seed-v1",
+  "description": "Conjunto rotulado sintético de seed para a calibração do RF16. Não contém PII nem dados reais; deve ser substituído por uma amostra rotulada do corpus antes do piloto em produção.",
+  "documents": [
+    {
+      "publicId": "d01",
+      "title": "Automatizar conciliação bancária diária",
+      "summary": "Conciliação manual de extratos bancários com o ERP, conferência de lançamentos e tratamento de divergências.",
+      "category": "Automação",
+      "status": "Concluída",
+      "period": "2026-Q1"
+    },
+    {
+      "publicId": "d02",
+      "title": "Automatizar conciliação de cartões corporativos",
+      "summary": "Conciliação de faturas de cartão corporativo com despesas lançadas no sistema financeiro.",
+      "category": "Automação",
+      "status": "Concluída",
+      "period": "2026-Q1"
+    },
+    {
+      "publicId": "d03",
+      "title": "Relatório mensal de vendas por regional",
+      "summary": "Relatório consolidado de vendas por regional, com comparativo mensal e metas.",
+      "category": "Relatórios",
+      "status": "Concluída",
+      "period": "2026-Q2"
+    },
+    {
+      "publicId": "d04",
+      "title": "Dashboard de vendas por regional",
+      "summary": "Painel com indicadores de vendas por regional, meta e evolução mensal.",
+      "category": "Relatórios",
+      "status": "Em andamento",
+      "period": "2026-Q3"
+    },
+    {
+      "publicId": "d05",
+      "title": "Integração do ERP SAP com o portal",
+      "summary": "Integração de cadastros e pedidos entre o ERP SAP e o portal interno.",
+      "category": "Integração",
+      "status": "Concluída",
+      "period": "2026-Q1"
+    },
+    {
+      "publicId": "d06",
+      "title": "Integração de notas fiscais com o ERP",
+      "summary": "Envio automático de notas fiscais para o ERP e retorno do status de processamento.",
+      "category": "Integração",
+      "status": "Concluída",
+      "period": "2026-Q2"
+    },
+    {
+      "publicId": "d07",
+      "title": "Aprovação digital de férias",
+      "summary": "Fluxo digital para solicitação e aprovação de férias pelo portal.",
+      "category": "Processos",
+      "status": "Concluída",
+      "period": "2026-Q1"
+    },
+    {
+      "publicId": "d08",
+      "title": "Fluxo de aprovação de despesas",
+      "summary": "Aprovação de despesas com alçadas, anexos e registro no financeiro.",
+      "category": "Processos",
+      "status": "Concluída",
+      "period": "2026-Q2"
+    },
+    {
+      "publicId": "d09",
+      "title": "Portal de treinamentos internos",
+      "summary": "Catálogo de treinamentos internos com inscrição e acompanhamento.",
+      "category": "Desenvolvimento",
+      "status": "Em andamento",
+      "period": "2026-Q3"
+    },
+    {
+      "publicId": "d10",
+      "title": "Cadastro de fornecedores",
+      "summary": "Cadastro e atualização de fornecedores com validação de documentos.",
+      "category": "Cadastro",
+      "status": "Concluída",
+      "period": "2026-Q1"
+    },
+    {
+      "publicId": "d11",
+      "title": "Assinatura digital de contratos",
+      "summary": "Assinatura digital de contratos com fornecedores e clientes.",
+      "category": "Jurídico",
+      "status": "Concluída",
+      "period": "2026-Q2"
+    },
+    {
+      "publicId": "d12",
+      "title": "Gestão de estoque do almoxarifado",
+      "summary": "Controle de entrada e saída de materiais do almoxarifado.",
+      "category": "Operações",
+      "status": "Concluída",
+      "period": "2026-Q2"
+    },
+    {
+      "publicId": "d13",
+      "title": "Controle de ponto eletrônico",
+      "summary": "Registro de ponto dos colaboradores e fechamento mensal.",
+      "category": "RH",
+      "status": "Em andamento",
+      "period": "2026-Q3"
+    },
+    {
+      "publicId": "d14",
+      "title": "Emissão de certidões negativas",
+      "summary": "Emissão automática de certidões negativas de débitos.",
+      "category": "Jurídico",
+      "status": "Concluída",
+      "period": "2026-Q1"
+    },
+    {
+      "publicId": "d15",
+      "title": "Gestão de contratos de aluguel",
+      "summary": "Controle de contratos de aluguel, reajustes e vencimentos.",
+      "category": "Jurídico",
+      "status": "Concluída",
+      "period": "2026-Q2"
+    },
+    {
+      "publicId": "d16",
+      "title": "Reserva de salas de reunião",
+      "summary": "Reserva de salas de reunião com calendário e confirmação.",
+      "category": "Operações",
+      "status": "Em andamento",
+      "period": "2026-Q3"
+    }
+  ],
+  "queries": [
+    {
+      "id": "q01",
+      "relevantPublicIds": ["d01"],
+      "demand": {
+        "title": "Conciliação bancária automática",
+        "requestType": "Automação",
+        "category": "Automação",
+        "processName": "Conciliação bancária",
+        "description": "Automatizar a conciliação diária de extratos bancários com o ERP.",
+        "problem": "Conferência manual de lançamentos e divergências.",
+        "expectedResult": "Conciliação automática com tratamento de divergências.",
+        "justification": "Reduzir esforço manual."
+      }
+    },
+    {
+      "id": "q02",
+      "relevantPublicIds": ["d02"],
+      "demand": {
+        "title": "Conciliação de cartão corporativo",
+        "requestType": "Automação",
+        "category": "Automação",
+        "processName": "Prestação de contas de cartão",
+        "description": "Automatizar conciliação de faturas de cartão corporativo.",
+        "problem": "Lançamentos manuais de despesas do cartão.",
+        "expectedResult": "Conciliação automática das faturas.",
+        "justification": "Evitar erros."
+      }
+    },
+    {
+      "id": "q03",
+      "relevantPublicIds": ["d03", "d04"],
+      "demand": {
+        "title": "Relatório de vendas por regional",
+        "requestType": "Relatórios",
+        "category": "Relatórios",
+        "processName": "Relatório mensal de vendas",
+        "description": "Preciso de um relatório consolidado de vendas por regional.",
+        "problem": "Dados dispersos e sem comparativo.",
+        "expectedResult": "Relatório mensal com metas.",
+        "justification": "Acompanhar desempenho."
+      }
+    },
+    {
+      "id": "q04",
+      "relevantPublicIds": ["d04"],
+      "demand": {
+        "title": "Painel de vendas",
+        "requestType": "Relatórios",
+        "category": "Relatórios",
+        "processName": "Dashboard comercial",
+        "description": "Painel com indicadores de vendas por regional e evolução mensal.",
+        "problem": "Falta de visão consolidada.",
+        "expectedResult": "Dashboard atualizado.",
+        "justification": "Apoiar decisões."
+      }
+    },
+    {
+      "id": "q05",
+      "relevantPublicIds": ["d05"],
+      "demand": {
+        "title": "Integração com SAP",
+        "requestType": "Integração",
+        "category": "Integração",
+        "processName": "Integração ERP",
+        "description": "Integrar cadastros e pedidos do portal com o ERP SAP.",
+        "problem": "Retrabalho de digitação entre sistemas.",
+        "expectedResult": "Dados sincronizados.",
+        "justification": "Eliminar retrabalho."
+      }
+    },
+    {
+      "id": "q06",
+      "relevantPublicIds": ["d06"],
+      "demand": {
+        "title": "Integração de notas fiscais",
+        "requestType": "Integração",
+        "category": "Integração",
+        "processName": "Envio de NF para o ERP",
+        "description": "Enviar notas fiscais automaticamente para o ERP.",
+        "problem": "Processo manual de envio.",
+        "expectedResult": "Integração automática.",
+        "justification": "Ganhar tempo."
+      }
+    },
+    {
+      "id": "q07",
+      "relevantPublicIds": ["d07"],
+      "demand": {
+        "title": "Aprovação de férias pelo portal",
+        "requestType": "Processos",
+        "category": "Processos",
+        "processName": "Solicitação de férias",
+        "description": "Fluxo digital para solicitar e aprovar férias.",
+        "problem": "Formulários em papel.",
+        "expectedResult": "Aprovação online.",
+        "justification": "Agilizar RH."
+      }
+    },
+    {
+      "id": "q08",
+      "relevantPublicIds": ["d08"],
+      "demand": {
+        "title": "Aprovação de despesas",
+        "requestType": "Processos",
+        "category": "Processos",
+        "processName": "Fluxo de despesas",
+        "description": "Aprovar despesas com alçadas e anexos.",
+        "problem": "Aprovações por e-mail.",
+        "expectedResult": "Fluxo digital com alçadas.",
+        "justification": "Controlar gastos."
+      }
+    },
+    {
+      "id": "q09",
+      "relevantPublicIds": ["d12"],
+      "demand": {
+        "title": "Controle de estoque",
+        "requestType": "Operações",
+        "category": "Operações",
+        "processName": "Almoxarifado",
+        "description": "Controlar entrada e saída de materiais do almoxarifado.",
+        "problem": "Estoque sem rastreabilidade.",
+        "expectedResult": "Controle de estoque atualizado.",
+        "justification": "Evitar perdas."
+      }
+    },
+    {
+      "id": "q10",
+      "relevantPublicIds": [],
+      "demand": {
+        "title": "Contratação de intérprete de libras",
+        "requestType": "Serviços",
+        "category": "Acessibilidade",
+        "processName": "Acessibilidade em eventos",
+        "description": "Contratar intérprete de libras para eventos internos.",
+        "problem": "Eventos sem acessibilidade.",
+        "expectedResult": "Intérprete disponível.",
+        "justification": "Inclusão."
+      }
+    },
+    {
+      "id": "q11",
+      "relevantPublicIds": [],
+      "demand": {
+        "title": "Manutenção predial",
+        "requestType": "Manutenção",
+        "category": "Infraestrutura",
+        "processName": "Manutenção do prédio",
+        "description": "Manutenção preventiva das instalações prediais.",
+        "problem": "Falhas elétricas.",
+        "expectedResult": "Plano de manutenção.",
+        "justification": "Segurança."
+      }
+    },
+    {
+      "id": "q12",
+      "relevantPublicIds": [],
+      "demand": {
+        "title": "Pesquisa de clima organizacional",
+        "requestType": "RH",
+        "category": "RH",
+        "processName": "Pesquisa de clima",
+        "description": "Aplicar pesquisa de clima com os colaboradores.",
+        "problem": "Falta de indicadores de clima.",
+        "expectedResult": "Relatório de clima.",
+        "justification": "Melhorar ambiente."
+      }
+    },
+    {
+      "id": "q13",
+      "relevantPublicIds": ["d13"],
+      "demand": {
+        "title": "Controle de ponto",
+        "requestType": "RH",
+        "category": "RH",
+        "processName": "Ponto eletrônico",
+        "description": "Registrar ponto dos colaboradores e fechar a folha mensal.",
+        "problem": "Controle manual.",
+        "expectedResult": "Ponto eletrônico integrado.",
+        "justification": "Cumprir legislação."
+      }
+    },
+    {
+      "id": "q14",
+      "relevantPublicIds": ["d15"],
+      "demand": {
+        "title": "Gestão de contratos",
+        "requestType": "Jurídico",
+        "category": "Jurídico",
+        "processName": "Contratos jurídicos",
+        "description": "Controlar contratos, reajustes e vencimentos.",
+        "problem": "Contratos vencidos sem aviso.",
+        "expectedResult": "Alertas de vencimento.",
+        "justification": "Evitar multas."
+      }
+    },
+    {
+      "id": "q15",
+      "relevantPublicIds": ["d14"],
+      "demand": {
+        "title": "Emissão de certidões negativas",
+        "requestType": "Jurídico",
+        "category": "Jurídico",
+        "processName": "Certidões negativas de débitos",
+        "description": "Emitir automaticamente certidões negativas de débitos.",
+        "problem": "Emissão manual e sujeita a atraso.",
+        "expectedResult": "Certidões emitidas automaticamente.",
+        "justification": "Agilizar processos jurídicos."
+      }
+    },
+    {
+      "id": "q16",
+      "relevantPublicIds": ["d16"],
+      "demand": {
+        "title": "Reserva de salas de reunião",
+        "requestType": "Operações",
+        "category": "Operações",
+        "processName": "Reserva de salas",
+        "description": "Reservar salas de reunião com calendário e confirmação.",
+        "problem": "Reservas informais e conflitos de horário.",
+        "expectedResult": "Reserva confirmada pelo calendário.",
+        "justification": "Organizar a agenda."
+      }
+    },
+    {
+      "id": "q17",
+      "relevantPublicIds": ["d09"],
+      "demand": {
+        "title": "Portal de treinamentos internos",
+        "requestType": "Desenvolvimento",
+        "category": "Desenvolvimento",
+        "processName": "Catálogo de treinamentos",
+        "description": "Criar catálogo de treinamentos internos com inscrição e acompanhamento.",
+        "problem": "Inscrições dispersas e sem acompanhamento.",
+        "expectedResult": "Portal com inscrição e acompanhamento.",
+        "justification": "Centralizar capacitações."
+      }
+    },
+    {
+      "id": "q18",
+      "relevantPublicIds": ["d10"],
+      "demand": {
+        "title": "Cadastro de fornecedores",
+        "requestType": "Cadastro",
+        "category": "Cadastro",
+        "processName": "Cadastro de fornecedores",
+        "description": "Cadastrar fornecedores com validação de documentos.",
+        "problem": "Cadastros incompletos e sem validação.",
+        "expectedResult": "Fornecedores cadastrados com documentos validados.",
+        "justification": "Reduzir riscos de contratação."
+      }
+    },
+    {
+      "id": "q19",
+      "relevantPublicIds": [],
+      "demand": {
+        "title": "Automação financeira",
+        "requestType": "Automação",
+        "category": "Automação",
+        "processName": "Processos financeiros",
+        "description": "Automatizar rotinas financeiras em geral.",
+        "problem": "Muitas tarefas manuais no financeiro.",
+        "expectedResult": "Rotinas financeiras automatizadas.",
+        "justification": "Ganhar eficiência."
+      }
+    },
+    {
+      "id": "q20",
+      "relevantPublicIds": [],
+      "demand": {
+        "title": "Integração de sistemas corporativos",
+        "requestType": "Integração",
+        "category": "Integração",
+        "processName": "Integrações corporativas",
+        "description": "Integrar os sistemas corporativos em geral.",
+        "problem": "Sistemas isolados.",
+        "expectedResult": "Sistemas integrados.",
+        "justification": "Reduzir retrabalho."
+      }
+    },
+    {
+      "id": "q21",
+      "relevantPublicIds": [],
+      "demand": {
+        "title": "Relatório de indicadores",
+        "requestType": "Relatórios",
+        "category": "Relatórios",
+        "processName": "Indicadores gerais",
+        "description": "Consolidar indicadores gerais em um relatório.",
+        "problem": "Indicadores dispersos.",
+        "expectedResult": "Relatório consolidado.",
+        "justification": "Apoiar a gestão."
+      }
+    },
+    {
+      "id": "q22",
+      "relevantPublicIds": [],
+      "demand": {
+        "title": "Aprovação de fluxos",
+        "requestType": "Processos",
+        "category": "Processos",
+        "processName": "Fluxos de aprovação",
+        "description": "Criar fluxos de aprovação em geral.",
+        "problem": "Aprovações informais.",
+        "expectedResult": "Fluxos padronizados.",
+        "justification": "Melhorar controles."
+      }
+    }
+  ]
+}

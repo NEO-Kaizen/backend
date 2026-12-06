@@ -6,6 +6,8 @@ import db from "../../database/conection.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { lockRequestForWrite } from "../requests/requests.repository.ts";
 import { recordAudit } from "../../shared/audit/auditLogger.ts";
+import { publishRequestProjection } from "../duplicates/projection.ts";
+import { buildConcludedAtUpdate } from "../requests/concludedAt.ts";
 import type { PendingItem, ReviewDecision } from "../DTOs/pendingItems/PendingItems.dto.ts";
 import type { PendingFieldValue } from "../../shared/types/pendingItems.ts";
 import { assertRequestAttachmentCapacity } from "../attachments/attachments.repository.ts";
@@ -455,11 +457,17 @@ async function updateRequestStatusId(
   statusId: number,
   updatedBy: string,
 ): Promise<void> {
-  await trx("requests").where({ request_id: requestId }).update({
-    status_id: statusId,
-    updated_by: updatedBy,
-    updated_at: trx.fn.now(),
-  });
+  await trx("requests")
+    .where({ request_id: requestId })
+    .update({
+      status_id: statusId,
+      ...buildConcludedAtUpdate(trx, statusId),
+      updated_by: updatedBy,
+      updated_at: trx.fn.now(),
+    });
+
+  // Pendências também mudam o Status fora do Motor: projeta na mesma transação.
+  await publishRequestProjection(trx, requestId);
 }
 
 /**
@@ -762,6 +770,7 @@ export async function applyReviewDecisionsInTransaction(
     await currentBatch.update({ request_attachment: input.requestAttachment });
   }
   let hasReopen = false;
+  let appliedField = false;
   /** Primeiro `audit_id` de cada ação, na ordem em que apareceu na revisão. */
   const actionAuditIds = new Map<ReviewDecision, string>();
   const rememberFirstAudit = (action: ReviewDecision, auditId: string): void => {
@@ -777,6 +786,7 @@ export async function applyReviewDecisionsInTransaction(
     if (dec.decision === "validate") {
       if (dec.fieldKey) {
         await applyFieldToRequest(trx, input.requestId, dec.fieldKey, dec.value);
+        appliedField = true;
       }
       await trx("pending_items")
         .where({ pending_item_id: dec.id })
@@ -820,6 +830,12 @@ export async function applyReviewDecisionsInTransaction(
       currentStatuses.set(dec.id, "requested");
       rememberFirstAudit("reopen", reopenAuditId);
     }
+  }
+
+  if (appliedField) {
+    // Categoria/prazo/restrição corrigidos pelo solicitante podem mudar a
+    // elegibilidade do corpus público.
+    await publishRequestProjection(trx, input.requestId);
   }
 
   const nextStatusName = input.decideStatus({ hasReopen });

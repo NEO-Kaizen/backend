@@ -1,4 +1,4 @@
-import { protocolParam } from "../components/parameters.ts";
+import { protocolParam, requesterIdentityHeaderParam } from "../components/parameters.ts";
 import { error, json } from "../components/responses.ts";
 
 const binaryAttachment = { schema: { type: "string", format: "binary" } };
@@ -155,6 +155,62 @@ export default {
     },
   },
 
+  "/requests/duplicates/check": {
+    post: {
+      tags: ["Solicitações"],
+      summary: "Verificar duplicidade da Demanda",
+      description:
+        "Consulta o corpus público curado ao concluir a aba de Demanda (RF16). " +
+        "Público no modo `PUBLIC` e com sessão obrigatória no modo `AUTHENTICATED`; sujeito a rate limit por IP. " +
+        "A resposta nunca ecoa o texto enviado e pode trazer apenas `publicId`, `title`, `summary`, `category`, `status` e `period`. " +
+        'Flag desligada, índice indisponível ou falha de busca degradam para `200` com `confidence: "none"` e `items: []`. ' +
+        "Solicitações em aberto aparecem apenas com o resumo de template; concluídas dentro da janela configurável entram com texto tarjado e caem para o template quando o gate de PII encontra suspeita (issue #210). " +
+        "O Alerta não vincula registros nem altera Status — a Marcação de duplicidade é o ato formal do RF25.",
+      operationId: "postDuplicateCheck",
+      security: [{}, { cookieAuth: [] }],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/DuplicateCheckRequest" },
+            example: {
+              demand: {
+                title: "Automatizar conciliação bancária",
+                requestType: "Automação",
+                category: "Automação",
+                processName: "Conciliação bancária mensal",
+                description: "Conferência manual de extratos e lançamentos.",
+                problem: "Retrabalho e risco de divergência no fechamento.",
+                expectedResult: "Conciliação automática com trilha de conferência.",
+                justification: "Reduzir esforço manual do time financeiro.",
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        "200": {
+          description:
+            "Faixa de confiança e itens públicos do Alerta de duplicidade. Resposta com `Cache-Control: no-store`.",
+          headers: {
+            "Cache-Control": {
+              description: "Impede cache da resposta com dados de terceiros.",
+              schema: { type: "string", example: "no-store" },
+            },
+          },
+          ...json("DuplicateCheckResponse"),
+        },
+        "401": error("Modo AUTHENTICATED sem sessão válida."),
+        "422": error(
+          "Corpo inválido, campo obrigatório ausente ou chave desconhecida.",
+          "ValidationErrorResponse",
+        ),
+        "429": error("Muitas requisições (rate limit por IP)."),
+        "500": error("Falha interna genérica, sem detalhe do corpus."),
+      },
+    },
+  },
+
   "/requests/{protocol}": {
     get: {
       tags: ["Solicitações"],
@@ -299,18 +355,7 @@ export default {
         "O recorte exclui triagem, priorização e notas internas. Apenas o modo autenticado informa canReopen e, para titular direto elegível, closureRef.",
       operationId: "getTracking",
       security: [{ cookieAuth: [] }, { requesterIdentity: [] }],
-      parameters: [
-        protocolParam,
-        {
-          name: "X-Requester-Identity",
-          in: "header",
-          required: false,
-          description:
-            'JSON `{"name":"...","email":"..."}` verificado previamente em `POST .../public/verify`.',
-          schema: { type: "string" },
-          example: '{"name":"Maria Silva","email":"maria.silva@empresa.com"}',
-        },
-      ],
+      parameters: [protocolParam, requesterIdentityHeaderParam],
       responses: {
         "200": {
           description: "Detalhe de acompanhamento.",
@@ -448,6 +493,33 @@ export default {
         "404": error("Protocolo não encontrado para o titular autenticado."),
         "409": error("Conflito com outra alteração ou ciclo obsoleto (rf07_cycle_conflict)."),
         "422": error("Justificativa inválida ou solicitação inelegível (rf07_not_eligible)."),
+      },
+    },
+  },
+
+  "/requests/{protocol}/duplicates": {
+    get: {
+      tags: ["Solicitações"],
+      summary: "Solicitações com características em comum no Acompanhamento",
+      description:
+        "Seção do Acompanhamento (RF16 — issue #211). Usa a mesma credencial dual do `tracking`: cookie de sessão do Solicitante ou `X-Requester-Identity` no modo `PUBLIC`. " +
+        "Espelha a autorização do Acompanhamento (Posse, modo de acesso e perfil interno recusado) e exclui a própria Solicitação. " +
+        "Se a própria Solicitação não estiver publicada, a resposta é vazia. " +
+        "Sujeito a rate limit por IP e com `Cache-Control: no-store`, porque a resposta varia por chamador. " +
+        "O DTO é o mesmo do Alerta de duplicidade, com no máximo 5 itens e sem Protocolo, medida de Similaridade, total ou PII.",
+      operationId: "getRequestDuplicates",
+      security: [{ cookieAuth: [] }, { requesterIdentity: [] }],
+      parameters: [protocolParam, requesterIdentityHeaderParam],
+      responses: {
+        "200": {
+          description:
+            "Itens públicos com características em comum, sem a própria Solicitação. Resposta vazia quando a flag está desligada, o índice não está pronto ou a Solicitação não está publicada.",
+          ...json("DuplicateCheckResponse"),
+        },
+        "400": error("Protocolo inválido."),
+        "401": error("Identidade ausente/divergente ou sessão inválida."),
+        "403": error("Perfil interno ou verificação indisponível no modo AUTHENTICATED."),
+        "404": error("Protocolo não encontrado ou de terceiro."),
       },
     },
   },

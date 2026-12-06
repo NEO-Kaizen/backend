@@ -14,8 +14,12 @@ function resolveProtocolFpeKey(): string {
   return "neo-kaizen-dev-protocol-key";
 }
 
-function positiveIntegerEnv(name: string, fallback: number): number {
-  const raw = process.env[name]?.trim();
+function positiveIntegerEnv(
+  name: string,
+  fallback: number,
+  env: NodeJS.ProcessEnv = process.env,
+): number {
+  const raw = env[name]?.trim();
 
   if (!raw) return fallback;
 
@@ -27,6 +31,31 @@ function positiveIntegerEnv(name: string, fallback: number): number {
 
   return value;
 }
+
+export interface SessionIdleConfig {
+  idleTimeoutSeconds: number;
+  warningBeforeSeconds: number;
+}
+
+/**
+ * Janela de inatividade da sessão. O aviso precisa caber dentro da janela:
+ * um `warningBeforeSeconds` maior ou igual ao timeout nunca chegaria a ser
+ * exibido antes da expiração.
+ */
+export function resolveSessionIdleConfig(env: NodeJS.ProcessEnv = process.env): SessionIdleConfig {
+  const idleTimeoutSeconds = positiveIntegerEnv("SESSION_IDLE_TIMEOUT_SECONDS", 1800, env);
+  const warningBeforeSeconds = positiveIntegerEnv("SESSION_WARNING_BEFORE_SECONDS", 60, env);
+
+  if (warningBeforeSeconds >= idleTimeoutSeconds) {
+    throw new Error(
+      "A variável de ambiente SESSION_WARNING_BEFORE_SECONDS deve ser menor que SESSION_IDLE_TIMEOUT_SECONDS.",
+    );
+  }
+
+  return { idleTimeoutSeconds, warningBeforeSeconds };
+}
+
+const sessionIdle = resolveSessionIdleConfig();
 
 const Config = {
   PORT: process.env.PORT ?? 3000,
@@ -59,6 +88,11 @@ const Config = {
   CACHE_TTL_RBAC_MS: positiveIntegerEnv("CACHE_TTL_RBAC_MS", 5 * 60_000),
   /** Configuração pública do portal — invalidada em todo PATCH. */
   CACHE_TTL_PORTAL_MS: positiveIntegerEnv("CACHE_TTL_PORTAL_MS", 5 * 60_000),
+  /** Janela de inatividade da sessão autenticada (RF23). */
+  SESSION_IDLE_TIMEOUT_SECONDS: sessionIdle.idleTimeoutSeconds,
+  SESSION_IDLE_TIMEOUT_MS: sessionIdle.idleTimeoutSeconds * 1000,
+  /** Antecedência do aviso exibido pelo frontend antes de expirar. */
+  SESSION_WARNING_BEFORE_SECONDS: sessionIdle.warningBeforeSeconds,
 };
 
 function jwtExpiryToMs(value: string): number {

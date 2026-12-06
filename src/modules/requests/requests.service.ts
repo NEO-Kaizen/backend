@@ -29,7 +29,10 @@ import type {
   RequesterAttachment,
   RequesterRequestDetails,
   TrackingDetailsResponse,
+  TrackingMode,
 } from "../DTOs/requests/RequestTracking.dto.ts";
+import { findDuplicatesForRequest } from "../duplicates/duplicates.service.ts";
+import type { DuplicateCheckResponse } from "../../shared/types/duplicates.ts";
 import { getCachedSolicitationMode } from "../portalConfig/portalConfig.cache.ts";
 import { attachmentDownloadUrl } from "../../shared/utils/attachmentUrl.ts";
 import { assertPublicIdentity, PUBLIC_IDENTITY_ERROR } from "../../shared/access/publicIdentity.ts";
@@ -757,32 +760,52 @@ function isTrackingOwner(row: TrackingRequestRow, user: AuthenticatedUser): bool
   );
 }
 
-async function getAuthenticatedTracking(
-  protocol: string,
-  user: AuthenticatedUser,
-): Promise<TrackingDetailsResponse> {
-  const row = await repository.findInternalRequestByProtocol(protocol);
+function normalizeTrackingProtocol(protocol: string): string {
+  const normalizedProtocol = protocol.trim();
 
-  // Protocolo inexistente ou de terceiro: mesma resposta (404), para não
-  // revelar a existência de solicitações alheias (anti-enumeração). A chave
-  // `request:track` é o gate da rota; a linha é resolvida pela Posse — qualquer
-  // Perfil que abriu a solicitação recebe a projeção do Solicitante.
-  if (!row || !isTrackingOwner(row, user)) {
-    throw new AppError("Protocolo não encontrado", 404);
+  if (normalizedProtocol === "") {
+    throw new AppError("Protocolo é obrigatório", 400);
   }
 
-  return { mode: "authenticated", details: await buildAuthenticatedDetails(row, Number(user.id)) };
+  return normalizedProtocol;
 }
 
-async function getPublicTracking(
+interface TrackingAccess {
+  mode: TrackingMode;
+  row: TrackingRequestRow;
+}
+
+/**
+ * Resolve a credencial e a Solicitação do Acompanhamento. Compartilhado por
+ * `GET /requests/:protocol/tracking` e `GET /requests/:protocol/duplicates`
+ * (issue #211), para que modo, autorização e mensagens genéricas sejam
+ * idênticos nas duas rotas.
+ */
+async function resolveTrackingAccess(
   protocol: string,
-  identity: { name: string; email: string } | null,
-): Promise<TrackingDetailsResponse> {
+  caller: TrackingCaller,
+): Promise<TrackingAccess> {
+  if (caller.user) {
+    const row = await repository.findInternalRequestByProtocol(protocol);
+
+    // Protocolo inexistente ou de terceiro: mesma resposta (404), para não
+    // revelar a existência de solicitações alheias (anti-enumeração). A chave
+    // `request:track` é o gate da rota; a linha é resolvida pela Posse — qualquer
+    // Perfil que abriu a solicitação recebe a projeção do Solicitante.
+    if (!row || !isTrackingOwner(row, caller.user)) {
+      throw new AppError("Protocolo não encontrado", 404);
+    }
+
+    return { mode: "authenticated", row };
+  }
+
   const mode = await getCachedSolicitationMode();
 
   if (mode !== "PUBLIC") {
     throw new AppError("Verificação indisponível no modo atual", 403);
   }
+
+  const identity = caller.requesterIdentity ?? null;
 
   // Sem cookie e sem header válido: exige validação prévia (anti-enumeração).
   if (!identity) {
@@ -802,8 +825,7 @@ async function getPublicTracking(
     requester_email: row["requester_email"] as string | null,
   });
 
-  const attachments = await repository.findAttachmentsByRequestId(row["request_id"] as string);
-  return { mode: "public", details: buildPublicDetails(row, attachments) };
+  return { mode: "public", row };
 }
 
 /**
@@ -815,17 +837,31 @@ export async function getTracking(
   protocol: string,
   caller: TrackingCaller,
 ): Promise<TrackingDetailsResponse> {
-  const normalizedProtocol = protocol.trim();
+  const access = await resolveTrackingAccess(normalizeTrackingProtocol(protocol), caller);
 
-  if (normalizedProtocol === "") {
-    throw new AppError("Protocolo é obrigatório", 400);
+  if (access.mode === "authenticated" && caller.user) {
+    return {
+      mode: "authenticated",
+      details: await buildAuthenticatedDetails(access.row, Number(caller.user.id)),
+    };
   }
 
-  if (caller.user) {
-    return getAuthenticatedTracking(normalizedProtocol, caller.user);
-  }
+  const attachments = await repository.findAttachmentsByRequestId(access.row.request_id as string);
+  return { mode: "public", details: buildPublicDetails(access.row, attachments) };
+}
 
-  return getPublicTracking(normalizedProtocol, caller.requesterIdentity ?? null);
+/**
+ * `GET /requests/:protocol/duplicates` (issue #211) — seção "Solicitações com
+ * características em comum" do Acompanhamento. A autorização é a mesma do
+ * `tracking`; a busca usa o corpus público e exclui a própria Solicitação.
+ */
+export async function getRequestDuplicates(
+  protocol: string,
+  caller: TrackingCaller,
+): Promise<DuplicateCheckResponse> {
+  const access = await resolveTrackingAccess(normalizeTrackingProtocol(protocol), caller);
+
+  return findDuplicatesForRequest(access.row.request_id, mapTrackingDemand(access.row));
 }
 
 // --- Atualização interna dos blocos (issue #88) -----------------------------

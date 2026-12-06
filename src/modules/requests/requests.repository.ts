@@ -38,6 +38,8 @@ import type {
   RequestSummary,
 } from "../DTOs/requests/RequestResponse.dto.ts";
 import type { PaginatedResponse } from "../../shared/types/pagination.ts";
+import { publishRequestProjection } from "../duplicates/projection.ts";
+import { buildConcludedAtUpdate } from "./concludedAt.ts";
 
 export const INITIAL_REQUEST_STATUS = "Solicitação enviada";
 import { applyStatusTransition } from "./statusTransition.ts";
@@ -405,6 +407,9 @@ export async function createRequest(
     await saveTimePreferences(saved.request_id, request.schedulePreferences, trx);
 
     await saveAttachments(saved.request_id, attachments, email, trx);
+
+    // Projeção pública do RF16 na MESMA transação da criação (issue #209).
+    await publishRequestProjection(trx, saved.request_id);
 
     return {
       protocol: saved.protocol,
@@ -933,7 +938,8 @@ export async function updateStatus(
   const statusId = await findStatusId(statusName, trx);
   const expectedStatusId = await findStatusId(expectedStatusName, trx);
 
-  // A RN-010 mantém a projeção pública anterior.
+  // A RN-010 mantém a projeção pública anterior; o helper compartilhado
+  // atualiza `concluded_at` e reavalia a projeção de duplicidade.
   await applyStatusTransition(trx, {
     requestId,
     target: { status_id: statusId, name: statusName, isPublic: false },
@@ -1114,11 +1120,17 @@ export async function updateStatusById(
   statusId: number,
   updatedBy: string,
 ): Promise<void> {
-  await trx("requests").where({ request_id: requestId }).update({
-    status_id: statusId,
-    updated_by: updatedBy,
-    updated_at: trx.fn.now(),
-  });
+  await trx("requests")
+    .where({ request_id: requestId })
+    .update({
+      status_id: statusId,
+      ...buildConcludedAtUpdate(trx, statusId),
+      updated_by: updatedBy,
+      updated_at: trx.fn.now(),
+    });
+
+  // Mudança de Status fora do Motor também republica/suprime a projeção.
+  await publishRequestProjection(trx, requestId);
 }
 
 // --- Atualização interna dos blocos (issue #88) -----------------------------
@@ -1189,6 +1201,10 @@ export async function updateRequestBlocks(
       updated_by: updatedBy,
       updated_at: trx.fn.now(),
     });
+
+  // Prazo/restrição (e demais campos do formulário) podem mudar a elegibilidade
+  // da projeção pública — republica/suprime na mesma transação.
+  await publishRequestProjection(trx, requestId);
 }
 
 export async function updateRequesterEditable(

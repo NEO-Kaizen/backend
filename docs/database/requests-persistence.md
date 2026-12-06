@@ -6,6 +6,7 @@
 - Issue #53 — vínculo opcional da solicitação com `users`
 - Issue #130 — revisão do banco de dados e melhorias
 - Issue #148 — referência do encerramento para reabertura
+- Issue #210 — `requests.concluded_at` para a janela do corpus de duplicidade
 
 ## Objetivo
 
@@ -136,21 +137,22 @@ nas regras de [ciclo de vida](../rules/requests-lifecycle.md);
 esta seção descreve apenas o schema. O default de `is_active` passou a `true`
 na revisão #130 (`20260929000000_database_review_integrity_tuning.js`).
 
-| Campo           | Tipo         | Obrigatório | Restrição / Default                   | Finalidade                                |
-| --------------- | ------------ | ----------- | ------------------------------------- | ----------------------------------------- |
-| `status_id`     | INTEGER      | Sim         | PK, auto increment                    | Identificador                             |
-| `order_number`  | INTEGER      | Sim         | UK `uk_statuses_order` (DEFERRABLE)   | Ordem de exibição                         |
-| `name`          | VARCHAR(100) | Sim         | UK `uk_statuses_name`                 | Nome                                      |
-| `description`   | TEXT         | Não         | NULL permitido                        | Descrição                                 |
-| `tone`          | ENUM         | Sim         | `status_tone`; DEFAULT `info`         | Tom visual                                |
-| `is_active`     | BOOLEAN      | Sim         | DEFAULT TRUE (revisão #130)           | Status disponível para uso                |
-| `is_core`       | BOOLEAN      | Sim         | DEFAULT FALSE                         | Status central do fluxo                   |
-| `is_restricted` | BOOLEAN      | Sim         | DEFAULT FALSE                         | Exige administrador para transição        |
-| `is_terminal`   | BOOLEAN      | Sim         | DEFAULT FALSE                         | Encerra a solicitação                     |
-| `triage_mode`   | ENUM         | Sim         | `status_triage_mode`; DEFAULT `none`  | Como o status se relaciona à triagem      |
-| `mapping_mode`  | ENUM         | Sim         | `status_mapping_mode`; DEFAULT `none` | Como se relaciona ao mapeamento           |
-| `is_public`     | BOOLEAN      | Sim         | DEFAULT FALSE                         | Visível ao solicitante                    |
-| `is_paused`     | BOOLEAN      | Sim         | DEFAULT FALSE                         | Indica se o Status pausa a contagem ativa |
+| Campo                          | Tipo         | Obrigatório | Restrição / Default                   | Finalidade                                             |
+| ------------------------------ | ------------ | ----------- | ------------------------------------- | ------------------------------------------------------ |
+| `status_id`                    | INTEGER      | Sim         | PK, auto increment                    | Identificador                                          |
+| `order_number`                 | INTEGER      | Sim         | UK `uk_statuses_order` (DEFERRABLE)   | Ordem de exibição                                      |
+| `name`                         | VARCHAR(100) | Sim         | UK `uk_statuses_name`                 | Nome                                                   |
+| `description`                  | TEXT         | Não         | NULL permitido                        | Descrição                                              |
+| `tone`                         | ENUM         | Sim         | `status_tone`; DEFAULT `info`         | Tom visual                                             |
+| `is_active`                    | BOOLEAN      | Sim         | DEFAULT TRUE (revisão #130)           | Status disponível para uso                             |
+| `is_core`                      | BOOLEAN      | Sim         | DEFAULT FALSE                         | Status central do fluxo                                |
+| `is_restricted`                | BOOLEAN      | Sim         | DEFAULT FALSE                         | Exige administrador para transição                     |
+| `is_terminal`                  | BOOLEAN      | Sim         | DEFAULT FALSE                         | Encerra a solicitação                                  |
+| `triage_mode`                  | ENUM         | Sim         | `status_triage_mode`; DEFAULT `none`  | Como o status se relaciona à triagem                   |
+| `mapping_mode`                 | ENUM         | Sim         | `status_mapping_mode`; DEFAULT `none` | Como se relaciona ao mapeamento                        |
+| `is_public`                    | BOOLEAN      | Sim         | DEFAULT FALSE                         | Visível ao solicitante                                 |
+| `is_paused`                    | BOOLEAN      | Sim         | DEFAULT FALSE                         | Indica se o Status pausa a contagem ativa              |
+| `is_duplicate_corpus_eligible` | BOOLEAN      | Sim         | DEFAULT TRUE                          | Status alimenta o corpus público de duplicidade (RF16) |
 
 ### Restrições
 
@@ -313,27 +315,28 @@ nova reabertura o substitui. O evento `request.reopen` pode arquivar em
 `audit_history.previous_meeting` uma projeção legada sem mapeamento
 correspondente, antes de limpar a reunião vigente.
 
-| Campo                     | Tipo         | Obrigatório | Restrição / Default                            | Finalidade                                         |
-| ------------------------- | ------------ | ----------- | ---------------------------------------------- | -------------------------------------------------- |
-| `category_id`             | INTEGER      | Sim         | FK `categories` (RESTRICT)                     | Categoria                                          |
-| `status_id`               | INTEGER      | Sim         | FK `statuses` (RESTRICT)                       | Status atual                                       |
-| `last_public_status_id`   | INTEGER      | Não         | FK `statuses` (RESTRICT); indexado             | Último status público (painel do solicitante)      |
-| `priority_id`             | INTEGER      | Não         | FK `priorities` (RESTRICT)                     | Prioridade                                         |
-| `professional_id`         | UUID         | Não         | FK `details_professional` (SET NULL)           | Responsável técnico                                |
-| `mapping_professional_id` | UUID         | Não         | FK `details_professional` (SET NULL); indexado | Designado para executar o mapeamento               |
-| `requester_user_id`       | INTEGER      | Não         | FK `users` (SET NULL); indexado                | Conta autenticada que criou (NULL no modo público) |
-| `screening_result`        | VARCHAR(50)  | Não         | CHECK `ck_requests_screening_result`           | Resultado da triagem: `elegivel`/`nao_elegivel`    |
-| `internal_notes`          | TEXT         | Não         | NULL permitido                                 | Notas internas (campo texto legado, em uso)        |
-| `next_steps`              | TEXT         | Não         | NULL permitido                                 | Próximos passos                                    |
-| `last_technical_message`  | TEXT         | Não         | NULL permitido                                 | Última mensagem pública do responsável             |
-| `estimated_completion`    | DATE         | Não         | NULL permitido                                 | Previsão de conclusão                              |
-| `meeting_scheduled_for`   | TIMESTAMPTZ  | Não         | NULL permitido                                 | Data/hora da reunião de mapeamento                 |
-| `meeting_link`            | TEXT         | Não         | NULL permitido                                 | Link da reunião                                    |
-| `created_by`              | VARCHAR(254) | Sim         | NOT NULL                                       | Usuário/e-mail de criação                          |
-| `created_at`              | TIMESTAMPTZ  | Sim         | DEFAULT `CURRENT_TIMESTAMP`                    | Criação                                            |
-| `updated_by`              | VARCHAR(254) | Não         | NULL permitido                                 | Usuário/e-mail da última atualização               |
-| `updated_at`              | TIMESTAMPTZ  | Não         | NULL permitido                                 | Última atualização                                 |
-| `last_external_update_at` | TIMESTAMPTZ  | Não         | NULL permitido                                 | Última atualização visível ao solicitante          |
+| Campo                     | Tipo         | Obrigatório | Restrição / Default                            | Finalidade                                                   |
+| ------------------------- | ------------ | ----------- | ---------------------------------------------- | ------------------------------------------------------------ |
+| `category_id`             | INTEGER      | Sim         | FK `categories` (RESTRICT)                     | Categoria                                                    |
+| `status_id`               | INTEGER      | Sim         | FK `statuses` (RESTRICT)                       | Status atual                                                 |
+| `last_public_status_id`   | INTEGER      | Não         | FK `statuses` (RESTRICT); indexado             | Último status público (painel do solicitante)                |
+| `priority_id`             | INTEGER      | Não         | FK `priorities` (RESTRICT)                     | Prioridade                                                   |
+| `professional_id`         | UUID         | Não         | FK `details_professional` (SET NULL)           | Responsável técnico                                          |
+| `mapping_professional_id` | UUID         | Não         | FK `details_professional` (SET NULL); indexado | Designado para executar o mapeamento                         |
+| `requester_user_id`       | INTEGER      | Não         | FK `users` (SET NULL); indexado                | Conta autenticada que criou (NULL no modo público)           |
+| `screening_result`        | VARCHAR(50)  | Não         | CHECK `ck_requests_screening_result`           | Resultado da triagem: `elegivel`/`nao_elegivel`              |
+| `internal_notes`          | TEXT         | Não         | NULL permitido                                 | Notas internas (campo texto legado, em uso)                  |
+| `next_steps`              | TEXT         | Não         | NULL permitido                                 | Próximos passos                                              |
+| `last_technical_message`  | TEXT         | Não         | NULL permitido                                 | Última mensagem pública do responsável                       |
+| `estimated_completion`    | DATE         | Não         | NULL permitido                                 | Previsão de conclusão                                        |
+| `meeting_scheduled_for`   | TIMESTAMPTZ  | Não         | NULL permitido                                 | Data/hora da reunião de mapeamento                           |
+| `meeting_link`            | TEXT         | Não         | NULL permitido                                 | Link da reunião                                              |
+| `created_by`              | VARCHAR(254) | Sim         | NOT NULL                                       | Usuário/e-mail de criação                                    |
+| `created_at`              | TIMESTAMPTZ  | Sim         | DEFAULT `CURRENT_TIMESTAMP`                    | Criação                                                      |
+| `updated_by`              | VARCHAR(254) | Não         | NULL permitido                                 | Usuário/e-mail da última atualização                         |
+| `updated_at`              | TIMESTAMPTZ  | Não         | NULL permitido                                 | Última atualização                                           |
+| `last_external_update_at` | TIMESTAMPTZ  | Não         | NULL permitido                                 | Última atualização visível ao solicitante                    |
+| `concluded_at`            | TIMESTAMPTZ  | Não         | NULL permitido                                 | Entrada no Status 16; preservado ao reaplicar, limpo ao sair |
 
 - Índices: `idx_requests_created_at`, `_status`, `_category`, `_priority`,
   `_professional`, `_requester`, `_requester_user`, `_mapping_professional`,

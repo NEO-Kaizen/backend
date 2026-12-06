@@ -1,5 +1,7 @@
 import { AppError } from "../../shared/errors/AppError.ts";
 import type { Knex } from "knex";
+import { publishRequestProjection } from "../duplicates/projection.ts";
+import { buildConcludedAtUpdate } from "./concludedAt.ts";
 
 export interface StatusTransitionTarget {
   status_id: number;
@@ -21,6 +23,7 @@ export async function applyStatusTransition(
 ): Promise<string> {
   const updates: Record<string, unknown> = {
     status_id: input.target.status_id,
+    ...buildConcludedAtUpdate(trx, input.target.status_id),
     updated_by: input.updatedBy,
     updated_at: trx.fn.now(),
   };
@@ -49,5 +52,10 @@ export async function applyStatusTransition(
       input.expectedStatusId === undefined ? 404 : 409,
     );
   }
+
+  // Mudança de Status (PATCH direto ou conclusão de mapeamento) republica ou
+  // suprime a projeção pública do RF16 na mesma transação.
+  await publishRequestProjection(trx, input.requestId);
+
   return new Date(row.updated_at).toISOString();
 }

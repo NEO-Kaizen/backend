@@ -7,10 +7,16 @@ import {
 import { requireAccessMode } from "../../shared/middleware/accessMode.ts";
 import { requesterDualAuth } from "../../shared/middleware/dualAuth.ts";
 import { uploadFields } from "../../shared/middleware/upload.ts";
+import { postDuplicateCheck } from "../duplicates/duplicates.controller.ts";
+import {
+  duplicateCheckRateLimit,
+  duplicateTrackingRateLimit,
+} from "../duplicates/duplicates.rateLimit.ts";
 import {
   getInternalRequestByProtocol,
   getRequestsByEmail,
   getRequestsByProtocol,
+  getRequestDuplicates,
   getTracking,
   patchInternalAssignee,
   patchRequestStatus,
@@ -40,6 +46,17 @@ requestsRoutes.get(
   authMiddleware,
   requirePermission("assignee_directory:read"),
   getAssignees,
+);
+
+// Alerta de duplicidade (RF16 — issue #209). Rota estática declarada antes de
+// `/:protocol`; público em PUBLIC e sessão obrigatória em AUTHENTICATED, com
+// rate limit por IP e resposta sem cache. Regras em
+// `docs/rules/duplicate-detection.md`.
+requestsRoutes.post(
+  "/duplicates/check",
+  duplicateCheckRateLimit,
+  requireAccessMode(),
+  postDuplicateCheck,
 );
 
 // Wire format em `src/docs/paths/requests.ts` (`patchInternalAssignee`): PATCH
@@ -76,6 +93,17 @@ requestsRoutes.post(
   authMiddleware,
   requirePermission("request:track"),
   postReopenRequest,
+);
+
+// Seção "Solicitações com características em comum" do Acompanhamento (RF16 —
+// issue #211): mesma credencial dual e mesma autorização do `tracking`, com
+// rate limit por IP e resposta sem cache. O service exclui a própria
+// Solicitação e devolve o DTO público do alerta.
+requestsRoutes.get(
+  "/:protocol/duplicates",
+  duplicateTrackingRateLimit,
+  requesterDualAuth,
+  getRequestDuplicates,
 );
 
 // Motor de Status v4 (issue #124 — ver `docs/rules/requests-lifecycle.md`,

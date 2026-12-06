@@ -32,6 +32,43 @@ export const AuthenticatedUser = {
   },
 };
 
+/**
+ * Janela de inatividade da sessão (RF23).
+ *
+ * `expiresAt` é `lastActivityAt + idleTimeoutSeconds` e `serverTime` é o
+ * relógio do servidor no instante da resposta; o cliente usa a diferença para
+ * calcular o prazo sem confiar no relógio local.
+ */
+export const SessionInfo = {
+  type: "object",
+  required: ["idleTimeoutSeconds", "warningBeforeSeconds", "expiresAt", "serverTime"],
+  properties: {
+    idleTimeoutSeconds: { type: "integer", example: 1800 },
+    warningBeforeSeconds: { type: "integer", example: 60 },
+    expiresAt: { type: "string", format: "date-time", example: "2026-12-03T12:30:00.000Z" },
+    serverTime: { type: "string", format: "date-time", example: "2026-12-03T12:00:00.000Z" },
+  },
+};
+
+/** Resposta de `GET /auth/me`: identidade, Permissões efetivas e sessão. */
+export const MeResponse = {
+  type: "object",
+  allOf: [
+    { $ref: "#/components/schemas/AuthenticatedUser" },
+    {
+      type: "object",
+      required: ["permissions", "session"],
+      properties: {
+        permissions: {
+          type: "array",
+          items: { $ref: "#/components/schemas/ProfilePermission" },
+        },
+        session: { $ref: "#/components/schemas/SessionInfo" },
+      },
+    },
+  ],
+};
+
 export const LoginRequest = {
   type: "object",
   required: ["email", "password"],
