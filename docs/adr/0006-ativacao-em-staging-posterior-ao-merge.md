@@ -4,8 +4,9 @@
 
 A issue #213 pede que a flag `duplicate_detection_enabled` seja ligada em
 staging após o canário de RN04 e a calibração, com produção desligada até o
-piloto. Canário, calibração `calibrated-v2` e teste de carga passaram, mas ligar
-a flag é uma operação no ambiente deployado: não há seed, configuração ou
+piloto. Canário, calibração `calibrated-v1` e teste de carga passaram; a
+calibração foi revista para `calibrated-v2` na #277, sem mudar o sequenciamento.
+Ligar a flag é uma operação no ambiente deployado: não há seed, configuração ou
 credencial de staging versionada neste repositório. Registramos aqui o
 sequenciamento dessa operação para que o critério de aceite não fique sem
 decisão explícita.
