@@ -55,9 +55,9 @@ export const SlaDevelopmentParams = {
   type: "object",
   required: ["defaultHours", "minHours", "maxHours"],
   properties: {
-    defaultHours: { type: "integer", minimum: 1, maximum: 160, example: 40 },
-    minHours: { type: "integer", minimum: 1, maximum: 160, example: 4 },
-    maxHours: { type: "integer", minimum: 1, maximum: 160, example: 160 },
+    defaultHours: { type: "integer", minimum: 4, maximum: 160, example: 40 },
+    minHours: { type: "integer", minimum: 4, maximum: 160, example: 4 },
+    maxHours: { type: "integer", minimum: 4, maximum: 160, example: 160 },
   },
 };
 

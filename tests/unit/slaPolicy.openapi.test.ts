@@ -120,4 +120,27 @@ it("o contrato de versões cobre os três estados e o envelope paginado", () => 
     "total",
     "totalPages",
   ]);
+  assert.equal(schemas.SlaDevelopmentParams.properties.minHours.minimum, 4);
+  assert.equal(schemas.SlaDevelopmentParams.properties.defaultHours.minimum, 4);
+  assert.equal(schemas.SlaDevelopmentParams.properties.maxHours.maximum, 160);
+});
+
+it("o contrato lista os códigos estáveis da criação de versão", () => {
+  const description = slaPolicyPaths["/sla-policy/versions"].post.description;
+
+  for (const code of [
+    "sla_stage_unknown",
+    "sla_stage_duplicate",
+    "sla_stage_incomplete",
+    "sla_target_stage_invalid",
+    "sla_target_incomplete",
+    "sla_target_context_invalid",
+    "sla_enabled_target_conflict",
+    "sla_development_bounds_invalid",
+    "sla_threshold_invalid",
+    "sla_calendar_interval_duplicate",
+    "sla_holiday_duplicate",
+  ]) {
+    assert.ok(description.includes(code), `código ausente no contrato: ${code}`);
+  }
 });

@@ -8813,8 +8813,8 @@ interface GroupedIssues {
 - L229 — parâmetro: `trigger`
 - L229 — retorno da função: `<anônima>()`
 - L239 — variável: `key`
-- L260 — variável: `stages`
-- L261 — variável: `enabledStages`
+- L264 — variável: `stages`
+- L265 — variável: `enabledStages`
 
 ### [src/modules/users/users.controller.ts](../src/modules/users/users.controller.ts)
 

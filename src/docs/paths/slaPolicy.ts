@@ -70,7 +70,7 @@ export default {
       tags: ["Política de SLA"],
       summary: "Criar versão da Política de SLA",
       description:
-        "Cria uma versão em `draft` com payload atômico. Exige `sla_policy:manage`. A versão é imutável; correções geram outra versão. Códigos estáveis: `sla_stage_unknown`, `sla_target_incomplete`, `sla_target_context_invalid`, `sla_enabled_target_conflict`, `sla_development_bounds_invalid`, `sla_threshold_invalid`.",
+        "Cria uma versão em `draft` com payload atômico. Exige `sla_policy:manage`. A versão é imutável; correções geram outra versão. Códigos estáveis: `validation_error`, `sla_stage_unknown`, `sla_stage_duplicate`, `sla_stage_incomplete`, `sla_target_stage_invalid`, `sla_target_incomplete`, `sla_target_context_invalid`, `sla_enabled_target_conflict`, `sla_development_bounds_invalid`, `sla_threshold_invalid`, `sla_calendar_interval_duplicate`, `sla_holiday_duplicate`.",
       operationId: "createSlaPolicyVersion",
       security: [{ cookieAuth: [] }],
       requestBody: {

@@ -257,6 +257,10 @@ export function toSlaPolicyVersionWrite(
   input: CreateSlaPolicyVersionInput,
   priorityIds: readonly number[] = SLA_PRIORITY_IDS,
 ): SlaPolicyVersionWrite {
+  if (priorityIds.length === 0) {
+    reject("Catálogo de prioridades vazio.", "sla_priority_catalog_empty", 500);
+  }
+
   const stages = validateStages(input);
   const enabledStages = enabledStageKeys(stages);
 

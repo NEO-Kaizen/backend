@@ -3,10 +3,10 @@
 Índice e plano de implementação da RF10. O planejamento foi entregue na
 [#278](https://github.com/NEO-Kaizen/backend/issues/278). A fundação (schema,
 RBAC, auditoria, migration de dados de fábrica e `GET /sla-policy`) foi entregue na
-[#293](https://github.com/NEO-Kaizen/backend/issues/293); a gestão de versões
-([#294](https://github.com/NEO-Kaizen/backend/issues/294)) e o calendário e os
-gatilhos ([#295](https://github.com/NEO-Kaizen/backend/issues/295)) seguem
-pendentes.
+[#293](https://github.com/NEO-Kaizen/backend/issues/293), e a gestão de versões
+([#294](https://github.com/NEO-Kaizen/backend/issues/294)) neste PR. A gestão
+dedicada de calendário e gatilhos
+([#295](https://github.com/NEO-Kaizen/backend/issues/295)) segue pendente.
 
 ## Requisito
 

@@ -11,6 +11,15 @@ function expectCode(error: unknown, code: string, statusCode = 400): void {
 }
 
 describe("validação da Versão da política", () => {
+  it("rejeita catálogo de prioridades vazio", () => {
+    try {
+      toSlaPolicyVersionWrite(factoryInput(), []);
+      expect.unreachable("deveria rejeitar");
+    } catch (error) {
+      expectCode(error, "sla_priority_catalog_empty", 500);
+    }
+  });
+
   it("normaliza o payload de fábrica", () => {
     const write = toSlaPolicyVersionWrite(factoryInput());
 
