@@ -129,8 +129,8 @@ function messageEventBase(input: ConversationNotificationBase, eventKey: string)
  * Emite o Evento de Mensagem da Conversa na mesma transação da criação.
  *
  * O Payload é um ponteiro (protocolo, título, tipo e autor) e nunca contém o
- * texto da Mensagem. O emissor remove o ator; lista vazia (por exemplo,
- * Solicitante anônimo) não grava Notificação in-app.
+ * texto da Mensagem. O emissor remove o ator; lista de destinatários vazia não
+ * grava Notificação in-app.
  */
 export async function emitConversationMessageNotification(
   trx: Knex.Transaction,
