@@ -1,116 +1,177 @@
-# Persistência da pausa de SLA
+# Persistência da política de SLA (RF10) — proposta
 
-## Issue relacionada
+Modelo proposto para a implementação futura da RF10. **Nenhuma migration foi
+aplicada nesta etapa**: o documento registra o desenho acordado no
+[plano](../rf10-sla-policy.md) e nas [regras](../rules/sla.md).
 
-Issue #264 — BACKEND (RF14) Implementar pausa e retomada do SLA com motivo e
-períodos.
-
-## Objetivo
-
-Documentar o ledger `sla_pauses`, que registra intervalos de pausa do SLA por
-solicitação. O cálculo oficial de consumo, calendário e ciclos de etapa não é
-desta camada.
+Convenções: tabelas e colunas em `snake_case`, DTOs em `camelCase`, tempos em
+`timestamptz`, datas puras em `date`, IDs de catálogo como inteiro e IDs de
+usuário como texto. Toda escrita é transacional e auditable na mesma transação,
+como em `system_settings`.
 
 ## Visão geral
 
-A pausa é um intervalo:
+Uma política global, versionada. A versão contém metas, habilitação de etapa,
+parâmetros de desenvolvimento e gatilhos; calendário e feriados são filhos da
+versão. Solicitações não são alteradas por este modelo: o vínculo entre
+solicitação e versão será introduzido quando o motor existir.
 
-```text
-[ started_at, ended_at ?? now ]
+| Tabela                   | Papel                                                           |
+| ------------------------ | --------------------------------------------------------------- |
+| `sla_policy_versions`    | Cabeçalho da versão, estado, ativação, vigência e data de corte |
+| `sla_stage_policies`     | `slaEnabled` por etapa da versão                                |
+| `sla_targets`            | Matriz de metas por etapa, contexto e prioridade                |
+| `sla_development_params` | Default, mínimo e máximo do prazo manual                        |
+| `sla_calendars`          | Fuso e dados gerais do calendário da versão                     |
+| `sla_calendar_intervals` | Intervalos de expediente por dia da semana                      |
+| `sla_holidays`           | Feriados com data concreta e escopo                             |
+| `sla_alert_rules`        | Limiares de _Gatilho de consumo_ por etapa                      |
+
+## `sla_policy_versions`
+
+```sql
+policy_version_id  serial          primary key
+version_number     integer         not null unique
+state              text            not null check (state in ('draft','active','superseded'))
+justification      text            not null
+created_by         text            not null
+created_at         timestamptz     not null default now()
+activated_by       text
+activated_at       timestamptz
+effective_from     date
+cutover_at         timestamptz
 ```
 
-O ledger é indexado por `request_id`. Não existe `cycle_id` nesta entrega: o
-motor de SLA recorta os intervalos pela janela do ciclo ativo:
+- `state = 'active'` exige `activated_by`, `activated_at`, `effective_from` e
+  `cutover_at` preenchidos.
+- Índice parcial `unique (state) where state = 'active'` garante uma única
+  versão vigente.
+- O conteúdo da versão é imutável; a transição `draft → active → superseded`
+  altera apenas `state` e os campos de ativação (ADR 0014).
 
-```text
-pausa efetiva no ciclo = união(pausas) ∩ [cycle.startedAt, cycle.endedAt ?? now]
+## `sla_stage_policies`
+
+```sql
+policy_version_id  integer  not null references sla_policy_versions(policy_version_id)
+stage_key          text     not null check (stage_key in
+                             ('assignment','triage','mapping','development','homologation'))
+sla_enabled        boolean  not null default true
+primary key (policy_version_id, stage_key)
 ```
 
-O índice único parcial `uk_sla_pauses_open` garante **no máximo uma pausa aberta
-por solicitação** (`ended_at IS NULL`).
+- Uma linha por etapa em cada versão; o catálogo de etapas é fixo, não seed
+  administrável.
 
-### Diagrama de relacionamento
+## `sla_targets`
 
-```mermaid
-erDiagram
-    REQUESTS ||--o{ SLA_PAUSES : has
-    STATUSES ||--o{ SLA_PAUSES : snapshots
-    USERS ||--o{ SLA_PAUSES : created_by
-    USERS ||--o{ SLA_PAUSES : ended_by
-
-    SLA_PAUSES {
-        uuid pause_id PK
-        bigint request_id FK
-        sla_pause_reason reason
-        text justification
-        text dependency_description
-        varchar supplier_name
-        varchar external_protocol
-        integer status_id_at_pause FK
-        varchar status_name_at_pause
-        timestamptz started_at
-        timestamptz ended_at
-        integer created_by_user_id FK
-        integer ended_by_user_id FK
-        text resume_note
-        timestamptz created_at
-    }
+```sql
+target_id          serial   primary key
+policy_version_id  integer  not null references sla_policy_versions(policy_version_id)
+stage_key          text     not null check (stage_key in
+                             ('assignment','triage','mapping','homologation'))
+context            text     null check (context in ('assignment_triage','assignment_mapping'))
+priority_id        integer  not null references priorities(priority_id)
+target_minutes     integer  not null check (target_minutes > 0)
 ```
 
-## Tabela `sla_pauses`
+- `context` é preenchido somente em `assignment` e distingue os dois destinos da
+  distribuição; nas demais etapas é `null`.
+- `unique` por `(policy_version_id, stage_key, coalesce(context, ''), priority_id)`.
+- `development` não tem linha: o prazo é manual, com limites em
+  `sla_development_params`.
+- A matriz completa exige uma linha para cada prioridade cadastrada; a validação
+  acontece na criação da versão.
 
-| Campo                    | Tipo         | Obrigatório | Restrição / Default                             | Finalidade                                      |
-| ------------------------ | ------------ | ----------- | ----------------------------------------------- | ----------------------------------------------- |
-| `pause_id`               | UUID         | Sim         | PK, `gen_random_uuid()`                         | Identificador da pausa                          |
-| `request_id`             | BIGINT       | Sim         | FK `requests.request_id` (CASCADE)              | Solicitação pausada                             |
-| `reason`                 | ENUM         | Sim         | `sla_pause_reason` (`requester`, `third_party`) | Motivo da pausa                                 |
-| `justification`          | TEXT         | Sim         | 3–1.000 caracteres após `trim` (aplicação)      | Por que o SLA foi pausado                       |
-| `dependency_description` | TEXT         | Sim         | 3–1.000 caracteres após `trim` (aplicação)      | Dependência externa aguardada                   |
-| `supplier_name`          | VARCHAR(150) | Não         | Obrigatório quando `reason = 'third_party'`     | Fornecedor ou terceiro                          |
-| `external_protocol`      | VARCHAR(100) | Não         | —                                               | Protocolo externo do fornecedor                 |
-| `status_id_at_pause`     | INTEGER      | Não         | FK `statuses.status_id` (SET NULL)              | Snapshot do Status na abertura                  |
-| `status_name_at_pause`   | VARCHAR(100) | Não         | Exigido quando há `status_id_at_pause`          | Snapshot do nome do Status                      |
-| `started_at`             | TIMESTAMPTZ  | Sim         | Default `CURRENT_TIMESTAMP`                     | Início da pausa                                 |
-| `ended_at`               | TIMESTAMPTZ  | Não         | `ended_at > started_at`                         | Fim da pausa                                    |
-| `created_by_user_id`     | INTEGER      | Não         | FK `users.user_id` (SET NULL)                   | Quem pausou                                     |
-| `ended_by_user_id`       | INTEGER      | Não         | FK `users.user_id` (SET NULL)                   | Quem retomou; `NULL` no encerramento do sistema |
-| `resume_note`            | TEXT         | Não         | Só existe com `ended_at`                        | Como a dependência foi recebida                 |
-| `created_at`             | TIMESTAMPTZ  | Sim         | Default `CURRENT_TIMESTAMP`                     | Criação do registro                             |
+## `sla_development_params`
 
-### Constraints e índices
+```sql
+policy_version_id  integer  primary key references sla_policy_versions(policy_version_id)
+default_hours      integer  not null check (default_hours between 1 and 160)
+min_hours          integer  not null check (min_hours between 1 and 160)
+max_hours          integer  not null check (max_hours between 1 and 160)
+check (min_hours <= default_hours and default_hours <= max_hours)
+```
 
-- `ck_sla_pauses_period`: `ended_at IS NULL OR ended_at > started_at`.
-- `ck_sla_pauses_third_party_supplier`: `third_party` exige fornecedor não vazio.
-- `ck_sla_pauses_resume_note`: `resume_note` só existe com `ended_at`.
-- `ck_sla_pauses_status_snapshot`: `status_id_at_pause` exige
-  `status_name_at_pause`.
-- `uk_sla_pauses_open`: único parcial em `(request_id) WHERE ended_at IS NULL`.
-- `idx_sla_pauses_request_started`: `(request_id, started_at DESC)`.
+Valores de fábrica: 40/4/160.
 
-O snapshot do Status é textual de propósito: renomear o Status não reescreve o
-histórico. Se o Status for excluído, a FK vira `NULL` e o nome permanece.
+## `sla_calendars` e `sla_calendar_intervals`
 
-## Encerramento automático
+```sql
+-- sla_calendars
+policy_version_id  integer  primary key references sla_policy_versions(policy_version_id)
+timezone           text     not null default 'America/Sao_Paulo'
 
-O módulo expõe `closeOpenPause(trx, requestId, endedAt)`, chamado na **mesma
-transação** da transição para Status terminal. A função:
+-- sla_calendar_intervals
+interval_id        serial   primary key
+calendar_version_id integer not null references sla_calendars(policy_version_id)
+weekday            smallint not null check (weekday between 1 and 7)
+start_time         time     not null
+end_time           time     not null
+check (start_time < end_time)
+unique (calendar_version_id, weekday, start_time)
+```
 
-1. bloqueia a pausa aberta (`FOR UPDATE`);
-2. grava `ended_at`, `ended_by_user_id = NULL` e a nota de sistema;
-3. audita `sla_pause.resume` com `userId: null` e `changeOrigin: "system"`.
+- O intervalo de almoço é a ausência de intervalo entre 12h e 13h: não há coluna
+  de pausa, porque o consumo é a soma dos intervalos, não um bloco corrido.
+- Grade de fábrica: segunda a sexta (`1` a `5`), `09:00–12:00` e `13:00–18:00`.
 
-O motor de ciclos deve chamar a mesma função ao encerrar um ciclo de etapa.
+## `sla_holidays`
 
-## Permissões
+```sql
+holiday_id          serial   primary key
+calendar_version_id integer  not null references sla_calendars(policy_version_id)
+holiday_date        date     not null
+scope               text     not null check (scope in ('national','state','municipal'))
+scope_value         text     null
+description         text     not null
+created_by          text     not null
+created_at          timestamptz not null default now()
+unique (calendar_version_id, holiday_date, scope, coalesce(scope_value, ''))
+```
 
-A leitura do estado usa `request:read`; pausar e retomar usam
-`request:sla_pause`, ambas com custódia `assigned`/`all`. A migration
-`20261204120100_backfill_request_sla_pause_permission.js` concede a chave aos
-perfis base já semeados (Analista `assigned`; Administrador e Admin Root
-`all`).
+- Data concreta, sem recorrência automática (ADR 0015). `scope_value`
+  identifica estado ou município quando aplicável; é `null` para feriado
+  nacional.
+- Seed de fábrica: nenhum feriado cadastrado.
 
-## Migrations
+## `sla_alert_rules`
 
-- `migrations/20261204120000_create_sla_pauses.js`
-- `migrations/20261204120100_backfill_request_sla_pause_permission.js`
-- `migrations/20261204120200_add_sla_pause_audit_entity_type.js`
+```sql
+alert_rule_id      serial   primary key
+policy_version_id  integer  not null references sla_policy_versions(policy_version_id)
+stage_key          text     not null check (stage_key in
+                           ('assignment','triage','mapping','development','homologation'))
+threshold_percent  integer  not null check (threshold_percent between 1 and 100)
+unique (policy_version_id, stage_key, threshold_percent)
+```
+
+- Defaults de fábrica: 70, 90 e 100 para cada etapa.
+- A tabela guarda a configuração do gatilho, não o disparo (ADR 0016).
+
+## Auditoria
+
+Estender o CHECK `chk_audit_history_entity_type` com `sla_policy`,
+`sla_calendar`, `sla_holiday` e `sla_alert_rule`, e registrar as ações no
+catálogo tipado de auditoria (`sla_policy.create`, `sla_policy.activate`,
+`sla_calendar.update`, `sla_holiday.create`, `sla_holiday.remove`,
+`sla_alert_rule.update`). Cada registro guarda `previous_value` e `new_value` em
+JSON canônico, autor e momento da transação.
+
+## Fora do modelo nesta proposta
+
+- `sla_cycles`, `sla_clocks`, `sla_pauses`, `sla_waits`, `sla_alerts_sent` e
+  `status_transitions`: pertencem ao motor.
+- Coluna de versão em `requests`: o vínculo solicitação ↔ versão será definido
+  com o motor; o planejamento registra apenas a regra de grandfathering.
+- `slaMode`, `nextStageId`, `isTerminal` e `isCore` em Status: semântica do
+  motor e do catálogo de Status, não da política.
+- Múltiplas políticas ou coluna `is_default`: decisão rejeitada no ADR 0014.
+
+## Migrations planejadas (não aplicadas)
+
+1. `YYYYMMDDHHMMSS_create_sla_policy_schema.js` — tabelas acima, constraints e
+   índice parcial de versão ativa; `up` e `down` reversíveis.
+2. `YYYYMMDDHHMMSS_extend_audit_history_sla_entities.js` — amplia o CHECK de
+   `entity_type`.
+3. `YYYYMMDDHHMMSS_seed_default_sla_policy.js` — versão 1 com defaults de
+   metas, etapas, calendário e gatilhos; idempotente, sem feriados.

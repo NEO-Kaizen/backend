@@ -364,6 +364,7 @@ function makePortalStatus(overrides: Partial<PortalStatus> = {}): PortalStatus {
     isRestricted: false,
     tone: "info",
     isActive: true,
+    isDuplicateCorpusEligible: true,
     ...overrides,
   };
 }
@@ -386,7 +387,9 @@ export function makePortalConfig(overrides: Partial<PortalConfig> = {}): PortalC
       faviconLightUrl: "",
       faviconDarkUrl: "",
     },
-    categories: [{ id: 1, name: "Automação", description: "", isActive: true }],
+    categories: [
+      { id: 1, name: "Automação", description: "", isActive: true, isPubliclyListable: true },
+    ],
     statuses: [makePortalStatus()],
     prioritizationWeights: {
       operationalImpact: 5,

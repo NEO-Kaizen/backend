@@ -9,6 +9,8 @@ import { portalAssetsPatchSchema } from "./portalConfig.schema.ts";
 import {
   updateAccessSchema,
   updateCategoriesSchema,
+  updateDashboardInactivityThresholdSchema,
+  updateDuplicateDetectionSchema,
   updateIdentitySchema,
   updatePrioritizationWeightsSchema,
   updateStatusesSchema,
@@ -77,6 +79,22 @@ export const updateAccess = async (req: Request, res: Response): Promise<Respons
   }
 
   const response = await service.updateAccess(parsed.data.solicitationMode, actorUserId(req));
+  return res.status(200).json(response);
+};
+
+export const updateDashboardInactivityThreshold = async (
+  req: Request,
+  res: Response,
+): Promise<Response> => {
+  const parsed = updateDashboardInactivityThresholdSchema.safeParse(req.body);
+  if (!parsed.success) {
+    throw new AppError(formatZodIssues(parsed.error), 400);
+  }
+
+  const response = await service.updateDashboardInactivityThreshold(
+    parsed.data.inactivityThresholdMs,
+    actorUserId(req),
+  );
   return res.status(200).json(response);
 };
 
@@ -232,5 +250,28 @@ export const updatePrioritizationWeights = async (
     parsed.data.prioritizationWeights,
     actorUserId(req),
   );
+  return res.status(200).json(response);
+};
+
+// ---------------------------------------------------------------------------
+// R9 — GET /portal-config/duplicates
+// ---------------------------------------------------------------------------
+
+export const getDuplicateDetection = async (_req: Request, res: Response): Promise<Response> => {
+  const response = await service.getDuplicateDetection();
+  return res.status(200).json(response);
+};
+
+// ---------------------------------------------------------------------------
+// R9 — PATCH /portal-config/duplicates
+// ---------------------------------------------------------------------------
+
+export const updateDuplicateDetection = async (req: Request, res: Response): Promise<Response> => {
+  const parsed = updateDuplicateDetectionSchema.safeParse(req.body);
+  if (!parsed.success) {
+    throw new AppError(formatZodIssues(parsed.error), 400);
+  }
+
+  const response = await service.updateDuplicateDetection(parsed.data, actorUserId(req));
   return res.status(200).json(response);
 };

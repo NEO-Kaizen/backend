@@ -23,8 +23,64 @@ export interface DashboardSummary {
   total: number;
   open: number;
   closed: number;
-  overdue: number;
+  overdue: number | null;
   unassigned: number;
+}
+
+export interface DashboardPeriod {
+  startAt: string;
+  endAt: string;
+  granularity: "day" | "week" | "month";
+}
+
+export interface DashboardSettings {
+  slaAlertWindowMs: number | null;
+  inactivityThresholdMs: number;
+}
+
+export interface DashboardOverview {
+  created: number;
+  completed: number;
+  overdue: number | null;
+}
+
+export interface DashboardServiceTimes {
+  averageHandlingMs: number | null;
+  averageFirstResponseMs: number | null;
+  averageResolutionMs: number | null;
+}
+
+export interface DashboardOperational {
+  backlog: number;
+  backlogAtStart: number;
+  resolutionRate: number | null;
+  unassigned: number;
+  stale: number;
+  unreconstructableStatusAtStart: number;
+  unreconstructableStatusAtEnd: number;
+}
+
+export interface DashboardStrategic {
+  inflowVsCompletion: Array<{ period: string; created: number; completed: number }>;
+  statusAtPeriodEnd: Array<{
+    id: number;
+    name: string;
+    tone: StatusTone;
+    closesRequest: boolean;
+    count: number;
+  }>;
+  priorityCreated: Array<{
+    id: number | null;
+    label: RequestPriority | "Não priorizada";
+    count: number;
+  }>;
+  categoryPareto: Array<{
+    id: number;
+    name: string;
+    count: number;
+    share: number;
+    cumulativeShare: number;
+  }>;
 }
 
 export interface DashboardStatusMetric {
@@ -74,6 +130,13 @@ export interface DashboardResponse {
   };
   filterOptions: DashboardFilterOptions;
   summary: DashboardSummary;
+  period: DashboardPeriod;
+  settings: DashboardSettings;
+  overview: DashboardOverview;
+  sla: null;
+  serviceTimes: DashboardServiceTimes;
+  operational: DashboardOperational;
+  strategic: DashboardStrategic;
   byStatus: DashboardStatusMetric[];
   byPriority: DashboardPriorityMetric[];
   byCategory: DashboardCategoryMetric[];

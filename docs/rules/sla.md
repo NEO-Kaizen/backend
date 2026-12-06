@@ -1,98 +1,159 @@
-# SLA — pausa e retomada
+# Política de SLA
 
-Este documento registra **o que o backend decide** sobre a pausa de SLA. A
-fonte de negócio é a política oficial de SLA do Produto
-(`docs/produto/politicas-sla.md`, v1.0), versionada no repositório de produto.
-Este repositório não copia a política: ele descreve a fronteira da API, os
-estados e as invariantes que o código garante.
+Esta regra descreve **o que a política de SLA decide**, no escopo da RF10. O
+formato do fio está no [contrato proposto](../contracts/rf10-sla-policy.md);
+quando a implementação acontecer, ele passa a viver em `src/docs/` e no contrato
+materializado em `docs/openapi.json`.
 
-## Fronteira desta entrega
+A RF10 configura e gestiona a política. O **motor** de SLA — abertura e
+encerramento de ciclos, relógio, pausa, espera, decisão, cálculo de horas úteis e
+disparo de notificações em tempo real — fica fora desta regra e de outra entrega.
+Quando uma regra abaixo depende do motor, isso está dito explicitamente.
 
-O backend implementa o **ledger de pausas**, a consulta do estado e o
-encerramento automático. Ele **não** implementa política global, calendário,
-feriados, motor de horas úteis, criação de ciclos de etapa, cálculo oficial de
-consumo nem alertas de vencimento. Esses assuntos pertencem ao motor de SLA.
+## Escopo e fronteiras
 
-`totalPausedMinutes` e `durationMinutes` são **tempo corrido**, não consumo
-oficial de SLA. O motor de horas úteis aplica o calendário sobre os intervalos
-persistidos e calcula o consumo.
+**RN-SLA-01**: _SLA_, _Prazo desejado_, _Previsão de conclusão_, idade da
+solicitação e tempo por _Status_ são métricas distintas. Nenhuma substitui outra.
+`desired_deadline` não é prazo de SLA e `scheduledFor` não é meta nem previsão.
 
-## Motivos aceitos
+**RN-SLA-02**: a RF10 cobre apenas a configuração e a gestão da política:
+matriz de metas, habilitação de etapa, calendário e feriados, parâmetros de
+desenvolvimento, gatilhos de consumo, versionamento, ativação, permissões e
+auditoria.
 
-A política oficial permite dois motivos de pausa:
+**RN-SLA-03**: a configuração é global. Não há política por categoria, unidade
+organizacional ou solicitação. Sobrestar a meta de uma solicitação específica
+fica fora desta entrega.
 
-| Motivo        | Quando usar                                     |
-| ------------- | ----------------------------------------------- |
-| `requester`   | Aguardando informação ou retorno do Solicitante |
-| `third_party` | Aguardando retorno de terceiro ou fornecedor    |
+## Versão da política
 
-A pausa do Solicitante é **manual** e exige justificativa. O backend não infere
-pausa por Status nem por ausência de resposta: a equipe registra a pausa quando
-a dependência externa começa.
+**RN-SLA-04**: existe uma única _Política de SLA_, com uma _Versão da política_
+vigente por vez. A versão semeada de fábrica usa os valores de RN-SLA-11,
+RN-SLA-13, RN-SLA-16 e RN-SLA-19.
 
-## Campos obrigatórios
+**RN-SLA-05**: versão é imutável. Toda alteração de meta, habilitação de etapa,
+calendário, feriados, parâmetros de desenvolvimento ou gatilhos cria uma nova
+versão; corrigir uma versão existente é criar outra versão, nunca editar a
+anterior.
 
-- `justification`: por que o SLA está sendo pausado (3–1.000 caracteres).
-- `dependencyDescription`: qual dependência externa precisa ser resolvida
-  (3–1.000 caracteres).
-- `supplierName`: obrigatório quando `reason = third_party`.
-- `externalProtocol`: opcional; referência do fornecedor ou sistema externo.
+**RN-SLA-06**: uma versão só passa a valer quando ativada explicitamente.
+A ativação registra autor, momento e vigência, além da data de corte usada pelo
+motor para não classificar retroativamente solicitações anteriores. Solicitações
+em andamento mantêm a versão vigente na criação; reabertura usa a versão vigente
+no momento da reabertura.
 
-O autor, o início, o fim, a nota de retomada e o snapshot do Status são
-registrados pelo backend.
+**RN-SLA-07**: alteração de calendário com vigência futura não apaga consumo já
+acumulado, não reinicia ciclos e não altera metas das versões anteriores.
 
-## Invariantes
+**RN-SLA-08**: "restaurar padrões" é a criação de uma versão com os valores de
+fábrica da RN-SLA-04, com justificativa e auditoria. Não é uma edição in-place.
 
-1. **Uma pausa aberta por solicitação.** O índice único parcial
-   `uk_sla_pauses_open` garante no banco; pausar novamente responde `409`.
-2. **Pausa é por intervalo.** Cada abertura gera uma linha em `sla_pauses`.
-   Retomar encerra a linha aberta; uma nova pausa é um registro novo.
-3. **Pausa encerrada não reabre.** O histórico é imutável; correções não
-   reescrevem o passado.
-4. **Status terminal não aceita pausa.** Se houver pausa aberta quando a
-   solicitação entra em Status `is_terminal`, a pausa é encerrada como sistema
-   na mesma transação da transição.
-5. **Snapshot do Status na abertura.** A pausa guarda `status_id` e o nome
-   vigente. Renomear ou excluir o Status depois não altera o snapshot; se o
-   Status for excluído, o id vira `NULL` e o nome histórico permanece.
-6. **Uma transação por operação.** Criar/encerrar a pausa e gravar a auditoria
-   acontecem na mesma transação. Falha na auditoria desfaz a pausa.
-7. **Concorrência serializada.** Pausa e retomada bloqueiam a linha da
-   solicitação (`FOR NO KEY UPDATE`). Duas pausas concorrentes resultam em uma
-   vitória e um `409`; duas retomadas, no mesmo.
-8. **Custódia.** A pausa exige `request:sla_pause` com vínculo `assigned` ou
-   `all` sobre o Responsável da solicitação ou do Mapeamento corrente. A
-   leitura exige `request:read` com a mesma custódia. Linha inexistente e linha
-   fora da custódia devolvem o mesmo `404` (anti-enumeração).
-9. **Invisibilidade ao Solicitante.** A pausa é interna. O Solicitante não lê o
-   estado da pausa nem os motivos; ele vê apenas a previsão de conclusão.
+**RN-SLA-09**: toda escrita de versão, ativação, calendário, feriado ou gatilho
+registra na _Auditoria_ autor, momento, justificativa e valores anterior e novo,
+na mesma transação da alteração.
 
-## Ciclo e histórico
+## Etapas e metas
 
-O ledger é indexado por `request_id` e **não** cria `cycle_id`. Enquanto a
-solicitação tem um único ciclo ativo por vez, “uma pausa aberta por solicitação”
-equivale a “uma pausa aberta por ciclo”. O motor de SLA recorta os intervalos
-pela janela do ciclo:
+**RN-SLA-10**: o catálogo de _Etapas de SLA_ é fixo:
+`assignment`, `triage`, `mapping`, `development` e `homologation`. Etapa não é
+_Status_: múltiplos Status podem medir a mesma etapa. `assignment` tem dois
+contextos, distinguidos pelo destino da distribuição: triagem (`nextStageId=2`)
+e mapeamento (`nextStageId=3`). Criar etapas arbitrárias fica fora do MVP.
 
-```text
-pausa efetiva no ciclo = união(pausas) ∩ [cycle.startedAt, cycle.endedAt ?? now]
-```
+**RN-SLA-11**: a matriz define a meta em horas úteis por etapa, contexto e
+_Prioridade_. Valores de fábrica:
 
-Retorno a etapa anterior, reabertura ou novo ciclo não herdam a pausa anterior:
-o histórico fica preservado e o novo ciclo começa sem pausa.
+| Etapa          | Contexto     | Crítica |   Alta |  Média |  Baixa |
+| -------------- | ------------ | ------: | -----: | -----: | -----: |
+| `assignment`   | → triagem    |      4h |     4h |     4h |     4h |
+| `assignment`   | → mapeamento |      4h |     4h |     4h |     4h |
+| `triage`       | —            |      8h |    16h |    24h |    40h |
+| `mapping`      | —            |     24h |    40h |    56h |    80h |
+| `development`  | —            |  Manual | Manual | Manual | Manual |
+| `homologation` | —            |      8h |    16h |    24h |    40h |
 
-## Relação com Tempo por Status
+**RN-SLA-12**: a _Prioridade_ vem do mecanismo existente de 10 _Critérios_,
+score normalizado 10–50 e faixas cadastradas. A política não cria calculadora
+paralela nem redefine faixas. A matriz exige valores para as quatro prioridades;
+solicitações sem score ficam sem classificação de SLA, conforme regra do motor.
 
-Tempo por Status (RF13) mede a duração de cada etapa na linha do tempo e **não**
-é SLA. `statuses.is_paused` pausa o relógio daquele Status; não é a pausa manual
-de SLA. Os dois mecanismos são independentes e não se substituem.
+**RN-SLA-13**: `development` usa prazo manual por solicitação, com default 40h,
+mínimo 4h e máximo 160h na versão da política. A entrada da etapa exige prazo
+válido; o responsável atual confirma ou ajusta o default dentro dos limites e o
+Administrador pode alterá-lo. A política registra os limites e o autor das
+alterações; override manual de meta por solicitação fica fora desta entrega.
 
-## Auditoria
+**RN-SLA-14**: `slaEnabled` é por etapa, não por contexto, e pertence à versão da
+política. Etapa com SLA desabilitado continua no fluxo, mas sem ciclo, meta,
+gatilho ou conformidade; o tempo por _Status_ continua existindo. Etapa
+desabilitada no catálogo ou fora do caminho da solicitação é `não aplicável`,
+fora do denominador de conformidade — classificação feita pelo motor.
 
-Toda pausa gera `sla_pause.pause` com o snapshot de abertura; toda retomada gera
-`sla_pause.resume` com a pausa encerrada. O encerramento automático por Status
-terminal usa `userId: null`, `changeOrigin: "system"` e nota própria. O
-`entityId` é o protocolo, para o recorte de custódia da Auditoria.
+**RN-SLA-15**: a versão só é válida se todos os valores forem positivos e
+dentro dos limites, `default <= max`, `min <= default`, a matriz contiver as
+quatro prioridades e nenhuma etapa com `slaEnabled=false` tiver meta ativa.
+Toda criação exige justificativa.
 
-O formato do fio e os códigos de erro estão na [OpenAPI](../openapi.json), cuja
-fonte é `src/docs/`.
+## Calendário e feriados
+
+**RN-SLA-16**: o _Calendário oficial_ usa o fuso `America/Sao_Paulo`, de segunda
+a sexta, das 09h às 12h e das 13h às 18h. O intervalo das 12h às 13h não conta.
+Fora do expediente, fins de semana e feriados não consomem.
+
+**RN-SLA-17**: feriados nacionais, estaduais e municipais são cadastrados
+manualmente como datas concretas, com escopo e descrição. Não há recorrência
+automática: um feriado anual precisa ser cadastrado para cada data. Ponto
+facultativo conta como dia útil, salvo se cadastrado como feriado.
+
+**RN-SLA-18**: calendário e feriados pertencem à versão da política. Somente
+`sla_policy:manage` os consulta e altera. Toda alteração registra autor, momento,
+valores anteriores e novo e vigência; a vigência futura segue RN-SLA-07.
+
+## Gatilhos de consumo
+
+**RN-SLA-19**: os limiares padrão são 70%, 90% e 100% do _Consumo_, configuráveis
+por etapa na versão da política, com valores inteiros de 1 a 100. Cada etapa
+registra seus limiares; o padrão de fábrica é o da RN-SLA-04.
+
+**RN-SLA-20**: um _Gatilho de consumo_ origina uma _Notificação_ interna ao
+responsável pelo ciclo, nunca ao solicitante. Sem responsável, a Notificação vai
+aos Administradores. Há no máximo um disparo por limiar por _Ciclo de SLA_. Não
+há escalonamento automático; escalonamento manual fica fora desta entrega.
+
+**RN-SLA-21**: em _Pausa de SLA_, os limiares são avaliados na retomada. Em
+_espera_ ou decisão não há 70/90/100. Um recálculo retroativo que cruze um
+limiar emite a Notificação uma única vez. A avaliação em si é do motor.
+
+**RN-SLA-22**: Administradores veem SLA, espera e decisão de todas as
+solicitações; Analistas veem apenas as sob sua responsabilidade. O solicitante
+vê somente a _Previsão de conclusão_, sem percentual, meta, _Prioridade_, espera
+ou situação interna.
+
+## Priorização manual
+
+**RN-SLA-23**: o ajuste manual da _Prioridade_ de uma solicitação exige autor e
+justificativa e usa o mecanismo existente de 10 critérios. Ele não muda a matriz
+da política, não sobrescreve override de meta e não cria endpoint nesta proposta.
+É regra de fronteira entre a RF10 e a priorização existente, não parte do payload
+versionado.
+
+## Permissões e auditoria
+
+**RN-SLA-24**: `sla_policy:read` autoriza a leitura da política e das versões;
+`sla_policy:manage` autoriza criar versão, ativar, alterar calendário e gerenciar
+gatilhos. As demais chaves `sla:*` citadas na política de produto são pendência
+de fatias futuras e não entram nesta entrega.
+
+**RN-SLA-25**: a _Auditoria_ da política é append-only e imutável. Além do
+conteúdo de cada versão, registra ativação, vigência, data de corte e valores
+anteriores e novos de toda alteração.
+
+## Fora de escopo
+
+- Motor de SLA: ciclos, relógio, pausa, espera, decisão, reabertura,
+  classificação e cálculo de horas úteis em execução.
+- Override manual de meta por solicitação, escalonamento automático, e-mail ou
+  mensageria externa.
+- Cálculo e exibição da _Previsão de conclusão_ em produção.
+- Etapas customizadas e modos de SLA por Status (semântica de `slaMode`).
+- Criação de endpoints reais, migrations aplicadas ou alteração de `src/docs/`.

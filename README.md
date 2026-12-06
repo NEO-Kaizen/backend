@@ -127,7 +127,7 @@ A documentação da persistência (autenticação, pedidos e configuração glob
 - [Persistência para autenticação](docs/database/authentication-persistence.md)
 - [Persistência dos pedidos (solicitações)](docs/database/requests-persistence.md)
 - [Persistência da configuração global](docs/database/system-settings-persistence.md)
-- [Persistência da pausa de SLA](docs/database/sla-persistence.md)
+- [Persistência da pausa de SLA](docs/database/sla-pause-persistence.md)
 
 As regras de negócio ficam em [`docs/rules/`](docs/rules/README.md), as decisões
 difíceis de reverter em [`docs/adr/`](docs/adr/), e o contrato HTTP na

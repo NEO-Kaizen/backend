@@ -1270,6 +1270,138 @@
           "lastUpdate": { "type": "string", "format": "date-time" }
         }
       },
+      "DuplicateCheckRequest": {
+        "type": "object",
+        "required": ["demand"],
+        "additionalProperties": false,
+        "properties": { "demand": { "$ref": "#/components/schemas/DuplicateCheckDemand" } }
+      },
+      "DuplicateCheckDemand": {
+        "type": "object",
+        "required": [
+          "title",
+          "requestType",
+          "category",
+          "processName",
+          "description",
+          "problem",
+          "expectedResult",
+          "justification"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 150,
+            "example": "Automatizar conciliação bancária"
+          },
+          "requestType": { "type": "string", "maxLength": 80, "example": "Automação" },
+          "category": { "$ref": "#/components/schemas/RequestCategory" },
+          "processName": {
+            "type": "string",
+            "maxLength": 150,
+            "example": "Conciliação bancária mensal"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 4000,
+            "example": "Descrição da necessidade."
+          },
+          "problem": {
+            "type": "string",
+            "maxLength": 4000,
+            "example": "Problema ou oportunidade identificada."
+          },
+          "expectedResult": {
+            "type": "string",
+            "maxLength": 4000,
+            "example": "Resultado esperado."
+          },
+          "justification": {
+            "type": "string",
+            "maxLength": 4000,
+            "example": "Justificativa da solicitação."
+          }
+        },
+        "additionalProperties": false
+      },
+      "DuplicateAlertItem": {
+        "type": "object",
+        "required": ["publicId", "title", "summary", "category", "status", "period"],
+        "additionalProperties": false,
+        "properties": {
+          "publicId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identificador público aleatório, independente do Protocolo.",
+            "example": "8f14e45f-ea3a-4b2c-9c1d-1f7a5e6b2c90"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Título público. Aberta usa o template; concluída dentro da janela usa o título tarjado ou o template quando o gate de PII reprova.",
+            "example": "Solicitação de Automação em andamento"
+          },
+          "summary": {
+            "type": "string",
+            "description": "Resumo público. Aberta usa o template; concluída usa descrição + problema tarjados ou o template de fallback.",
+            "example": "Solicitação em andamento da categoria Automação, registrada no período 2026-Q4."
+          },
+          "category": { "type": "string", "maxLength": 80, "example": "Automação" },
+          "status": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Status público: `Em andamento` ou `Concluída`.",
+            "example": "Em andamento"
+          },
+          "period": { "type": "string", "pattern": "^\\d{4}-Q[1-4]$", "example": "2026-Q4" }
+        }
+      },
+      "DuplicateCheckResponse": {
+        "type": "object",
+        "required": ["confidence", "items"],
+        "additionalProperties": false,
+        "properties": {
+          "confidence": {
+            "type": "string",
+            "enum": ["high", "medium", "none"],
+            "description": "Faixa do Alerta: alta (até 3 itens), média (até 5 itens) ou nenhuma (lista vazia).",
+            "example": "medium"
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 5,
+            "items": { "$ref": "#/components/schemas/DuplicateAlertItem" }
+          }
+        }
+      },
+      "DuplicateDetectionSettings": {
+        "type": "object",
+        "required": ["enabled", "completedWindowMonths"],
+        "additionalProperties": false,
+        "properties": {
+          "enabled": { "type": "boolean", "description": "Flag de detecção de duplicidade." },
+          "completedWindowMonths": {
+            "type": "integer",
+            "description": "Janela de conclusão em meses (1..36). Padrão 3 meses.",
+            "minimum": 1,
+            "maximum": 36
+          }
+        }
+      },
+      "DuplicateDetectionPatchBody": {
+        "type": "object",
+        "required": ["enabled", "completedWindowMonths"],
+        "additionalProperties": false,
+        "properties": {
+          "enabled": { "type": "boolean", "description": "Flag de detecção de duplicidade." },
+          "completedWindowMonths": {
+            "type": "integer",
+            "description": "Janela de conclusão em meses (1..36). Padrão 3 meses.",
+            "minimum": 1,
+            "maximum": 36
+          }
+        }
+      },
       "QueueMetrics": {
         "type": "object",
         "required": [
@@ -1438,26 +1570,6 @@
             "nullable": true
           }
         }
-      },
-      "MappingHistoryResponse": {
-        "allOf": [
-          { "$ref": "#/components/schemas/MappingResponse" },
-          {
-            "type": "object",
-            "properties": {
-              "justification": {
-                "type": "string",
-                "nullable": true,
-                "description": "Justificativa interna da conclusão (somente registro)."
-              },
-              "lastTechnicalMessage": {
-                "type": "string",
-                "nullable": true,
-                "description": "Snapshot do retorno público da conclusão (somente registro)."
-              }
-            }
-          }
-        ]
       },
       "MappingPayload": {
         "type": "object",
@@ -2219,8 +2331,8 @@
           },
           "overdue": {
             "type": "integer",
-            "description": "Abertas com `desired_deadline` anterior ao dia atual.",
-            "example": 0
+            "nullable": true,
+            "description": "Sem suporte de SLA, o valor é null."
           },
           "unassigned": {
             "type": "integer",
@@ -2281,7 +2393,14 @@
           "byStatus",
           "byPriority",
           "byCategory",
-          "openedOverTime"
+          "openedOverTime",
+          "period",
+          "settings",
+          "overview",
+          "sla",
+          "serviceTimes",
+          "operational",
+          "strategic"
         ],
         "properties": {
           "filters": {
@@ -2355,6 +2474,118 @@
           "openedOverTime": {
             "type": "array",
             "items": { "$ref": "#/components/schemas/DashboardTrendPoint" }
+          },
+          "period": {
+            "type": "object",
+            "required": ["startAt", "endAt", "granularity"],
+            "properties": {
+              "startAt": { "type": "string", "format": "date-time" },
+              "endAt": { "type": "string", "format": "date-time" },
+              "granularity": { "type": "string", "enum": ["day", "week", "month"] }
+            }
+          },
+          "settings": {
+            "type": "object",
+            "required": ["slaAlertWindowMs", "inactivityThresholdMs"],
+            "properties": {
+              "slaAlertWindowMs": { "type": "integer", "nullable": true },
+              "inactivityThresholdMs": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "overview": {
+            "type": "object",
+            "required": ["created", "completed", "overdue"],
+            "properties": {
+              "created": { "type": "integer" },
+              "completed": { "type": "integer" },
+              "overdue": { "type": "integer", "nullable": true }
+            }
+          },
+          "sla": {
+            "type": "object",
+            "nullable": true,
+            "description": "null enquanto os dados de SLA não estiverem disponíveis."
+          },
+          "serviceTimes": {
+            "type": "object",
+            "required": ["averageHandlingMs", "averageFirstResponseMs", "averageResolutionMs"],
+            "properties": {
+              "averageHandlingMs": { "type": "integer", "nullable": true },
+              "averageFirstResponseMs": { "type": "integer", "nullable": true },
+              "averageResolutionMs": { "type": "integer", "nullable": true }
+            }
+          },
+          "operational": {
+            "type": "object",
+            "required": [
+              "backlog",
+              "backlogAtStart",
+              "resolutionRate",
+              "unassigned",
+              "stale",
+              "unreconstructableStatusAtStart",
+              "unreconstructableStatusAtEnd"
+            ],
+            "properties": {
+              "backlog": { "type": "integer" },
+              "backlogAtStart": { "type": "integer" },
+              "resolutionRate": { "type": "number", "nullable": true },
+              "unassigned": { "type": "integer" },
+              "stale": { "type": "integer" },
+              "unreconstructableStatusAtStart": {
+                "type": "integer",
+                "description": "Solicitações anteriores ao período sem status inicial reconstruível."
+              },
+              "unreconstructableStatusAtEnd": {
+                "type": "integer",
+                "description": "Solicitações sem status reconstruível no fim do período."
+              }
+            }
+          },
+          "strategic": {
+            "type": "object",
+            "required": [
+              "inflowVsCompletion",
+              "statusAtPeriodEnd",
+              "priorityCreated",
+              "categoryPareto"
+            ],
+            "properties": {
+              "inflowVsCompletion": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["period", "created", "completed"],
+                  "properties": {
+                    "period": { "type": "string" },
+                    "created": { "type": "integer" },
+                    "completed": { "type": "integer" }
+                  }
+                }
+              },
+              "statusAtPeriodEnd": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/DashboardStatusMetric" }
+              },
+              "priorityCreated": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/DashboardPriorityMetric" }
+              },
+              "categoryPareto": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["id", "name", "count", "share", "cumulativeShare"],
+                  "properties": {
+                    "id": { "type": "integer" },
+                    "name": { "type": "string" },
+                    "count": { "type": "integer" },
+                    "share": { "type": "number", "minimum": 0, "maximum": 1 },
+                    "cumulativeShare": { "type": "number", "minimum": 0, "maximum": 1 }
+                  }
+                }
+              }
+            }
           }
         }
       },
@@ -2453,7 +2684,7 @@
       },
       "PortalCategory": {
         "type": "object",
-        "required": ["id", "name", "description", "isActive"],
+        "required": ["id", "name", "description", "isActive", "isPubliclyListable"],
         "properties": {
           "id": { "type": "integer", "example": 1 },
           "name": { "type": "string", "maxLength": 40, "example": "Infraestrutura" },
@@ -2462,7 +2693,8 @@
             "maxLength": 200,
             "example": "Solicitações de TI e infraestrutura"
           },
-          "isActive": { "type": "boolean", "example": true }
+          "isActive": { "type": "boolean", "example": true },
+          "isPubliclyListable": { "type": "boolean", "example": true }
         }
       },
       "PortalStatus": {
@@ -2478,6 +2710,7 @@
           "isRestricted",
           "tone",
           "isActive",
+          "isDuplicateCorpusEligible",
           "isPaused"
         ],
         "properties": {
@@ -2495,6 +2728,7 @@
             "example": "neutral"
           },
           "isActive": { "type": "boolean", "example": true },
+          "isDuplicateCorpusEligible": { "type": "boolean", "example": true },
           "isPaused": {
             "type": "boolean",
             "readOnly": true,
@@ -2529,7 +2763,8 @@
           "mappingMode",
           "isRestricted",
           "tone",
-          "isActive"
+          "isActive",
+          "isDuplicateCorpusEligible"
         ],
         "properties": {
           "id": { "type": "integer", "minimum": 1, "maximum": 50, "example": 1 },
@@ -2553,7 +2788,8 @@
             "enum": ["error", "success", "info", "warning", "neutral"],
             "example": "neutral"
           },
-          "isActive": { "type": "boolean", "example": true }
+          "isActive": { "type": "boolean", "example": true },
+          "isDuplicateCorpusEligible": { "type": "boolean", "example": true }
         }
       },
       "PrioritizationWeights": {
@@ -3797,6 +4033,77 @@
         }
       }
     },
+    "/requests/duplicates/check": {
+      "post": {
+        "tags": ["Solicitações"],
+        "summary": "Verificar duplicidade da Demanda",
+        "description": "Consulta o corpus público curado ao concluir a aba de Demanda (RF16). Público no modo `PUBLIC` e com sessão obrigatória no modo `AUTHENTICATED`; sujeito a rate limit por IP. A resposta nunca ecoa o texto enviado e pode trazer apenas `publicId`, `title`, `summary`, `category`, `status` e `period`. Flag desligada, índice indisponível ou falha de busca degradam para `200` com `confidence: \"none\"` e `items: []`. Solicitações em aberto aparecem apenas com o resumo de template; concluídas dentro da janela configurável entram com texto tarjado e caem para o template quando o gate de PII encontra suspeita (issue #210). O Alerta não vincula registros nem altera Status — a Marcação de duplicidade é o ato formal do RF25.",
+        "operationId": "postDuplicateCheck",
+        "security": [{}, { "cookieAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/DuplicateCheckRequest" },
+              "example": {
+                "demand": {
+                  "title": "Automatizar conciliação bancária",
+                  "requestType": "Automação",
+                  "category": "Automação",
+                  "processName": "Conciliação bancária mensal",
+                  "description": "Conferência manual de extratos e lançamentos.",
+                  "problem": "Retrabalho e risco de divergência no fechamento.",
+                  "expectedResult": "Conciliação automática com trilha de conferência.",
+                  "justification": "Reduzir esforço manual do time financeiro."
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Faixa de confiança e itens públicos do Alerta de duplicidade. Resposta com `Cache-Control: no-store`.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Impede cache da resposta com dados de terceiros.",
+                "schema": { "type": "string", "example": "no-store" }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DuplicateCheckResponse" }
+              }
+            }
+          },
+          "401": {
+            "description": "Modo AUTHENTICATED sem sessão válida.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Corpo inválido, campo obrigatório ausente ou chave desconhecida.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas requisições (rate limit por IP).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "500": {
+            "description": "Falha interna genérica, sem detalhe do corpus.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
     "/requests/{protocol}": {
       "get": {
         "tags": ["Solicitações"],
@@ -4270,6 +4577,66 @@
           },
           "422": {
             "description": "Justificativa inválida ou solicitação inelegível (rf07_not_eligible).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/duplicates": {
+      "get": {
+        "tags": ["Solicitações"],
+        "summary": "Solicitações com características em comum no Acompanhamento",
+        "description": "Seção do Acompanhamento (RF16 — issue #211). Usa a mesma credencial dual do `tracking`: cookie de sessão do Solicitante ou `X-Requester-Identity` no modo `PUBLIC`. Espelha a autorização do Acompanhamento (Posse, modo de acesso e perfil interno recusado) e exclui a própria Solicitação. Se a própria Solicitação não estiver publicada, a resposta é vazia. Sujeito a rate limit por IP e com `Cache-Control: no-store`, porque a resposta varia por chamador. O DTO é o mesmo do Alerta de duplicidade, com no máximo 5 itens e sem Protocolo, medida de Similaridade, total ou PII.",
+        "operationId": "getRequestDuplicates",
+        "security": [{ "cookieAuth": [] }, { "requesterIdentity": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          },
+          {
+            "name": "X-Requester-Identity",
+            "in": "header",
+            "required": false,
+            "description": "JSON `{\"name\":\"...\",\"email\":\"...\"}` verificado previamente em `POST .../public/verify`.",
+            "schema": { "type": "string" },
+            "example": "{\"name\":\"Maria Silva\",\"email\":\"maria.silva@empresa.com\"}"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Itens públicos com características em comum, sem a própria Solicitação. Resposta vazia quando a flag está desligada, o índice não está pronto ou a Solicitação não está publicada.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DuplicateCheckResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Protocolo inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Identidade ausente/divergente ou sessão inválida.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil interno ou verificação indisponível no modo AUTHENTICATED.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Protocolo não encontrado ou de terceiro.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -5848,6 +6215,63 @@
         }
       }
     },
+    "/portal-config/inactivity-threshold": {
+      "patch": {
+        "tags": ["Configuração do portal"],
+        "summary": "Alterar limite de inatividade do dashboard",
+        "description": "Atualiza o limite de inatividade em milissegundos. Exige `portal_setting:manage`.",
+        "operationId": "updateDashboardInactivityThreshold",
+        "security": [{ "cookieAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["inactivityThresholdMs"],
+                "properties": {
+                  "inactivityThresholdMs": { "type": "integer", "minimum": 1, "example": 432000000 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Limite de inatividade atualizado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["inactivityThresholdMs"],
+                  "properties": {
+                    "inactivityThresholdMs": { "type": "integer", "example": 432000000 }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sessão sem a permissão `portal_setting:manage`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
     "/portal-config/theme": {
       "patch": {
         "tags": ["Configuração do portal"],
@@ -6012,7 +6436,7 @@
       "patch": {
         "tags": ["Configuração do portal"],
         "summary": "Alterar categorias do portal",
-        "description": "Substitui a lista completa de categorias de forma atômica. Exige perfil `Administrador`.",
+        "description": "Substitui a lista completa de categorias de forma atômica. `isPubliclyListable` é obrigatório em cada item e controla a elegibilidade da Categoria para o corpus de duplicidade: alterná-lo suprime ou republica, na mesma transação, as projeções das Solicitações da Categoria. Exige perfil `Administrador`.",
         "operationId": "updatePortalCategories",
         "security": [{ "cookieAuth": [] }],
         "requestBody": {
@@ -6066,7 +6490,7 @@
       "patch": {
         "tags": ["Configuração do portal"],
         "summary": "Alterar status do ciclo do portal",
-        "description": "Substitui a lista completa de status do ciclo de forma atômica. `isPaused` é somente leitura nas respostas e definido por migration/seed; não pode ser enviado neste PATCH. Exige perfil `Administrador`.",
+        "description": "Substitui a lista completa de status do ciclo de forma atômica. Statuses de núcleo são imutáveis; a elegibilidade para o corpus do 16 (ligado) e do 17 (desligado) também é fixa. `isDuplicateCorpusEligible` é obrigatório em cada item. Alterar elegibilidade, `isActive`, `isTerminal` ou `isRestricted` reavalia, na mesma transação, as projeções das Solicitações do Status. `isPaused` é somente leitura nas respostas e definido por migration/seed; não pode ser enviado neste PATCH. Exige perfil `Administrador`.",
         "operationId": "updatePortalStatuses",
         "security": [{ "cookieAuth": [] }],
         "requestBody": {
@@ -6202,7 +6626,7 @@
             }
           },
           "409": {
-            "description": "Violação de Status core. Códigos estáveis: `core_status_missing`, `core_status_removed`, `core_status_renamed`, `core_status_forced`, `core_status_forced_inactive`, `core_status_locked`.",
+            "description": "Violação de Status core. Códigos estáveis: `core_status_missing`, `core_status_removed`, `core_status_renamed`, `core_status_forced`, `core_status_forced_inactive`, `core_status_locked`, `core_status_corpus_eligibility_locked`.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -6239,6 +6663,80 @@
                     }
                   }
                 }
+              }
+            }
+          },
+          "400": {
+            "description": "Body inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil sem acesso (apenas Administrador).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/portal-config/duplicates": {
+      "get": {
+        "tags": ["Configuração do portal"],
+        "summary": "Consultar configuração de detecção de duplicidade",
+        "description": "Devolve a flag de detecção de duplicidade e a janela de conclusão (1..36 meses) vigentes. A seção não faz parte da projeção pública de `GET /portal-config` nem de `GET /portal-config/sections`; exige `portal_setting:read`.",
+        "operationId": "getPortalDuplicateDetection",
+        "security": [{ "cookieAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Configuração de detecção de duplicidade vigente.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DuplicateDetectionSettings" }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sessão sem a permissão `portal_setting:read`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": ["Configuração do portal"],
+        "summary": "Alterar configuração de detecção de duplicidade",
+        "description": "Altera a flag de detecção de duplicidade e a janela de conclusão (1..36 meses) de forma atômica e auditada. Com a flag desligada, `POST /requests/duplicates/check` responde vazio e o índice não é construído. Exige perfil `Administrador`.",
+        "operationId": "updatePortalDuplicateDetection",
+        "security": [{ "cookieAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/DuplicateDetectionPatchBody" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Configuração de detecção de duplicidade alterada com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DuplicateDetectionSettings" }
               }
             }
           },
@@ -6364,7 +6862,7 @@
       "get": {
         "tags": ["Relatórios"],
         "summary": "Relatório do dashboard",
-        "description": "Agregados das solicitações para o dashboard gerencial. Exige `reports:read`. `open` = status não terminal; `closed` = terminal; `overdue` = aberta com prazo desejado vencido; `unassigned` = aberta sem responsável de triagem.",
+        "description": "Indicadores e agregados legados das solicitações para o dashboard gerencial. Exige `reports:read`. Datas e agrupamentos usam UTC; `summary` ignora todos os filtros. `overdue` e métricas dependentes de SLA retornam null enquanto não houver suporte de SLA. Status históricos sem trilha reconstruível são informados em `operational.unreconstructableStatusAtStart` e `operational.unreconstructableStatusAtEnd`.",
         "operationId": "getDashboard",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -6372,15 +6870,15 @@
             "name": "from",
             "in": "query",
             "required": false,
-            "description": "Data inicial de abertura (`yyyy-mm-dd`).",
-            "schema": { "type": "string", "format": "date" }
+            "schema": { "type": "string", "format": "date" },
+            "description": "Início inclusivo em UTC; não pode estar no futuro."
           },
           {
             "name": "to",
             "in": "query",
             "required": false,
-            "description": "Data final de abertura (`yyyy-mm-dd`), inclusiva.",
-            "schema": { "type": "string", "format": "date" }
+            "schema": { "type": "string", "format": "date" },
+            "description": "Fim inclusivo em UTC."
           },
           {
             "name": "situation",
@@ -6404,7 +6902,6 @@
             "name": "priorityId",
             "in": "query",
             "required": false,
-            "description": "ID da prioridade ou `unassigned`.",
             "schema": {
               "oneOf": [
                 { "type": "integer", "minimum": 1 },
@@ -6416,12 +6913,15 @@
         "responses": {
           "200": {
             "description": "Dados do dashboard.",
+            "headers": {
+              "Cache-Control": { "schema": { "type": "string", "example": "private, no-store" } }
+            },
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/DashboardResponse" } }
             }
           },
           "400": {
-            "description": "Filtro inválido ou intervalo invertido.",
+            "description": "Filtro inválido, data inicial futura ou intervalo invertido.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -6433,7 +6933,7 @@
             }
           },
           "403": {
-            "description": "Sem `reports:read`.",
+            "description": "Sessão sem a permissão `reports:read`.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
