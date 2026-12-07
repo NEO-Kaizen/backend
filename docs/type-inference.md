@@ -6,7 +6,7 @@
 
 - Arquivos-fonte analisados: **242**.
 - Tipos nomeados: **475** — 337 interfaces, 134 aliases `type`, 4 classes e 0 enums.
-- Declarações sem anotação explícita: **3024** — 2172 variáveis, 423 parâmetros e 429 retornos de funções/métodos.
+- Declarações sem anotação explícita: **3027** — 2174 variáveis, 423 parâmetros e 430 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **50**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **191**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
