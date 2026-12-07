@@ -14,6 +14,7 @@ vi.mock("../../src/shared/audit/auditLogger.ts", () => ({ recordAudit: vi.fn() }
 
 vi.mock("../../src/modules/requests/requests.repository.ts", () => ({
   lockRequestByDirectOwner: vi.fn(),
+  findActiveCategoryId: vi.fn(),
   updateRequestBlocks: vi.fn(),
   updateRequesterEditable: vi.fn(),
 }));
@@ -129,6 +130,8 @@ beforeEach(() => {
     meeting_link: null,
   });
   vi.mocked(updateRepository.findRequesterUpdateContext).mockResolvedValue(context(SAVED_DEADLINE));
+  // O service resolve a categoria (nome → id) antes do diff; id válido evita o 400.
+  vi.mocked(repository.findActiveCategoryId).mockResolvedValue(42);
 });
 
 afterEach(() => {
