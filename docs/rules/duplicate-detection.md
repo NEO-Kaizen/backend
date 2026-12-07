@@ -242,7 +242,7 @@ Alterar allowlists, janela e flag pelo Administrador é escopo da issue #212.
 ## Índice e defasagem
 
 O motor inicial é o **MiniSearch in-process**, atrás da interface
-`SimilarityIndex` (`search`, `upsert`, `remove`, `rebuild`). A decisão está no
+`SimilarityIndex` (`search`, `upsert`, `remove`, `rebuild`, `maintain`). A decisão está no
 [ADR 0004](../adr/0004-deteccao-de-duplicidade-lexical-in-process.md); a
 projeção está no
 [ADR 0005](../adr/0005-projecao-publica-para-deteccao-de-duplicidade.md).
@@ -267,10 +267,17 @@ projeção está no
   o alerta.
 - O índice é reconstruído a partir da projeção no boot, **fora do caminho da
   requisição**. Enquanto não estiver pronto, a busca degrada para vazio.
+- O adaptador MiniSearch constrói com `autoVacuum: false` e executa o vacuum em
+  uma única batch no fim de cada poll (`maintain`). O auto-vacuum assíncrono do
+  MiniSearch 7.2.0 lança quando o índice muda entre lotes
+  ([lucaong/minisearch#316](https://github.com/lucaong/minisearch/issues/316)) e,
+  sem handler de rejeição, derrubaria o processo.
 - Um poll de 30 s lê somente a projeção, com sobreposição de 5 min em
   `updated_at` para cobrir commits atrasados. Antes de ler, ele executa a
   varredura da janela. Falha de build/poll/varredura não derruba o servidor e
-  não loga texto de consulta.
+  não loga texto de consulta. Falha transitória de poll mantém o último snapshot
+  bom, com a defasagem limitada pelo próximo poll; a busca degrada para vazio
+  apenas quando a flag está desligada ou o índice nunca foi construído.
 - Flag desligada limpa o índice e não o constrói.
 
 ## Regra de confiança

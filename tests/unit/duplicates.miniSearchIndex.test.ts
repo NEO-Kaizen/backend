@@ -14,6 +14,21 @@ function document(publicId: string, title: string): SimilarityDocument {
   };
 }
 
+/**
+ * Prefixo compartilhado entre `long` e `lost` para forçar a divisão de aresta da
+ * árvore do MiniSearch durante a substituição em lote (upstream #316).
+ */
+function vacuumDocument(publicId: string, suffix: "long" | "lost"): SimilarityDocument {
+  return {
+    publicId,
+    title: `${publicId}${suffix}`,
+    summary: "Documento sintético para o teste de manutenção do índice.",
+    category: "Automação",
+    status: "Em andamento",
+    period: "2026-Q4",
+  };
+}
+
 describe("adaptador MiniSearch do índice de duplicidade", () => {
   it("adiciona documento novo e encontra pela busca", () => {
     const index = new MiniSearchIndex();
@@ -124,6 +139,32 @@ describe("adaptador MiniSearch do índice de duplicidade", () => {
     ]);
 
     expect(index.search("conciliacao", 1)).toMatchObject([{ publicId: "titulo-segundo" }]);
+  });
+
+  it("não deixa rejeição do auto-vacuum quando documentos são substituídos em sequência", async () => {
+    const index = new MiniSearchIndex();
+    const prefixes: string[] = [];
+
+    for (const first of "abcdefghij") {
+      for (const second of "abcdefghij") {
+        for (const third of "abcdefghijklmnopqrstuvwxyz0123") {
+          prefixes.push(`${first}${second}${third}`);
+        }
+      }
+    }
+
+    const batch = prefixes.slice(0, 1200);
+
+    index.rebuild(batch.map((prefix) => vacuumDocument(prefix, "long")));
+    for (const prefix of batch) {
+      index.upsert(vacuumDocument(prefix, "lost"));
+    }
+
+    index.maintain();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(index.search("aaalost", DUPLICATE_SEARCH_LIMIT)).toMatchObject([{ publicId: "aaa" }]);
+    expect(index.search("aaalong", DUPLICATE_SEARCH_LIMIT)).toEqual([]);
   });
 
   it("mantém plural e sinônimo funcionando no processamento do motor", () => {
