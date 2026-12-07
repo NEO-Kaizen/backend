@@ -4,11 +4,11 @@
 
 ## Resumo
 
-- Arquivos-fonte analisados: **241**.
-- Tipos nomeados: **473** — 335 interfaces, 134 aliases `type`, 4 classes e 0 enums.
-- Declarações sem anotação explícita: **3004** — 2159 variáveis, 419 parâmetros e 426 retornos de funções/métodos.
+- Arquivos-fonte analisados: **242**.
+- Tipos nomeados: **475** — 337 interfaces, 134 aliases `type`, 4 classes e 0 enums.
+- Declarações sem anotação explícita: **3024** — 2172 variáveis, 423 parâmetros e 429 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **50**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
-- Arquivos com pelo menos uma declaração sem anotação: **190**; arquivos sem ocorrências são omitidos das seções 2 e 3.
+- Arquivos com pelo menos uma declaração sem anotação: **191**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
 ## Como interpretar
@@ -1964,7 +1964,7 @@ export interface DuplicateConfidenceConfig {
 
 ### [src/modules/duplicates/duplicates.repository.ts](../src/modules/duplicates/duplicates.repository.ts)
 
-#### L31 — interface PublicProjectionRow
+#### L36 — interface PublicProjectionRow
 
 ```ts
 export interface PublicProjectionRow {
@@ -1984,7 +1984,7 @@ export interface PublicProjectionRow {
 }
 ```
 
-#### L48 — interface ProjectionSourceRow
+#### L53 — interface ProjectionSourceRow
 
 ```ts
 export interface ProjectionSourceRow {
@@ -2011,24 +2011,64 @@ export interface ProjectionSourceRow {
 }
 ```
 
-#### L71 — interface ExistingProjection
+#### L76 — interface ExistingProjection
 
 ```ts
 export interface ExistingProjection {
   public_id: string;
+  public_title: string;
+  public_summary: string;
+  public_category: string;
+  public_status: string;
+  public_period: string;
   publication_status: PublicationStatus;
+  is_publicly_listable: boolean;
+  redaction_version: string;
+  suppression_reason: SuppressionReason | null;
   published_at: Date | null;
   suppressed_at: Date | null;
   version: number;
 }
 ```
 
-#### L410 — interface GetDuplicateCompletedWindowOptions
+#### L467 — interface GetDuplicateCompletedWindowOptions
 
 ```ts
 export interface GetDuplicateCompletedWindowOptions {
   trx?: Knex.Transaction;
   onFallback: DuplicateCompletedWindowFallbackWarner;
+}
+```
+
+### [src/modules/duplicates/duplicates.republish.ts](../src/modules/duplicates/duplicates.republish.ts)
+
+#### L34 — interface ProjectionRepublishBatch
+
+```ts
+export interface ProjectionRepublishBatch {
+  rows: ProjectionRow[];
+  existing: Map<string, ExistingProjection>;
+}
+```
+
+### [src/modules/duplicates/duplicates.republishPublished.ts](../src/modules/duplicates/duplicates.republishPublished.ts)
+
+#### L36 — interface RepublishPublishedReport
+
+```ts
+export interface RepublishPublishedReport {
+  dryRun: boolean;
+  scanned: number;
+  /** Linhas publicadas com texto aprovado (`v1-open-regex`/`v1-regex`). */
+  publishedText: number;
+  /** Linhas publicadas que caíram no template (PII ou texto vazio). */
+  template: number;
+  /** Linhas que a releitura avaliou como suprimidas (restrição, janela etc.). */
+  suppressed: number;
+  changed: number;
+  written: number;
+  byRedactionVersion: Record<string, number>;
+  bySuppressionReason: Record<string, number>;
 }
 ```
 
@@ -4355,7 +4395,7 @@ export type SuppressionReason =
   | "ineligible_status";
 ```
 
-#### L28 — interface DuplicateAlertItem
+#### L42 — interface DuplicateAlertItem
 
 ```ts
 export interface DuplicateAlertItem {
@@ -4368,7 +4408,7 @@ export interface DuplicateAlertItem {
 }
 ```
 
-#### L38 — interface DuplicateCheckResponse
+#### L52 — interface DuplicateCheckResponse
 
 ```ts
 export interface DuplicateCheckResponse {
@@ -4377,7 +4417,7 @@ export interface DuplicateCheckResponse {
 }
 ```
 
-#### L44 — interface SimilarityDocument
+#### L58 — interface SimilarityDocument
 
 ```ts
 export interface SimilarityDocument {
@@ -4390,7 +4430,7 @@ export interface SimilarityDocument {
 }
 ```
 
-#### L54 — interface SimilarityHit
+#### L68 — interface SimilarityHit
 
 ```ts
 export interface SimilarityHit extends SimilarityDocument {
@@ -6364,47 +6404,70 @@ interface GroupedIssues {
 
 ### [src/modules/duplicates/duplicates.repository.ts](../src/modules/duplicates/duplicates.repository.ts)
 
-- L79 — variável: `PROJECTION_COLUMNS`
-- L96 — variável: `PUBLISHED_PROJECTION_FILTER`
-- L149 — variável: `{ request_id, public_id, public_title, public_summary, public_category, public_status, public_period, publication_status, is_publicly_listable, redaction_version, version, public_concluded_at, updated_at, }`
-- L208 — variável: `{ request_id, created_at, title, need_description, problem_opportunity, concluded_at, is_within_window, handles_restricted_info, category_name, category_is_publicly_listable, status_id, status_is_active, status_is_terminal, status_is_restricted, status_is_duplicate_corpus_eligible, }`
-- L266 — variável: `{ public_id, publication_status, published_at, suppressed_at, version }`
-- L330 — variável: `rows`
-- L354 — parâmetro: `row`
-- L354 — retorno da função: `<anônima>()`
-- L355 — variável: `{ request_id }`
-- L368 — variável: `rows`
-- L384 — variável: `source`
-- L424 — variável: `source`
-- L429 — variável: `window`
-- L449 — variável: `source`
-- L450 — variável: `window`
-- L458 — parâmetro: `builder`
-- L458 — retorno da função: `<anônima>()`
-- L480 — variável: `part`
-- L505 — variável: `source`
-- L533 — variável: `source`
-- L544 — parâmetro: `row`
-- L544 — retorno da função: `<anônima>()`
-- L545 — variável: `{ request_id }`
+- L92 — variável: `PROJECTION_COLUMNS`
+- L109 — variável: `PUBLISHED_PROJECTION_FILTER`
+- L162 — variável: `{ request_id, public_id, public_title, public_summary, public_category, public_status, public_period, publication_status, is_publicly_listable, redaction_version, version, public_concluded_at, updated_at, }`
+- L221 — variável: `{ request_id, created_at, title, need_description, problem_opportunity, concluded_at, is_within_window, handles_restricted_info, category_name, category_is_publicly_listable, status_id, status_is_active, status_is_terminal, status_is_restricted, status_is_duplicate_corpus_eligible, }`
+- L279 — variável: `{ public_id, public_title, public_summary, public_category, public_status, public_period, publication_status, is_publicly_listable, redaction_version, suppression_reason, published_at, suppressed_at, version, }`
+- L379 — variável: `rows`
+- L411 — parâmetro: `row`
+- L411 — retorno da função: `<anônima>()`
+- L412 — variável: `{ request_id }`
+- L425 — variável: `rows`
+- L441 — variável: `source`
+- L481 — variável: `source`
+- L486 — variável: `window`
+- L506 — variável: `source`
+- L507 — variável: `window`
+- L515 — parâmetro: `builder`
+- L515 — retorno da função: `<anônima>()`
+- L537 — variável: `part`
 - L562 — variável: `source`
-- L573 — parâmetro: `row`
-- L573 — retorno da função: `<anônima>()`
-- L574 — variável: `{ request_id }`
-- L596 — parâmetro: `builder`
-- L596 — retorno da função: `<anônima>()`
+- L590 — variável: `source`
+- L601 — parâmetro: `row`
+- L601 — retorno da função: `<anônima>()`
+- L602 — variável: `{ request_id }`
+- L619 — variável: `source`
+- L630 — parâmetro: `row`
+- L630 — retorno da função: `<anônima>()`
+- L631 — variável: `{ request_id }`
+- L653 — parâmetro: `builder`
+- L653 — retorno da função: `<anônima>()`
+- L670 — variável: `source`
 
 ### [src/modules/duplicates/duplicates.republish.ts](../src/modules/duplicates/duplicates.republish.ts)
 
-- L25 — variável: `REPUBLISH_BATCH_SIZE`
-- L34 — variável: `requestIds`
-- L37 — variável: `completedWindow`
-- L42 — variável: `start`
-- L43 — variável: `batch`
-- L44 — variável: `[sources, existing]`
-- L49 — parâmetro: `source`
-- L49 — retorno da função: `<anônima>()`
-- L49 — variável: `rows`
+- L32 — variável: `REPUBLISH_BATCH_SIZE`
+- L45 — variável: `[sources, existing]`
+- L51 — parâmetro: `source`
+- L51 — retorno da função: `<anônima>()`
+- L72 — variável: `requestIds`
+- L75 — variável: `completedWindow`
+- L80 — variável: `start`
+- L81 — variável: `batch`
+- L82 — variável: `{ rows }`
+
+### [src/modules/duplicates/duplicates.republishPublished.ts](../src/modules/duplicates/duplicates.republishPublished.ts)
+
+- L29 — variável: `REPUBLISH_PUBLISHED_BATCH_SIZE`
+- L31 — variável: `TEXT_REDACTION_VERSIONS`
+- L57 — parâmetro: `[left]`
+- L57 — parâmetro: `[right]`
+- L57 — retorno da função: `<anônima>()`
+- L93 — variável: `dryRun`
+- L94 — variável: `batchSize`
+- L107 — variável: `requestIds`
+- L110 — variável: `start`
+- L111 — variável: `batch`
+- L113 — parâmetro: `trx`
+- L113 — retorno da função: `<anônima>()`
+- L116 — variável: `completedWindow`
+- L120 — variável: `{ rows, existing }`
+- L122 — parâmetro: `row`
+- L122 — retorno da função: `<anônima>()`
+- L122 — variável: `changedRows`
+- L123 — variável: `previous`
+- L127 — variável: `row`
 
 ### [src/modules/duplicates/duplicates.schema.ts](../src/modules/duplicates/duplicates.schema.ts)
 
