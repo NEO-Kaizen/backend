@@ -1,12 +1,12 @@
 # Contrato HTTP — Política de SLA (RF10)
 
-**Parcialmente implementado.** `GET /sla-policy` está em
+**Implementado.** `GET /sla-policy` veio da issue #293; as rotas de criação,
+listagem, detalhe e ativação de versões vieram da #294. Todas estão em
 `src/docs/paths/slaPolicy.ts`, em `src/docs/schemas/slaPolicy.ts` e no artefato
-`docs/openapi.json` desde a issue #293. As rotas de versões/ativação (#294) e de
-calendário/feriados/gatilhos (#295) permanecem propostas aqui e entram na
-especificação quando forem implementadas — documentar rota inexistente em
-`src/docs/` faria `npm run docs:openapi:check` falhar. A regra de negócio vive em
-[`sla.md`](../rules/sla.md).
+`docs/openapi.json`. A configuração de calendário, feriados e gatilhos (#295)
+permanece proposta aqui e entra na especificação quando for implementada —
+documentar rota inexistente em `src/docs/` faria `npm run docs:openapi:check`
+falhar. A regra de negócio vive em [`sla.md`](../rules/sla.md).
 
 Convenções herdadas do contrato atual: envelopes de erro
 `{ status, statusCode, message, code?, fields? }`, `code` em `snake_case`,
@@ -116,18 +116,27 @@ obrigatórios; uma versão parcial não é aceita.
 
 Resposta `201` com `SlaPolicyVersion` (`state: "draft"`).
 
+Nesta fatia o bloco `calendar` é persistido com grade livre (`weekday` 1–7 e
+horários `HH:mm`); a aplicação da grade de fábrica de segunda a sexta, 09h–12h e
+13h–18h, e a gestão dedicada de calendário/feriados pertencem à #295 (RN-SLA-16).
+
 Validações e códigos estáveis:
 
-| Situação                                           | Status | `code`                           |
-| -------------------------------------------------- | ------ | -------------------------------- |
-| Body inválido ou justificativa vazia               | 400    | `validation_error`               |
-| Metas incompletas para alguma prioridade           | 400    | `sla_target_incomplete`          |
-| Contexto informado em etapa que não é `assignment` | 400    | `sla_target_context_invalid`     |
-| `slaEnabled=false` com meta ativa                  | 409    | `sla_enabled_target_conflict`    |
-| Limites de desenvolvimento inconsistentes          | 400    | `sla_development_bounds_invalid` |
-| Limiar fora de 1–100 ou duplicado                  | 400    | `sla_threshold_invalid`          |
-| Etapa desconhecida                                 | 400    | `sla_stage_unknown`              |
-| Sem permissão                                      | 403    | envelope padrão                  |
+| Situação                                                    | Status | `code`                                         |
+| ----------------------------------------------------------- | ------ | ---------------------------------------------- |
+| Body inválido ou justificativa vazia                        | 400    | `validation_error`                             |
+| Matriz incompleta para alguma prioridade/contexto           | 400    | `sla_target_incomplete`                        |
+| Número de versão já existente (concorrência)                | 409    | `sla_policy_version_conflict`                  |
+| Contexto informado em etapa que não é `assignment`          | 400    | `sla_target_context_invalid`                   |
+| Linha de meta em `development`                              | 400    | `sla_target_stage_invalid`                     |
+| `slaEnabled=false` com meta ativa                           | 409    | `sla_enabled_target_conflict`                  |
+| Limites de desenvolvimento fora de 4–160h ou inconsistentes | 400    | `sla_development_bounds_invalid`               |
+| Limiar fora de 1–100 ou duplicado                           | 400    | `sla_threshold_invalid`                        |
+| Etapa desconhecida                                          | 400    | `sla_stage_unknown`                            |
+| Etapa duplicada ou ausente no catálogo fixo                 | 400    | `sla_stage_duplicate` / `sla_stage_incomplete` |
+| Intervalo de expediente duplicado                           | 400    | `sla_calendar_interval_duplicate`              |
+| Feriado duplicado na mesma data/escopo                      | 400    | `sla_holiday_duplicate`                        |
+| Sem permissão                                               | 403    | envelope padrão                                |
 
 ## `POST /sla-policy/versions/{versionId}/activate`
 

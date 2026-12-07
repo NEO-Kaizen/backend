@@ -1,17 +1,21 @@
 import type { Knex } from "knex";
 import db from "../../database/conection.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
+import { SLA_TIMEZONE } from "../../shared/types/sla.ts";
 import type {
   SlaAssignmentContext,
   SlaHolidayScope,
+  SlaPolicyState,
   SlaStageKey,
   SlaTargetStageKey,
 } from "../../shared/types/sla.ts";
+import type { ListSlaPolicyVersionsQuery } from "./sla.schema.ts";
+import type { SlaPolicyVersionWrite } from "./sla.validation.ts";
 
 export interface SlaVersionRow {
   readonly policy_version_id: number;
   readonly version_number: number;
-  readonly state: "active";
+  readonly state: SlaPolicyState;
   readonly justification: string;
   readonly created_by: string;
   readonly created_at: Date | string;
@@ -72,21 +76,35 @@ export interface SlaPolicySnapshot {
   readonly consumptionTriggers: SlaConsumptionTriggerRow[];
 }
 
-async function findActiveVersion(trx: Knex.Transaction): Promise<SlaVersionRow | undefined> {
+function versionColumns(connection: Knex): Array<string | Knex.Raw> {
+  return [
+    "policy_version_id",
+    "version_number",
+    "state",
+    "justification",
+    "created_by",
+    "created_at",
+    "activated_by",
+    "activated_at",
+    connection.raw("to_char(effective_from, 'YYYY-MM-DD') as effective_from"),
+    "cutover_at",
+  ];
+}
+
+export async function findVersionRow(
+  trx: Knex.Transaction,
+  policyVersionId: number,
+): Promise<SlaVersionRow | undefined> {
+  return (await trx("sla_policy_versions")
+    .where({ policy_version_id: policyVersionId })
+    .select(versionColumns(trx))
+    .first()) as SlaVersionRow | undefined;
+}
+
+export async function findActiveVersion(trx: Knex.Transaction): Promise<SlaVersionRow | undefined> {
   return (await trx("sla_policy_versions")
     .where({ state: "active" })
-    .select(
-      "policy_version_id",
-      "version_number",
-      "state",
-      "justification",
-      "created_by",
-      "created_at",
-      "activated_by",
-      "activated_at",
-      trx.raw("to_char(effective_from, 'YYYY-MM-DD') as effective_from"),
-      "cutover_at",
-    )
+    .select(versionColumns(trx))
     .first()) as SlaVersionRow | undefined;
 }
 
@@ -156,4 +174,193 @@ export async function getActivePolicySnapshot(): Promise<SlaPolicySnapshot | nul
     const blocks = await loadVersionBlocks(trx, version.policy_version_id);
     return { version, ...blocks };
   });
+}
+
+/** Carrega qualquer versão (rascunho, vigente ou substituída) dentro da transação. */
+export async function loadVersionSnapshot(
+  trx: Knex.Transaction,
+  policyVersionId: number,
+): Promise<SlaPolicySnapshot | undefined> {
+  const version = await findVersionRow(trx, policyVersionId);
+  if (!version) return undefined;
+
+  const blocks = await loadVersionBlocks(trx, policyVersionId);
+  return { version, ...blocks };
+}
+
+export async function getVersionSnapshot(
+  policyVersionId: number,
+): Promise<SlaPolicySnapshot | null> {
+  const snapshot = await db.transaction(async (trx) => loadVersionSnapshot(trx, policyVersionId));
+  return snapshot ?? null;
+}
+
+export async function listVersionRows(query: ListSlaPolicyVersionsQuery): Promise<{
+  rows: SlaVersionRow[];
+  total: number;
+}> {
+  const filter = query.state === undefined ? {} : { state: query.state };
+
+  const totalRow = await db("sla_policy_versions").where(filter).count("* as total").first();
+  const total = Number(totalRow?.total ?? 0);
+
+  const rows = (await db("sla_policy_versions")
+    .where(filter)
+    .select(versionColumns(db))
+    .orderBy("version_number", "desc")
+    .limit(query.pageSize)
+    .offset((query.page - 1) * query.pageSize)) as SlaVersionRow[];
+
+  return { rows, total };
+}
+
+/** Serializa escritas de versão para que duas ativações não compitam pela vigência. */
+export async function lockVersionWrites(trx: Knex.Transaction): Promise<void> {
+  await trx.raw("SELECT pg_advisory_xact_lock(hashtext('sla_policy_versions'))");
+}
+
+/** Ids de prioridade vigentes no catálogo, para validar a matriz da versão. */
+export async function listPriorityIds(trx: Knex.Transaction): Promise<number[]> {
+  const rows = (await trx("priorities").select("priority_id").orderBy("priority_id")) as Array<{
+    priority_id: number;
+  }>;
+  return rows.map((row) => Number(row.priority_id));
+}
+
+export async function getNextVersionNumber(trx: Knex.Transaction): Promise<number> {
+  const row = await trx("sla_policy_versions").max("version_number as value").first();
+  return Number(row?.value ?? 0) + 1;
+}
+
+export async function insertVersion(
+  trx: Knex.Transaction,
+  input: { versionNumber: number; justification: string; createdBy: string },
+): Promise<SlaVersionRow> {
+  const rows = (await trx("sla_policy_versions")
+    .insert({
+      version_number: input.versionNumber,
+      state: "draft",
+      justification: input.justification,
+      created_by: input.createdBy,
+    })
+    .returning("*")) as SlaVersionRow[];
+
+  const row = rows[0];
+  if (!row) {
+    throw new AppError("Não foi possível criar a versão da Política de SLA.", 500);
+  }
+  return row;
+}
+
+export async function insertVersionBlocks(
+  trx: Knex.Transaction,
+  policyVersionId: number,
+  write: SlaPolicyVersionWrite,
+  createdBy: string,
+): Promise<void> {
+  await trx("sla_stage_policies").insert(
+    write.stages.map((stage) => ({
+      policy_version_id: policyVersionId,
+      stage_key: stage.stageKey,
+      sla_enabled: stage.slaEnabled,
+    })),
+  );
+
+  if (write.targets.length > 0) {
+    await trx("sla_targets").insert(
+      write.targets.map((target) => ({
+        policy_version_id: policyVersionId,
+        stage_key: target.stageKey,
+        context: target.context,
+        priority_id: target.priorityId,
+        target_minutes: target.targetMinutes,
+      })),
+    );
+  }
+
+  await trx("sla_development_params").insert({
+    policy_version_id: policyVersionId,
+    default_hours: write.development.defaultHours,
+    min_hours: write.development.minHours,
+    max_hours: write.development.maxHours,
+  });
+
+  await trx("sla_calendars").insert({
+    policy_version_id: policyVersionId,
+    timezone: write.calendar.timezone,
+  });
+
+  await trx("sla_calendar_intervals").insert(
+    write.calendar.intervals.map((interval) => ({
+      calendar_version_id: policyVersionId,
+      weekday: interval.weekday,
+      start_time: interval.startTime,
+      end_time: interval.endTime,
+    })),
+  );
+
+  if (write.calendar.holidays.length > 0) {
+    await trx("sla_holidays").insert(
+      write.calendar.holidays.map((holiday) => ({
+        calendar_version_id: policyVersionId,
+        holiday_date: holiday.date,
+        scope: holiday.scope,
+        scope_value: holiday.scopeValue,
+        description: holiday.description,
+        created_by: createdBy,
+      })),
+    );
+  }
+
+  if (write.consumptionTriggers.length > 0) {
+    await trx("sla_alert_rules").insert(
+      write.consumptionTriggers.map((trigger) => ({
+        policy_version_id: policyVersionId,
+        stage_key: trigger.stageKey,
+        threshold_percent: trigger.thresholdPercent,
+      })),
+    );
+  }
+}
+
+/** Data de vigência no fuso do negócio e instante da ativação, ambos no banco. */
+export async function getActivationClock(trx: Knex.Transaction): Promise<{
+  effectiveFrom: string;
+  cutoverAt: Date;
+}> {
+  const result = await trx.raw(
+    "SELECT to_char(now() AT TIME ZONE ?, 'YYYY-MM-DD') AS effective_from, now() AS cutover_at",
+    [SLA_TIMEZONE],
+  );
+  const row = result.rows[0] as { effective_from: string; cutover_at: Date } | undefined;
+  if (!row) {
+    throw new AppError("Não foi possível determinar a vigência da política.", 500);
+  }
+  return { effectiveFrom: row.effective_from, cutoverAt: row.cutover_at };
+}
+
+export async function activateVersionRow(
+  trx: Knex.Transaction,
+  policyVersionId: number,
+  actorId: number,
+  clock: { effectiveFrom: string; cutoverAt: Date },
+): Promise<SlaVersionRow> {
+  await trx("sla_policy_versions").where({ state: "active" }).update({ state: "superseded" });
+
+  const rows = (await trx("sla_policy_versions")
+    .where({ policy_version_id: policyVersionId })
+    .update({
+      state: "active",
+      activated_by: String(actorId),
+      activated_at: clock.cutoverAt,
+      effective_from: clock.effectiveFrom,
+      cutover_at: clock.cutoverAt,
+    })
+    .returning("*")) as SlaVersionRow[];
+
+  const row = rows[0];
+  if (!row) {
+    throw new AppError("Não foi possível ativar a versão da Política de SLA.", 500);
+  }
+  return row;
 }

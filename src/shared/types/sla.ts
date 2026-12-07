@@ -32,3 +32,39 @@ export type SlaPolicyState = (typeof SLA_POLICY_STATES)[number];
 export const SLA_HOLIDAY_SCOPES = ["national", "state", "municipal"] as const;
 
 export type SlaHolidayScope = (typeof SLA_HOLIDAY_SCOPES)[number];
+
+/** Fuso da medição e do cálculo da vigência (RN-SLA-16). */
+export const SLA_TIMEZONE = "America/Sao_Paulo";
+
+/**
+ * Ids canônicos das quatro prioridades do seed (`seeds/requester_request/003_priorities.js`).
+ * A escrita de versão consulta o catálogo no banco; este valor é o default para
+ * validação pura (testes unitários) e para a migration de fábrica.
+ */
+export const SLA_PRIORITY_IDS = [1, 2, 3, 4] as const;
+
+/**
+ * Códigos estáveis da escrita de versões. Fonte única para o contrato OpenAPI
+ * e para os testes de contrato: renomear aqui reflete nos dois lados.
+ */
+export const SLA_VERSION_WRITE_ERROR_CODES = [
+  "validation_error",
+  "sla_stage_unknown",
+  "sla_stage_duplicate",
+  "sla_stage_incomplete",
+  "sla_target_stage_invalid",
+  "sla_target_incomplete",
+  "sla_target_context_invalid",
+  "sla_enabled_target_conflict",
+  "sla_development_bounds_invalid",
+  "sla_threshold_invalid",
+  "sla_calendar_interval_duplicate",
+  "sla_holiday_duplicate",
+  "sla_policy_version_conflict",
+] as const;
+
+/** Conflitos possíveis na criação de uma versão (`POST /sla-policy/versions`). */
+export const SLA_VERSION_CREATE_CONFLICT_CODES = [
+  "sla_enabled_target_conflict",
+  "sla_policy_version_conflict",
+] as const;

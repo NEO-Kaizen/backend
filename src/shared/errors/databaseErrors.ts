@@ -18,3 +18,15 @@ export function getUniqueViolationConstraint(error: unknown): string | undefined
     ? (error as { constraint?: string }).constraint
     : undefined;
 }
+
+/** Violação de CHECK (`check_violation`) — defesa contra constraint não validada no domínio. */
+export function isCheckViolation(error: unknown): boolean {
+  return (
+    typeof error === "object" && error !== null && (error as { code?: string }).code === "23514"
+  );
+}
+
+/** Nome da constraint CHECK violada, quando informado. */
+export function getCheckViolationConstraint(error: unknown): string | undefined {
+  return getUniqueViolationConstraint(error);
+}

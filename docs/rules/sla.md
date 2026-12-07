@@ -5,9 +5,10 @@ formato do fio da leitura vigente está em `src/docs/paths/slaPolicy.ts` e no
 contrato materializado em `docs/openapi.json`; as demais rotas seguem no
 [contrato proposto](../contracts/rf10-sla-policy.md) até as fatias #294/#295.
 
-**Status (05/12/2026):** a fundação da #293 entrega o schema, a migration de
-dados de fábrica e `GET /sla-policy`. A gestão de versões (#294) e a configuração de calendário,
-feriados e gatilhos (#295) ainda estão pendentes.
+**Status (06/12/2026):** a fundação da #293 entrega o schema, a migration de
+dados de fábrica e `GET /sla-policy`; a #294 entrega criação, listagem, detalhe e
+ativação de versões. A configuração de calendário, feriados e gatilhos (#295)
+ainda está pendente.
 
 A RF10 configura e gestiona a política. O **motor** de SLA — abertura e
 encerramento de ciclos, relógio, pausa, espera, decisão, cálculo de horas úteis e
@@ -98,13 +99,17 @@ fora do denominador de conformidade — classificação feita pelo motor.
 **RN-SLA-15**: a versão só é válida se todos os valores forem positivos e
 dentro dos limites, `default <= max`, `min <= default`, a matriz contiver as
 quatro prioridades e nenhuma etapa com `slaEnabled=false` tiver meta ativa.
-Toda criação exige justificativa.
+Etapa com SLA desabilitado deve omitir suas linhas de meta; etapa habilitada
+exige a matriz completa nos dois contextos de `assignment`. Toda criação exige
+justificativa.
 
 ## Calendário e feriados
 
 **RN-SLA-16**: o _Calendário oficial_ usa o fuso `America/Sao_Paulo`, de segunda
 a sexta, das 09h às 12h e das 13h às 18h. O intervalo das 12h às 13h não conta.
-Fora do expediente, fins de semana e feriados não consomem.
+Fora do expediente, fins de semana e feriados não consomem. Na #294 o `POST`
+persiste a grade informada no payload (desde que íntegra e sem intervalos
+duplicados); a gestão dedicada e a validação da grade de fábrica pertencem à #295.
 
 **RN-SLA-17**: feriados nacionais, estaduais e municipais são cadastrados
 manualmente como datas concretas, com escopo e descrição. Não há recorrência
@@ -162,5 +167,4 @@ anteriores e novos de toda alteração.
   mensageria externa.
 - Cálculo e exibição da _Previsão de conclusão_ em produção.
 - Etapas customizadas e modos de SLA por Status (semântica de `slaMode`).
-- Nesta entrega, a escrita/ativação de versões (#294) e a configuração de
-  calendário, feriados e gatilhos (#295).
+- Nesta entrega, a configuração de calendário, feriados e gatilhos (#295).

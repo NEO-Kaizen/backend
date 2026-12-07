@@ -48,13 +48,20 @@ solicitação e versão será introduzido quando o motor existir.
   `sla_policy.create` e `sla_policy.activate`, com autor nulo e origem
   `system`. O `down` remove a versão e esses dois eventos com o bypass
   controlado do trigger append-only, para que o rollback do CHECK de
-  `entity_type` funcione. A primeira escrita administrativa auditada pertence à
-  #294.
+  `entity_type` funcione. A primeira escrita administrativa auditada é a criação
+  de versão da #294.
 - A leitura da versão vigente é uma **única operação lógica**: uma transação de
-  leitura com consultas sequenciais na mesma connection, garantindo um snapshot
-  consistente entre a versão e os filhos. Não é uma única query SQL consolidada;
-  o cache em processo evita repetir a composição a cada requisição. A ausência
-  de versão ativa não entra no cache.
+  leitura com consultas sequenciais na mesma connection. Não é uma única query
+  SQL consolidada nem um snapshot repetível — a transação usa `READ COMMITTED`,
+  o padrão do Postgres. O cache em processo evita repetir a composição a cada
+  requisição; a ausência de versão ativa não entra no cache.
+- Criação e ativação acontecem em uma transação com lock advisory
+  (`pg_advisory_xact_lock`) para serializar a numeração e a troca da versão
+  vigente. `sla_policy.create` registra o payload completo como `new_value`;
+  `sla_policy.activate` registra o snapshot completo da versão anterior e o da
+  vigente, ambos com `note` igual à justificativa da versão. A criação de um
+  rascunho não altera a vigente e não invalida cache; a ativação invalida
+  `sla:active-policy` depois do commit.
 
 ## `sla_policy_versions`
 
