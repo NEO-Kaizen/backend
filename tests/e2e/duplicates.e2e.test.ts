@@ -61,6 +61,12 @@ const ITEM = {
   period: "2026-Q4",
 };
 
+const SECOND_ITEM = {
+  ...ITEM,
+  publicId: "22222222-2222-4222-8222-222222222222",
+  title: "Conciliação bancária automática",
+};
+
 let server: TestServer;
 
 beforeAll(async () => {
@@ -104,6 +110,42 @@ describe("E2E — POST /requests/duplicates/check", () => {
       "title",
     ]);
     expect(indexLifecycle.searchDuplicateIndex).toHaveBeenCalledWith(expect.any(String), 20);
+  });
+
+  it("mantém high para dois hits empatados e devolve os dois itens", async () => {
+    vi.mocked(indexLifecycle.searchDuplicateIndex).mockReturnValue([
+      { ...ITEM, score: 1000 },
+      { ...SECOND_ITEM, score: 1000 },
+    ]);
+
+    const client = new TestClient(server.baseUrl);
+    const response = await client.post("/requests/duplicates/check", { demand: DEMAND });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ confidence: "high", items: [ITEM, SECOND_ITEM] });
+  });
+
+  it("mantém high e filtra candidato fora da margem de proximidade", async () => {
+    vi.mocked(indexLifecycle.searchDuplicateIndex).mockReturnValue([
+      { ...ITEM, score: 1000 },
+      { ...SECOND_ITEM, score: 100 },
+    ]);
+
+    const client = new TestClient(server.baseUrl);
+    const response = await client.post("/requests/duplicates/check", { demand: DEMAND });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ confidence: "high", items: [ITEM] });
+  });
+
+  it("topo abaixo do piso devolve none, sem faixa média", async () => {
+    vi.mocked(indexLifecycle.searchDuplicateIndex).mockReturnValue([{ ...ITEM, score: 50 }]);
+
+    const client = new TestClient(server.baseUrl);
+    const response = await client.post("/requests/duplicates/check", { demand: DEMAND });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ confidence: "none", items: [] });
   });
 
   it("degrada para 200 vazio e loga a causa quando a busca falha", async () => {

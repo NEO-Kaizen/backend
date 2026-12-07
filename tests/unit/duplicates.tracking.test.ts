@@ -47,29 +47,53 @@ beforeEach(() => {
 });
 
 describe("duplicates.service — seção do Acompanhamento (issue #211)", () => {
-  it("exclui a própria Solicitação e devolve no máximo 5 itens", async () => {
+  it("exclui a própria Solicitação e devolve no máximo 3 itens", async () => {
     vi.mocked(indexLifecycle.searchDuplicateIndex).mockReturnValue([
-      hit("own-public-id", 1000),
+      hit("own-public-id", 2000),
       hit("related-1", 1000),
       hit("related-2", 1000),
-      hit("related-3", 1000),
-      hit("related-4", 1000),
-      hit("related-5", 1000),
-      hit("related-6", 1000),
+      hit("related-3", 950),
+      hit("related-4", 900),
+      hit("related-5", 850),
+      hit("related-6", 800),
     ]);
 
     const body = await findDuplicatesForRequest("42", DEMAND);
 
-    expect(body.confidence).toBe("medium");
-    expect(body.items).toHaveLength(5);
+    expect(body.confidence).toBe("high");
+    expect(body.items).toHaveLength(3);
     expect(body.items.map((item) => item.publicId)).not.toContain("own-public-id");
     expect(body.items.map((item) => item.publicId)).toEqual([
       "related-1",
       "related-2",
       "related-3",
-      "related-4",
-      "related-5",
     ]);
+  });
+
+  it("filtra itens fora da margem de proximidade do topo", async () => {
+    vi.mocked(indexLifecycle.searchDuplicateIndex).mockReturnValue([
+      hit("own-public-id", 2000),
+      hit("related-1", 1000),
+      hit("related-2", 100),
+      hit("related-3", 100),
+    ]);
+
+    const body = await findDuplicatesForRequest("42", DEMAND);
+
+    expect(body.confidence).toBe("high");
+    expect(body.items.map((item) => item.publicId)).toEqual(["related-1"]);
+  });
+
+  it("topo abaixo do piso devolve none, sem faixa média", async () => {
+    vi.mocked(indexLifecycle.searchDuplicateIndex).mockReturnValue([
+      hit("own-public-id", 2000),
+      hit("related-1", 50),
+    ]);
+
+    await expect(findDuplicatesForRequest("42", DEMAND)).resolves.toEqual({
+      confidence: "none",
+      items: [],
+    });
   });
 
   it("responde vazio quando a própria Solicitação não está publicada", async () => {

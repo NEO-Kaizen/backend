@@ -1,23 +1,26 @@
 import type { SimilarityHit } from "../../shared/types/duplicates.ts";
 import {
   classifyDuplicateConfidence,
-  duplicateConfidenceItemLimit,
   normalizeSimilarityScore,
+  selectDuplicateAlertHits,
   type DuplicateConfidenceConfig,
 } from "./confidence.ts";
 
 /**
- * Calibração do piso e da margem do Alerta de duplicidade (issue #213).
+ * Calibração do piso e da margem do Alerta de duplicidade (issues #213, #277 e
+ * #305).
  *
  * A calibração é offline: recebe observações já ranqueadas pelo motor
  * (`hits`) e o conjunto rotulado de `publicId`s relevantes. A varredura é
  * pura, sem I/O, para ser reproduzível e testável; o script operacional monta
  * as observações com o `MiniSearchIndex` real e grava o relatório.
  *
- * O objetivo privilegia a faixa alta (bloqueante): 60% do F1 de `high` e 40%
- * do F1 de `high + medium`. Empates preferem o piso com maior folga até o
- * score observado mais próximo (evita overfitar a amostra pequena), depois o
- * piso mais alto e a margem mais alta.
+ * O objetivo é high-only: maximizar o F1 da faixa `high`, que é a única que
+ * exibe o modal bloqueante. O piso decide a faixa; a margem apenas seleciona
+ * os itens que acompanham o topo, então ela não rebaixa pares idênticos nem
+ * famílias de duplicatas para uma faixa intermediária. Empates preferem o piso
+ * com maior folga até o score observado mais próximo (evita overfitar a amostra
+ * pequena), depois o piso mais alto e a margem mais alta.
  */
 export interface CalibrationObservation {
   /** Hits já ordenados do melhor para o pior (top 20 do motor). */
@@ -26,7 +29,7 @@ export interface CalibrationObservation {
   readonly relevantPublicIds: readonly string[];
 }
 
-export interface CalibrationMetrics {
+export interface CalibrationHighMetrics {
   readonly precision: number;
   readonly recall: number;
   readonly f1: number;
@@ -39,10 +42,19 @@ export interface CalibrationMetrics {
   readonly relevantSelectedItems: number;
 }
 
+/** Resultado das consultas que a regra binária mandou para `none`. */
+export interface CalibrationNoneMetrics {
+  readonly predicted: number;
+  /** Consultas com relação rotulada que caíram em `none`. */
+  readonly falseNegatives: number;
+  /** Consultas sem relação rotulada que caíram em `none`. */
+  readonly trueNegatives: number;
+}
+
 export interface CalibrationCandidate {
   readonly config: DuplicateConfidenceConfig;
-  readonly high: CalibrationMetrics;
-  readonly any: CalibrationMetrics;
+  readonly high: CalibrationHighMetrics;
+  readonly none: CalibrationNoneMetrics;
   readonly score: number;
 }
 
@@ -52,7 +64,7 @@ export interface CalibrationGrid {
 }
 
 export interface CalibrationOptions {
-  /** Versão gravada na configuração adotada, ex.: `calibrated-v2`. */
+  /** Versão gravada na configuração adotada, ex.: `calibrated-v3`. */
   readonly version: string;
   readonly grid?: CalibrationGrid;
 }
@@ -65,9 +77,6 @@ export interface CalibrationResult {
   readonly positives: number;
   readonly negatives: number;
 }
-
-const HIGH_WEIGHT = 0.6;
-const ANY_WEIGHT = 0.4;
 
 const CALIBRATION_FLOOR_MIN = 0.2;
 const CALIBRATION_FLOOR_MAX = 0.999;
@@ -87,7 +96,8 @@ const CALIBRATION_MARGIN_COUNT = Math.round(
  * Faixa varrida: piso de 0,20 a 0,999 em passos de 0,001; margem de 1,10 a
  * 1,30 em passos de 0,01. O piso foi ampliado na #277 porque, sem os templates
  * no índice, os scores normalizados das duplicatas reais ficam próximos de 1;
- * ver docs/rules/duplicate-detection.md.
+ * a #305 tornou a faixa high-only e manteve a margem para filtrar os itens do
+ * modal; ver docs/rules/duplicate-detection.md.
  */
 export const DEFAULT_CALIBRATION_GRID = {
   floors: Array.from({ length: CALIBRATION_FLOOR_COUNT }, (_, index) =>
@@ -111,7 +121,7 @@ function harmonicMean(precision: number, recall: number): number {
   return sum === 0 ? 0 : (2 * precision * recall) / sum;
 }
 
-function emptyMetrics(actualPositive: number): CalibrationMetrics {
+function emptyMetrics(actualPositive: number): CalibrationHighMetrics {
   return {
     precision: 0,
     recall: 0,
@@ -126,11 +136,20 @@ function emptyMetrics(actualPositive: number): CalibrationMetrics {
   };
 }
 
-function evaluateBand(
+function observationConfidence(
+  observation: CalibrationObservation,
+  config: DuplicateConfidenceConfig,
+) {
+  return classifyDuplicateConfidence(
+    observation.hits.map((hit) => hit.score),
+    config,
+  );
+}
+
+function evaluateHighBand(
   observations: readonly CalibrationObservation[],
   config: DuplicateConfidenceConfig,
-  band: "high" | "any",
-): CalibrationMetrics {
+): CalibrationHighMetrics {
   let predicted = 0;
   let truePositives = 0;
   let falsePositives = 0;
@@ -140,18 +159,14 @@ function evaluateBand(
 
   for (const observation of observations) {
     const relevant = new Set(observation.relevantPublicIds);
-    const confidence = classifyDuplicateConfidence(
-      observation.hits.map((hit) => hit.score),
-      config,
-    );
-    const inBand = band === "high" ? confidence === "high" : confidence !== "none";
+    const confidence = observationConfidence(observation, config);
 
     if (relevant.size > 0) actualPositive += 1;
-    if (!inBand) continue;
+    if (confidence !== "high") continue;
 
     predicted += 1;
 
-    const selected = observation.hits.slice(0, duplicateConfidenceItemLimit(confidence));
+    const selected = selectDuplicateAlertHits(observation.hits, config);
     const relevantSelected = selected.filter((hit) => relevant.has(hit.publicId)).length;
 
     selectedItems += selected.length;
@@ -183,19 +198,44 @@ function evaluateBand(
   };
 }
 
+function evaluateNoneBand(
+  observations: readonly CalibrationObservation[],
+  config: DuplicateConfidenceConfig,
+): CalibrationNoneMetrics {
+  let predicted = 0;
+  let falseNegatives = 0;
+  let trueNegatives = 0;
+
+  for (const observation of observations) {
+    const confidence = observationConfidence(observation, config);
+
+    if (confidence !== "none") continue;
+
+    predicted += 1;
+
+    if (observation.relevantPublicIds.length > 0) {
+      falseNegatives += 1;
+    } else {
+      trueNegatives += 1;
+    }
+  }
+
+  return { predicted, falseNegatives, trueNegatives };
+}
+
 /** Avalia uma configuração contra o conjunto rotulado. */
 export function evaluateDuplicateConfidenceCandidate(
   observations: readonly CalibrationObservation[],
   config: DuplicateConfidenceConfig,
 ): CalibrationCandidate {
-  const high = evaluateBand(observations, config, "high");
-  const any = evaluateBand(observations, config, "any");
+  const high = evaluateHighBand(observations, config);
+  const none = evaluateNoneBand(observations, config);
 
   return {
     config,
     high,
-    any,
-    score: HIGH_WEIGHT * high.f1 + ANY_WEIGHT * any.f1,
+    none,
+    score: high.f1,
   };
 }
 
@@ -270,9 +310,6 @@ export function calibrateDuplicateConfidence(
   candidates.sort((left, right) => {
     return (
       right.score - left.score ||
-      right.high.f1 - left.high.f1 ||
-      right.high.precision - left.high.precision ||
-      right.any.f1 - left.any.f1 ||
       floorSeparation(right.config.floor) - floorSeparation(left.config.floor) ||
       right.config.floor - left.config.floor ||
       right.config.margin - left.config.margin

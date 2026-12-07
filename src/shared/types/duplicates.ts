@@ -1,5 +1,5 @@
-/** Faixa de confiança do Alerta de duplicidade (issue #209). */
-export type DuplicateConfidence = "high" | "medium" | "none";
+/** Faixa de confiança do Alerta de duplicidade (issues #209 e #305). */
+export type DuplicateConfidence = "high" | "none";
 
 /** Estado da linha em `request_public_projections`. */
 export type PublicationStatus = "published" | "suppressed";

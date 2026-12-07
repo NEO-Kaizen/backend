@@ -81,9 +81,10 @@ Conversa.
 - A Conversa é auditada; o acompanhamento mostra as Mensagens atuais e os
   marcadores, nunca o conteúdo original de uma Mensagem editada ou removida.
 
-A exceção é a seção "Solicitações com características em comum" (issue #211):
-ela mostra itens públicos de outras Solicitações, sem Protocolo nem dados
-internos, conforme
+A exceção é a seção "Possíveis duplicidades" (issue #211): ela só aparece
+quando o Alerta retorna `high`, mostra até 3 itens públicos de outras
+Solicitações, sem Protocolo nem dados internos, e segue o padrão de seção
+recolhível das demais. Regras em
 [`duplicate-detection.md`](duplicate-detection.md).
 
 ## Anti-enumeração

@@ -5,8 +5,8 @@
 ## Resumo
 
 - Arquivos-fonte analisados: **244**.
-- Tipos nomeados: **478** — 337 interfaces, 137 aliases `type`, 4 classes e 0 enums.
-- Declarações sem anotação explícita: **3026** — 2181 variáveis, 419 parâmetros e 426 retornos de funções/métodos.
+- Tipos nomeados: **479** — 338 interfaces, 137 aliases `type`, 4 classes e 0 enums.
+- Declarações sem anotação explícita: **3031** — 2182 variáveis, 421 parâmetros e 428 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **52**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **193**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -1822,7 +1822,7 @@ interface ConcludedCandidate {
 
 ### [src/modules/duplicates/calibration.ts](../src/modules/duplicates/calibration.ts)
 
-#### L22 — interface CalibrationObservation
+#### L25 — interface CalibrationObservation
 
 ```ts
 export interface CalibrationObservation {
@@ -1833,10 +1833,10 @@ export interface CalibrationObservation {
 }
 ```
 
-#### L29 — interface CalibrationMetrics
+#### L32 — interface CalibrationHighMetrics
 
 ```ts
-export interface CalibrationMetrics {
+export interface CalibrationHighMetrics {
   readonly precision: number;
   readonly recall: number;
   readonly f1: number;
@@ -1850,18 +1850,30 @@ export interface CalibrationMetrics {
 }
 ```
 
-#### L42 — interface CalibrationCandidate
+#### L46 — interface CalibrationNoneMetrics
+
+```ts
+export interface CalibrationNoneMetrics {
+  readonly predicted: number;
+  /** Consultas com relação rotulada que caíram em `none`. */
+  readonly falseNegatives: number;
+  /** Consultas sem relação rotulada que caíram em `none`. */
+  readonly trueNegatives: number;
+}
+```
+
+#### L54 — interface CalibrationCandidate
 
 ```ts
 export interface CalibrationCandidate {
   readonly config: DuplicateConfidenceConfig;
-  readonly high: CalibrationMetrics;
-  readonly any: CalibrationMetrics;
+  readonly high: CalibrationHighMetrics;
+  readonly none: CalibrationNoneMetrics;
   readonly score: number;
 }
 ```
 
-#### L49 — interface CalibrationGrid
+#### L61 — interface CalibrationGrid
 
 ```ts
 export interface CalibrationGrid {
@@ -1870,17 +1882,17 @@ export interface CalibrationGrid {
 }
 ```
 
-#### L54 — interface CalibrationOptions
+#### L66 — interface CalibrationOptions
 
 ```ts
 export interface CalibrationOptions {
-  /** Versão gravada na configuração adotada, ex.: `calibrated-v2`. */
+  /** Versão gravada na configuração adotada, ex.: `calibrated-v3`. */
   readonly version: string;
   readonly grid?: CalibrationGrid;
 }
 ```
 
-#### L60 — interface CalibrationResult
+#### L72 — interface CalibrationResult
 
 ```ts
 export interface CalibrationResult {
@@ -1946,6 +1958,7 @@ export interface AuditEventForReplay {
 export interface DuplicateConfidenceConfig {
   readonly version: string;
   readonly floor: number;
+  /** Margem de proximidade dos itens em relação ao topo (não é gate de faixa). */
   readonly margin: number;
 }
 ```
@@ -4413,7 +4426,7 @@ export interface SavedAttachment {
 #### L2 — alias DuplicateConfidence
 
 ```ts
-export type DuplicateConfidence = "high" | "medium" | "none";
+export type DuplicateConfidence = "high" | "none";
 ```
 
 #### L5 — alias PublicationStatus
@@ -5827,13 +5840,13 @@ interface GroupedIssues {
 
 ### [src/docs/schemas/duplicates.ts](../src/docs/schemas/duplicates.ts)
 
-- L12 — variável: `DuplicateCheckDemand`
-- L17 — variável: `DuplicateCheckRequest`
-- L26 — variável: `DuplicateAlertItem`
-- L65 — variável: `DuplicateCheckResponse`
-- L85 — variável: `duplicateDetectionSettingsProperties`
-- L98 — variável: `DuplicateDetectionSettings`
-- L105 — variável: `DuplicateDetectionPatchBody`
+- L13 — variável: `DuplicateCheckDemand`
+- L18 — variável: `DuplicateCheckRequest`
+- L27 — variável: `DuplicateAlertItem`
+- L67 — variável: `DuplicateCheckResponse`
+- L86 — variável: `duplicateDetectionSettingsProperties`
+- L99 — variável: `DuplicateDetectionSettings`
+- L106 — variável: `DuplicateDetectionPatchBody`
 
 ### [src/docs/schemas/index.ts](../src/docs/schemas/index.ts)
 
@@ -6327,66 +6340,69 @@ interface GroupedIssues {
 
 ### [src/modules/duplicates/calibration.ts](../src/modules/duplicates/calibration.ts)
 
-- L69 — variável: `HIGH_WEIGHT`
-- L70 — variável: `ANY_WEIGHT`
-- L72 — variável: `CALIBRATION_FLOOR_MIN`
-- L73 — variável: `CALIBRATION_FLOOR_MAX`
-- L74 — variável: `CALIBRATION_FLOOR_STEP`
-- L75 — variável: `CALIBRATION_MARGIN_MIN`
-- L76 — variável: `CALIBRATION_MARGIN_MAX`
-- L77 — variável: `CALIBRATION_MARGIN_STEP`
-- L79 — variável: `CALIBRATION_FLOOR_COUNT`
-- L82 — variável: `CALIBRATION_MARGIN_COUNT`
-- L92 — variável: `DEFAULT_CALIBRATION_GRID`
-- L93 — parâmetro: `_`
-- L93 — parâmetro: `index`
-- L93 — retorno da função: `<anônima>()`
-- L96 — parâmetro: `_`
-- L96 — parâmetro: `index`
-- L96 — retorno da função: `<anônima>()`
-- L110 — variável: `sum`
-- L134 — variável: `predicted`
-- L135 — variável: `truePositives`
-- L136 — variável: `falsePositives`
-- L137 — variável: `actualPositive`
-- L138 — variável: `selectedItems`
-- L139 — variável: `relevantSelectedItems`
-- L141 — variável: `observation`
-- L142 — variável: `relevant`
-- L143 — variável: `confidence`
+- L81 — variável: `CALIBRATION_FLOOR_MIN`
+- L82 — variável: `CALIBRATION_FLOOR_MAX`
+- L83 — variável: `CALIBRATION_FLOOR_STEP`
+- L84 — variável: `CALIBRATION_MARGIN_MIN`
+- L85 — variável: `CALIBRATION_MARGIN_MAX`
+- L86 — variável: `CALIBRATION_MARGIN_STEP`
+- L88 — variável: `CALIBRATION_FLOOR_COUNT`
+- L91 — variável: `CALIBRATION_MARGIN_COUNT`
+- L102 — variável: `DEFAULT_CALIBRATION_GRID`
+- L103 — parâmetro: `_`
+- L103 — parâmetro: `index`
+- L103 — retorno da função: `<anônima>()`
+- L106 — parâmetro: `_`
+- L106 — parâmetro: `index`
+- L106 — retorno da função: `<anônima>()`
+- L120 — variável: `sum`
+- L139 — retorno da função: `observationConfidence()`
 - L144 — parâmetro: `hit`
 - L144 — retorno da função: `<anônima>()`
-- L147 — variável: `inBand`
-- L154 — variável: `selected`
-- L155 — parâmetro: `hit`
-- L155 — retorno da função: `<anônima>()`
-- L155 — variável: `relevantSelected`
-- L169 — variável: `precision`
-- L170 — variável: `recall`
-- L191 — variável: `high`
-- L192 — variável: `any`
-- L207 — variável: `floor`
-- L213 — variável: `margin`
-- L228 — variável: `grid`
-- L233 — variável: `floor`
-- L234 — variável: `margin`
-- L245 — parâmetro: `observation`
-- L245 — retorno da função: `<anônima>()`
-- L245 — variável: `observedTopScores`
-- L246 — variável: `top`
-- L256 — variável: `floorSeparationByFloor`
-- L257 — variável: `floor`
-- L258 — variável: `separation`
-- L261 — variável: `score`
-- L268 — variável: `floorSeparation`
-- L270 — parâmetro: `left`
-- L270 — parâmetro: `right`
-- L270 — retorno da função: `<anônima>()`
-- L282 — variável: `best`
-- L292 — parâmetro: `observation`
-- L292 — retorno da função: `<anônima>()`
-- L294 — parâmetro: `observation`
-- L294 — retorno da função: `<anônima>()`
+- L153 — variável: `predicted`
+- L154 — variável: `truePositives`
+- L155 — variável: `falsePositives`
+- L156 — variável: `actualPositive`
+- L157 — variável: `selectedItems`
+- L158 — variável: `relevantSelectedItems`
+- L160 — variável: `observation`
+- L161 — variável: `relevant`
+- L162 — variável: `confidence`
+- L169 — variável: `selected`
+- L170 — parâmetro: `hit`
+- L170 — retorno da função: `<anônima>()`
+- L170 — variável: `relevantSelected`
+- L184 — variável: `precision`
+- L185 — variável: `recall`
+- L205 — variável: `predicted`
+- L206 — variável: `falseNegatives`
+- L207 — variável: `trueNegatives`
+- L209 — variável: `observation`
+- L210 — variável: `confidence`
+- L231 — variável: `high`
+- L232 — variável: `none`
+- L247 — variável: `floor`
+- L253 — variável: `margin`
+- L268 — variável: `grid`
+- L273 — variável: `floor`
+- L274 — variável: `margin`
+- L285 — parâmetro: `observation`
+- L285 — retorno da função: `<anônima>()`
+- L285 — variável: `observedTopScores`
+- L286 — variável: `top`
+- L296 — variável: `floorSeparationByFloor`
+- L297 — variável: `floor`
+- L298 — variável: `separation`
+- L301 — variável: `score`
+- L308 — variável: `floorSeparation`
+- L310 — parâmetro: `left`
+- L310 — parâmetro: `right`
+- L310 — retorno da função: `<anônima>()`
+- L319 — variável: `best`
+- L329 — parâmetro: `observation`
+- L329 — retorno da função: `<anônima>()`
+- L331 — parâmetro: `observation`
+- L331 — retorno da função: `<anônima>()`
 
 ### [src/modules/duplicates/completedWindow.ts](../src/modules/duplicates/completedWindow.ts)
 
@@ -6417,12 +6433,14 @@ interface GroupedIssues {
 
 ### [src/modules/duplicates/confidence.ts](../src/modules/duplicates/confidence.ts)
 
-- L30 — variável: `DUPLICATE_CONFIDENCE_CONFIG`
-- L40 — variável: `DUPLICATE_CONFIDENCE_ITEM_LIMITS`
-- L67 — variável: `top`
-- L71 — variável: `normalizedTop`
-- L74 — variável: `second`
-- L75 — variável: `marginSatisfied`
+- L31 — variável: `DUPLICATE_CONFIDENCE_CONFIG`
+- L38 — variável: `DUPLICATE_ALERT_ITEM_LIMIT`
+- L62 — variável: `top`
+- L81 — variável: `top`
+- L85 — variável: `minimumScore`
+- L88 — parâmetro: `hit`
+- L88 — parâmetro: `index`
+- L88 — retorno da função: `<anônima>()`
 
 ### [src/modules/duplicates/duplicates.controller.ts](../src/modules/duplicates/duplicates.controller.ts)
 
@@ -6493,11 +6511,11 @@ interface GroupedIssues {
 - L51 — retorno da função: `<anônima>()`
 - L51 — variável: `confidence`
 - L73 — variável: `query`
-- L95 — variável: `query`
-- L101 — variável: `ownPublicId`
-- L107 — variável: `hits`
-- L108 — parâmetro: `hit`
-- L108 — retorno da função: `<anônima>()`
+- L94 — variável: `query`
+- L100 — variável: `ownPublicId`
+- L106 — variável: `hits`
+- L107 — parâmetro: `hit`
+- L107 — retorno da função: `<anônima>()`
 
 ### [src/modules/duplicates/indexLifecycle.ts](../src/modules/duplicates/indexLifecycle.ts)
 

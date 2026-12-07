@@ -85,8 +85,28 @@ template foi revista.
 - **A margem de confiança passa a comparar scores brutos**; o piso continua
   normalizado. A normalização `score / (score + 1)` saturava a razão entre
   candidatos fortes e impedia a duplicata exata de virar `high` em Categoria
-  populada. A faixa `medium` permanece; sua remoção global é uma issue
-  separada.
+  populada. A faixa `medium` permaneceu até a #305, que a removeu e transformou
+  a margem em filtro de itens (ver emenda).
 
 A mudança não altera o schema (`request_public_projections` já suporta a
 coluna), o DTO de seis chaves nem o contrato HTTP.
+
+## Emenda — 06/12/2026 (issue #305)
+
+O produto decidiu que o Alerta de duplicidade expõe apenas dois estados:
+possível duplicidade ou nada. A faixa `medium` e o bloco inline "Características
+em comum" saem dos dois endpoints, do contrato e do frontend.
+
+- `DuplicateConfidence = "high" | "none"`.
+- O **piso** decide a faixa; a **margem** deixa de rebaixar o topo e passa a
+  filtrar os itens do modal: topo + candidatos que também passam o piso e ficam
+  a no máximo `margem` de distância do topo, até 3 itens.
+- Pares idênticos e famílias de duplicatas continuam `high`; topo abaixo do
+  piso vira `none`.
+- A calibração `calibrated-v3` foi refeita com objetivo high-only. Piso e
+  margem permanecem `0,982` e `1,30` na amostra atual; o relatório registra a
+  precisão/recall de `high` e as consultas sem relação em `none`.
+- `GET /requests/:protocol/duplicates` usa a mesma regra binária e devolve no
+  máximo 3 itens. A seção do Acompanhamento só aparece com `high`; o frontend
+  deve ocultá-la quando vazia e usar o mesmo padrão de seção recolhível das
+  demais.

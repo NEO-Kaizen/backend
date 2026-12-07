@@ -96,7 +96,7 @@ requestsRoutes.post(
   postReopenRequest,
 );
 
-// Seção "Solicitações com características em comum" do Acompanhamento (RF16 —
+// Seção "Possíveis duplicidades" do Acompanhamento (RF16 —
 // issue #211): mesma credencial dual e mesma autorização do `tracking`, com
 // rate limit por IP e resposta sem cache. O service exclui a própria
 // Solicitação e devolve o DTO público do alerta.

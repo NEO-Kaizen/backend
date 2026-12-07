@@ -847,8 +847,8 @@ export async function getTracking(
 }
 
 /**
- * `GET /requests/:protocol/duplicates` (issue #211) — seção "Solicitações com
- * características em comum" do Acompanhamento. A autorização é a mesma do
+ * `GET /requests/:protocol/duplicates` (issue #211) — seção "Possíveis
+ * duplicidades" do Acompanhamento. A autorização é a mesma do
  * `tracking`; a busca usa o corpus público e exclui a própria Solicitação.
  */
 export async function getRequestDuplicates(
