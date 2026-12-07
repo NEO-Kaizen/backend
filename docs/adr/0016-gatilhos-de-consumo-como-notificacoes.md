@@ -25,6 +25,11 @@ criar um conceito de "Alerta" no backend.
 
 - O termo canônico é _Gatilho de consumo_: limiar configurável na versão da
   política, por etapa, com default 70/90/100 e valores inteiros de 1 a 100.
+- Uma _Etapa de SLA_ pode ter vários limiares; o que não pode é repetir o mesmo
+  percentual na mesma etapa. A formulação "no máximo um limiar por etapa" do
+  enunciado da #295 é lida como "sem duplicata de limiar por etapa".
+- No contrato, o bloco continua `consumptionTriggers`; `alertRules` é o nome
+  genérico usado no enunciado da #295, não um alias aceito.
 - **70%**: indicador visual de atenção. Não gera _Notificação_.
 - **90%**: gera uma _Notificação_ interna ao responsável pelo ciclo; sem
   responsável, aos Administradores.
@@ -38,6 +43,9 @@ criar um conceito de "Alerta" no backend.
   responsabilidade futura do motor e não entram nesta proposta de persistência.
 - Nesta fatia os gatilhos apenas são configurados e auditados; a emissão depende
   do motor de SLA.
+- A tabela `sla_alert_rules` e o `entity_type` de auditoria `sla_alert_rule`
+  mantêm o nome herdado da #293; o termo público e de contrato continua
+  _Gatilho de consumo_.
 
 ## Alternativas consideradas
 

@@ -1,11 +1,19 @@
 import type { Knex } from "knex";
-import { recordAudit } from "../../shared/audit/auditLogger.ts";
+import {
+  recordAudit,
+  type AuditEntityType,
+  type ComposedAuditAction,
+} from "../../shared/audit/auditLogger.ts";
+import { SLA_STAGES } from "../../shared/types/sla.ts";
 import { canonicalJson } from "../../shared/utils/json.ts";
 import type {
   SlaCalendarDTO,
+  SlaCalendarIntervalDTO,
+  SlaConsumptionTriggerDTO,
   SlaHolidayDTO,
   SlaPolicyVersionDTO,
 } from "../DTOs/sla/SlaPolicy.dto.ts";
+import { slaHolidayKey } from "./sla.holiday.ts";
 
 type SlaVersionBlocks = Pick<SlaPolicyVersionDTO, "versionId" | "calendar" | "consumptionTriggers">;
 
@@ -21,17 +29,41 @@ interface SlaCalendarAuditValue {
   readonly intervals: SlaCalendarDTO["intervals"];
 }
 
-/** O calendário auditado separa o fuso e a grade dos feriados (entidade própria). */
-function calendarSchedule(calendar: SlaCalendarDTO): SlaCalendarAuditValue {
-  return { timezone: calendar.timezone, intervals: calendar.intervals };
+interface AuditBlockChange<E extends AuditEntityType, A extends ComposedAuditAction<E>> {
+  readonly entityType: E;
+  readonly actionType: A;
+  readonly previous: unknown;
+  readonly next: unknown;
 }
 
-function holidayKey(holiday: SlaHolidayDTO): string {
-  return `${holiday.date}|${holiday.scope}|${holiday.scopeValue ?? ""}`;
+const STAGE_RANK = new Map(SLA_STAGES.map((stageKey, index) => [stageKey, index]));
+
+function sortIntervals(intervals: readonly SlaCalendarIntervalDTO[]): SlaCalendarDTO["intervals"] {
+  return [...intervals].sort(
+    (left, right) =>
+      left.weekday - right.weekday ||
+      left.startTime.localeCompare(right.startTime) ||
+      left.endTime.localeCompare(right.endTime),
+  );
+}
+
+function sortConsumptionTriggers(
+  triggers: readonly SlaConsumptionTriggerDTO[],
+): SlaConsumptionTriggerDTO[] {
+  return [...triggers].sort(
+    (left, right) =>
+      (STAGE_RANK.get(left.stageKey) ?? 0) - (STAGE_RANK.get(right.stageKey) ?? 0) ||
+      left.thresholdPercent - right.thresholdPercent,
+  );
+}
+
+/** O calendário auditado separa o fuso e a grade dos feriados (entidade própria). */
+function calendarSchedule(calendar: SlaCalendarDTO): SlaCalendarAuditValue {
+  return { timezone: calendar.timezone, intervals: sortIntervals(calendar.intervals) };
 }
 
 function holidayMap(holidays: readonly SlaHolidayDTO[]): Map<string, SlaHolidayDTO> {
-  return new Map(holidays.map((holiday) => [holidayKey(holiday), holiday]));
+  return new Map(holidays.map((holiday) => [slaHolidayKey(holiday), holiday]));
 }
 
 function sameValue(left: unknown, right: unknown): boolean {
@@ -47,23 +79,34 @@ function auditFields(context: SlaVersionAuditContext) {
   };
 }
 
-async function auditCalendar(
+/** Grava o bloco quando ele mudou; `previous = null` representa o primeiro valor. */
+async function auditChangedBlock<E extends AuditEntityType, A extends ComposedAuditAction<E>>(
   trx: Knex.Transaction,
   context: SlaVersionAuditContext,
+  change: AuditBlockChange<E, A>,
 ): Promise<void> {
-  const previous = context.previous ? calendarSchedule(context.previous.calendar) : null;
-  const next = calendarSchedule(context.next.calendar);
-
-  if (previous && sameValue(previous, next)) {
+  if (change.previous !== null && sameValue(change.previous, change.next)) {
     return;
   }
 
   await recordAudit(trx, {
     ...auditFields(context),
+    entityType: change.entityType,
+    actionType: change.actionType,
+    previousValue: change.previous === null ? null : canonicalJson(change.previous),
+    newValue: canonicalJson(change.next),
+  });
+}
+
+async function auditCalendar(
+  trx: Knex.Transaction,
+  context: SlaVersionAuditContext,
+): Promise<void> {
+  await auditChangedBlock(trx, context, {
     entityType: "sla_calendar",
     actionType: "sla_calendar.update",
-    previousValue: previous ? canonicalJson(previous) : null,
-    newValue: canonicalJson(next),
+    previous: context.previous ? calendarSchedule(context.previous.calendar) : null,
+    next: calendarSchedule(context.next.calendar),
   });
 }
 
@@ -109,19 +152,13 @@ async function auditConsumptionTriggers(
   trx: Knex.Transaction,
   context: SlaVersionAuditContext,
 ): Promise<void> {
-  const previous = context.previous?.consumptionTriggers ?? null;
-  const next = context.next.consumptionTriggers;
-
-  if (previous && sameValue(previous, next)) {
-    return;
-  }
-
-  await recordAudit(trx, {
-    ...auditFields(context),
+  await auditChangedBlock(trx, context, {
     entityType: "sla_alert_rule",
     actionType: "sla_alert_rule.update",
-    previousValue: previous ? canonicalJson(previous) : null,
-    newValue: canonicalJson(next),
+    previous: context.previous
+      ? sortConsumptionTriggers(context.previous.consumptionTriggers)
+      : null,
+    next: sortConsumptionTriggers(context.next.consumptionTriggers),
   });
 }
 
@@ -129,6 +166,10 @@ async function auditConsumptionTriggers(
  * Audita os blocos de calendário, feriados e gatilhos que mudaram em relação à
  * versão vigente. O `entity_id` é a versão recém-criada, porque os blocos são
  * filhos imutáveis dela; o evento distingue o bloco pelo `entity_type`/`action_type`.
+ *
+ * Sequencial de propósito: as três auditorias compartilham a mesma transação e o
+ * mesmo client do pool; `Promise.all` concorreria no client e tornaria a ordem
+ * dos eventos não determinística.
  */
 export async function auditSlaVersionBlocks(
   trx: Knex.Transaction,

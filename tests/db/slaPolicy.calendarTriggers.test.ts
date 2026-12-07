@@ -191,4 +191,17 @@ describe("calendário e gatilhos de consumo", () => {
 
     expect(await blockAudits(versionId)).toHaveLength(0);
   });
+
+  it("não audita bloco quando só a ordem de intervalos ou limiares muda", async () => {
+    const { client } = await loginAsAdministrator();
+    const payload = makeSlaPolicyPayload();
+    payload.calendar.intervals = [...payload.calendar.intervals].reverse();
+    payload.consumptionTriggers = [...payload.consumptionTriggers].reverse();
+
+    const created = await client.post("/sla-policy/versions", payload);
+    expect(created.status).toBe(201);
+
+    const versionId = (created.body as { versionId: number }).versionId;
+    expect(await blockAudits(versionId)).toHaveLength(0);
+  });
 });

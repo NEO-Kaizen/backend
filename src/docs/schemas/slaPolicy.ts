@@ -137,7 +137,7 @@ export const SlaConsumptionTrigger = {
       type: "string",
       enum: SLA_STAGES,
       example: "triage",
-      description: "Etapa em que o limiar é avaliado.",
+      description: "Etapa de SLA em que o limiar é avaliado.",
     },
     thresholdPercent: {
       type: "integer",
@@ -145,7 +145,7 @@ export const SlaConsumptionTrigger = {
       maximum: 100,
       example: 70,
       description:
-        "Percentual de Consumo. 70% é indicador visual de atenção; 90% notifica o responsável pelo ciclo; 100% notifica o responsável e os Administradores e marca o vencimento. Cada limiar dispara no máximo uma vez por ciclo, sem escalonamento automático. Valores duplicados na mesma etapa são rejeitados.",
+        "Percentual de Consumo. 70% é indicador visual de atenção; 90% notifica o responsável pelo Ciclo de SLA; 100% notifica o responsável e os Administradores e marca o vencimento. Cada limiar dispara no máximo uma vez por Ciclo de SLA, sem escalonamento automático. Valores duplicados na mesma Etapa de SLA são rejeitados.",
     },
   },
 };
