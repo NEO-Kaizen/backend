@@ -115,12 +115,13 @@ export function startDuplicateIndexPolling(): void {
       ready = false;
     },
     onSuccess: () => {
+      index.maintain();
       ready = true;
     },
     onError: () => {
-      // Falha de poll degrada a busca para vazio até o próximo sucesso; o
-      // índice antigo não pode continuar respondendo (issue #209).
-      ready = false;
+      // Falha transitória de poll não apaga o último snapshot bom: a próxima
+      // execução tenta de novo e a defasagem continua limitada pelo poll. O
+      // índice só é limpo quando a flag desliga ou o rebuild de boot falha.
       console.warn("[duplicates] index poll failed");
     },
     // O boot já reconstruiu o índice quando a flag está ligada; a primeira
@@ -129,4 +130,10 @@ export function startDuplicateIndexPolling(): void {
   });
 
   poller.start();
+}
+
+/** Para o poll; usado pelo shutdown gracioso e pelos testes. */
+export function stopDuplicateIndexPolling(): void {
+  poller?.stop();
+  poller = null;
 }

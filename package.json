@@ -26,6 +26,7 @@
     "test:db:down": "docker compose --profile test rm -sf postgres-test",
     "backfill:concluded-at": "node --env-file-if-exists=.env scripts/backfill-concluded-at.mjs",
     "duplicates:calibrate": "node scripts/duplicates/calibrate.mjs",
+    "duplicates:republish": "node --env-file-if-exists=.env scripts/duplicates/republish.mjs",
     "duplicates:load": "node scripts/duplicates/load.mjs",
     "verify": "npm run check && npm test",
     "verify:notifications": "node scripts/verify-pending-item-notifications.mjs",

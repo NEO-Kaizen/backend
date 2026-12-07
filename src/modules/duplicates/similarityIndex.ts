@@ -19,4 +19,10 @@ export interface SimilarityIndex {
   upsert(document: SimilarityDocument): void;
   remove(publicId: string): void;
   rebuild(documents: readonly SimilarityDocument[]): void;
+  /**
+   * Recolhe referências obsoletas deixadas por `upsert`/`remove`. Roda após o
+   * lote do poll e deve ser síncrono: o auto-vacuum assíncrono do MiniSearch
+   * 7.2.0 lança quando o índice muda entre lotes (upstream #316).
+   */
+  maintain(): void;
 }
