@@ -13,9 +13,19 @@ import { DUPLICATE_SEARCH_LIMIT, type SimilarityIndex } from "./similarityIndex.
  *   match apenas em Categoria/período é descartado;
  * - upsert adiciona ou substitui conforme o id já exista, e remoção ignora id
  *   ausente (o poller pode enviar supressões de projeções nunca indexadas);
- * - busca limitada ao top 20.
+ * - busca limitada ao top 20;
+ * - `autoVacuum` desligado: o vacuum roda em uma única batch no fim do poll
+ *   (`maintain`), porque o auto-vacuum assíncrono do MiniSearch 7.2.0 lança
+ *   quando o índice muda entre lotes (lucaong/minisearch#316).
  */
 const INDEXED_FIELDS = ["title", "summary", "category", "period"] as const;
+
+/**
+ * Limiar do vacuum manual. Espelha o default do MiniSearch (20 descartes e
+ * 10% de sujeira) sem o disparo assíncrono entre lotes.
+ */
+const MAINTENANCE_MIN_DIRT_COUNT = 20;
+const MAINTENANCE_MIN_DIRT_FACTOR = 0.1;
 const CONTENT_FIELDS = new Set<string>(["title", "summary"]);
 const STORED_FIELDS = ["title", "summary", "category", "status", "period"] as const;
 
@@ -83,6 +93,7 @@ export class MiniSearchIndex implements SimilarityIndex {
       tokenize: tokenizePt,
       processTerm,
       searchOptions: SEARCH_OPTIONS,
+      autoVacuum: false,
     });
   }
 
@@ -129,6 +140,17 @@ export class MiniSearchIndex implements SimilarityIndex {
     if (this.engine.has(publicId)) {
       this.engine.discard(publicId);
     }
+  }
+
+  maintain(): void {
+    if (this.engine.dirtCount < MAINTENANCE_MIN_DIRT_COUNT) return;
+    if (this.engine.dirtFactor < MAINTENANCE_MIN_DIRT_FACTOR) return;
+
+    // Uma única batch: o trabalho termina de forma síncrona, antes do próximo
+    // await, então nenhum add/replace concorrente invalida o iterador.
+    void this.engine.vacuum({ batchSize: Number.MAX_SAFE_INTEGER }).catch(() => {
+      console.warn("[duplicates] index vacuum failed");
+    });
   }
 
   rebuild(documents: readonly SimilarityDocument[]): void {
