@@ -1,6 +1,11 @@
 import type { Knex } from "knex";
 import db from "../../database/conection.ts";
-import { isPublicationStatus, type PublicationStatus } from "../../shared/types/duplicates.ts";
+import {
+  isPublicationStatus,
+  isSuppressionReason,
+  type PublicationStatus,
+  type SuppressionReason,
+} from "../../shared/types/duplicates.ts";
 import {
   DEFAULT_DUPLICATE_COMPLETED_WINDOW,
   DUPLICATE_COMPLETED_WINDOW_MONTHS,
@@ -70,7 +75,15 @@ export interface ProjectionSourceRow {
 
 export interface ExistingProjection {
   public_id: string;
+  public_title: string;
+  public_summary: string;
+  public_category: string;
+  public_status: string;
+  public_period: string;
   publication_status: PublicationStatus;
+  is_publicly_listable: boolean;
+  redaction_version: string;
+  suppression_reason: SuppressionReason | null;
   published_at: Date | null;
   suppressed_at: Date | null;
   version: number;
@@ -263,11 +276,33 @@ function parseProjectionSourceRow(row: Record<string, unknown>): ProjectionSourc
 }
 
 function parseExistingProjection(row: Record<string, unknown>): ExistingProjection {
-  const { public_id, publication_status, published_at, suppressed_at, version } = row;
+  const {
+    public_id,
+    public_title,
+    public_summary,
+    public_category,
+    public_status,
+    public_period,
+    publication_status,
+    is_publicly_listable,
+    redaction_version,
+    suppression_reason,
+    published_at,
+    suppressed_at,
+    version,
+  } = row;
 
   if (
     typeof public_id !== "string" ||
+    typeof public_title !== "string" ||
+    typeof public_summary !== "string" ||
+    typeof public_category !== "string" ||
+    typeof public_status !== "string" ||
+    typeof public_period !== "string" ||
     !isPublicationStatus(publication_status) ||
+    typeof is_publicly_listable !== "boolean" ||
+    typeof redaction_version !== "string" ||
+    !(suppression_reason === null || isSuppressionReason(suppression_reason)) ||
     !isNullableDate(published_at) ||
     !isNullableDate(suppressed_at) ||
     typeof version !== "number"
@@ -275,7 +310,21 @@ function parseExistingProjection(row: Record<string, unknown>): ExistingProjecti
     throw new Error("Linha inválida em request_public_projections.");
   }
 
-  return { public_id, publication_status, published_at, suppressed_at, version };
+  return {
+    public_id,
+    public_title,
+    public_summary,
+    public_category,
+    public_status,
+    public_period,
+    publication_status,
+    is_publicly_listable,
+    redaction_version,
+    suppression_reason,
+    published_at,
+    suppressed_at,
+    version,
+  };
 }
 
 /**
@@ -344,7 +393,15 @@ export async function findExistingProjectionsForUpdate(
     .select(
       "request_id",
       "public_id",
+      "public_title",
+      "public_summary",
+      "public_category",
+      "public_status",
+      "public_period",
       "publication_status",
+      "is_publicly_listable",
+      "redaction_version",
+      "suppression_reason",
       "published_at",
       "suppressed_at",
       "version",
@@ -601,4 +658,27 @@ export async function listRequestIdsForAllowlists(
     .select("request_id");
 
   return parseRequestIds(rows);
+}
+
+/**
+ * Alvos de uma republicação completa (#309): projeções publicadas e
+ * Solicitações que nunca ganharam linha (anteriores ao RF16). Suprimidas ficam
+ * fora: já estão corretamente ocultas e a próxima publicação reavalia as
+ * regras. As duas consultas são disjuntas por construção.
+ */
+export async function listRepublishableRequestIds(trx?: Knex.Transaction): Promise<string[]> {
+  const source = trx ?? db;
+
+  const published: Record<string, unknown>[] = await source("request_public_projections")
+    .where({ publication_status: "published" })
+    .orderBy("request_id")
+    .select("request_id");
+
+  const missing: Record<string, unknown>[] = await source("requests as r")
+    .leftJoin("request_public_projections as p", "p.request_id", "r.request_id")
+    .whereNull("p.request_id")
+    .orderBy("r.request_id")
+    .select("r.request_id");
+
+  return parseRequestIds([...published, ...missing]);
 }

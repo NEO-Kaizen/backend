@@ -20,6 +20,20 @@ export type SuppressionReason =
   | "ineligible_category"
   | "ineligible_status";
 
+/** Guard de runtime para o motivo vindo do banco. */
+export function isSuppressionReason(value: unknown): value is SuppressionReason {
+  return (
+    value === "inactive_status" ||
+    value === "terminal_status" ||
+    value === "restricted_request" ||
+    value === "restricted_status" ||
+    value === "missing_concluded_at" ||
+    value === "outside_window" ||
+    value === "ineligible_category" ||
+    value === "ineligible_status"
+  );
+}
+
 /**
  * Item público do Alerta de duplicidade — allowlist exata de seis chaves.
  * Nunca inclui Protocolo, score, total, contagem, Notas internas, Triagem,

@@ -179,6 +179,27 @@ entrada no 16 grava o `occurred_at`; saída limpa. Eventos de triagem usam
   `scanned = updated + withoutEvent + skipped`;
 - `updated_at` e `last_external_update_at` **nunca** são fallback.
 
+### Republicação operacional
+
+Mudanças no formato do texto público (como a abertura do texto de aberta na
+#306) não reavaliam retroativamente as linhas já publicadas. A operação
+`npm run duplicates:republish` relê `requests` para as projeções publicadas e
+para as Solicitações sem linha (anteriores ao RF16), reaplicando a mesma
+precedência de supressão e o mesmo gate de PII da publicação isolada.
+
+- `--dry-run` calcula o relatório e não escreve;
+- processa em lotes de 100, com uma transação por lote e a janela lida dentro da
+  transação;
+- suprimidas ficam fora do universo: já estão ocultas e a próxima publicação
+  reavalia as regras;
+- é idempotente: uma segunda execução não altera conteúdo nem incrementa
+  `version`;
+- o relatório não contém título, resumo ou PII — só contagens por
+  `redaction_version` e motivo de supressão;
+- a evidência da execução no staging vai para a #208/#213, conforme o
+  [ADR 0006](../adr/0006-ativacao-em-staging-posterior-ao-merge.md). Veja
+  [o runbook](../operations/duplicate-detection-republish.md).
+
 ### Supressão
 
 Toda Solicitação gera uma linha de projeção, publicada ou suprimida. O motivo é
