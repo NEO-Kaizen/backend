@@ -188,6 +188,16 @@ export async function loadVersionSnapshot(
   return { version, ...blocks };
 }
 
+/** Resolve a versão vigente e seus blocos na transação corrente. */
+export async function loadActiveVersionSnapshot(
+  trx: Knex.Transaction,
+): Promise<SlaPolicySnapshot | undefined> {
+  const version = await findActiveVersion(trx);
+  if (!version) return undefined;
+
+  return loadVersionSnapshot(trx, version.policy_version_id);
+}
+
 export async function getVersionSnapshot(
   policyVersionId: number,
 ): Promise<SlaPolicySnapshot | null> {

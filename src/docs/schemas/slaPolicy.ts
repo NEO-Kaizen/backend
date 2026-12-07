@@ -83,7 +83,12 @@ export const SlaHoliday = {
   type: "object",
   required: ["date", "scope", "scopeValue", "description"],
   properties: {
-    date: { type: "string", format: "date", example: "2026-12-25" },
+    date: {
+      type: "string",
+      format: "date",
+      example: "2026-12-25",
+      description: "Data concreta do feriado; não há recorrência automática.",
+    },
     scope: {
       type: "string",
       enum: ["national", "state", "municipal"],
@@ -95,7 +100,7 @@ export const SlaHoliday = {
       description: "Estado ou município quando aplicável; `null` para feriado nacional.",
       example: null,
     },
-    description: { type: "string", example: "Natal" },
+    description: { type: "string", example: "Natal", description: "Motivo do feriado." },
   },
 };
 
@@ -103,9 +108,24 @@ export const SlaCalendar = {
   type: "object",
   required: ["timezone", "intervals", "holidays"],
   properties: {
-    timezone: { type: "string", example: "America/Sao_Paulo" },
-    intervals: { type: "array", items: { $ref: "#/components/schemas/SlaCalendarInterval" } },
-    holidays: { type: "array", items: { $ref: "#/components/schemas/SlaHoliday" } },
+    timezone: {
+      type: "string",
+      example: "America/Sao_Paulo",
+      description:
+        "Fuso da medição. O valor de fábrica é `America/Sao_Paulo`; a grade é livre e o fuso é um dado explícito da versão.",
+    },
+    intervals: {
+      type: "array",
+      items: { $ref: "#/components/schemas/SlaCalendarInterval" },
+      description:
+        "Intervalos de expediente por dia da semana. A grade de fábrica é segunda a sexta, 09h–12h e 13h–18h, totalizando oito horas úteis por dia; o intervalo das 12h às 13h não conta.",
+    },
+    holidays: {
+      type: "array",
+      items: { $ref: "#/components/schemas/SlaHoliday" },
+      description:
+        "Feriados de datas concretas. Ponto facultativo conta como dia útil salvo se cadastrado aqui.",
+    },
   },
 };
 
@@ -117,12 +137,15 @@ export const SlaConsumptionTrigger = {
       type: "string",
       enum: SLA_STAGES,
       example: "triage",
+      description: "Etapa em que o limiar é avaliado.",
     },
     thresholdPercent: {
       type: "integer",
       minimum: 1,
       maximum: 100,
       example: 70,
+      description:
+        "Percentual de Consumo. 70% é indicador visual de atenção; 90% notifica o responsável pelo ciclo; 100% notifica o responsável e os Administradores e marca o vencimento. Cada limiar dispara no máximo uma vez por ciclo, sem escalonamento automático. Valores duplicados na mesma etapa são rejeitados.",
     },
   },
 };

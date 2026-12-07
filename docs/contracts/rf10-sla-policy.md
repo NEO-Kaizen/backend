@@ -1,12 +1,10 @@
 # Contrato HTTP — Política de SLA (RF10)
 
 **Implementado.** `GET /sla-policy` veio da issue #293; as rotas de criação,
-listagem, detalhe e ativação de versões vieram da #294. Todas estão em
+listagem, detalhe e ativação de versões vieram da #294; a configuração de
+calendário, feriados e gatilhos veio da #295. Todas estão em
 `src/docs/paths/slaPolicy.ts`, em `src/docs/schemas/slaPolicy.ts` e no artefato
-`docs/openapi.json`. A configuração de calendário, feriados e gatilhos (#295)
-permanece proposta aqui e entra na especificação quando for implementada —
-documentar rota inexistente em `src/docs/` faria `npm run docs:openapi:check`
-falhar. A regra de negócio vive em [`sla.md`](../rules/sla.md).
+`docs/openapi.json`. A regra de negócio vive em [`sla.md`](../rules/sla.md).
 
 Convenções herdadas do contrato atual: envelopes de erro
 `{ status, statusCode, message, code?, fields? }`, `code` em `snake_case`,
@@ -116,9 +114,28 @@ obrigatórios; uma versão parcial não é aceita.
 
 Resposta `201` com `SlaPolicyVersion` (`state: "draft"`).
 
-Nesta fatia o bloco `calendar` é persistido com grade livre (`weekday` 1–7 e
-horários `HH:mm`); a aplicação da grade de fábrica de segunda a sexta, 09h–12h e
-13h–18h, e a gestão dedicada de calendário/feriados pertencem à #295 (RN-SLA-16).
+O bloco `calendar` é persistido com **grade livre**: `timezone` explícito,
+`weekday` de 1 a 7 e horários `HH:mm`, desde que `startTime < endTime` e sem
+intervalos duplicados. Os valores de fábrica — `America/Sao_Paulo`, segunda a
+sexta, 09h–12h e 13h–18h, totalizando oito horas úteis por dia, sem feriados —
+são default, não uma restrição de configuração. Feriados são datas concretas com
+escopo `national`, `state` ou `municipal`; não há recorrência automática. Ponto
+facultativo conta como dia útil salvo se cadastrado como feriado.
+
+O bloco `consumptionTriggers` corresponde ao "alerta de consumo" da política de
+produto. Cada limiar é inteiro de 1 a 100 e não pode repetir o mesmo valor na
+mesma etapa; uma etapa pode ter vários limiares. Conforme a política v2.2 §7.1:
+70% é indicador visual de atenção; 90% notifica o responsável pelo ciclo; 100%
+notifica o responsável e os Administradores, marcando o vencimento. Cada gatilho
+dispara no máximo uma vez por ciclo e não há escalonamento automático. Nesta
+fatia o gatilho apenas é configurado e auditado; a emissão depende do motor.
+
+Na criação da versão, os blocos que divergem da versão vigente geram eventos de
+auditoria próprios: `sla_calendar.update`, `sla_holiday.create`/`remove` e
+`sla_alert_rule.update`, com autor, momento e valores anterior e novo. A troca de
+descrição no mesmo feriado gera `remove` + `create`, porque o catálogo de
+auditoria não possui `sla_holiday.update`. Versão é imutável; alterar calendário,
+feriado ou limiar sempre cria outra versão.
 
 Validações e códigos estáveis:
 
@@ -167,9 +184,14 @@ Resposta `200` com `SlaPolicyVersion` (`state: "active"`). Erros:
 **`SlaDevelopmentParams`**: `defaultHours`, `minHours`, `maxHours`.
 
 **`SlaCalendar`**: `timezone`, `intervals` (`weekday` 1–7, `startTime`,
-`endTime`), `holidays` (`date`, `scope`, `scopeValue?`, `description`).
+`endTime`), `holidays` (`date`, `scope`, `scopeValue?`, `description`). Grade
+livre; fábrica em `America/Sao_Paulo`, segunda a sexta, 09h–12h e 13h–18h, sem
+feriados.
 
-**`SlaConsumptionTrigger`**: `stageKey`, `thresholdPercent` (1–100).
+**`SlaConsumptionTrigger`**: `stageKey`, `thresholdPercent` (1–100). 70% é
+indicador visual; 90% notifica o responsável; 100% notifica responsável e
+Administradores e marca o vencimento. Um disparo por limiar por ciclo; sem
+escalonamento automático.
 
 **`SlaPolicyActiveResponse`**: `SlaPolicyVersion` com `state = "active"` e
 `effectiveFrom`, `cutoverAt` obrigatórios.

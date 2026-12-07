@@ -427,6 +427,38 @@ const SLA_MINUTES: Record<string, readonly number[]> = {
   homologation: [2400, 1440, 960, 480],
 };
 
+/** Grade livre da #295: fuso diferente, sábado, horários deslocados e feriados. */
+export function makeSlaPolicyFreeCalendar(): CreateSlaPolicyVersionInput["calendar"] {
+  return {
+    timezone: "America/Manaus",
+    intervals: [1, 2, 3, 4, 5, 6].flatMap((weekday) => [
+      { weekday, startTime: "08:00", endTime: "12:00" },
+      { weekday, startTime: "13:00", endTime: "17:00" },
+    ]),
+    holidays: [
+      {
+        date: "2026-12-25",
+        scope: "national",
+        scopeValue: null,
+        description: "Natal",
+      },
+      {
+        date: "2027-01-25",
+        scope: "municipal",
+        scopeValue: "São Paulo",
+        description: "Aniversário da cidade",
+      },
+    ],
+  };
+}
+
+/** Limiares diferentes do padrão 70/90/100, um conjunto por etapa. */
+export function makeSlaPolicyCustomTriggers(): CreateSlaPolicyVersionInput["consumptionTriggers"] {
+  return ["assignment", "triage", "mapping", "development", "homologation"].flatMap((stageKey) =>
+    [50, 80, 95].map((thresholdPercent) => ({ stageKey, thresholdPercent })),
+  );
+}
+
 /** Payload de fábrica da Política de SLA, base para os testes de escrita da #294. */
 export function makeSlaPolicyPayload(): CreateSlaPolicyVersionInput {
   const targets = SLA_TARGET_STAGES.flatMap((stageKey) => {

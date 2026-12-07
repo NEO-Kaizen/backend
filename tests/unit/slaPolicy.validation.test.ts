@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toSlaPolicyVersionWrite } from "../../src/modules/sla/sla.validation.ts";
-import { makeSlaPolicyPayload } from "../helpers/factories.ts";
+import { makeSlaPolicyFreeCalendar, makeSlaPolicyPayload } from "../helpers/factories.ts";
 
 function factoryInput() {
   return makeSlaPolicyPayload();
@@ -206,5 +206,14 @@ describe("validação da Versão da política", () => {
     expect(() => toSlaPolicyVersionWrite(input)).toThrow(
       expect.objectContaining({ code: "validation_error" }),
     );
+  });
+
+  it("aceita grade livre de calendário e feriados com escopo", () => {
+    const input = factoryInput();
+    input.calendar = makeSlaPolicyFreeCalendar();
+
+    const write = toSlaPolicyVersionWrite(input);
+
+    expect(write.calendar).toEqual(input.calendar);
   });
 });
