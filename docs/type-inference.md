@@ -7,9 +7,9 @@
 - Arquivos-fonte analisados: **244**.
 - Tipos nomeados: **478** — 337 interfaces, 137 aliases `type`, 4 classes e 0 enums.
 - Declarações sem anotação explícita: **3026** — 2181 variáveis, 419 parâmetros e 426 retornos de funções/métodos.
-- Declarações com tipo efetivo `any` detectado pelo checker: **56**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
+- Declarações com tipo efetivo `any` detectado pelo checker: **52**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **193**; arquivos sem ocorrências são omitidos das seções 2 e 3.
-- Erros de typecheck no momento da geração: **4** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
+- Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
 ## Como interpretar
 
@@ -9311,13 +9311,6 @@ interface GroupedIssues {
 ### [src/modules/auth/auth.repository.ts](../src/modules/auth/auth.repository.ts)
 
 - L126 — variável: `passwordChangedAt`
-
-### [src/modules/duplicates/miniSearchIndex.ts](../src/modules/duplicates/miniSearchIndex.ts)
-
-- L70 — retorno da função: `<anônima>()`
-- L71 — parâmetro: `field`
-- L99 — parâmetro: `result`
-- L100 — variável: `publicId`
 
 ### [src/modules/pendingItems/pendingItems.repository.ts](../src/modules/pendingItems/pendingItems.repository.ts)
 
