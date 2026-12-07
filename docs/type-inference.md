@@ -6,7 +6,7 @@
 
 - Arquivos-fonte analisados: **241**.
 - Tipos nomeados: **473** — 335 interfaces, 134 aliases `type`, 4 classes e 0 enums.
-- Declarações sem anotação explícita: **3004** — 2159 variáveis, 419 parâmetros e 426 retornos de funções/métodos.
+- Declarações sem anotação explícita: **3007** — 2161 variáveis, 419 parâmetros e 427 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **50**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **190**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -2082,7 +2082,7 @@ export interface IndexPoller {
 
 ### [src/modules/duplicates/miniSearchIndex.ts](../src/modules/duplicates/miniSearchIndex.ts)
 
-#### L29 — interface IndexedDocument
+#### L39 — interface IndexedDocument
 
 ```ts
 interface IndexedDocument extends SimilarityDocument {
@@ -2090,7 +2090,7 @@ interface IndexedDocument extends SimilarityDocument {
 }
 ```
 
-#### L75 — class MiniSearchIndex
+#### L85 — class MiniSearchIndex
 
 ```ts
 export class MiniSearchIndex implements SimilarityIndex {
@@ -2104,6 +2104,7 @@ export class MiniSearchIndex implements SimilarityIndex {
       tokenize: tokenizePt,
       processTerm,
       searchOptions: SEARCH_OPTIONS,
+      autoVacuum: false,
     });
   }
 
@@ -2150,6 +2151,17 @@ export class MiniSearchIndex implements SimilarityIndex {
     if (this.engine.has(publicId)) {
       this.engine.discard(publicId);
     }
+  }
+
+  maintain(): void {
+    if (this.engine.dirtCount < MAINTENANCE_MIN_DIRT_COUNT) return;
+    if (this.engine.dirtFactor < MAINTENANCE_MIN_DIRT_FACTOR) return;
+
+    // Uma única batch: o trabalho termina de forma síncrona, antes do próximo
+    // await, então nenhum add/replace concorrente invalida o iterador.
+    void this.engine.vacuum({ batchSize: Number.MAX_SAFE_INTEGER }).catch(() => {
+      console.warn("[duplicates] index vacuum failed");
+    });
   }
 
   rebuild(documents: readonly SimilarityDocument[]): void {
@@ -2242,6 +2254,12 @@ export interface SimilarityIndex {
   upsert(document: SimilarityDocument): void;
   remove(publicId: string): void;
   rebuild(documents: readonly SimilarityDocument[]): void;
+  /**
+   * Recolhe referências obsoletas deixadas por `upsert`/`remove`. Roda após o
+   * lote do poll e deve ser síncrono: o auto-vacuum assíncrono do MiniSearch
+   * 7.2.0 lança quando o índice muda entre lotes (upstream #316).
+   */
+  maintain(): void;
 }
 ```
 
@@ -6440,7 +6458,7 @@ interface GroupedIssues {
 - L110 — retorno da função: `<anônima>()`
 - L113 — retorno da função: `<anônima>()`
 - L117 — retorno da função: `<anônima>()`
-- L120 — retorno da função: `<anônima>()`
+- L121 — retorno da função: `<anônima>()`
 
 ### [src/modules/duplicates/indexPoller.ts](../src/modules/duplicates/indexPoller.ts)
 
@@ -6463,20 +6481,23 @@ interface GroupedIssues {
 
 ### [src/modules/duplicates/miniSearchIndex.ts](../src/modules/duplicates/miniSearchIndex.ts)
 
-- L18 — variável: `INDEXED_FIELDS`
-- L19 — variável: `CONTENT_FIELDS`
-- L20 — variável: `STORED_FIELDS`
-- L22 — variável: `SEARCH_OPTIONS`
-- L67 — variável: `categoryTerms`
-- L70 — parâmetro: `[term, fields]`
-- L70 — retorno da função: `<anônima>()`
-- L71 — parâmetro: `field`
-- L71 — retorno da função: `<anônima>()`
-- L92 — variável: `cappedLimit`
-- L99 — parâmetro: `result`
-- L99 — retorno da função: `<anônima>()`
-- L100 — variável: `publicId`
-- L118 — variável: `indexedDocument`
+- L21 — variável: `INDEXED_FIELDS`
+- L27 — variável: `MAINTENANCE_MIN_DIRT_COUNT`
+- L28 — variável: `MAINTENANCE_MIN_DIRT_FACTOR`
+- L29 — variável: `CONTENT_FIELDS`
+- L30 — variável: `STORED_FIELDS`
+- L32 — variável: `SEARCH_OPTIONS`
+- L77 — variável: `categoryTerms`
+- L80 — parâmetro: `[term, fields]`
+- L80 — retorno da função: `<anônima>()`
+- L81 — parâmetro: `field`
+- L81 — retorno da função: `<anônima>()`
+- L103 — variável: `cappedLimit`
+- L110 — parâmetro: `result`
+- L110 — retorno da função: `<anônima>()`
+- L111 — variável: `publicId`
+- L129 — variável: `indexedDocument`
+- L151 — retorno da função: `<anônima>()`
 
 ### [src/modules/duplicates/normalize.ts](../src/modules/duplicates/normalize.ts)
 
