@@ -1,7 +1,7 @@
 # Alerta de duplicidade (RF16)
 
 O Alerta de duplicidade informa ao Solicitante, ao concluir a aba de Demanda,
-que existem Solicitações com características em comum. Ele **não vincula
+que existe possível duplicidade com outra Solicitação. Ele **não vincula
 registros nem altera Status**: a Marcação de duplicidade continua sendo o ato
 formal do RF25.
 
@@ -10,7 +10,8 @@ A implementação cobre o corpus de Solicitações **abertas com texto tarjado**
 #210), o índice lexical, o `POST /requests/duplicates/check` e a seção do
 Acompanhamento em `GET /requests/:protocol/duplicates` (issue #211), além da
 administração da flag/janela/allowlists (#212); canário, calibração e carga à
-#213.
+#213. A #305 removeu a faixa média e o bloco inline "Características em comum":
+os dois endpoints expõem apenas `high` ou `none`.
 
 Abertas e concluídas formam **um único corpus** de texto tarjado. Os templates
 de fallback (`v1-open-template` e `v1-template`) não entram no índice de
@@ -254,23 +255,28 @@ projeção está no
 ## Regra de confiança
 
 O **piso** usa a similaridade bruta normalizada para `score / (score + 1)`,
-porque o valor absoluto do BM25 não é portável entre motores. A **margem**
-compara os scores brutos do topo e do segundo: normalizar antes da margem
-satura os dois perto de 1 e destrói a razão entre candidatos fortes, impedindo
-que uma duplicata exata vire `high` quando existe um segundo item relacionado.
-A faixa sai do topo do ranking:
+porque o valor absoluto do BM25 não é portável entre motores. A faixa é
+decidida **somente pelo piso**: topo forte é `high`, inclusive quando há outro
+candidato empatado. Pares idênticos e famílias de duplicatas não são mais
+rebaixados para uma faixa intermediária (#305).
+
+A **margem** não participa da faixa. Ela compara os scores brutos do topo e de
+cada candidato para limitar os itens exibidos no modal: além do topo, só entra
+quem também passa o piso e fica a no máximo `margem` de distância do topo
+(`bruto(item) >= bruto(topo) / margem`). Normalizar antes da margem satura os
+dois perto de 1 e destrói a proximidade entre candidatos fortes.
 
 ```text
-alta    = normalizado(topo) >= piso && bruto(topo) >= margem * bruto(segundo)
-média   = normalizado(topo) >= piso
+alta    = normalizado(topo) >= piso
 nenhuma = resto
+itens   = topo + hits com normalizado >= piso && bruto(hit) >= bruto(topo) / margem
 ```
 
-Com um único candidato, a margem é satisfeita (segundo = 0) e o piso decide. A
-configuração foi recalibrada na issue #277 com a amostra realista do staging de
-2026-12-04 em `scripts/duplicates/calibration-dataset.json` e a varredura de
-piso/margem em `npm run duplicates:calibrate`; a versão adotada é
-`calibrated-v2`, com `piso = 0,982` e `margem = 1,30`, documentada em
+A configuração foi recalibrada na issue #305 com objetivo high-only, sobre a
+amostra realista do staging de 2026-12-04 em
+`scripts/duplicates/calibration-dataset.json` e a varredura de piso/margem em
+`npm run duplicates:calibrate`; a versão adotada é `calibrated-v3`, com
+`piso = 0,982` e `margem = 1,30`, documentada em
 `docs/operations/duplicate-detection-calibration.md`. A faixa varrida foi piso
 `0,200`–`0,999` e margem `1,10`–`1,30`. Em empate de objetivo, a calibração
 prefere o piso com maior folga até o score observado mais próximo, para não
@@ -279,7 +285,6 @@ ampliada com o corpus real antes do piloto; a recalibração é pré-requisito p
 ligar a flag em produção. Não existe limiar absoluto universal de 0,80.
 
 - **Alta:** "Possível duplicidade", até **3** itens.
-- **Média:** "Características em comum", até **5** itens.
 - **Nenhuma:** sem itens.
 
 ## Regras de resposta
@@ -294,8 +299,8 @@ registra as regras de negócio.
 - o item expõe exatamente `publicId`, `title`, `summary`, `category`, `status` e
   `period`, sem Protocolo, medida de Similaridade, total, contagem, Notas internas, Triagem,
   Prioridade, Responsável, Anexos ou PII de terceiros;
-- a faixa de confiança (`high`, `medium` ou `none`) aplica piso e margem da
-  configuração `calibrated-v2` e limita a 3 itens em `high` e 5 em `medium`;
+- a faixa de confiança (`high` ou `none`) aplica o piso da configuração
+  `calibrated-v3`; a margem limita os itens de `high` a 3;
 - flag desligada, índice indisponível ou falha de busca degradam para `none`
   com lista vazia; o limite de requisições por IP segue a especificação.
 
@@ -305,9 +310,11 @@ registra as regras de negócio.
   ou identidade pública no modo `PUBLIC` — e recusa perfis internos com o mesmo
   erro do Acompanhamento;
 - usa o mesmo corpus, índice, regra de confiança e DTO do alerta, com no máximo
-  5 itens;
+  3 itens;
 - exclui a própria Solicitação pelo `public_id` da projeção publicada; se ela
   não estiver publicada, responde com lista vazia;
+- a seção do Acompanhamento só é renderizada quando há `high`; o frontend a
+  apresenta como seção recolhível, no mesmo padrão das demais seções;
 - flag desligada ou índice indisponível também degradam para lista vazia.
 
 ## Privacidade
@@ -342,10 +349,11 @@ A calibração é offline e reproduzível:
   MiniSearch real, executa as consultas rotuladas e grava
   `docs/operations/duplicate-detection-calibration.md`.
 
-A configuração adotada é `calibrated-v2` (`piso = 0,982`, `margem = 1,30`),
-registrada em `DUPLICATE_CONFIDENCE_CONFIG`. A amostra é realista, mas pequena;
-ampliá-la com o corpus real e recalibrar é pré-requisito para ligar a flag em
-produção.
+A configuração adotada é `calibrated-v3` (`piso = 0,982`, `margem = 1,30`),
+registrada em `DUPLICATE_CONFIDENCE_CONFIG`. O relatório registra a
+precisão/recall de `high` e as consultas sem relação que caíram em `none`. A
+amostra é realista, mas pequena; ampliá-la com o corpus real e recalibrar é
+pré-requisito para ligar a flag em produção.
 
 ### Carga
 
@@ -378,10 +386,11 @@ ADR 0006. Produção permanece desligada até o piloto.
   na amostra, mas pode reduzir o recall de paráfrases mais distantes e de
   corpora pequenos, em que o IDF do BM25 é menor. A amostra é pequena e o piso
   deve ser revisto com o corpus real antes do piloto.
-- A margem passou a comparar scores brutos porque a normalização saturava a
-  razão entre candidatos fortes. A faixa `medium` continua existindo para topo
-  forte sem isolamento suficiente; a remoção global de `medium` é uma issue
-  separada.
+- A margem compara scores brutos porque a normalização saturava a proximidade
+  entre candidatos fortes. Ela não decide mais a faixa: topo forte sem
+  isolamento suficiente continua `high`, mas itens distantes do topo ficam fora
+  do modal. O piso é o único gate de confiança e deve ser revisto com o corpus
+  real.
 - A memória do índice in-process para 50 mil documentos fica próxima de 0,9 GB
   em cenários de carga; o ADR 0004 já prevê migração para um motor externo se a
   escala crescer.

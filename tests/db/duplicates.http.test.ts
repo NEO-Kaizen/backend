@@ -260,13 +260,13 @@ describe("DB — projeção pública e Alerta de duplicidade", () => {
     expect(JSON.stringify(body)).not.toContain(created.protocol);
   });
 
-  it("duas abertas idênticas produzem alerta de confiança média", async () => {
+  it("duas abertas idênticas produzem high com os dois itens", async () => {
     await createRequest(payloadForDemand(INVOICE_DEMAND));
     await createRequest(payloadForDemand(INVOICE_DEMAND));
 
     const body = await checkDuplicates(INVOICE_DEMAND);
 
-    expect(body.confidence).toBe("medium");
+    expect(body.confidence).toBe("high");
     expect(body.items).toHaveLength(2);
     expect(body.items.every((item) => item["status"] === "Em andamento")).toBe(true);
   });
@@ -283,7 +283,7 @@ describe("DB — projeção pública e Alerta de duplicidade", () => {
 
     const body = await checkDuplicates(INVOICE_DEMAND);
 
-    expect(body.confidence).not.toBe("none");
+    expect(body.confidence).toBe("high");
     expect(body.items).toContainEqual({
       publicId: completedProjection.public_id,
       title: completedProjection.public_title,
@@ -383,7 +383,7 @@ describe("DB — projeção pública e Alerta de duplicidade", () => {
     );
   });
 
-  it("paráfrase da concluída retorna medium ou high com o item presente", async () => {
+  it("paráfrase da concluída retorna high com o item presente", async () => {
     const completed = await createRequest(payloadForDemand(INVOICE_DEMAND));
     await concludeRequest(completed.protocol);
     await createRequest(payloadForDemand(BOLETO_DEMAND));
@@ -403,7 +403,7 @@ describe("DB — projeção pública e Alerta de duplicidade", () => {
       justification: "Reduzir retrabalho e risco de lançamento incorreto.",
     });
 
-    expect(["medium", "high"]).toContain(body.confidence);
+    expect(body.confidence).toBe("high");
     expect(body.items).toContainEqual({
       publicId: projection.public_id,
       title: projection.public_title,
@@ -437,7 +437,7 @@ describe("DB — projeção pública e Alerta de duplicidade", () => {
     const projection = await projectionRow(archive.protocol);
 
     const related = await checkDuplicates(demand({ ...ARCHIVE_DEMAND }));
-    expect(related.confidence).not.toBe("none");
+    expect(related.confidence).toBe("high");
     expect(related.items).toContainEqual({
       publicId: projection.public_id,
       title: projection.public_title,

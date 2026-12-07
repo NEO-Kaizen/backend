@@ -141,6 +141,7 @@ describe("DB — GET /requests/:protocol/duplicates (issue #211)", () => {
     const ownPublicId = await publicIdFor(own.protocol);
     const relatedPublicId = await publicIdFor(related.protocol);
 
+    expect(body.confidence).toBe("high");
     expect(body.items).toHaveLength(1);
     expect(body.items[0]).toMatchObject({
       publicId: relatedPublicId,

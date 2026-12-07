@@ -1,12 +1,13 @@
 import { DemandBlock } from "./request.ts";
 
 /**
- * Contrato do Alerta de duplicidade (RF16 — issues #209/#210).
+ * Contrato do Alerta de duplicidade (RF16 — issues #209/#210/#305).
  *
  * O item expõe exatamente seis chaves públicas. Nunca há Protocolo, score,
  * total, contagem, Notas internas, Triagem, Prioridade, Responsável, Anexos ou
- * PII. Abertas usam template; concluídas dentro da janela usam texto tarjado e
- * caem para o template quando o gate de PII encontra suspeita. Regras em
+ * PII. Abertas publicadas e concluídas dentro da janela usam texto tarjado; o
+ * template é apenas o fallback de PII ou texto vazio. A faixa é binária:
+ * `high` (até 3 itens) ou `none`. Regras em
  * `docs/rules/duplicate-detection.md`.
  */
 export const DuplicateCheckDemand = {
@@ -38,14 +39,15 @@ export const DuplicateAlertItem = {
       type: "string",
       maxLength: 200,
       description:
-        "Título público. Aberta usa o template; concluída dentro da janela usa o título tarjado ou o template quando o gate de PII reprova.",
-      example: "Solicitação de Automação em andamento",
+        "Título público. Abertas publicadas e concluídas dentro da janela usam o título tarjado; o fallback de PII ou texto vazio usa o template.",
+      example: "Automatizar a conferência de notas fiscais de fornecedores",
     },
     summary: {
       type: "string",
       description:
-        "Resumo público. Aberta usa o template; concluída usa descrição + problema tarjados ou o template de fallback.",
-      example: "Solicitação em andamento da categoria Automação, registrada no período 2026-Q4.",
+        "Resumo público. Abertas publicadas e concluídas dentro da janela usam descrição + problema tarjados; o fallback de PII ou texto vazio usa o template.",
+      example:
+        "O time fiscal confere manualmente as notas fiscais recebidas dos fornecedores, comparando o valor, os impostos e o pedido de compra antes do lançamento no SAP.",
     },
     category: { type: "string", maxLength: 80, example: "Automação" },
     status: {
@@ -69,14 +71,13 @@ export const DuplicateCheckResponse = {
   properties: {
     confidence: {
       type: "string",
-      enum: ["high", "medium", "none"],
-      description:
-        "Faixa do Alerta: alta (até 3 itens), média (até 5 itens) ou nenhuma (lista vazia).",
-      example: "medium",
+      enum: ["high", "none"],
+      description: "Faixa do Alerta: alta (até 3 itens) ou nenhuma (lista vazia).",
+      example: "high",
     },
     items: {
       type: "array",
-      maxItems: 5,
+      maxItems: 3,
       items: { $ref: "#/components/schemas/DuplicateAlertItem" },
     },
   },

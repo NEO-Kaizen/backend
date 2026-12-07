@@ -20,7 +20,7 @@ function makeHit(publicId: string, score: number): SimilarityHit {
   };
 }
 
-describe("calibração do piso e da margem (issue #213)", () => {
+describe("calibração do piso e da margem (issues #213, #277 e #305)", () => {
   it("varre piso × margem e devolve a configuração de maior objetivo", () => {
     const observations: CalibrationObservation[] = [
       // Positiva isolada: topo muito acima do segundo, deve virar `high`.
@@ -43,7 +43,8 @@ describe("calibração do piso e da margem (issue #213)", () => {
     expect(result.best.score).toBe(1);
     expect(result.best.high.truePositives).toBe(1);
     expect(result.best.high.falsePositives).toBe(0);
-    expect(result.best.any.recall).toBe(1);
+    expect(result.best.none.trueNegatives).toBe(1);
+    expect(result.best.none.falseNegatives).toBe(0);
   });
 
   it("empata pelo piso mais alto e depois pela margem mais alta", () => {
@@ -72,7 +73,7 @@ describe("calibração do piso e da margem (issue #213)", () => {
     expect(result.best.score).toBe(1);
   });
 
-  it("calcula precisão, recall e F1 da faixa alta e da faixa com alerta", () => {
+  it("calcula precisão, recall e F1 da faixa alta e as negativas em none", () => {
     const observations: CalibrationObservation[] = [
       { hits: [makeHit("a", 100), makeHit("b", 1)], relevantPublicIds: ["a"] },
       { hits: [makeHit("c", 100)], relevantPublicIds: [] },
@@ -94,15 +95,16 @@ describe("calibração do piso e da margem (issue #213)", () => {
     expect(candidate.high.recall).toBe(0.5);
     expect(candidate.high.f1).toBe(0.5);
 
-    // `d` fica abaixo do piso e não entra em nenhuma faixa.
-    expect(candidate.any.predicted).toBe(2);
-    expect(candidate.any.recall).toBe(0.5);
+    // `d` fica abaixo do piso: é falso negativo em `none`.
+    expect(candidate.none.predicted).toBe(1);
+    expect(candidate.none.falseNegatives).toBe(1);
+    expect(candidate.none.trueNegatives).toBe(0);
   });
 
-  it("respeita os limites de itens do DTO ao contar acertos", () => {
+  it("respeita o limite de três itens do DTO ao contar acertos", () => {
     const observations: CalibrationObservation[] = [
       {
-        hits: [makeHit("a", 100), makeHit("b", 1), makeHit("c", 0.5), makeHit("d", 0.4)],
+        hits: [makeHit("a", 1000), makeHit("b", 990), makeHit("c", 980), makeHit("d", 970)],
         relevantPublicIds: ["d"],
       },
     ];
@@ -118,6 +120,40 @@ describe("calibração do piso e da margem (issue #213)", () => {
     expect(candidate.high.truePositives).toBe(0);
     expect(candidate.high.selectedItems).toBe(3);
     expect(candidate.high.falseNegatives).toBe(1);
+  });
+
+  it("mantém high para pares idênticos e mostra os dois itens", () => {
+    const observations: CalibrationObservation[] = [
+      { hits: [makeHit("a", 1000), makeHit("b", 1000)], relevantPublicIds: ["a"] },
+    ];
+
+    const candidate = evaluateDuplicateConfidenceCandidate(observations, {
+      version: "test-v1",
+      floor: 0.3,
+      margin: 1.1,
+    });
+
+    expect(candidate.high.predicted).toBe(1);
+    expect(candidate.high.truePositives).toBe(1);
+    expect(candidate.high.selectedItems).toBe(2);
+    expect(candidate.none.predicted).toBe(0);
+  });
+
+  it("a margem filtra itens mas não rebaixa a faixa", () => {
+    const observations: CalibrationObservation[] = [
+      { hits: [makeHit("a", 1000), makeHit("b", 100)], relevantPublicIds: ["a"] },
+    ];
+
+    const candidate = evaluateDuplicateConfidenceCandidate(observations, {
+      version: "test-v1",
+      floor: 0.3,
+      margin: 1.1,
+    });
+
+    expect(candidate.high.predicted).toBe(1);
+    expect(candidate.high.truePositives).toBe(1);
+    expect(candidate.high.selectedItems).toBe(1);
+    expect(candidate.none.predicted).toBe(0);
   });
 
   it("rejeita grade vazia ou com piso/margem inválidos", () => {
@@ -144,7 +180,7 @@ describe("calibração do piso e da margem (issue #213)", () => {
   });
 
   it("mantém a configuração adotada dentro da grade documentada", () => {
-    expect(DUPLICATE_CONFIDENCE_CONFIG.version).toBe("calibrated-v2");
+    expect(DUPLICATE_CONFIDENCE_CONFIG.version).toBe("calibrated-v3");
     expect(DEFAULT_CALIBRATION_GRID.floors).toContain(DUPLICATE_CONFIDENCE_CONFIG.floor);
     expect(DEFAULT_CALIBRATION_GRID.margins).toContain(DUPLICATE_CONFIDENCE_CONFIG.margin);
   });

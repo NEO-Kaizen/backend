@@ -161,6 +161,7 @@ export default {
         "Consulta o corpus público curado ao concluir a aba de Demanda (RF16). " +
         "Público no modo `PUBLIC` e com sessão obrigatória no modo `AUTHENTICATED`; sujeito a rate limit por IP. " +
         "A resposta nunca ecoa o texto enviado e pode trazer apenas `publicId`, `title`, `summary`, `category`, `status` e `period`. " +
+        "A faixa é binária: `high` com até 3 itens ou `none` com lista vazia. " +
         'Flag desligada, índice indisponível ou falha de busca degradam para `200` com `confidence: "none"` e `items: []`. ' +
         "Abertas e concluídas com texto tarjado formam um único corpus; templates de fallback não entram no índice e o alerta exige match em título/resumo, ignorando match apenas de Categoria/período (issue #277). " +
         "O texto passa pelo gate de PII e cai para o template do respectivo Status quando há suspeita. " +
@@ -443,21 +444,21 @@ export default {
   "/requests/{protocol}/duplicates": {
     get: {
       tags: ["Solicitações"],
-      summary: "Solicitações com características em comum no Acompanhamento",
+      summary: "Possíveis duplicidades no Acompanhamento",
       description:
         "Seção do Acompanhamento (RF16 — issue #211). Usa a mesma credencial dual do `tracking`: cookie de sessão do Solicitante ou `X-Requester-Identity` no modo `PUBLIC`. " +
         "Espelha a autorização do Acompanhamento (Posse, modo de acesso e perfil interno recusado) e exclui a própria Solicitação. " +
         "Se a própria Solicitação não estiver publicada, a resposta é vazia. " +
         "Usa o mesmo corpus de abertas e concluídas com texto tarjado e exige match em título/resumo, ignorando match apenas de Categoria/período (issue #277). " +
         "Sujeito a rate limit por IP e com `Cache-Control: no-store`, porque a resposta varia por chamador. " +
-        "O DTO é o mesmo do Alerta de duplicidade, com no máximo 5 itens e sem Protocolo, medida de Similaridade, total ou PII.",
+        "O DTO é o mesmo do Alerta de duplicidade, com a mesma regra binária `high`/`none`, no máximo 3 itens e sem Protocolo, medida de Similaridade, total ou PII.",
       operationId: "getRequestDuplicates",
       security: [{ cookieAuth: [] }, { requesterIdentity: [] }],
       parameters: [protocolParam, requesterIdentityHeaderParam],
       responses: {
         "200": {
           description:
-            "Itens públicos com características em comum, sem a própria Solicitação. Resposta vazia quando a flag está desligada, o índice não está pronto ou a Solicitação não está publicada.",
+            "Itens públicos de possível duplicidade, sem a própria Solicitação. Resposta vazia quando a flag está desligada, o índice não está pronto ou a Solicitação não está publicada.",
           ...json("DuplicateCheckResponse"),
         },
         "400": error("Protocolo inválido."),
