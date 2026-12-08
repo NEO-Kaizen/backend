@@ -21,9 +21,7 @@ function request(
 ): Request {
   return {
     params: { protocol: PROTOCOL },
-    is: vi
-      .fn()
-      .mockReturnValue(contentType === "multipart/form-data" ? contentType : false),
+    is: vi.fn().mockReturnValue(contentType === "multipart/form-data" ? contentType : false),
     body,
     files,
     user: actor,

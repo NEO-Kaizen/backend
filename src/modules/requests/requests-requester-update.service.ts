@@ -11,10 +11,7 @@ import type {
   YesNoDetail,
 } from "../DTOs/requests/RequestInternalDetail.dto.ts";
 import type { UpdateInternalRequestPayload } from "../DTOs/requests/RequestRequests.dto.ts";
-import {
-  assertRequesterUpdateDeadline,
-  type RequesterUpdatePayload,
-} from "./requests.schema.ts";
+import { assertRequesterUpdateDeadline, type RequesterUpdatePayload } from "./requests.schema.ts";
 import {
   countAttachmentsByRequestId,
   findActiveCategoryId,
@@ -238,19 +235,11 @@ async function applyRequesterUpdate(
     scheduleRows.map((preference) => toDateTimeMinutes(preference.scheduled_for)),
   );
   const existingAttachmentCount = await countAttachmentsByRequestId(request.request_id, trx);
-  if (
-    files.length > 0 &&
-    existingAttachmentCount + files.length > MAX_ATTACHMENT_COUNT
-  ) {
+  if (files.length > 0 && existingAttachmentCount + files.length > MAX_ATTACHMENT_COUNT) {
     throw new AppError("Máximo de 5 anexos por solicitação.", 400);
   }
 
-  const changes = collectRequesterChanges(
-    request,
-    payload,
-    previousPreferences,
-    files,
-  );
+  const changes = collectRequesterChanges(request, payload, previousPreferences, files);
   if (Object.keys(changes).length === 0) {
     return { protocol, updated: false };
   }
