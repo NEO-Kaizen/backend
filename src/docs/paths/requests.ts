@@ -227,6 +227,49 @@ export default {
         "404": error("Protocolo não encontrado ou de terceiro (anti-enumeração)."),
       },
     },
+    patch: {
+      tags: ["Solicitações"],
+      summary: "Editar a própria solicitação enviada",
+      description:
+        "Edição do Solicitante titular (Posse por `requester_user_id`), separada da edição interna. " +
+        "Somente com Status `Solicitação enviada` e sem avaliação registrada em `triages`; a elegibilidade é revalidada na gravação, sob lock, no padrão do cancelamento (RF07). " +
+        "Analista atribuído não bloqueia a edição. `fullName`/`corporateEmail` enviados são ignorados. " +
+        "Quando o payload é idêntico ao estado atual, não há gravação nem auditoria.",
+      operationId: "patchRequesterRequest",
+      security: [{ cookieAuth: [] }],
+      parameters: [
+        {
+          ...protocolParam,
+          description: "Protocolo da solicitação do titular autenticado.",
+          schema: { ...protocolParam.schema, pattern: "\\S" },
+        },
+      ],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/UpdateInternalRequestPayload" },
+          },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Edição aplicada, ou `updated: false` quando nada mudou.",
+          ...json("RequesterUpdateResponse"),
+        },
+        "400": error(
+          "Protocolo vazio ou composto apenas por espaços em branco; ou categoria inexistente/inativa em `demand.category`.",
+        ),
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Sem `request:track`."),
+        "404": error(
+          "Protocolo inexistente, de terceiro ou sem vínculo com a conta (anti-enumeração).",
+        ),
+        "422": error(
+          "Payload inválido ou solicitação inelegível (Status diferente de `Solicitação enviada` ou triagem registrada) — `rf27_not_eligible`.",
+        ),
+      },
+    },
   },
 
   "/requests/{protocol}/internal": {
@@ -352,7 +395,7 @@ export default {
       summary: "Acompanhamento do solicitante",
       description:
         "Acompanhamento bimodal. Cookie de sessão do Solicitante → `mode: authenticated`; identidade pública (protocolo + nome + e-mail) via `X-Requester-Identity` → `mode: public`. " +
-        "O recorte exclui triagem, priorização e notas internas. Apenas o modo autenticado informa canReopen e, para titular direto elegível, closureRef.",
+        "O recorte exclui triagem, priorização e notas internas. Apenas o modo autenticado informa canEdit/canReopen e, para titular direto elegível, closureRef.",
       operationId: "getTracking",
       security: [{ cookieAuth: [] }, { requesterIdentity: [] }],
       parameters: [protocolParam, requesterIdentityHeaderParam],

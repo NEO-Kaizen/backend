@@ -41,6 +41,7 @@ import type {
   ListRequestsInput,
   UpdateInternalRequestPayload,
 } from "../DTOs/requests/RequestRequests.dto.ts";
+import { isRequesterUpdateEligible } from "./requests-requester-update.service.ts";
 import * as pendingItemsRepo from "../pendingItems/pendingItems.repository.ts";
 import type {
   AssignRequestResponse,
@@ -701,6 +702,7 @@ async function buildAuthenticatedDetails(
     canCancel,
     ...(canCancel ? { cancelCycleRef: row.reopen_ref ?? INITIAL_CANCEL_CYCLE } : {}),
     canReopen: Boolean(closureRef),
+    canEdit: row.requester_user_id === requesterUserId && isRequesterUpdateEligible(row),
     ...(closureRef ? { closureRef } : {}),
     operational: {
       ...impacts,

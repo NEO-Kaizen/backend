@@ -135,7 +135,10 @@ function yesNoDetail(value: YesNoDetail | undefined): YesNoDetailColumns {
   return { flag: null, detail: null };
 }
 
-async function findActiveCategoryId(name: string, trx: Knex.Transaction): Promise<number | null> {
+export async function findActiveCategoryId(
+  name: string,
+  trx: Knex.Transaction,
+): Promise<number | null> {
   const row: { category_id: number } | undefined = await trx("categories")
     .where({ name, status: "active" })
     .first("category_id");
@@ -1139,11 +1142,23 @@ export async function findProfessionalByUserId(
   return db("details_professional").where({ user_id: userId }).first("professional_id");
 }
 
+/**
+ * Extras da edição pelo titular (RF27): a rota nova grava `category_id`
+ * (resolvido do nome no service, mesmo contrato do POST) e toca
+ * `last_external_update_at` — a edição interna (/internal) não passa opções e
+ * mantém a semântica descrita acima.
+ */
+export interface RequestBlocksUpdateOptions {
+  categoryId?: number;
+  touchLastExternalUpdate?: boolean;
+}
+
 export async function updateRequestBlocks(
   trx: Knex.Transaction,
   requestId: string,
   payload: UpdateInternalRequestPayload,
   updatedBy: string,
+  options: RequestBlocksUpdateOptions = {},
 ): Promise<void> {
   const manualControls = yesNoDetail(payload.operational.hasManualControls);
   const processDocumentation = yesNoDetail(payload.complementary?.hasProcessDocumentation);
@@ -1155,6 +1170,7 @@ export async function updateRequestBlocks(
     .where({ request_id: requestId })
     .update({
       // Demand block
+      ...(options.categoryId !== undefined ? { category_id: options.categoryId } : {}),
       title: payload.demand.title,
       request_type: payload.demand.requestType,
       process_name: payload.demand.processName,
@@ -1193,6 +1209,7 @@ export async function updateRequestBlocks(
 
       updated_by: updatedBy,
       updated_at: trx.fn.now(),
+      ...(options.touchLastExternalUpdate ? { last_external_update_at: trx.fn.now() } : {}),
     });
 
   // Prazo/restrição (e demais campos do formulário) podem mudar a elegibilidade
