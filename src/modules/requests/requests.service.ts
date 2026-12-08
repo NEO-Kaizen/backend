@@ -43,6 +43,7 @@ import type {
   ListRequestsInput,
   UpdateInternalRequestPayload,
 } from "../DTOs/requests/RequestRequests.dto.ts";
+import { isRequesterUpdateEligible } from "./requests-requester-update.service.ts";
 import * as pendingItemsRepo from "../pendingItems/pendingItems.repository.ts";
 import type {
   AssignRequestResponse,
@@ -718,6 +719,7 @@ async function buildAuthenticatedDetails(
     canCancel,
     ...(canCancel ? { cancelCycleRef: row.reopen_ref ?? INITIAL_CANCEL_CYCLE } : {}),
     canReopen: Boolean(closureRef),
+    canEdit: row.requester_user_id === requesterUserId && isRequesterUpdateEligible(row),
     ...(closureRef ? { closureRef } : {}),
     operational: {
       ...impacts,
@@ -851,8 +853,8 @@ export async function getTracking(
 }
 
 /**
- * `GET /requests/:protocol/duplicates` (issue #211) — seção "Solicitações com
- * características em comum" do Acompanhamento. A autorização é a mesma do
+ * `GET /requests/:protocol/duplicates` (issue #211) — seção "Possíveis
+ * duplicidades" do Acompanhamento. A autorização é a mesma do
  * `tracking`; a busca usa o corpus público e exclui a própria Solicitação.
  */
 export async function getRequestDuplicates(

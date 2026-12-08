@@ -1,15 +1,19 @@
 import { toSaoPauloDateOnly } from "../../shared/utils/date.ts";
 
 /**
- * Template materializado de uma Solicitação aberta no corpus de duplicidade
- * (issue #209; regras em `docs/rules/duplicate-detection.md`).
+ * Projeção pública de uma Solicitação aberta no corpus de duplicidade
+ * (issues #209 e #277; regras em `docs/rules/duplicate-detection.md`).
  *
- * Uma aberta NUNCA publica título, descrição, problema, resultado esperado ou
- * justificativa livres: apenas Categoria, Status "Em andamento" e o trimestre
- * de criação no fuso America/Sao_Paulo.
+ * Aberta com texto aprovado publica título + descrição/problema tarjados, no
+ * mesmo gate de PII das concluídas, para que abertas e concluídas formem um
+ * único corpus. O template abaixo é apenas o fallback de PII, texto vazio e
+ * linha suprimida; ele não entra no índice de similaridade.
  */
 export const OPEN_REQUEST_PUBLIC_STATUS = "Em andamento";
-export const OPEN_REQUEST_REDACTION_VERSION = "v1-open-template";
+/** Texto livre de aberta que passou pelo gate de PII. */
+export const OPEN_REQUEST_REDACTION_VERSION = "v1-open-regex";
+/** Fallback de PII/texto vazio e qualquer linha de aberta suprimida. */
+export const OPEN_REQUEST_TEMPLATE_VERSION = "v1-open-template";
 export const COMPLETED_REQUEST_PUBLIC_STATUS = "Concluída";
 /** Texto livre de concluída que passou pelo gate de PII. */
 export const COMPLETED_REQUEST_REDACTION_VERSION = "v1-regex";
@@ -88,6 +92,10 @@ export function toSaoPauloQuarter(value: unknown): string {
   return `${year}-Q${Math.ceil(month / 3)}`;
 }
 
+/**
+ * Template de fallback de uma Solicitação aberta (#277): usado quando o texto
+ * livre não passa no gate de PII, fica vazio ou quando a linha está suprimida.
+ */
 export function buildOpenRequestTemplate(input: {
   category: string;
   createdAt: Date | string;
@@ -100,7 +108,7 @@ export function buildOpenRequestTemplate(input: {
     category: input.category,
     status: OPEN_REQUEST_PUBLIC_STATUS,
     period,
-    redactionVersion: OPEN_REQUEST_REDACTION_VERSION,
+    redactionVersion: OPEN_REQUEST_TEMPLATE_VERSION,
   };
 }
 

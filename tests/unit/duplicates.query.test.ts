@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { DemandBlock } from "../../src/shared/types/requests.ts";
+import type { SimilarityDocument } from "../../src/shared/types/duplicates.ts";
+import { MiniSearchIndex } from "../../src/modules/duplicates/miniSearchIndex.ts";
+import { normalizeText } from "../../src/modules/duplicates/normalize.ts";
 import {
   buildDuplicateQuery,
   buildDuplicateQueryTerms,
   DUPLICATE_QUERY_TERM_LIMIT,
 } from "../../src/modules/duplicates/query.ts";
+import { DUPLICATE_SEARCH_LIMIT } from "../../src/modules/duplicates/similarityIndex.ts";
 
 function demand(overrides: Partial<DemandBlock> = {}): DemandBlock {
   return {
@@ -29,17 +33,56 @@ describe("consulta lexical da Demanda", () => {
     expect(terms).toEqual(["automacao", "processo", "conciliacao"]);
   });
 
-  it("reduz plural leve e deduplica por stem", () => {
+  it("envia o plural cru e deduplica pelo stem processado", () => {
     const terms = buildDuplicateQueryTerms(demand({ title: "relatórios relatório" }));
 
-    expect(terms).toEqual(["relatorio"]);
+    expect(terms).toEqual(["relatorios"]);
   });
 
-  it("canonicaliza sinônimos do protótipo", () => {
+  it("envia o sinônimo cru para o motor expandir uma única vez", () => {
     const terms = buildDuplicateQueryTerms(demand({ title: "dashboard" }));
 
-    expect(terms).toContain("dashboard");
-    expect(terms).toContain("painel");
+    expect(terms).toEqual(["dashboard"]);
+    expect(terms).not.toContain("painel");
+  });
+
+  it("normaliza Outros uma única vez e casa com o índice", () => {
+    const query = buildDuplicateQuery(
+      demand({
+        title: "Organizar outros documentos do arquivo",
+        category: "Outros",
+      }),
+    );
+
+    expect(query.split(" ")).toContain("outros");
+    expect(normalizeText(query)).toBe(query);
+
+    const index = new MiniSearchIndex();
+    const document: SimilarityDocument = {
+      publicId: "outros",
+      title: "Arquivo físico do almoxarifado",
+      summary: "Organizar outros documentos antigos por ano e tipo.",
+      category: "Outros",
+      status: "Em andamento",
+      period: "2026-Q4",
+    };
+    index.rebuild([document]);
+
+    expect(index.search(query, DUPLICATE_SEARCH_LIMIT)).toMatchObject([
+      { publicId: "outros", category: "Outros" },
+    ]);
+  });
+
+  it("mantém a consulta idempotente para o processTerm do MiniSearch", () => {
+    const query = buildDuplicateQuery(
+      demand({
+        title: "Relatórios de conciliação e dashboard",
+        category: "Automação",
+      }),
+    );
+
+    expect(normalizeText(query)).toBe(query);
+    expect(query.split(" ")).toEqual(["relatorios", "conciliacao", "dashboard", "automacao"]);
   });
 
   it("não trata Protocolo como sinônimo de chamado", () => {

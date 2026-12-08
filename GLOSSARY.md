@@ -61,15 +61,19 @@ Grau de proximidade entre os textos de duas solicitações, usado como sinal par
 _Evitar_: score, pontuação, match.
 
 **Alerta de duplicidade**:
-Aviso ao solicitante, ao concluir a aba de Demanda, de que existem solicitações com características em comum. Não vincula registros nem altera status; é a detecção do RF16.
+Aviso ao solicitante, ao concluir a aba de Demanda, de possível duplicidade com outra solicitação. Tem dois estados: _possível duplicidade_ (modal bloqueante com até 3 itens) ou nada. Não vincula registros nem altera status; é a detecção do RF16.
 _Evitar_: sugestão, aviso de duplicata, alerta de similaridade.
+
+**Possível duplicidade**:
+Estado do Alerta de duplicidade quando o topo do ranking passa o piso calibrado. A margem limita apenas os itens exibidos no modal; não cria uma faixa intermediária nem rebaixa um par idêntico.
+_Evitar_: características em comum, confiança média, sugestão de duplicidade.
 
 **Janela de conclusão**:
 Período configurável (1 a 36 meses, padrão 3) em que uma solicitação concluída continua no corpus do alerta após a conclusão. Fora da janela, a solicitação é suprimida do corpus; ampliar a janela pode trazê-la de volta, sempre com reavaliação das regras de publicação.
 _Evitar_: validade, retenção.
 
 **Texto tarjado**:
-Título e resumo de uma solicitação concluída publicados no alerta depois do gate de PII. Se houver suspeita de dado pessoal, os dois campos caem para o template e o texto bruto não é publicado.
+Título e resumo de uma solicitação aberta ou concluída publicados no alerta depois do gate de PII. Se houver suspeita de dado pessoal, os dois campos caem para o template de fallback e o texto bruto não é publicado; somente o texto tarjado entra no índice de similaridade.
 _Evitar_: texto mascarado, texto anonimizado, tarjamento parcial.
 
 **Marcação de duplicidade**:

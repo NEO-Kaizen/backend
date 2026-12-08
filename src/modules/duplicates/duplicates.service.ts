@@ -4,7 +4,7 @@ import type {
   SimilarityHit,
 } from "../../shared/types/duplicates.ts";
 import type { DemandBlock } from "../../shared/types/requests.ts";
-import { classifyDuplicateConfidence, duplicateConfidenceItemLimit } from "./confidence.ts";
+import { classifyDuplicateConfidence, selectDuplicateAlertHits } from "./confidence.ts";
 import {
   findPublishedPublicIdByRequestId,
   isDuplicateDetectionEnabled,
@@ -39,8 +39,8 @@ function toAlertItem(hit: SimilarityHit): DuplicateAlertItem {
 }
 
 /**
- * Mesmo DTO do Alerta, aplicado a qualquer audiência: classifica a faixa sobre
- * os hits já filtrados e corta pelo limite da faixa. Lista vazia ou faixa
+ * Mesmo DTO do Alerta, aplicado a qualquer audiência: classifica a faixa pelo
+ * piso e seleciona os itens próximos do topo pela margem. Lista vazia ou faixa
  * `none` degrada para a resposta pública vazia.
  */
 function buildDuplicateCheckResponse(hits: readonly SimilarityHit[]): DuplicateCheckResponse {
@@ -56,7 +56,7 @@ function buildDuplicateCheckResponse(hits: readonly SimilarityHit[]): DuplicateC
 
   return {
     confidence,
-    items: hits.slice(0, duplicateConfidenceItemLimit(confidence)).map(toAlertItem),
+    items: selectDuplicateAlertHits(hits).map(toAlertItem),
   };
 }
 
@@ -80,8 +80,7 @@ export async function checkDuplicates(demand: DemandBlock): Promise<DuplicateChe
 }
 
 /**
- * Seção "Solicitações com características em comum" do Acompanhamento
- * (issue #211).
+ * Seção "Possíveis duplicidades" do Acompanhamento (issue #211).
  *
  * Usa o mesmo corpus, índice e DTO do Alerta, mas exclui a própria Solicitação
  * pelo `public_id` da projeção publicada. Se a Solicitação não está publicada,

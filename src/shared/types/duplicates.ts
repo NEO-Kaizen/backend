@@ -1,5 +1,5 @@
-/** Faixa de confiança do Alerta de duplicidade (issue #209). */
-export type DuplicateConfidence = "high" | "medium" | "none";
+/** Faixa de confiança do Alerta de duplicidade (issues #209 e #305). */
+export type DuplicateConfidence = "high" | "none";
 
 /** Estado da linha em `request_public_projections`. */
 export type PublicationStatus = "published" | "suppressed";
@@ -19,6 +19,20 @@ export type SuppressionReason =
   | "outside_window"
   | "ineligible_category"
   | "ineligible_status";
+
+/** Guard de runtime para o motivo vindo do banco. */
+export function isSuppressionReason(value: unknown): value is SuppressionReason {
+  return (
+    value === "inactive_status" ||
+    value === "terminal_status" ||
+    value === "restricted_request" ||
+    value === "restricted_status" ||
+    value === "missing_concluded_at" ||
+    value === "outside_window" ||
+    value === "ineligible_category" ||
+    value === "ineligible_status"
+  );
+}
 
 /**
  * Item público do Alerta de duplicidade — allowlist exata de seis chaves.
