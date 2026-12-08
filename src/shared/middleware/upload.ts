@@ -14,7 +14,7 @@ export const ALLOWED_MIMES = new Set([
 export const ALLOWED_EXTENSIONS = new Set([".pdf", ".docx", ".xlsx", ".png", ".jpg", ".jpeg"]);
 
 export const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
-const MAX_ATTACHMENT_COUNT = 5;
+export const MAX_ATTACHMENT_COUNT = 5;
 const MAX_FIELD_SIZE_BYTES = 2 * 1024 * 1024;
 
 const upload = multer({

@@ -1,6 +1,8 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeRequestPayload } from "../helpers/factories.ts";
 import { closeTestDb, insertUser, resetTestDb, testDb } from "../helpers/testDb.ts";
+import type { RequesterUpdatePayload } from "../../src/modules/requests/requests.schema.ts";
+import { toDateTimeMinutes } from "../../src/shared/utils/date.ts";
 
 vi.mock("../../src/database/conection.ts", async () => {
   const { testDb } = await import("../helpers/testDb.ts");
@@ -8,6 +10,8 @@ vi.mock("../../src/database/conection.ts", async () => {
 });
 
 const requestsService = await import("../../src/modules/requests/requests.service.ts");
+const { updateRequesterRequest } =
+  await import("../../src/modules/requests/requests-requester-update.service.ts");
 
 beforeEach(async () => {
   await resetTestDb();
@@ -18,6 +22,62 @@ afterAll(async () => {
 });
 
 describe("requests.service (Postgres real)", () => {
+  it("substitui horários no PATCH e preserva-os quando schedulePreferences é omitido", async () => {
+    const user = await insertUser({
+      fullName: "Maria Solicitante",
+      email: "maria@neo.com",
+      profileName: "solicitante",
+    });
+    const createPayload = makeRequestPayload();
+    const created = await requestsService.registerRequest(createPayload, [], user.user_id);
+    const updatePayload: RequesterUpdatePayload = {
+      requester: {
+        area: createPayload.requester.area,
+        department: createPayload.requester.department,
+        manager: createPayload.requester.manager,
+        additionalContact: createPayload.requester.additionalContact,
+      },
+      demand: createPayload.demand,
+      operational: createPayload.operational,
+      complementary: createPayload.complementary,
+      schedulePreferences: ["2099-12-29T11:00"],
+    };
+
+    await expect(
+      updateRequesterRequest(
+        created.protocol,
+        updatePayload,
+        [],
+        { id: user.user_id, email: user.email },
+        "127.0.0.1",
+      ),
+    ).resolves.toEqual({ protocol: created.protocol, updated: true });
+
+    const request = await testDb("requests").where({ protocol: created.protocol }).first();
+    const preferences = await testDb("request_time_preferences")
+      .where({ request_id: request.request_id })
+      .orderBy("scheduled_for", "asc");
+    expect(preferences).toHaveLength(1);
+    expect(preferences.map((preference) => toDateTimeMinutes(preference.scheduled_for))).toEqual([
+      "2099-12-29T11:00",
+    ]);
+
+    const { schedulePreferences: _schedulePreferences, ...withoutSchedule } = updatePayload;
+    await expect(
+      updateRequesterRequest(
+        created.protocol,
+        withoutSchedule,
+        [],
+        { id: user.user_id, email: user.email },
+        "127.0.0.1",
+      ),
+    ).resolves.toEqual({ protocol: created.protocol, updated: false });
+
+    await expect(
+      testDb("request_time_preferences").where({ request_id: request.request_id }),
+    ).resolves.toHaveLength(1);
+  });
+
   it("persiste a solicitação, o requester e as preferências de horário", async () => {
     const response = await requestsService.registerRequest(makeRequestPayload(), []);
 

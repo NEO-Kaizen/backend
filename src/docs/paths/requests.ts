@@ -234,7 +234,8 @@ export default {
         "Edição do Solicitante titular (Posse por `requester_user_id`), separada da edição interna. " +
         "Somente com Status `Solicitação enviada` e sem avaliação registrada em `triages`; a elegibilidade é revalidada na gravação, sob lock, no padrão do cancelamento (RF07). " +
         "Analista atribuído não bloqueia a edição. `fullName`/`corporateEmail` enviados são ignorados. " +
-        "Quando o payload é idêntico ao estado atual, não há gravação nem auditoria.",
+        "`schedulePreferences`, quando presente, substitui os horários; ausente preserva os atuais. Anexos são somente adicionados, com máximo total de 5 por solicitação (10 MB por arquivo; PDF, DOCX, XLSX, PNG ou JPG/JPEG). " +
+        "Aceita JSON ou multipart com uma parte JSON `payload` e até 5 partes `attachments`. Quando nada muda, não há gravação nem auditoria.",
       operationId: "patchRequesterRequest",
       security: [{ cookieAuth: [] }],
       parameters: [
@@ -248,7 +249,26 @@ export default {
         required: true,
         content: {
           "application/json": {
-            schema: { $ref: "#/components/schemas/UpdateInternalRequestPayload" },
+            schema: { $ref: "#/components/schemas/RequesterUpdatePayload" },
+          },
+          "multipart/form-data": {
+            schema: {
+              type: "object",
+              required: ["payload"],
+              properties: {
+                payload: { $ref: "#/components/schemas/RequesterUpdatePayload" },
+                attachments: {
+                  type: "array",
+                  maxItems: 5,
+                  items: { type: "string", format: "binary" },
+                  description:
+                    "Novos anexos. O limite total é 5 por solicitação, contando anexos já existentes.",
+                },
+              },
+            },
+            encoding: {
+              payload: { contentType: "application/json" },
+            },
           },
         },
       },
@@ -258,7 +278,7 @@ export default {
           ...json("RequesterUpdateResponse"),
         },
         "400": error(
-          "Protocolo vazio ou composto apenas por espaços em branco; ou categoria inexistente/inativa em `demand.category`.",
+          "Protocolo vazio; payload multipart inválido; categoria inexistente/inativa; arquivo fora dos tipos/tamanho permitidos; ou limite total de 5 anexos excedido.",
         ),
         "401": error("Sem sessão ou token inválido."),
         "403": error("Sem `request:track`."),

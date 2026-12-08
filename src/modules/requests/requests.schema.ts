@@ -12,6 +12,7 @@ import type {
 import type {
   CreateRequestPayload,
   UpdateInternalRequestPayload,
+  UpdateRequesterRequestPayload,
 } from "../DTOs/requests/RequestRequests.dto.ts";
 
 export const reopenJustificationSchema = requiredString(4000);
@@ -96,29 +97,31 @@ const isRealCalendarDateTime = (value: string): boolean => {
   return day >= 1 && day <= lastDay;
 };
 
+const schedulePreferencesSchema = z
+  .array(
+    z
+      .string()
+      .regex(
+        /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d$/,
+        "Horário inválido — use o formato AAAA-MM-DDTHH:MM.",
+      )
+      .refine(isRealCalendarDateTime, "Horário inexistente no calendário."),
+  )
+  .min(1, "Selecione pelo menos 1 opção de horário.")
+  .max(3, "Máximo de 3 opções de horário.")
+  .refine(
+    (preferences) => new Set(preferences).size === preferences.length,
+    "Horários duplicados não são permitidos.",
+  )
+  .optional();
+
 export const createRequestPayloadSchema = z.object(
   {
     requester: requesterSchema,
     demand: demandSchema,
     operational: operationalSchema,
     complementary: complementarySchema.optional(),
-    schedulePreferences: z
-      .array(
-        z
-          .string()
-          .regex(
-            /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d$/,
-            "Horário inválido — use o formato AAAA-MM-DDTHH:MM.",
-          )
-          .refine(isRealCalendarDateTime, "Horário inexistente no calendário."),
-      )
-      .min(1, "Selecione pelo menos 1 opção de horário.")
-      .max(3, "Máximo de 3 opções de horário.")
-      .refine(
-        (preferences) => new Set(preferences).size === preferences.length,
-        "Horários duplicados não são permitidos.",
-      )
-      .optional(),
+    schedulePreferences: schedulePreferencesSchema,
   },
   {
     error: "O payload deve ser um objeto JSON com os blocos requester, demand e operational.",
@@ -163,13 +166,15 @@ export const requesterUpdatePayloadSchema = z.object({
   demand: demandSchema,
   operational: operationalSchema,
   complementary: complementarySchema.optional(),
-}) satisfies z.ZodType<UpdateInternalRequestPayload>;
+  schedulePreferences: schedulePreferencesSchema,
+}) satisfies z.ZodType<UpdateRequesterRequestPayload>;
 
 export type UpdateRequestPayload = z.infer<typeof updateRequestPayloadSchema>;
+export type RequesterUpdatePayload = z.infer<typeof requesterUpdatePayloadSchema>;
 
 /** Prazo passado só é aceito quando é exatamente o valor já persistido. */
 export function assertRequesterUpdateDeadline(
-  payload: UpdateRequestPayload,
+  payload: RequesterUpdatePayload,
   savedDeadline: string,
 ): void {
   if (payload.operational.desiredDeadline === savedDeadline) return;

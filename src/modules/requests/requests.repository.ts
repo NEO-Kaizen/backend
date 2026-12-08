@@ -359,7 +359,16 @@ async function saveTimePreferences(
   );
 }
 
-async function saveAttachments(
+export async function replaceTimePreferences(
+  requestId: string,
+  preferences: string[],
+  trx: Knex.Transaction,
+): Promise<void> {
+  await trx("request_time_preferences").where({ request_id: requestId }).delete();
+  await saveTimePreferences(requestId, preferences, trx);
+}
+
+export async function saveAttachments(
   requestId: string,
   attachments: SavedAttachment[],
   uploadedBy: string,
@@ -732,12 +741,25 @@ export async function findAttachmentsByRequestId(
 
 export async function findSchedulePreferencesByRequestId(
   requestId: string,
+  trx?: Knex.Transaction,
 ): Promise<SchedulePreferenceRow[]> {
-  const rows: SchedulePreferenceRow[] = await db("request_time_preferences")
+  const query = trx ? trx("request_time_preferences") : db("request_time_preferences");
+  const rows: SchedulePreferenceRow[] = await query
     .where({ request_id: requestId })
     .select("scheduled_for")
     .orderBy("scheduled_for", "asc");
   return rows;
+}
+
+export async function countAttachmentsByRequestId(
+  requestId: string,
+  trx: Knex.Transaction,
+): Promise<number> {
+  const row = await trx("attachments")
+    .where({ request_id: requestId })
+    .count({ count: "attachment_id" })
+    .first();
+  return Number(row?.count ?? 0);
 }
 
 export async function findEvaluationByProtocol(

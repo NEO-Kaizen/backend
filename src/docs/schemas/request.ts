@@ -429,6 +429,32 @@ export const UpdateInternalRequestPayload = {
   },
 };
 
+export const RequesterUpdatePayload = {
+  type: "object",
+  required: ["requester", "demand", "operational"],
+  description:
+    "Edição do titular. `schedulePreferences` ausente preserva os horários; quando presente substitui todos. Anexos são somente adicionados.",
+  properties: {
+    requester: { $ref: "#/components/schemas/UpdateRequesterBlock" },
+    demand: { $ref: "#/components/schemas/DemandBlock" },
+    operational: { $ref: "#/components/schemas/OperationalBlock" },
+    complementary: { $ref: "#/components/schemas/ComplementaryBlock" },
+    schedulePreferences: {
+      type: "array",
+      minItems: 1,
+      maxItems: 3,
+      uniqueItems: true,
+      items: {
+        type: "string",
+        pattern: "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])T([01]\\d|2[0-3]):[0-5]\\d$",
+        example: "2026-09-15T13:30",
+      },
+      description:
+        "Se presente, substitui as preferências atuais. De 1 a 3 datas/horas distintas, reais e no formato `AAAA-MM-DDTHH:MM`.",
+    },
+  },
+};
+
 export const PublicOperationalImpacts = {
   type: "object",
   required: [
