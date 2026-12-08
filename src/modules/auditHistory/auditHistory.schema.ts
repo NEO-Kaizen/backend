@@ -13,6 +13,7 @@ export const auditHistoryQuerySchema = z
     page: optionalPositiveInt,
     limit: z.coerce.number().int().positive().max(100).optional(),
     entityType: z.enum(auditEntityNames).optional(),
+    protocol: z.string().trim().min(1, "Protocolo é obrigatório.").optional(),
   })
   .strict()
   .refine((query) => !query.page || query.page >= 1, {
@@ -31,10 +32,18 @@ export const auditHistoryQuerySchema = z
     page: query.page ?? 1,
     limit: query.limit ?? 20,
     entityType: query.entityType ?? undefined,
+    protocol: query.protocol ?? undefined,
   })) satisfies z.ZodType<AuditHistoryQuery>;
 
 export const auditProtocolParamsSchema = z
   .object({
     protocol: z.string().trim().min(1, "Protocolo é obrigatório."),
+  })
+  .strict();
+
+export const auditAttachmentParamsSchema = z
+  .object({
+    id: z.coerce.number().int().positive(),
+    attachmentId: z.string().uuid("Anexo inválido."),
   })
   .strict();

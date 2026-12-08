@@ -14,6 +14,8 @@ import pendingItemsRoutes, {
 import auditHistoryRoutes, { auditLogsRouter } from "./modules/auditHistory/auditHistory.router.ts";
 import profilesRoutes from "./modules/profiles/profiles.router.ts";
 import notificationsRoutes from "./modules/notifications/notifications.router.ts";
+import attachmentsRoutes from "./modules/attachments/attachments.router.ts";
+import conversationsRoutes from "./modules/conversations/conversations.router.ts";
 
 const router = Router();
 
@@ -21,7 +23,9 @@ router.use("/prioritization", prioritizationRoutes);
 
 router.use("/auth", authRoutes);
 router.use("/requests/:protocol/internal-notes", internalNotesRoutes);
+router.use("/requests/:protocol/conversation", conversationsRoutes);
 router.use("/requests/:protocol/pending-items", pendingItemsRoutes);
+router.use("/requests/:protocol/attachments", attachmentsRoutes);
 router.use("/requests/:protocol/public", publicVerifyRouter);
 router.use("/requests", requestsRoutes);
 router.use("/requests", triageRoutes);

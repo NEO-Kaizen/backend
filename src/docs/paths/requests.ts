@@ -1,6 +1,8 @@
 import { protocolParam, requesterIdentityHeaderParam } from "../components/parameters.ts";
 import { error, json } from "../components/responses.ts";
 
+const binaryAttachment = { schema: { type: "string", format: "binary" } };
+
 export default {
   "/requests": {
     get: {
@@ -412,6 +414,62 @@ export default {
           "Sessão sem `request:track` ou verificação indisponível no modo AUTHENTICATED.",
         ),
         "404": error("Protocolo não encontrado ou de terceiro (anti-enumeração)."),
+      },
+    },
+  },
+
+  "/requests/{protocol}/attachments/{attachmentId}": {
+    get: {
+      tags: ["Solicitações"],
+      summary: "Baixar anexo da solicitação",
+      description:
+        "Download autorizado de anexo de solicitação ou Pendência. " +
+        "Sessão interna exige `request:read` + Custódia do Responsável da triagem ou do mapeamento corrente; " +
+        "o Solicitante autenticado baixa os anexos da própria solicitação com `request:track` em `own`. " +
+        "Sem sessão, usa a mesma prova de identidade do acompanhamento (protocolo + nome + e-mail) no modo `PUBLIC`. " +
+        "Anexos de Mensagem da Conversa respondem 404 aqui e usam a rota própria da Conversa. " +
+        "O binário nunca é servido pela rota estática `/uploads`.",
+      operationId: "downloadRequestAttachment",
+      security: [{ cookieAuth: [] }, { requesterIdentity: [] }],
+      parameters: [
+        protocolParam,
+        {
+          name: "attachmentId",
+          in: "path",
+          required: true,
+          description: "Identificador do anexo vinculado à solicitação.",
+          schema: { type: "string", format: "uuid" },
+        },
+      ],
+      responses: {
+        "200": {
+          description:
+            "Conteúdo binário do anexo. O `Content-Type` é o MIME persistido, " +
+            "restrito à allowlist de anexos, e `Content-Disposition` usa o nome original.",
+          headers: {
+            "Content-Disposition": {
+              description: 'Sempre `attachment; filename="..."`.',
+              schema: { type: "string" },
+            },
+            "Cache-Control": { schema: { type: "string", example: "private, no-store" } },
+            "X-Content-Type-Options": { schema: { type: "string", example: "nosniff" } },
+          },
+          content: {
+            "application/pdf": binaryAttachment,
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+              binaryAttachment,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": binaryAttachment,
+            "image/png": binaryAttachment,
+            "image/jpeg": binaryAttachment,
+          },
+        },
+        "400": error("Protocolo ou `attachmentId` inválido."),
+        "401": error("Sessão inválida ou identidade pública ausente/divergente."),
+        "403": error(
+          "Sessão sem `request:read`/`request:track` ou verificação indisponível no modo AUTHENTICATED.",
+        ),
+        "404": error("Solicitação ou anexo não encontrado (anti-enumeração)."),
+        "429": error("Muitas tentativas de identidade pública (rate-limit)."),
       },
     },
   },

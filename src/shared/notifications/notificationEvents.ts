@@ -71,6 +71,33 @@ export const responsibleAssignedPayloadSchema = requestPointerPayloadSchema
   })
   .strict();
 
+/** Quem agiu na Conversa; identidade mínima, sem e-mail ou Perfil. */
+export const conversationActorPayloadSchema = z
+  .object({
+    id: z.string().trim().min(1).max(32),
+    name: z.string().trim().min(1).max(150),
+    kind: z.enum(["requester", "responsible"]),
+  })
+  .strict();
+
+function conversationPayloadSchema<T extends string>(type: T) {
+  return requestPointerPayloadSchema
+    .extend({
+      type: z.literal(type),
+      actor: conversationActorPayloadSchema,
+    })
+    .strict();
+}
+
+export const conversationUnlockedPayloadSchema = conversationPayloadSchema("conversation_unlocked");
+export const conversationLockedPayloadSchema = conversationPayloadSchema("conversation_locked");
+export const conversationMessageFromResponsiblePayloadSchema = conversationPayloadSchema(
+  "conversation_message_from_responsible",
+);
+export const conversationMessageFromRequesterPayloadSchema = conversationPayloadSchema(
+  "conversation_message_from_requester",
+);
+
 export const notificationPayloadSchema = z.discriminatedUnion("type", [
   statusChangedPayloadSchema,
   mappingScheduledPayloadSchema,
@@ -80,6 +107,10 @@ export const notificationPayloadSchema = z.discriminatedUnion("type", [
   pendingItemValidatedPayloadSchema,
   pendingItemRespondedPayloadSchema,
   pendingItemRespondedUnassignedPayloadSchema,
+  conversationUnlockedPayloadSchema,
+  conversationLockedPayloadSchema,
+  conversationMessageFromResponsiblePayloadSchema,
+  conversationMessageFromRequesterPayloadSchema,
 ]);
 
 export type StatusChangedNotificationPayload = z.infer<typeof statusChangedPayloadSchema>;
@@ -92,6 +123,16 @@ export type PendingItemRespondedUnassignedNotificationPayload = z.infer<
 >;
 export type ResponsibleAssignedNotificationPayload = z.infer<
   typeof responsibleAssignedPayloadSchema
+>;
+export type ConversationUnlockedNotificationPayload = z.infer<
+  typeof conversationUnlockedPayloadSchema
+>;
+export type ConversationLockedNotificationPayload = z.infer<typeof conversationLockedPayloadSchema>;
+export type ConversationMessageFromResponsibleNotificationPayload = z.infer<
+  typeof conversationMessageFromResponsiblePayloadSchema
+>;
+export type ConversationMessageFromRequesterNotificationPayload = z.infer<
+  typeof conversationMessageFromRequesterPayloadSchema
 >;
 export type NotificationPayload = z.infer<typeof notificationPayloadSchema>;
 
@@ -194,6 +235,44 @@ export const responsibleAssignedEventSchema = z
   })
   .strict();
 
+export const conversationUnlockedEventSchema = notificationEventSchemaFor(
+  "conversation_unlocked",
+  conversationUnlockedPayloadSchema,
+);
+
+export const conversationLockedEventSchema = notificationEventSchemaFor(
+  "conversation_locked",
+  conversationLockedPayloadSchema,
+);
+
+/**
+ * Mensagem da Conversa aceita ator nulo: o Solicitante anônimo não tem conta,
+ * mas o Responsável corrente continua recebendo a Notificação in-app.
+ */
+function conversationMessageEventSchemaFor<T extends string, P extends z.ZodType>(
+  type: T,
+  payload: P,
+) {
+  return z
+    .object({
+      ...notificationEventFields,
+      actorUserId: z.number().int().positive().nullable(),
+      type: z.literal(type),
+      payload,
+    })
+    .strict();
+}
+
+export const conversationMessageFromResponsibleEventSchema = conversationMessageEventSchemaFor(
+  "conversation_message_from_responsible",
+  conversationMessageFromResponsiblePayloadSchema,
+);
+
+export const conversationMessageFromRequesterEventSchema = conversationMessageEventSchemaFor(
+  "conversation_message_from_requester",
+  conversationMessageFromRequesterPayloadSchema,
+);
+
 export const notificationEventSchema = z.discriminatedUnion("type", [
   statusChangedEventSchema,
   mappingScheduledEventSchema,
@@ -203,6 +282,10 @@ export const notificationEventSchema = z.discriminatedUnion("type", [
   pendingItemValidatedEventSchema,
   pendingItemRespondedEventSchema,
   pendingItemRespondedUnassignedEventSchema,
+  conversationUnlockedEventSchema,
+  conversationLockedEventSchema,
+  conversationMessageFromResponsibleEventSchema,
+  conversationMessageFromRequesterEventSchema,
 ]);
 
 export type StatusChangedNotificationEvent = z.infer<typeof statusChangedEventSchema>;
@@ -229,6 +312,17 @@ export type PendingItemNotificationEvent = Extract<
   { type: PendingItemEventType }
 >;
 
+/** Eventos da Conversa que a leitura da Conversa pode marcar como lidos. */
+export const NOTIFICATION_CONVERSATION_EVENT_TYPES = [
+  "conversation_unlocked",
+  "conversation_locked",
+  "conversation_message_from_responsible",
+  "conversation_message_from_requester",
+] as const satisfies readonly NotificationEventType[];
+
+export type ConversationNotificationEventType =
+  (typeof NOTIFICATION_CONVERSATION_EVENT_TYPES)[number];
+
 /** Fonte única dos tipos para o OpenAPI, `satisfies` mantém a união em sincronia. */
 export const NOTIFICATION_EVENT_TYPES = [
   "status_changed",
@@ -237,4 +331,5 @@ export const NOTIFICATION_EVENT_TYPES = [
   "pending_item_responded_unassigned",
   "responsible_assigned",
   ...PENDING_ITEM_EVENT_TYPES,
+  ...NOTIFICATION_CONVERSATION_EVENT_TYPES,
 ] as const satisfies readonly NotificationEventType[];

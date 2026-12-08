@@ -125,6 +125,24 @@ import {
 } from "./internalNotes.ts";
 
 import {
+  ConversationAuthor,
+  ConversationAttachment,
+  ConversationReference,
+  ConversationReferenceRequest,
+  ConversationMessage,
+  ConversationState,
+  ConversationResponse,
+  ConversationUnread,
+  ConversationReceipt,
+  MarkConversationReadRequest,
+  ConversationReadResponse,
+  ConversationStateResponse,
+  UpdateConversationResponseRequest,
+  CreateConversationMessageRequest,
+  UpdateConversationMessageRequest,
+} from "./conversation.ts";
+
+import {
   AuditActor,
   AuditHistorySummary,
   AuditHistoryListResponse,
@@ -178,6 +196,7 @@ import {
   NotificationPendingItemRespondedPayload,
   NotificationPendingItemRespondedUnassignedPayload,
   NotificationResponsibleAssignedPayload,
+  NotificationConversationPayload,
   NotificationPayload,
   NotificationItem,
   NotificationListResponse,
@@ -327,6 +346,23 @@ export const schemas = {
   CreateInternalNoteRequest,
   MarkInternalNotesReadRequest,
 
+  // Conversa
+  ConversationAuthor,
+  ConversationAttachment,
+  ConversationReference,
+  ConversationReferenceRequest,
+  ConversationMessage,
+  ConversationState,
+  ConversationResponse,
+  ConversationUnread,
+  ConversationReceipt,
+  MarkConversationReadRequest,
+  ConversationReadResponse,
+  ConversationStateResponse,
+  UpdateConversationResponseRequest,
+  CreateConversationMessageRequest,
+  UpdateConversationMessageRequest,
+
   // Audit history
   AuditActor,
   AuditHistorySummary,
@@ -392,6 +428,7 @@ export const schemas = {
   NotificationPendingItemRespondedPayload,
   NotificationPendingItemRespondedUnassignedPayload,
   NotificationResponsibleAssignedPayload,
+  NotificationConversationPayload,
   NotificationPayload,
   NotificationItem,
   NotificationListResponse,

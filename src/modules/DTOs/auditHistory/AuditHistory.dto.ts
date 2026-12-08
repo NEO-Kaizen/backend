@@ -6,10 +6,12 @@ export interface AuditHistoryQuery {
   page?: number;
   limit?: number;
   entityType?: AuditEntityType;
+  protocol?: string;
 }
 
 export interface AuditActor {
-  kind: "system" | "user";
+  /** `requester` identifica a ação anônima (sem conta) do Solicitante. */
+  kind: "system" | "user" | "requester";
   userId: number | null;
   displayName: string | null;
   /**

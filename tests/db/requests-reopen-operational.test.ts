@@ -475,7 +475,7 @@ it.each(["requested", "responded"] as const)(
       oldItem,
     );
     expect(await testDb("attachments").where({ pending_item_id: item.id })).toEqual(oldAttachments);
-    expect(await readFile(join(config.UPLOAD_DIR, oldAttachments[0].file_path), "utf8")).toBe(
+    expect(await readFile(join(config.ATTACHMENT_DIR, oldAttachments[0].file_path), "utf8")).toBe(
       "%PDF-1.4 fixture",
     );
     expect(await testDb("audit_history").where({ entity_id: item.id }).orderBy("audit_id")).toEqual(

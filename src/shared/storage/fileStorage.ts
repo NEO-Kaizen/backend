@@ -1,21 +1,36 @@
 import fs from "node:fs";
-import { randomUUID } from "node:crypto";
+import { randomUUID, webcrypto } from "node:crypto";
 import path from "node:path";
 import Config from "../../configs.ts";
+import { AppError } from "../errors/AppError.ts";
+import { resolvePrivateStoragePath } from "./storagePaths.ts";
 
 export interface SavedAttachment {
   fileName: string; // nome original do arquivo
   mimeType: string; // MIME detectado no upload
   sizeBytes: number; // tamanho em bytes
+  contentHash: string | null; // SHA-256 hexadecimal quando solicitado
   storageKey: string; // chave relativa persistida no banco (basename)
   storagePath: string; // caminho absoluto em disco — uso interno, nunca exposto na API
+}
+
+/** SHA-256 assíncrono do binário, usado pelo snapshot canônico da Auditoria. */
+async function hashContent(buffer: Buffer): Promise<string> {
+  const digest = await webcrypto.subtle.digest("SHA-256", new Uint8Array(buffer));
+  return Buffer.from(digest).toString("hex");
+}
+
+export interface SaveFilesOptions {
+  /** Calcula o SHA-256 apenas para os fluxos que persistem `content_hash`. */
+  readonly hashContent?: boolean;
 }
 
 export async function saveFiles(
   // Ponto de melhoria: criptografar os arquivos
   files: Express.Multer.File[],
-  targetDir: string = Config.UPLOAD_DIR,
+  targetDir: string = Config.ATTACHMENT_DIR,
   filenamePrefixes: Array<string | undefined> = [],
+  options: SaveFilesOptions = {},
 ): Promise<SavedAttachment[]> {
   if (files.length === 0) return [];
 
@@ -35,6 +50,7 @@ export async function saveFiles(
         fileName: file.originalname,
         mimeType: file.mimetype,
         sizeBytes: file.size,
+        contentHash: options.hashContent ? await hashContent(file.buffer) : null,
         storageKey: filename,
         storagePath,
       });
@@ -51,4 +67,21 @@ export async function removeFiles(saved: SavedAttachment[]): Promise<void> {
   await Promise.allSettled(
     saved.map((attachment) => fs.promises.rm(attachment.storagePath, { force: true })),
   );
+}
+
+/**
+ * Resolve a chave persistida em `attachments.file_path` para o caminho absoluto
+ * dentro do armazenamento privado. A chave nunca é usada como URL pública.
+ *
+ * Normaliza separadores e remove barras iniciais para manter a chave relativa;
+ * rejeita traversal (`..`), chave vazia e escape do diretório privado com o
+ * mesmo 404 genérico do download.
+ */
+export function resolvePrivateAttachmentPath(storageKey: string): string {
+  const resolved = resolvePrivateStoragePath(Config.ATTACHMENT_DIR, storageKey);
+  if (resolved === null) {
+    throw new AppError("Anexo não encontrado", 404);
+  }
+
+  return resolved;
 }

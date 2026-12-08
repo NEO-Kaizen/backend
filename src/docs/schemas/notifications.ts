@@ -103,6 +103,44 @@ export const NotificationPendingItemLifecyclePayload = {
   },
 };
 
+export const NotificationConversationPayload = {
+  type: "object",
+  additionalProperties: false,
+  description:
+    "Payload ponteiro dos Eventos da Conversa: protocolo, título, tipo e autor. " +
+    "Nunca contém o texto da Mensagem, anexos ou Referências.",
+  required: ["type", "protocol", "title", "actor"],
+  properties: {
+    type: {
+      type: "string",
+      enum: [
+        "conversation_unlocked",
+        "conversation_locked",
+        "conversation_message_from_responsible",
+        "conversation_message_from_requester",
+      ],
+      example: "conversation_message_from_responsible",
+    },
+    protocol: { type: "string", maxLength: 25, example: "MAAT-8K3P-9X2M" },
+    title: { type: "string", maxLength: 150, example: "Automatizar conciliação bancária" },
+    actor: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "name", "kind"],
+      description: "Identidade mínima de quem agiu na Conversa, sem e-mail ou Perfil.",
+      properties: {
+        id: { type: "string", example: "2" },
+        name: { type: "string", example: "Ana Analista" },
+        kind: {
+          type: "string",
+          enum: ["requester", "responsible"],
+          example: "responsible",
+        },
+      },
+    },
+  },
+};
+
 export const NotificationPayload = {
   oneOf: [
     { $ref: "#/components/schemas/NotificationStatusChangedPayload" },
@@ -111,6 +149,7 @@ export const NotificationPayload = {
     { $ref: "#/components/schemas/NotificationPendingItemRespondedPayload" },
     { $ref: "#/components/schemas/NotificationPendingItemRespondedUnassignedPayload" },
     { $ref: "#/components/schemas/NotificationResponsibleAssignedPayload" },
+    { $ref: "#/components/schemas/NotificationConversationPayload" },
   ],
   discriminator: { propertyName: "type" },
   description:
