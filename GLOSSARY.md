@@ -114,9 +114,25 @@ _Evitar_: estudo, benchmarking, viabilidade.
 Cálculo da prioridade de uma solicitação a partir de critérios ponderados.
 _Evitar_: pontuação (é o resultado da priorização), ranking, ordenação.
 
+**Calculadora de Priorização**:
+Instrumento da Triagem que transforma as Notas de critério na Priorização e na Prioridade correspondente. A Sugestão de prioridade propõe Notas para a Calculadora; não substitui a avaliação do analista.
+_Evitar_: calculadora de score, pontuador, scoring.
+
 **Critério**:
 Quesito ponderado usado no cálculo da priorização, com peso ajustável.
 _Evitar_: requisito, atributo, métrica.
+
+**Nota de critério**:
+Valor inteiro de 1 a 5 atribuído a um Critério na Calculadora de Priorização. A média ponderada das Notas de critério produz a Priorização.
+_Evitar_: score, pontuação, peso.
+
+**Sinal de priorização**:
+Campo ou conjunto de campos da Solicitação usado como evidência para propor a Nota de um Critério na Sugestão de prioridade. Não é um Critério e não entra diretamente na fórmula final da Priorização.
+_Evitar_: campo de priorização, indicador, atributo.
+
+**Sugestão de prioridade**:
+Proposta automática de Notas de critério e da Prioridade resultante, gerada por regras determinísticas a partir dos Sinais de priorização da Solicitação, exibida durante a Triagem. É não vinculativa: só vira Prioridade quando o analista a aceita, revisa e salva na Calculadora de Priorização; não é a Prioridade, o retorno ao Solicitante nem o Veredito da Triagem.
+_Evitar_: prioridade sugerida, prioridade automática, devolutiva, palpite, sugestão de IA.
 
 ## Formulário
 
