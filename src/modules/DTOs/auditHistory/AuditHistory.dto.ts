@@ -4,6 +4,8 @@ export interface AuditHistoryQuery {
   page?: number;
   limit?: number;
   entityType?: AuditEntityName;
+  /** Filtro por usuário (ator). */
+  actorId?: number;
 }
 
 export interface AuditActor {
@@ -29,9 +31,7 @@ export interface AuditHistoryDetail {
   actor: AuditActor;
   previous_value: string | null;
   new_value: string | null;
-  /** Justificativa interna da transição. */
   note: string | null;
-  /** Snapshot do retorno público da transição (nunca concatenado em `note`). */
   last_technical_message: string | null;
   ip_address: string | null;
   change_origin: string | null;
@@ -43,4 +43,19 @@ export interface AuditHistoryListResponse {
   total: number;
   page: number;
   limit: number;
+}
+
+export interface AuditLogExportRow {
+  audit_id: number;
+  occurred_at: string;
+  entity_type: string;
+  action_type: string;
+  actor_name: string | null;
+  entity_id: string;
+  previous_value: string | null;
+  new_value: string | null;
+  note: string | null;
+  last_technical_message: string | null;
+  ip_address: string | null;
+  change_origin: string | null;
 }

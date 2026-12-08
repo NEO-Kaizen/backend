@@ -12,6 +12,7 @@ import pendingItemsRoutes, {
   publicVerifyRouter,
 } from "./modules/pendingItems/pendingItems.router.ts";
 import auditHistoryRoutes, { auditLogsRouter } from "./modules/auditHistory/auditHistory.router.ts";
+import exportPresetsRoutes from "./modules/exportPresets/exportPresets.router.ts";
 
 const router = Router();
 
@@ -28,6 +29,7 @@ router.use("/users", usersRoutes);
 router.use("/queue", queueRoutes);
 router.use("/portal-config", portalConfigRoutes);
 router.use("/reports", reportsRoutes);
+router.use("/export-presets", exportPresetsRoutes);
 router.use("/audit-history", auditHistoryRoutes);
 router.use("/audit-logs", auditLogsRouter);
 

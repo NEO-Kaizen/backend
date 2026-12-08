@@ -18,3 +18,19 @@ export const dashboardQuerySchema = z
     message: "A data inicial não pode ser posterior à data final.",
     path: ["from"],
   }) satisfies z.ZodType<DashboardQuery>;
+
+const queueBaseShape = {
+  search: z.string().trim().min(1).optional(),
+  status: z.string().trim().min(1).optional(),
+  priority: z.string().trim().min(1).optional(),
+  assigneeId: z.union([z.string().trim().min(1), z.literal("unassigned")]).optional(),
+  unassigned: z.coerce.boolean().optional(),
+};
+
+export const queueExportQuerySchema = z
+  .object({
+    ...queueBaseShape,
+    fields: z.union([z.string(), z.array(z.string())]).optional(),
+    presetId: z.coerce.number().int().positive().optional(),
+  })
+  .passthrough();

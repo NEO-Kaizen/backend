@@ -2,15 +2,14 @@ import express from "express";
 import { authMiddleware } from "../../shared/middleware/auth.ts";
 import { requireRole } from "../../shared/middleware/requireRole.ts";
 import {
-  listAuditHistoryController,
+  exportAuditLogsXlsxController,
   getAuditHistoryDetailController,
   getAuditLogsByProtocolController,
+  listAuditHistoryController,
 } from "./auditHistory.controller.ts";
 
 const auditHistoryRoutes = express.Router();
 
-// Dados administrativos autenticados: impede armazenamento das respostas
-// pelo navegador ou por intermediários.
 auditHistoryRoutes.use((_req, res, next) => {
   res.setHeader("Cache-Control", "private, no-store");
   next();
@@ -24,6 +23,13 @@ auditHistoryRoutes.get(
 );
 
 auditHistoryRoutes.get(
+  "/export.xlsx",
+  authMiddleware,
+  requireRole("Administrador", "Gestor"),
+  exportAuditLogsXlsxController,
+);
+
+auditHistoryRoutes.get(
   "/:id",
   authMiddleware,
   requireRole("Administrador", "Gestor"),
@@ -32,9 +38,6 @@ auditHistoryRoutes.get(
 
 export default auditHistoryRoutes;
 
-// Alias `GET /audit-logs/:protocol` (issue #124) — timeline de auditoria de
-// uma solicitação. `/:protocol` aqui NÃO conflita com o `/:id` numérico acima
-// (montagens diferentes): `/audit-history/<int>` vs `/audit-logs/<protocol>`.
 export const auditLogsRouter = express.Router();
 
 auditLogsRouter.get(

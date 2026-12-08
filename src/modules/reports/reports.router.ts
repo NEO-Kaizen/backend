@@ -1,7 +1,11 @@
 import express from "express";
 import { authMiddleware } from "../../shared/middleware/auth.ts";
 import { requireRole } from "../../shared/middleware/requireRole.ts";
-import { exportQueueCsvController, getDashboardController } from "./reports.controller.ts";
+import {
+  exportQueueCsvController,
+  exportQueueXlsxController,
+  getDashboardController,
+} from "./reports.controller.ts";
 
 const reportsRoutes = express.Router();
 
@@ -17,6 +21,13 @@ reportsRoutes.get(
   authMiddleware,
   requireRole("Gestor", "Administrador"),
   exportQueueCsvController,
+);
+
+reportsRoutes.get(
+  "/requests.xlsx",
+  authMiddleware,
+  requireRole("Gestor", "Administrador"),
+  exportQueueXlsxController,
 );
 
 export default reportsRoutes;

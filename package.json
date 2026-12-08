@@ -9,8 +9,13 @@
     "build": "tsc",
     "start:prod": "node --env-file-if-exists=.env dist/server.js",
     "typecheck": "tsc --noEmit",
-    "check": "npm run typecheck && npm run lint && npm run format:check",
-    "test": "echo \"No tests configured yet\"",
+    "typecheck:tests": "tsc --noEmit -p tsconfig.test.json",
+    "check": "npm run typecheck && npm run typecheck:tests && npm run lint && npm run format:check",
+    "test": "vitest run --project unit --project integration --project e2e",
+    "test:watch": "vitest",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:e2e": "vitest run --project e2e",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
@@ -28,7 +33,10 @@
     "docker:seed:run": "docker compose exec app npm run seed:run",
     "docker:seed:scenarios:run": "docker compose exec app npm run seed:scenarios:run --",
     "docker:db:reset": "docker compose down -v",
-    "docker:db:setup": "docker compose down -v && docker compose up -d --wait --build && npm run docker:migrate:latest && npm run docker:seed:run"
+    "docker:db:setup": "docker compose down -v && docker compose up -d --wait --build && npm run docker:migrate:latest && npm run docker:seed:run",
+    "db:test:up": "docker compose -f docker-compose.test.yml up -d --wait",
+    "db:test:down": "docker compose -f docker-compose.test.yml down -v",
+    "test:db": "vitest run --project db"
   },
   "repository": {
     "type": "git",
@@ -56,7 +64,8 @@
     "eslint": "^10.8.1",
     "globals": "^17.9.0",
     "prettier": "3.9.6",
-    "typescript-eslint": "^8.66.0"
+    "typescript-eslint": "^8.66.0",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@types/bcrypt": "^6.0.0",
@@ -64,6 +73,7 @@
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
+    "exceljs": "^4.4.0",
     "express": "^5.2.1",
     "jsonwebtoken": "^9.0.3",
     "knex": "^3.3.0",

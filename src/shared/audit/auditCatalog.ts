@@ -54,6 +54,10 @@ export const auditCatalog = {
     label: "Pendências",
     actions: ["create", "respond", "attach", "validate", "reopen"],
   },
+  report: {
+    label: "Relatórios",
+    actions: ["export_queue", "export_audit_logs"],
+  }
 } as const;
 
 /** Nome de entidade auditável — ex.: "user". */

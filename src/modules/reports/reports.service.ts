@@ -1,3 +1,4 @@
+import db from "../../database/conection.ts";
 import type {
   DashboardPriorityMetric,
   DashboardQuery,
@@ -7,6 +8,10 @@ import type { QueueCsvExport, QueueExportRow } from "../DTOs/reports/QueueExport
 import type { QueueFilterQuery } from "../../shared/types/queue.types.ts";
 import type { RequestPriority } from "../../shared/types/requests.ts";
 import type { StatusTone } from "../../shared/types/systemTheme.ts";
+import type { Role } from "../../shared/types/role.ts";
+import { buildXlsx } from "../../shared/utils/xlsx.ts";
+import { parseFieldsParam, queueExportFields, resolveFields } from "../../shared/export/exportPolicy.ts";
+import { recordAudit } from "../../shared/audit/auditLogger.ts";
 import * as repository from "./reports.repository.ts";
 
 const BUSINESS_TIME_ZONE = "America/Sao_Paulo";
@@ -133,7 +138,6 @@ function triageResultFromInternalNotes(raw: string | null): string {
   }
 }
 
-/** Neutraliza fórmulas de planilha e aplica escaping RFC 4180 com `;`. */
 function csvField(value: string | number | null | undefined): string {
   const raw = value === null || value === undefined ? "" : String(value);
   const protectedValue = /^\s*[=+\-@]/.test(raw) ? `'${raw}` : raw;
@@ -164,8 +168,72 @@ export async function exportQueueCsv(filters: QueueFilterQuery): Promise<QueueCs
   const lines = [CSV_HEADERS.map(csvField).join(";"), ...rows.map(rowToCsv)];
 
   return {
-    // BOM garante que Excel reconheça os acentos como UTF-8.
     content: `\uFEFF${lines.join("\r\n")}\r\n`,
     filename: `solicitacoes-${filenameDateFormatter.format(new Date())}.csv`,
+  };
+}
+
+export interface QueueXlsxExport {
+  buffer: Buffer;
+  filename: string;
+}
+
+interface QueueExportActor {
+  id: number;
+  role: Role;
+  ipAddress: string | null;
+}
+
+function formatQueueRow(row: QueueExportRow) {
+  return {
+    protocol: row.protocol,
+    createdAt: formatDateTime(row.createdAt),
+    area: row.area ?? "",
+    processName: row.processName,
+    category: row.category,
+    status: row.status,
+    priority: row.priority ?? "",
+    assignee: row.assignee ?? "",
+    mappingScheduledFor: formatDateTime(row.mappingScheduledFor),
+    updatedAt: formatDateTime(row.updatedAt),
+    triageResult: triageResultFromInternalNotes(row.internalNotes),
+    completedAt: formatDateTime(row.completedAt),
+  };
+}
+
+export async function exportQueueXlsx(
+  filters: QueueFilterQuery,
+  requestedFields: unknown,
+  actor: QueueExportActor,
+  presetId: number | null,
+): Promise<QueueXlsxExport> {
+  const parsedFields = parseFieldsParam(requestedFields);
+  const columns = resolveFields(queueExportFields, actor.role, parsedFields);
+
+  const rows = (await repository.fetchQueueExportRows(filters)).map(formatQueueRow);
+
+  const buffer = await buildXlsx("Solicitações", columns, rows);
+
+  await db.transaction(async (trx) => {
+    await recordAudit(trx, {
+      entityType: "report",
+      actionType: "report.export_queue",
+      entityId: presetId ? `preset:${presetId}` : "queue",
+      userId: actor.id,
+      newValue: JSON.stringify({
+        format: "xlsx",
+        rowCount: rows.length,
+        fields: columns.map((c) => c.key),
+        filters,
+        presetId,
+      }),
+      ipAddress: actor.ipAddress,
+      changeOrigin: "reports.queue.xlsx",
+    });
+  });
+
+  return {
+    buffer,
+    filename: `solicitacoes-${filenameDateFormatter.format(new Date())}.xlsx`,
   };
 }

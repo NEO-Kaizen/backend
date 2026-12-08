@@ -1,14 +1,23 @@
 import { AppError } from "../../shared/errors/AppError.ts";
+import db from "../../database/conection.ts";
 import type { Role } from "../../shared/types/role.ts";
 import type {
   AuditHistoryQuery,
   AuditHistorySummary,
   AuditHistoryDetail,
   AuditHistoryListResponse,
+  AuditLogExportRow,
 } from "../DTOs/auditHistory/AuditHistory.dto.ts";
 import * as repository from "./auditHistory.repository.ts";
 import { auditCatalog, type AuditEntityName } from "../../shared/audit/auditCatalog.ts";
 import { findRequestStatusContext } from "../requests/requests.repository.ts";
+import { buildXlsx } from "../../shared/utils/xlsx.ts";
+import {
+  auditLogExportFields,
+  parseFieldsParam,
+  resolveFields,
+} from "../../shared/export/exportPolicy.ts";
+import { recordAudit } from "../../shared/audit/auditLogger.ts";
 
 const entityLabels: Record<AuditEntityName, string> = Object.fromEntries(
   Object.entries(auditCatalog).map(([key, val]) => [key, val.label]),
@@ -74,11 +83,6 @@ export async function getAuditHistoryDetail(auditId: number): Promise<AuditHisto
   return toDetail(row);
 }
 
-/**
- * Timeline de auditoria por protocolo (`GET /audit-logs/:protocol`, issue
- * #124). Acesso: Administrador/Gestor (admin-like) ou ANALYST_ASSIGNEE da
- * solicitação (responsável da triagem ou designado do mapeamento).
- */
 export async function listAuditLogsByProtocol(
   protocol: string,
   actor: { id: number; role: Role },
@@ -88,8 +92,6 @@ export async function listAuditLogsByProtocol(
 
   const request = await findRequestStatusContext(normalized);
   if (!request) {
-    // Sem vazar existência: não-custódia recebe 403 genérico; só perfis com
-    // leitura ampla veem o 404 real.
     if (!isManagerLike) {
       throw new AppError(
         "Ação restrita ao Administrador ou ao Analista responsável pela demanda.",
@@ -116,4 +118,70 @@ export async function listAuditLogsByProtocol(
 
   const rows = await repository.listAuditHistoryByProtocol(request.protocol);
   return rows.map((row) => toDetail(row));
+}
+
+function formatOccurredAt(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : String(value);
+}
+
+export interface AuditLogXlsxExport {
+  buffer: Buffer;
+  filename: string;
+}
+
+interface AuditExportActor {
+  id: number;
+  role: Role;
+  ipAddress: string | null;
+}
+
+export async function exportAuditLogsXlsx(
+  filters: Pick<AuditHistoryQuery, "entityType" | "actorId">,
+  requestedFields: unknown,
+  actor: AuditExportActor,
+  presetId: number | null,
+): Promise<AuditLogXlsxExport> {
+  const parsedFields = parseFieldsParam(requestedFields);
+  const columns = resolveFields(auditLogExportFields, actor.role, parsedFields);
+
+  const rows = (await repository.listAuditHistoryForExport(filters)).map((row): AuditLogExportRow => ({
+    audit_id: Number(row.audit_id),
+    occurred_at: formatOccurredAt(row.occurred_at),
+    entity_type: row.entity_type,
+    action_type: row.action_type,
+    actor_name: row.actor_name,
+    entity_id: row.entity_id,
+    previous_value: row.previous_value,
+    new_value: row.new_value,
+    note: row.note,
+    last_technical_message: row.last_technical_message ?? null,
+    ip_address: row.ip_address ?? null,
+    change_origin: row.change_origin,
+  }));
+
+  const buffer = await buildXlsx("Histórico de Logs", columns, rows);
+
+  await db.transaction(async (trx) => {
+    await recordAudit(trx, {
+      entityType: "report",
+      actionType: "report.export_audit_logs",
+      entityId: presetId ? `preset:${presetId}` : "audit_logs",
+      userId: actor.id,
+      newValue: JSON.stringify({
+        format: "xlsx",
+        rowCount: rows.length,
+        fields: columns.map((c) => c.key),
+        filters,
+        presetId,
+      }),
+      ipAddress: actor.ipAddress,
+      changeOrigin: "audit-history.export.xlsx",
+    });
+  });
+
+  const date = new Date().toISOString().slice(0, 10);
+  return {
+    buffer,
+    filename: `audit-logs-${date}.xlsx`,
+  };
 }
