@@ -176,6 +176,16 @@ describe("evaluateScoreSchema", () => {
     expect(evaluateScoreSchema.safeParse({ notes: { urgencia: 6 } }).success).toBe(false);
     expect(evaluateScoreSchema.safeParse({ notes: { urgencia: 2.5 } }).success).toBe(false);
   });
+
+  it("aceita justificativa de 1.000 caracteres e recusa 1.001", () => {
+    const notes = { urgencia: 5 };
+    expect(evaluateScoreSchema.safeParse({ notes, justification: "a".repeat(1_000) }).success).toBe(
+      true,
+    );
+    expect(evaluateScoreSchema.safeParse({ notes, justification: "a".repeat(1_001) }).success).toBe(
+      false,
+    );
+  });
 });
 
 describe("portalConfig.schema", () => {

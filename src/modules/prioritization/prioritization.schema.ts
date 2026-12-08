@@ -26,7 +26,7 @@ export const evaluateScoreSchema = z.object({
     message: "Informe ao menos uma nota.",
     path: ["notes"],
   }),
-  justification: optionalString(500),
+  justification: optionalString(1_000),
 });
 
 /**
