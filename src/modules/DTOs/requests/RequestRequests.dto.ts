@@ -34,6 +34,10 @@ export interface UpdateInternalRequestPayload {
   complementary?: ComplementaryBlock;
 }
 
+export interface UpdateRequesterRequestPayload extends UpdateInternalRequestPayload {
+  schedulePreferences?: SchedulePreferences;
+}
+
 export interface ListRequestsQuery {
   email: string;
   status?: string;

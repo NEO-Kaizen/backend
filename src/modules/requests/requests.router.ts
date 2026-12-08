@@ -135,6 +135,7 @@ requestsRoutes.patch(
   "/:protocol",
   authMiddleware,
   requirePermission("request:track"),
+  uploadFields,
   patchRequesterRequest,
 );
 

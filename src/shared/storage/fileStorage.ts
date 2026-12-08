@@ -30,7 +30,6 @@ export async function saveFiles(
       const prefix = filenamePrefixes[i];
       const filename = `${prefix ? `${prefix}-` : ""}${randomUUID()}${path.extname(file.originalname)}`;
       const storagePath = path.join(dir, filename);
-      await fs.promises.writeFile(storagePath, file.buffer);
       saved.push({
         fileName: file.originalname,
         mimeType: file.mimetype,
@@ -38,9 +37,18 @@ export async function saveFiles(
         storageKey: filename,
         storagePath,
       });
+      await fs.promises.writeFile(storagePath, file.buffer);
     }
   } catch (err) {
-    await removeFiles(saved);
+    try {
+      await removeFiles(saved);
+    } catch (cleanupError) {
+      throw new AggregateError(
+        [err, cleanupError],
+        "File upload failed and partial files could not be removed.",
+        { cause: cleanupError },
+      );
+    }
     throw err;
   }
 
@@ -48,7 +56,16 @@ export async function saveFiles(
 }
 
 export async function removeFiles(saved: SavedAttachment[]): Promise<void> {
-  await Promise.allSettled(
+  const results = await Promise.allSettled(
     saved.map((attachment) => fs.promises.rm(attachment.storagePath, { force: true })),
   );
+  const failures = results.filter(
+    (result): result is PromiseRejectedResult => result.status === "rejected",
+  );
+  if (failures.length > 0) {
+    throw new AggregateError(
+      failures.map((failure) => failure.reason),
+      "One or more uploaded files could not be removed.",
+    );
+  }
 }

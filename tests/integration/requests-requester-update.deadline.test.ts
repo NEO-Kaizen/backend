@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { UpdateRequestPayload } from "../../src/modules/requests/requests.schema.ts";
+import type { RequesterUpdatePayload } from "../../src/modules/requests/requests.schema.ts";
 import type { RequesterUpdateContext } from "../../src/modules/requests/requests-requester-update.repository.ts";
 import { STATUS_IDS } from "../../src/shared/types/status.ts";
 import { toSaoPauloDateOnly } from "../../src/shared/utils/date.ts";
@@ -11,10 +11,18 @@ vi.mock("../../src/database/conection.ts", async () => {
 });
 
 vi.mock("../../src/shared/audit/auditLogger.ts", () => ({ recordAudit: vi.fn() }));
+vi.mock("../../src/shared/storage/fileStorage.ts", () => ({
+  saveFiles: vi.fn(),
+  removeFiles: vi.fn(),
+}));
 
 vi.mock("../../src/modules/requests/requests.repository.ts", () => ({
   lockRequestByDirectOwner: vi.fn(),
   findActiveCategoryId: vi.fn(),
+  findSchedulePreferencesByRequestId: vi.fn(),
+  countAttachmentsByRequestId: vi.fn(),
+  replaceTimePreferences: vi.fn(),
+  saveAttachments: vi.fn(),
   updateRequestBlocks: vi.fn(),
   updateRequesterEditable: vi.fn(),
 }));
@@ -26,6 +34,8 @@ vi.mock("../../src/modules/requests/requests-requester-update.repository.ts", ()
 const repository = await import("../../src/modules/requests/requests.repository.ts");
 const updateRepository =
   await import("../../src/modules/requests/requests-requester-update.repository.ts");
+const auditLogger = await import("../../src/shared/audit/auditLogger.ts");
+const fileStorage = await import("../../src/shared/storage/fileStorage.ts");
 const { updateRequesterRequest } =
   await import("../../src/modules/requests/requests-requester-update.service.ts");
 
@@ -81,7 +91,7 @@ function context(desiredDeadline: string) {
   } as unknown as RequesterUpdateContext;
 }
 
-function payload(desiredDeadline: string) {
+function payload(desiredDeadline: string): RequesterUpdatePayload {
   return {
     requester: {
       area: "Financeiro",
@@ -115,11 +125,17 @@ function payload(desiredDeadline: string) {
       desiredDeadline,
       perceivedCriticality: "Média",
     },
-  } as UpdateRequestPayload;
+  };
 }
 
-const edit = (desiredDeadline: string) =>
-  updateRequesterRequest(PROTOCOL, payload(desiredDeadline), actor, "127.0.0.1");
+const edit = (desiredDeadline: string, extra: Partial<RequesterUpdatePayload> = {}) =>
+  updateRequesterRequest(
+    PROTOCOL,
+    { ...payload(desiredDeadline), ...extra },
+    [],
+    actor,
+    "127.0.0.1",
+  );
 
 beforeEach(() => {
   vi.mocked(repository.lockRequestByDirectOwner).mockResolvedValue({
@@ -132,6 +148,8 @@ beforeEach(() => {
   vi.mocked(updateRepository.findRequesterUpdateContext).mockResolvedValue(context(SAVED_DEADLINE));
   // O service resolve a categoria (nome → id) antes do diff; id válido evita o 400.
   vi.mocked(repository.findActiveCategoryId).mockResolvedValue(42);
+  vi.mocked(repository.findSchedulePreferencesByRequestId).mockResolvedValue([]);
+  vi.mocked(repository.countAttachmentsByRequestId).mockResolvedValue(0);
 });
 
 afterEach(() => {
@@ -161,5 +179,142 @@ describe("PATCH /requests/:protocol — prazo desejado", () => {
 
   it("aceita prazo alterado para uma data futura", async () => {
     await expect(edit("2099-12-31")).resolves.toEqual({ protocol: PROTOCOL, updated: true });
+  });
+
+  it("substitui horários e registra os valores anteriores e novos na auditoria", async () => {
+    vi.mocked(repository.findSchedulePreferencesByRequestId).mockResolvedValue([
+      { scheduled_for: "2099-12-30T09:00:00" },
+    ]);
+
+    await expect(
+      edit(SAVED_DEADLINE, { schedulePreferences: ["2099-12-31T10:30"] }),
+    ).resolves.toEqual({ protocol: PROTOCOL, updated: true });
+
+    expect(repository.replaceTimePreferences).toHaveBeenCalledWith(
+      "9001",
+      ["2099-12-31T10:30"],
+      expect.anything(),
+    );
+    expect(auditLogger.recordAudit).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        previousValue: expect.stringContaining('"schedulePreferences":["2099-12-30T09:00"]'),
+        newValue: expect.stringContaining('"schedulePreferences":["2099-12-31T10:30"]'),
+      }),
+    );
+  });
+
+  it("não grava nem audita quando os dados e horários são iguais", async () => {
+    vi.mocked(repository.findSchedulePreferencesByRequestId).mockResolvedValue([
+      { scheduled_for: "2099-12-31T10:30:00" },
+    ]);
+
+    await expect(
+      edit(SAVED_DEADLINE, { schedulePreferences: ["2099-12-31T10:30"] }),
+    ).resolves.toEqual({ protocol: PROTOCOL, updated: false });
+
+    expect(repository.updateRequestBlocks).not.toHaveBeenCalled();
+    expect(repository.replaceTimePreferences).not.toHaveBeenCalled();
+    expect(auditLogger.recordAudit).not.toHaveBeenCalled();
+  });
+
+  it("rejeita novos anexos que ultrapassam o limite total antes de gravá-los", async () => {
+    vi.mocked(repository.countAttachmentsByRequestId).mockResolvedValue(5);
+    const file = {
+      originalname: "novo.pdf",
+      mimetype: "application/pdf",
+      size: 12,
+      buffer: Buffer.from("pdf"),
+    } as Express.Multer.File;
+
+    await expect(
+      updateRequesterRequest(PROTOCOL, payload(SAVED_DEADLINE), [file], actor, "127.0.0.1"),
+    ).rejects.toMatchObject({ statusCode: 400, message: "Máximo de 5 anexos por solicitação." });
+
+    expect(fileStorage.saveFiles).not.toHaveBeenCalled();
+  });
+
+  it("revalida a elegibilidade antes de gravar qualquer anexo", async () => {
+    vi.mocked(updateRepository.findRequesterUpdateContext).mockResolvedValue({
+      ...context(SAVED_DEADLINE),
+      status_id: 3,
+    });
+    const file = {
+      fieldname: "attachments",
+      originalname: "novo.pdf",
+      encoding: "7bit",
+      mimetype: "application/pdf",
+      size: 12,
+      buffer: Buffer.from("pdf"),
+    } as Express.Multer.File;
+
+    await expect(
+      updateRequesterRequest(PROTOCOL, payload(SAVED_DEADLINE), [file], actor, "127.0.0.1"),
+    ).rejects.toMatchObject({ statusCode: 422, code: "rf27_not_eligible" });
+
+    expect(fileStorage.saveFiles).not.toHaveBeenCalled();
+  });
+
+  it("persiste anexos novos e registra seus nomes na auditoria", async () => {
+    const file = {
+      fieldname: "attachments",
+      originalname: "novo.pdf",
+      encoding: "7bit",
+      mimetype: "application/pdf",
+      size: 12,
+      buffer: Buffer.from("pdf"),
+    } as Express.Multer.File;
+    const saved = {
+      fileName: "novo.pdf",
+      mimeType: "application/pdf",
+      sizeBytes: 12,
+      storageKey: "novo-uuid.pdf",
+      storagePath: "C:\\uploads\\novo-uuid.pdf",
+    };
+    vi.mocked(fileStorage.saveFiles).mockResolvedValue([saved]);
+
+    await expect(
+      updateRequesterRequest(PROTOCOL, payload(SAVED_DEADLINE), [file], actor, "127.0.0.1"),
+    ).resolves.toEqual({ protocol: PROTOCOL, updated: true });
+
+    expect(repository.saveAttachments).toHaveBeenCalledWith(
+      "9001",
+      [saved],
+      actor.email,
+      expect.anything(),
+    );
+    expect(auditLogger.recordAudit).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        newValue: expect.stringContaining('"attachments":["novo.pdf"]'),
+      }),
+    );
+    expect(fileStorage.removeFiles).not.toHaveBeenCalled();
+  });
+
+  it("remove arquivos recém-gravados se a transação de edição falhar", async () => {
+    const file = {
+      fieldname: "attachments",
+      originalname: "novo.pdf",
+      encoding: "7bit",
+      mimetype: "application/pdf",
+      size: 12,
+      buffer: Buffer.from("pdf"),
+    } as Express.Multer.File;
+    const saved = {
+      fileName: "novo.pdf",
+      mimeType: "application/pdf",
+      sizeBytes: 12,
+      storageKey: "novo-uuid.pdf",
+      storagePath: "C:\\uploads\\novo-uuid.pdf",
+    };
+    vi.mocked(fileStorage.saveFiles).mockResolvedValue([saved]);
+    vi.mocked(repository.updateRequestBlocks).mockRejectedValue(new Error("db failure"));
+
+    await expect(
+      updateRequesterRequest(PROTOCOL, payload(SAVED_DEADLINE), [file], actor, "127.0.0.1"),
+    ).rejects.toThrow("db failure");
+
+    expect(fileStorage.removeFiles).toHaveBeenCalledWith([saved]);
   });
 });
