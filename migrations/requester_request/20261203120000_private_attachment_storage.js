@@ -1,6 +1,5 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { resolveAttachmentDir, resolveUploadDir } from "../../src/shared/storage/storagePaths.ts";
 
 /**
  * Move os anexos de solicitação/Pendência do diretório público de uploads para
@@ -21,6 +20,17 @@ import { resolveAttachmentDir, resolveUploadDir } from "../../src/shared/storage
  */
 
 const ROLLBACK_MANIFEST = ".private-attachment-storage-rollback.json";
+
+// A migration roda a partir do artefato de release, que não inclui `src/`.
+// Estes helpers são o snapshot de `src/shared/storage/storagePaths.ts` que esta
+// migration usa; mantenha-os locais em vez de importar a aplicação.
+function resolveUploadDir(env = process.env) {
+  return env.UPLOAD_DIR ?? "uploads";
+}
+
+function resolveAttachmentDir(env = process.env) {
+  return env.ATTACHMENT_DIR ?? path.join(resolveUploadDir(env), "private");
+}
 
 function storageRoots() {
   const uploadRoot = path.resolve(resolveUploadDir());
