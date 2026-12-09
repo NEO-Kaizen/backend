@@ -241,3 +241,16 @@ it("uses nearest-rank p90 and sums repeated visits to a stage", () => {
   expect(triage?.timeStats.completedCount).toBe(10);
   expect(triage?.timeStats.p90Ms).toBe(10 * 60_000);
 });
+
+it("caps an open-ended creation period at the calculation time", () => {
+  const report = calculateSlaReport(
+    { from: "2026-11-02" },
+    new Date("2026-11-02T20:00:00.000Z"),
+    [request("FUTURE", "2026-11-03T09:00:00.000Z", 1, "Solicitação enviada")],
+    [],
+    statuses,
+    stages,
+  );
+
+  expect(report.population).toEqual({ requestCount: 0, unreconstructableCount: 0 });
+});

@@ -3,6 +3,7 @@ import { authMiddleware } from "../../shared/middleware/auth.ts";
 import { requirePermission } from "../../shared/middleware/requirePermission.ts";
 import {
   exportQueueCsvController,
+  exportSlaReportCsvController,
   getDashboardController,
   getSlaReportController,
 } from "./reports.controller.ts";
@@ -28,6 +29,14 @@ reportsRoutes.get(
   authMiddleware,
   requirePermission("reports:read"),
   getSlaReportController,
+);
+
+reportsRoutes.get(
+  "/sla.csv",
+  preventDashboardCaching,
+  authMiddleware,
+  requirePermission("reports:read"),
+  exportSlaReportCsvController,
 );
 
 // Exportação da Fila: `queue:export` com a Custódia da Fila (Responsável da

@@ -59,7 +59,10 @@ function applyRequestScope(
 ): void {
   query.where((scope) => {
     if (filters.from || filters.to) {
-      scope.where((population) => whereUtcDayRange(population, "r.created_at", filters));
+      scope.where((population) => {
+        whereUtcDayRange(population, "r.created_at", filters);
+        if (!filters.to) population.andWhere("r.created_at", "<=", calculatedAt);
+      });
       scope.orWhere((current) => {
         current
           .where("current_status.is_terminal", false)

@@ -7726,6 +7726,89 @@
         }
       }
     },
+    "/reports/sla.csv": {
+      "get": {
+        "tags": ["Relatórios"],
+        "summary": "Exportar relatório de SLA em CSV",
+        "description": "Exporta as mesmas etapas, status e filtros de `GET /reports/sla`, sem a lista `oldest`. Exige `reports:read`. Formato UTF-8 com BOM, separador `;`, CRLF e neutralização de fórmulas de planilha. Arquivo `relatorio-sla-AAAA-MM-DD.csv` com a data UTC de `calculatedAt`. Colunas: Tipo; Etapa / Status; Modo; Concluídas; Tempo médio (h); Tempo p90 (h); Em andamento agora; Idade média atual (h); Mais antiga (h). Durações em horas com uma casa decimal.",
+        "operationId": "exportSlaReportCsv",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "format": "date" },
+            "description": "Início inclusivo em UTC; não pode estar no futuro."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "format": "date" },
+            "description": "Fim inclusivo em UTC."
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1 }
+          },
+          {
+            "name": "priorityId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                { "type": "integer", "minimum": 1 },
+                { "type": "string", "enum": ["unassigned"] }
+              ]
+            },
+            "description": "`unassigned` filtra solicitações sem prioridade."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Arquivo CSV do relatório de SLA.",
+            "headers": {
+              "Content-Disposition": {
+                "schema": { "type": "string" },
+                "description": "`attachment; filename=\"relatorio-sla-AAAA-MM-DD.csv\"`."
+              },
+              "Cache-Control": { "schema": { "type": "string", "enum": ["no-store"] } },
+              "X-Content-Type-Options": { "schema": { "type": "string", "enum": ["nosniff"] } }
+            },
+            "content": { "text/csv": { "schema": { "type": "string", "format": "binary" } } }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sessão sem a permissão `reports:read`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Query inválida.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha inesperada ao exportar o relatório.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
     "/audit-history": {
       "get": {
         "tags": ["Auditoria"],

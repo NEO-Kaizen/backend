@@ -10,6 +10,7 @@ import type { RequestPriority } from "../../shared/types/requests.ts";
 import type { StatusTone } from "../../shared/types/systemTheme.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { resolveResponsibleScope } from "../../shared/access/custody.ts";
+import { csvDocument, csvField } from "../../shared/utils/csv.ts";
 import type { PermissionActor } from "../../shared/access/permissionActor.ts";
 import * as repository from "./reports.repository.ts";
 import { getDashboardIndicators } from "./dashboardIndicators.service.ts";
@@ -139,13 +140,6 @@ function triageResultFromInternalNotes(raw: string | null): string {
   }
 }
 
-/** Neutraliza fórmulas de planilha e aplica escaping RFC 4180 com `;`. */
-function csvField(value: string | number | null | undefined): string {
-  const raw = value === null || value === undefined ? "" : String(value);
-  const protectedValue = /^\s*[=+\-@]/.test(raw) ? `'${raw}` : raw;
-  return `"${protectedValue.replaceAll('"', '""')}"`;
-}
-
 function rowToCsv(row: QueueExportRow): string {
   return [
     row.protocol,
@@ -180,8 +174,7 @@ export async function exportQueueCsv(
   const lines = [CSV_HEADERS.map(csvField).join(";"), ...rows.map(rowToCsv)];
 
   return {
-    // BOM garante que Excel reconheça os acentos como UTF-8.
-    content: `\uFEFF${lines.join("\r\n")}\r\n`,
+    content: csvDocument(lines),
     filename: `solicitacoes-${filenameDateFormatter.format(new Date())}.csv`,
   };
 }

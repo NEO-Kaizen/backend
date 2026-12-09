@@ -175,9 +175,14 @@ function reconstructRequest(
   }
 }
 
-function requestCreatedInPeriod(request: SlaReportRequestRow, filters: SlaReportQuery): boolean {
+function requestCreatedInPeriod(
+  request: SlaReportRequestRow,
+  filters: SlaReportQuery,
+  calculatedAt: Date,
+): boolean {
   const createdAt = toDate(request.createdAt).getTime();
   if (filters.from && createdAt < Date.parse(`${filters.from}T00:00:00.000Z`)) return false;
+  if (!filters.to && createdAt > calculatedAt.getTime()) return false;
   if (filters.to) {
     const toExclusive = Date.parse(`${filters.to}T00:00:00.000Z`) + DAY_MS;
     if (createdAt >= toExclusive) return false;
@@ -423,7 +428,7 @@ export function calculateSlaReport(
   let requestCount = 0;
   let unreconstructableCount = 0;
   for (const request of requests) {
-    const isPopulation = requestCreatedInPeriod(request, filters);
+    const isPopulation = requestCreatedInPeriod(request, filters, calculatedAt);
     if (isPopulation) requestCount += 1;
     const reconstructed = reconstructRequest(
       request,

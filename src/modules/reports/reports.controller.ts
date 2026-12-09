@@ -7,7 +7,16 @@ import { queueFilterQuerySchema } from "../queue/queue.schemas.ts";
 import { dashboardQuerySchema } from "./reports.schema.ts";
 import { exportQueueCsv, getDashboard } from "./reports.service.ts";
 import { slaReportQuerySchema } from "./slaReport.schema.ts";
-import { getSlaReport } from "./slaReport.service.ts";
+import { exportSlaReportCsv, getSlaReport } from "./slaReport.service.ts";
+
+function parseSlaReportQuery(query: Request["query"]) {
+  const parsed = slaReportQuerySchema.safeParse(query);
+  if (!parsed.success) {
+    const { message, fields } = buildZodFieldErrors(parsed.error, {}, "query");
+    throw new ValidationError(fields, message);
+  }
+  return parsed.data;
+}
 
 export async function getDashboardController(req: Request, res: Response): Promise<Response> {
   const parsed = dashboardQuerySchema.safeParse(req.query);
@@ -23,12 +32,20 @@ export async function getDashboardController(req: Request, res: Response): Promi
 }
 
 export async function getSlaReportController(req: Request, res: Response): Promise<Response> {
-  const parsed = slaReportQuerySchema.safeParse(req.query);
-  if (!parsed.success) {
-    const { message, fields } = buildZodFieldErrors(parsed.error, {}, "query");
-    throw new ValidationError(fields, message);
-  }
-  return res.status(200).json(await getSlaReport(parsed.data));
+  return res.status(200).json(await getSlaReport(parseSlaReportQuery(req.query)));
+}
+
+export async function exportSlaReportCsvController(req: Request, res: Response): Promise<Response> {
+  const file = await exportSlaReportCsv(parseSlaReportQuery(req.query));
+  return res
+    .status(200)
+    .set({
+      "Cache-Control": "no-store",
+      "Content-Disposition": `attachment; filename="${file.filename}"`,
+      "Content-Type": "text/csv; charset=utf-8",
+      "X-Content-Type-Options": "nosniff",
+    })
+    .send(file.content);
 }
 
 export async function exportQueueCsvController(req: Request, res: Response): Promise<Response> {

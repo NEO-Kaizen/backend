@@ -26,6 +26,7 @@ vi.mock("../../src/modules/reports/reports.service.ts", () => ({
 
 vi.mock("../../src/modules/reports/slaReport.service.ts", () => ({
   getSlaReport: vi.fn(),
+  exportSlaReportCsv: vi.fn(),
 }));
 
 vi.mock("../../src/shared/audit/accessDenied.ts", () => ({
@@ -218,6 +219,39 @@ describe("E2E — GET /reports/dashboard", () => {
         categoryId: 2,
         priorityId: "unassigned",
       });
+    });
+
+    it("exporta CSV com a permissão de relatório e os mesmos filtros", async () => {
+      vi.mocked(slaReportService.exportSlaReportCsv).mockResolvedValue({
+        content: '\uFEFF"Tipo"\r\n',
+        filename: "relatorio-sla-2026-12-09.csv",
+      });
+      const response = await new TestClient(server.baseUrl).get(
+        "/reports/sla.csv?from=2026-12-01&to=2026-12-01&priorityId=unassigned",
+        visualizerSession(),
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.get("content-disposition")).toBe(
+        'attachment; filename="relatorio-sla-2026-12-09.csv"',
+      );
+      expect(response.headers.get("content-type")).toContain("text/csv; charset=utf-8");
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(slaReportService.exportSlaReportCsv).toHaveBeenCalledWith({
+        from: "2026-12-01",
+        to: "2026-12-01",
+        priorityId: "unassigned",
+      });
+    });
+
+    it("aplica a permissão de relatório à exportação CSV", async () => {
+      const response = await new TestClient(server.baseUrl).get(
+        "/reports/sla.csv",
+        sessionWithoutReportsPermission(),
+      );
+      expectErrorEnvelope(response, { statusCode: 403 });
+      expect(slaReportService.exportSlaReportCsv).not.toHaveBeenCalled();
     });
   });
 });

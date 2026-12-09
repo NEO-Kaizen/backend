@@ -8,6 +8,41 @@ import {
 } from "../components/parameters.ts";
 import { error } from "../components/responses.ts";
 
+const slaReportParameters = [
+  {
+    name: "from",
+    in: "query",
+    required: false,
+    schema: { type: "string", format: "date" },
+    description: "Início inclusivo em UTC; não pode estar no futuro.",
+  },
+  {
+    name: "to",
+    in: "query",
+    required: false,
+    schema: { type: "string", format: "date" },
+    description: "Fim inclusivo em UTC.",
+  },
+  {
+    name: "categoryId",
+    in: "query",
+    required: false,
+    schema: { type: "integer", minimum: 1 },
+  },
+  {
+    name: "priorityId",
+    in: "query",
+    required: false,
+    schema: {
+      oneOf: [
+        { type: "integer", minimum: 1 },
+        { type: "string", enum: ["unassigned"] },
+      ],
+    },
+    description: "`unassigned` filtra solicitações sem prioridade.",
+  },
+] as const;
+
 export default {
   "/reports/dashboard": {
     get: {
@@ -185,40 +220,7 @@ export default {
         "Exige `reports:read`. O período filtra solicitações pela data de criação em UTC; os indicadores atuais ignoram o período, mas respeitam categoria e prioridade.",
       operationId: "getSlaReport",
       security: [{ cookieAuth: [] }],
-      parameters: [
-        {
-          name: "from",
-          in: "query",
-          required: false,
-          schema: { type: "string", format: "date" },
-          description: "Início inclusivo em UTC; não pode estar no futuro.",
-        },
-        {
-          name: "to",
-          in: "query",
-          required: false,
-          schema: { type: "string", format: "date" },
-          description: "Fim inclusivo em UTC.",
-        },
-        {
-          name: "categoryId",
-          in: "query",
-          required: false,
-          schema: { type: "integer", minimum: 1 },
-        },
-        {
-          name: "priorityId",
-          in: "query",
-          required: false,
-          schema: {
-            oneOf: [
-              { type: "integer", minimum: 1 },
-              { type: "string", enum: ["unassigned"] },
-            ],
-          },
-          description: "`unassigned` filtra solicitações sem prioridade.",
-        },
-      ],
+      parameters: slaReportParameters,
       responses: {
         "200": {
           description: "Dados do relatório de SLA e gargalos.",
@@ -237,6 +239,47 @@ export default {
         "403": error("Sessão sem a permissão `reports:read`."),
         "422": error("Query inválida.", "ValidationErrorResponse"),
         "500": error("Falha inesperada ao calcular o relatório."),
+      },
+    },
+  },
+  "/reports/sla.csv": {
+    get: {
+      tags: ["Relatórios"],
+      summary: "Exportar relatório de SLA em CSV",
+      description:
+        "Exporta as mesmas etapas, status e filtros de `GET /reports/sla`, sem a lista `oldest`. Exige `reports:read`. " +
+        "Formato UTF-8 com BOM, separador `;`, CRLF e neutralização de fórmulas de planilha. " +
+        "Arquivo `relatorio-sla-AAAA-MM-DD.csv` com a data UTC de `calculatedAt`. " +
+        "Colunas: Tipo; Etapa / Status; Modo; Concluídas; Tempo médio (h); Tempo p90 (h); " +
+        "Em andamento agora; Idade média atual (h); Mais antiga (h). Durações em horas com uma casa decimal.",
+      operationId: "exportSlaReportCsv",
+      security: [{ cookieAuth: [] }],
+      parameters: slaReportParameters,
+      responses: {
+        "200": {
+          description: "Arquivo CSV do relatório de SLA.",
+          headers: {
+            "Content-Disposition": {
+              schema: { type: "string" },
+              description: '`attachment; filename="relatorio-sla-AAAA-MM-DD.csv"`.',
+            },
+            "Cache-Control": {
+              schema: { type: "string", enum: ["no-store"] },
+            },
+            "X-Content-Type-Options": {
+              schema: { type: "string", enum: ["nosniff"] },
+            },
+          },
+          content: {
+            "text/csv": {
+              schema: { type: "string", format: "binary" },
+            },
+          },
+        },
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Sessão sem a permissão `reports:read`."),
+        "422": error("Query inválida.", "ValidationErrorResponse"),
+        "500": error("Falha inesperada ao exportar o relatório."),
       },
     },
   },
