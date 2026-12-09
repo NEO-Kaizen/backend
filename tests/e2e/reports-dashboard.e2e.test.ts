@@ -24,12 +24,17 @@ vi.mock("../../src/modules/reports/reports.service.ts", () => ({
   exportQueueCsv: vi.fn(),
 }));
 
+vi.mock("../../src/modules/reports/slaReport.service.ts", () => ({
+  getSlaReport: vi.fn(),
+}));
+
 vi.mock("../../src/shared/audit/accessDenied.ts", () => ({
   recordAccessDeniedAttempt: vi.fn(),
 }));
 
 const authRepository = await import("../../src/modules/auth/auth.repository.ts");
 const reportsService = await import("../../src/modules/reports/reports.service.ts");
+const slaReportService = await import("../../src/modules/reports/slaReport.service.ts");
 
 let server: TestServer;
 
@@ -146,6 +151,73 @@ describe("E2E — GET /reports/dashboard", () => {
     expect(reportsService.getDashboard).toHaveBeenCalledWith({
       from: "2026-02-01",
       to: "2026-02-28",
+    });
+  });
+
+  describe("E2E — GET /reports/sla", () => {
+    it("aplica Cache-Control também para erros de autenticação", async () => {
+      const response = await new TestClient(server.baseUrl).get("/reports/sla");
+      expectErrorEnvelope(response, { statusCode: 401 });
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+    });
+
+    it("exige reports:read", async () => {
+      const response = await new TestClient(server.baseUrl).get(
+        "/reports/sla",
+        sessionWithoutReportsPermission(),
+      );
+      expectErrorEnvelope(response, { statusCode: 403 });
+      expect(slaReportService.getSlaReport).not.toHaveBeenCalled();
+    });
+
+    it("retorna 422 para query inválida", async () => {
+      const response = await new TestClient(server.baseUrl).get(
+        "/reports/sla?from=2026-12-02&to=2026-12-01",
+        visualizerSession(),
+      );
+
+      expectErrorEnvelope(response, { statusCode: 422 });
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      expect(slaReportService.getSlaReport).not.toHaveBeenCalled();
+    });
+
+    it("rejeita parâmetros fora do contrato estrito", async () => {
+      const response = await new TestClient(server.baseUrl).get(
+        "/reports/sla?unknown=value",
+        visualizerSession(),
+      );
+      expectErrorEnvelope(response, { statusCode: 422 });
+      expect(slaReportService.getSlaReport).not.toHaveBeenCalled();
+    });
+
+    it("rejeita data inicial futura", async () => {
+      const tomorrow = new Date();
+      tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+      const response = await new TestClient(server.baseUrl).get(
+        `/reports/sla?from=${tomorrow.toISOString().slice(0, 10)}`,
+        visualizerSession(),
+      );
+
+      expectErrorEnvelope(response, { statusCode: 422 });
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      expect(slaReportService.getSlaReport).not.toHaveBeenCalled();
+    });
+
+    it("encaminha filtros validados e não armazena a resposta em cache", async () => {
+      vi.mocked(slaReportService.getSlaReport).mockResolvedValue({} as never);
+      const response = await new TestClient(server.baseUrl).get(
+        "/reports/sla?from=2026-12-01&to=2026-12-01&categoryId=2&priorityId=unassigned",
+        visualizerSession(),
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      expect(slaReportService.getSlaReport).toHaveBeenCalledWith({
+        from: "2026-12-01",
+        to: "2026-12-01",
+        categoryId: 2,
+        priorityId: "unassigned",
+      });
     });
   });
 });

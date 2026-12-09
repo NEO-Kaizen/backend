@@ -37,12 +37,11 @@ it("classifies the 17 SLA statuses and leaves later statuses without a stage", a
 });
 
 it("rejects consume statuses without a stage", async () => {
-  const [{ order_number: lastOrder }] = await testDb("statuses")
-    .max({ order_number: "order_number" })
-    .select();
+  const [lastStatus] = await testDb("statuses").max({ order_number: "order_number" });
+  if (lastStatus?.order_number === undefined) throw new Error("Status de referência ausente.");
   const [customStatus] = await testDb("statuses")
     .insert({
-      order_number: Number(lastOrder) + 1,
+      order_number: Number(lastStatus.order_number) + 1,
       name: "Custom RF15 test status",
     })
     .returning("status_id");

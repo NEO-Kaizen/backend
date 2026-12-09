@@ -3026,6 +3026,115 @@
           }
         }
       },
+      "SlaReportMode": {
+        "type": "string",
+        "enum": ["pause", "wait", "close_cycle", "close_cycle_wait"]
+      },
+      "SlaReportTimeStats": {
+        "type": "object",
+        "required": ["completedCount", "averageMs", "p90Ms"],
+        "properties": {
+          "completedCount": { "type": "integer", "minimum": 0 },
+          "averageMs": { "type": "integer", "minimum": 0, "nullable": true },
+          "p90Ms": { "type": "integer", "minimum": 0, "nullable": true }
+        }
+      },
+      "SlaReportOldestItem": {
+        "type": "object",
+        "required": ["protocol", "statusId", "statusName", "enteredAt", "ageMs"],
+        "properties": {
+          "protocol": { "type": "string" },
+          "statusId": { "type": "integer" },
+          "statusName": { "type": "string" },
+          "enteredAt": { "type": "string", "format": "date-time" },
+          "ageMs": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "SlaReportCurrent": {
+        "type": "object",
+        "required": ["count", "averageAgeMs", "oldest"],
+        "properties": {
+          "count": { "type": "integer", "minimum": 0 },
+          "averageAgeMs": { "type": "integer", "minimum": 0, "nullable": true },
+          "oldest": {
+            "type": "array",
+            "maxItems": 5,
+            "items": { "$ref": "#/components/schemas/SlaReportOldestItem" }
+          }
+        }
+      },
+      "SlaReportStage": {
+        "type": "object",
+        "required": ["stageId", "stageKey", "nextStageId", "timeStats", "current", "sla"],
+        "properties": {
+          "stageId": { "type": "integer", "enum": [1, 2, 3, 4, 5] },
+          "stageKey": {
+            "type": "string",
+            "enum": ["assignment", "triage", "mapping", "development", "homologation"]
+          },
+          "nextStageId": { "type": "integer", "enum": [2, 3], "nullable": true },
+          "timeStats": { "$ref": "#/components/schemas/SlaReportTimeStats" },
+          "current": { "$ref": "#/components/schemas/SlaReportCurrent" },
+          "sla": { "type": "object", "nullable": true }
+        }
+      },
+      "SlaReportStatus": {
+        "type": "object",
+        "required": ["statusId", "statusName", "slaMode", "timeStats", "current"],
+        "properties": {
+          "statusId": { "type": "integer" },
+          "statusName": { "type": "string" },
+          "slaMode": { "$ref": "#/components/schemas/SlaReportMode" },
+          "timeStats": { "$ref": "#/components/schemas/SlaReportTimeStats" },
+          "current": { "$ref": "#/components/schemas/SlaReportCurrent" }
+        }
+      },
+      "SlaReportResponse": {
+        "type": "object",
+        "required": [
+          "calculatedAt",
+          "timeBasis",
+          "filters",
+          "population",
+          "stages",
+          "nonStageStatuses",
+          "sla"
+        ],
+        "properties": {
+          "calculatedAt": { "type": "string", "format": "date-time" },
+          "timeBasis": { "type": "string", "enum": ["calendar", "business"] },
+          "filters": {
+            "type": "object",
+            "required": ["from", "to", "categoryId", "priorityId"],
+            "properties": {
+              "from": { "type": "string", "format": "date", "nullable": true },
+              "to": { "type": "string", "format": "date", "nullable": true },
+              "categoryId": { "type": "integer", "nullable": true },
+              "priorityId": {
+                "oneOf": [
+                  { "type": "integer" },
+                  { "type": "string", "enum": ["unassigned"] },
+                  { "type": "null" }
+                ]
+              }
+            }
+          },
+          "population": {
+            "type": "object",
+            "required": ["requestCount", "unreconstructableCount"],
+            "properties": {
+              "requestCount": { "type": "integer", "minimum": 0 },
+              "unreconstructableCount": { "type": "integer", "minimum": 0 }
+            }
+          },
+          "stages": { "type": "array", "items": { "$ref": "#/components/schemas/SlaReportStage" } },
+          "nonStageStatuses": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SlaReportStatus" }
+          },
+          "sla": { "type": "object", "nullable": true }
+        }
+      },
       "PortalConfig": {
         "type": "object",
         "required": [
@@ -7530,6 +7639,86 @@
           },
           "403": {
             "description": "Sem `queue:export` ou Custódia da linha.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/reports/sla": {
+      "get": {
+        "tags": ["Relatórios"],
+        "summary": "Relatório de SLA e gargalos",
+        "description": "Relatório de tempo corrido por etapa, esperas e pontos de acúmulo (Fase A, sem cálculo de conformidade SLA). Exige `reports:read`. O período filtra solicitações pela data de criação em UTC; os indicadores atuais ignoram o período, mas respeitam categoria e prioridade.",
+        "operationId": "getSlaReport",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "format": "date" },
+            "description": "Início inclusivo em UTC; não pode estar no futuro."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "format": "date" },
+            "description": "Fim inclusivo em UTC."
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1 }
+          },
+          {
+            "name": "priorityId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                { "type": "integer", "minimum": 1 },
+                { "type": "string", "enum": ["unassigned"] }
+              ]
+            },
+            "description": "`unassigned` filtra solicitações sem prioridade."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dados do relatório de SLA e gargalos.",
+            "headers": {
+              "Cache-Control": { "schema": { "type": "string", "example": "private, no-store" } }
+            },
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/SlaReportResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sessão sem a permissão `reports:read`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Query inválida.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha inesperada ao calcular o relatório.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

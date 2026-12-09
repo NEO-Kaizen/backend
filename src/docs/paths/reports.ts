@@ -176,4 +176,68 @@ export default {
       },
     },
   },
+  "/reports/sla": {
+    get: {
+      tags: ["Relatórios"],
+      summary: "Relatório de SLA e gargalos",
+      description:
+        "Relatório de tempo corrido por etapa, esperas e pontos de acúmulo (Fase A, sem cálculo de conformidade SLA). " +
+        "Exige `reports:read`. O período filtra solicitações pela data de criação em UTC; os indicadores atuais ignoram o período, mas respeitam categoria e prioridade.",
+      operationId: "getSlaReport",
+      security: [{ cookieAuth: [] }],
+      parameters: [
+        {
+          name: "from",
+          in: "query",
+          required: false,
+          schema: { type: "string", format: "date" },
+          description: "Início inclusivo em UTC; não pode estar no futuro.",
+        },
+        {
+          name: "to",
+          in: "query",
+          required: false,
+          schema: { type: "string", format: "date" },
+          description: "Fim inclusivo em UTC.",
+        },
+        {
+          name: "categoryId",
+          in: "query",
+          required: false,
+          schema: { type: "integer", minimum: 1 },
+        },
+        {
+          name: "priorityId",
+          in: "query",
+          required: false,
+          schema: {
+            oneOf: [
+              { type: "integer", minimum: 1 },
+              { type: "string", enum: ["unassigned"] },
+            ],
+          },
+          description: "`unassigned` filtra solicitações sem prioridade.",
+        },
+      ],
+      responses: {
+        "200": {
+          description: "Dados do relatório de SLA e gargalos.",
+          headers: {
+            "Cache-Control": {
+              schema: { type: "string", example: "private, no-store" },
+            },
+          },
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/SlaReportResponse" },
+            },
+          },
+        },
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Sessão sem a permissão `reports:read`."),
+        "422": error("Query inválida.", "ValidationErrorResponse"),
+        "500": error("Falha inesperada ao calcular o relatório."),
+      },
+    },
+  },
 };

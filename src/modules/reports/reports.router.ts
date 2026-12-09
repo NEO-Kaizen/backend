@@ -1,7 +1,11 @@
 import express, { type RequestHandler } from "express";
 import { authMiddleware } from "../../shared/middleware/auth.ts";
 import { requirePermission } from "../../shared/middleware/requirePermission.ts";
-import { exportQueueCsvController, getDashboardController } from "./reports.controller.ts";
+import {
+  exportQueueCsvController,
+  getDashboardController,
+  getSlaReportController,
+} from "./reports.controller.ts";
 
 const reportsRoutes = express.Router();
 const preventDashboardCaching: RequestHandler = (_req, res, next) => {
@@ -16,6 +20,14 @@ reportsRoutes.get(
   authMiddleware,
   requirePermission("reports:read"),
   getDashboardController,
+);
+
+reportsRoutes.get(
+  "/sla",
+  preventDashboardCaching,
+  authMiddleware,
+  requirePermission("reports:read"),
+  getSlaReportController,
 );
 
 // Exportação da Fila: `queue:export` com a Custódia da Fila (Responsável da
