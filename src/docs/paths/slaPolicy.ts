@@ -75,6 +75,8 @@ export default {
       summary: "Criar versão da Política de SLA",
       description:
         "Cria uma versão em `draft` com payload atômico. Exige `sla_policy:manage`. A versão é imutável; correções geram outra versão. " +
+        "Calendário, feriados e gatilhos são blocos da versão: a grade de calendário é livre, feriados são datas concretas sem recorrência automática e limiares de 70/90/100% seguem a política v2.2. " +
+        "Na criação, os blocos que divergem da versão vigente geram auditoria com valores anterior e novo. " +
         `Códigos estáveis: ${SLA_VERSION_WRITE_ERROR_CODES.map((code) => `\`${code}\``).join(", ")}.`,
       operationId: "createSlaPolicyVersion",
       security: [{ cookieAuth: [] }],

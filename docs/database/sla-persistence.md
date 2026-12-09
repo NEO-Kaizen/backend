@@ -59,7 +59,9 @@ solicitação e versão será introduzido quando o motor existir.
   (`pg_advisory_xact_lock`) para serializar a numeração e a troca da versão
   vigente. `sla_policy.create` registra o payload completo como `new_value`;
   `sla_policy.activate` registra o snapshot completo da versão anterior e o da
-  vigente, ambos com `note` igual à justificativa da versão. A criação de um
+  vigente, ambos com `note` igual à justificativa da versão. Na criação, os
+  blocos de calendário, feriados e gatilhos que divergem da versão vigente
+  geram eventos próprios com `previous_value` e `new_value`. A criação de um
   rascunho não altera a vigente e não invalida cache; a ativação invalida
   `sla:active-policy` depois do commit.
 
@@ -149,7 +151,8 @@ unique (calendar_version_id, weekday, start_time)
 
 - O intervalo de almoço é a ausência de intervalo entre 12h e 13h: não há coluna
   de pausa, porque o consumo é a soma dos intervalos, não um bloco corrido.
-- Grade de fábrica: segunda a sexta (`1` a `5`), `09:00–12:00` e `13:00–18:00`.
+- Grade de fábrica: segunda a sexta (`1` a `5`), `09:00–12:00` e `13:00–18:00`,
+  totalizando oito horas úteis por dia.
 
 ## `sla_holidays`
 
@@ -182,16 +185,30 @@ unique (policy_version_id, stage_key, threshold_percent)
 ```
 
 - Defaults de fábrica: 70, 90 e 100 para cada etapa.
-- A tabela guarda a configuração do gatilho, não o disparo (ADR 0016).
+- A tabela guarda a configuração do gatilho, não o disparo (ADR 0016). 70% é
+  indicador visual; 90% e 100% originam Notificação interna quando o motor
+  existir. Não há recorrência automática nem escalonamento.
 
 ## Auditoria
 
 O CHECK `chk_audit_history_entity_type` foi ampliado com `sla_policy`,
-`sla_calendar`, `sla_holiday` e `sla_alert_rule`, e registrar as ações no
+`sla_calendar`, `sla_holiday` e `sla_alert_rule`, e registra as ações no
 catálogo tipado de auditoria (`sla_policy.create`, `sla_policy.activate`,
 `sla_calendar.update`, `sla_holiday.create`, `sla_holiday.remove`,
 `sla_alert_rule.update`). Cada registro guarda `previous_value` e `new_value` em
 JSON canônico, autor e momento da transação.
+
+Na criação de uma versão, a implementação compara os blocos com a versão vigente
+e grava os eventos que mudaram, usando o identificador da versão criada como
+`entity_id`:
+
+- `sla_calendar.update`: `timezone` e intervalos, com o valor vigente e o novo.
+- `sla_holiday.create`/`remove`: um evento por feriado incluído ou removido; a
+  troca de descrição no mesmo feriado gera `remove` + `create`.
+- `sla_alert_rule.update`: a lista ordenada de limiares por etapa.
+
+Blocos iguais à versão vigente não geram evento, e todas as entradas são
+gravadas na mesma transação de `sla_policy.create`.
 
 ## Fora do modelo nesta entrega
 

@@ -18,6 +18,7 @@ import type {
   SlaTargetDTO,
 } from "../DTOs/sla/SlaPolicy.dto.ts";
 import type { CreateSlaPolicyVersionInput } from "./sla.schema.ts";
+import { slaHolidayKey } from "./sla.holiday.ts";
 
 const MIN_DEVELOPMENT_HOURS = 4;
 const MAX_DEVELOPMENT_HOURS = 160;
@@ -211,9 +212,7 @@ function validateCalendar(input: CreateSlaPolicyVersionInput): SlaCalendarDTO {
     reject("Intervalo de expediente duplicado.", "sla_calendar_interval_duplicate");
   }
 
-  const holidayKeys = new Set(
-    holidays.map((holiday) => `${holiday.date}:${holiday.scope}:${holiday.scopeValue ?? ""}`),
-  );
+  const holidayKeys = new Set(holidays.map((holiday) => slaHolidayKey(holiday)));
   if (holidayKeys.size !== holidays.length) {
     reject("Feriado duplicado na mesma data e escopo.", "sla_holiday_duplicate");
   }

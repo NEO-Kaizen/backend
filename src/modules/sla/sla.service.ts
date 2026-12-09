@@ -15,6 +15,7 @@ import type {
   SlaPolicyVersionDTO,
   SlaPolicyVersionSummaryDTO,
 } from "../DTOs/sla/SlaPolicy.dto.ts";
+import { auditSlaVersionBlocks } from "./sla.audit.ts";
 import { getCachedActivePolicy, invalidateActivePolicyCache } from "./sla.cache.ts";
 import {
   toSlaPolicyActiveResponse,
@@ -103,6 +104,7 @@ export async function createVersion(
 
       // A matriz é validada contra as prioridades reais do catálogo, não contra ids fixos.
       const write = toSlaPolicyVersionWrite(input, await repository.listPriorityIds(trx));
+      const previousSnapshot = await repository.loadActiveVersionSnapshot(trx);
       const versionRow = await repository.insertVersion(trx, {
         versionNumber: await repository.getNextVersionNumber(trx),
         justification: write.justification,
@@ -128,6 +130,12 @@ export async function createVersion(
         newValue: canonicalJson(response),
         note: write.justification,
         changeOrigin: "user",
+      });
+      await auditSlaVersionBlocks(trx, {
+        previous: previousSnapshot ? toSlaPolicyVersion(previousSnapshot) : null,
+        next: response,
+        actorId,
+        justification: write.justification,
       });
 
       return response;
@@ -196,10 +204,7 @@ export async function activateVersion(
         );
       }
 
-      const previous = await repository.findActiveVersion(trx);
-      const previousSnapshot = previous
-        ? await repository.loadVersionSnapshot(trx, previous.policy_version_id)
-        : undefined;
+      const previousSnapshot = await repository.loadActiveVersionSnapshot(trx);
       const clock = await repository.getActivationClock(trx);
       await repository.activateVersionRow(trx, policyVersionId, actorId, clock);
 

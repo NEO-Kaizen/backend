@@ -239,7 +239,7 @@ Período em que a solicitação aguarda priorização, carteira ou backlog. Ence
 _Evitar_: pausa, suspensão, fila de espera.
 
 **Gatilho de consumo**:
-Limiar de _Consumo_ configurado na _Versão da política_ que origina uma _Notificação_ interna ao responsável. Não é o _Alerta de duplicidade_ nem escalonamento automático.
+Limiar de _Consumo_ configurado na _Versão da política_. Em 70% é indicador visual de atenção; em 90% origina uma _Notificação_ interna ao responsável pelo ciclo; em 100% notifica o responsável e os Administradores e marca o vencimento. Não é o _Alerta de duplicidade_ nem escalonamento automático.
 _Evitar_: alerta de SLA, aviso de prazo, semáforo.
 
 **Prazo desejado**:

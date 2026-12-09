@@ -3,10 +3,10 @@
 Índice e plano de implementação da RF10. O planejamento foi entregue na
 [#278](https://github.com/NEO-Kaizen/backend/issues/278). A fundação (schema,
 RBAC, auditoria, migration de dados de fábrica e `GET /sla-policy`) foi entregue na
-[#293](https://github.com/NEO-Kaizen/backend/issues/293), e a gestão de versões
-([#294](https://github.com/NEO-Kaizen/backend/issues/294)) neste PR. A gestão
-dedicada de calendário e gatilhos
-([#295](https://github.com/NEO-Kaizen/backend/issues/295)) segue pendente.
+[#293](https://github.com/NEO-Kaizen/backend/issues/293), a gestão de versões na
+[#294](https://github.com/NEO-Kaizen/backend/issues/294) e a configuração de
+calendário, feriados e gatilhos na
+[#295](https://github.com/NEO-Kaizen/backend/issues/295).
 
 ## Requisito
 
@@ -92,12 +92,13 @@ demais pendências continuam em validação.
 1. **Fundação** (#293, concluído): migrations de schema, extensão do CHECK de
    `entity_type` de `audit_history`, catálogo de auditoria, chaves RBAC no
    catálogo, seeds de perfis e versão de fábrica.
-2. **Leitura e escrita da política** (#293/#294, concluído): módulo
+2. **Leitura e escrita da política** (#293/#294/#295, concluído): módulo
    `src/modules/sla/` nos padrões
    `<módulo>.{router,controller,service,repository,schema,validation}.ts`, DTOs
    em `src/modules/DTOs/sla/`, lock advisory para serializar escrita, `recordAudit`
-   no mesmo commit e invalidação de cache após o commit.
-3. **Contrato** (#293/#294, concluído para as cinco rotas atuais): migração para
+   no mesmo commit e invalidação de cache após o commit. Calendário, feriados e
+   gatilhos são blocos da versão, auditados por bloco contra a versão vigente.
+3. **Contrato** (#293/#294/#295, concluído para as cinco rotas): migração para
    `src/docs/paths/` e `src/docs/schemas/`, geração de `docs/openapi.json` com
    `npm run docs:openapi` e checagem com `npm run docs:openapi:check` no mesmo PR.
 4. **Integração com o motor** (outra história): vincular solicitação à versão,

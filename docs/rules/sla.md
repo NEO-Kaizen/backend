@@ -1,14 +1,14 @@
 # Política de SLA
 
 Esta regra descreve **o que a política de SLA decide**, no escopo da RF10. O
-formato do fio da leitura vigente está em `src/docs/paths/slaPolicy.ts` e no
-contrato materializado em `docs/openapi.json`; as demais rotas seguem no
-[contrato proposto](../contracts/rf10-sla-policy.md) até as fatias #294/#295.
+formato do fio das cinco rotas está em `src/docs/paths/slaPolicy.ts` e no
+contrato materializado em `docs/openapi.json`; a visão geral permanece no
+[contrato](../contracts/rf10-sla-policy.md). A regra de negócio vive aqui.
 
-**Status (06/12/2026):** a fundação da #293 entrega o schema, a migration de
+**Status (07/12/2026):** a fundação da #293 entrega o schema, a migration de
 dados de fábrica e `GET /sla-policy`; a #294 entrega criação, listagem, detalhe e
-ativação de versões. A configuração de calendário, feriados e gatilhos (#295)
-ainda está pendente.
+ativação de versões; a #295 entrega a configuração de calendário, feriados e
+gatilhos, com auditoria por bloco.
 
 A RF10 configura e gestiona a política. O **motor** de SLA — abertura e
 encerramento de ciclos, relógio, pausa, espera, decisão, cálculo de horas úteis e
@@ -57,7 +57,10 @@ fábrica da RN-SLA-04, com justificativa e auditoria. Não é uma edição in-pl
 
 **RN-SLA-09**: toda escrita de versão, ativação, calendário, feriado ou gatilho
 registra na _Auditoria_ autor, momento, justificativa e valores anterior e novo,
-na mesma transação da alteração.
+na mesma transação da alteração. Na criação de uma versão, os blocos de
+calendário, feriados e gatilhos que divergem da versão vigente geram eventos
+próprios (`sla_calendar.update`, `sla_holiday.create`/`remove` e
+`sla_alert_rule.update`), além de `sla_policy.create`.
 
 ## Etapas e metas
 
@@ -105,31 +108,40 @@ justificativa.
 
 ## Calendário e feriados
 
-**RN-SLA-16**: o _Calendário oficial_ usa o fuso `America/Sao_Paulo`, de segunda
-a sexta, das 09h às 12h e das 13h às 18h. O intervalo das 12h às 13h não conta.
-Fora do expediente, fins de semana e feriados não consomem. Na #294 o `POST`
-persiste a grade informada no payload (desde que íntegra e sem intervalos
-duplicados); a gestão dedicada e a validação da grade de fábrica pertencem à #295.
+**RN-SLA-16**: o _Calendário oficial_ de fábrica usa o fuso
+`America/Sao_Paulo`, de segunda a sexta, das 09h às 12h e das 13h às 18h,
+totalizando oito horas úteis por dia. O intervalo das 12h às 13h não conta.
+Fora do expediente, fins de semana e feriados não consomem. A versão persiste a
+grade informada no payload com `timezone`, `intervals` e `holidays`; a grade é
+livre (dia da semana 1–7 e horários `HH:mm`), desde que íntegra, com
+`startTime < endTime` e sem intervalos duplicados. Os valores de fábrica são
+default, não uma restrição de configuração.
 
 **RN-SLA-17**: feriados nacionais, estaduais e municipais são cadastrados
 manualmente como datas concretas, com escopo e descrição. Não há recorrência
 automática: um feriado anual precisa ser cadastrado para cada data. Ponto
 facultativo conta como dia útil, salvo se cadastrado como feriado.
 
-**RN-SLA-18**: calendário e feriados pertencem à versão da política. Somente
-`sla_policy:manage` os consulta e altera. Toda alteração registra autor, momento,
-valores anteriores e novo e vigência; a vigência futura segue RN-SLA-07.
+**RN-SLA-18**: calendário e feriados pertencem à versão da política. A leitura
+acompanha a versão para quem tem `sla_policy:read`; a alteração exige
+`sla_policy:manage`. Toda alteração registra autor, momento, valores anteriores e
+novo e vigência; a vigência futura segue RN-SLA-07.
 
 ## Gatilhos de consumo
 
 **RN-SLA-19**: os limiares padrão são 70%, 90% e 100% do _Consumo_, configuráveis
-por etapa na versão da política, com valores inteiros de 1 a 100. Cada etapa
-registra seus limiares; o padrão de fábrica é o da RN-SLA-04.
+por etapa na versão da política, com valores inteiros de 1 a 100. Cada etapa pode
+registrar vários limiares, mas não pode repetir o mesmo valor na mesma etapa; o
+padrão de fábrica é o da RN-SLA-04.
 
-**RN-SLA-20**: um _Gatilho de consumo_ origina uma _Notificação_ interna ao
-responsável pelo ciclo, nunca ao solicitante. Sem responsável, a Notificação vai
-aos Administradores. Há no máximo um disparo por limiar por _Ciclo de SLA_. Não
-há escalonamento automático; escalonamento manual fica fora desta entrega.
+**RN-SLA-20**: o efeito do _Gatilho de consumo_ segue a política v2.2 §7.1:
+70% é indicador visual de atenção, sem _Notificação_; 90% gera uma _Notificação_
+interna ao responsável pelo ciclo; 100% gera _Notificação_ interna ao responsável
+pelo ciclo e aos Administradores, marcando o vencimento. Sem responsável, a
+Notificação de 90%/100% vai aos Administradores. O solicitante nunca a recebe.
+Há no máximo um disparo por limiar por _Ciclo de SLA_. Não há escalonamento
+automático; escalonamento manual fica fora desta entrega. Nesta fatia os gatilhos
+apenas são configurados e auditados; a emissão é do motor.
 
 **RN-SLA-21**: em _Pausa de SLA_, os limiares são avaliados na retomada. Em
 _espera_ ou decisão não há 70/90/100. Um recálculo retroativo que cruze um
@@ -157,7 +169,8 @@ de fatias futuras e não entram nesta entrega.
 
 **RN-SLA-25**: a _Auditoria_ da política é append-only e imutável. Além do
 conteúdo de cada versão, registra ativação, vigência, data de corte e valores
-anteriores e novos de toda alteração.
+anteriores e novos de toda alteração. Os eventos de bloco usam o identificador da
+versão criada e distinguem calendário, feriado e gatilho pelo tipo e pela ação.
 
 ## Fora de escopo
 
@@ -167,4 +180,3 @@ anteriores e novos de toda alteração.
   mensageria externa.
 - Cálculo e exibição da _Previsão de conclusão_ em produção.
 - Etapas customizadas e modos de SLA por Status (semântica de `slaMode`).
-- Nesta entrega, a configuração de calendário, feriados e gatilhos (#295).
