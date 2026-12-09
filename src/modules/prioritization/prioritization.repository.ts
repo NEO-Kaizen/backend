@@ -6,6 +6,7 @@ import type {
   CriterionRow,
   EvaluationRow,
   PriorityRangeRow,
+  PrioritySuggestionSignals,
 } from "../../shared/types/prioritization.ts";
 
 /** Coluna DECIMAL do pg retorna string — normaliza para number uma vez (M1). */
@@ -28,6 +29,48 @@ export async function findRequestEvaluationContext(
     .where("r.protocol", protocol)
     .select(source.raw('r.reopen_ref AS "reopenRef"'))
     .first({ requestId: "r.request_id", assigneeUserId: "dp.user_id" });
+}
+
+/**
+ * Sinais estruturados da Solicitação usados pela Sugestão de prioridade (B1),
+ * mais o `assigneeUserId` necessário à decisão de Custódia no serviço.
+ */
+export async function findRequestSuggestionContext(
+  protocol: string,
+): Promise<{ signals: PrioritySuggestionSignals; assigneeUserId: number | null } | undefined> {
+  const row = (await db("requests as r")
+    .leftJoin("details_professional as dp", "dp.professional_id", "r.professional_id")
+    .where("r.protocol", protocol)
+    .first({
+      assigneeUserId: "dp.user_id",
+      operationalImpact: "r.operational_impact",
+      perceivedCriticality: "r.perceived_criticality",
+      hasManualControls: "r.has_manual_controls",
+      desiredDeadline: "r.desired_deadline",
+      executionFrequency: "r.execution_frequency",
+      approximateVolume: "r.approximate_volume",
+      peopleInvolved: "r.people_involved",
+      estimatedMonthlyEffort: "r.estimated_monthly_effort",
+      averageDuration: "r.average_duration",
+      dependsOnOtherAreas: "r.depends_on_other_areas",
+      requestType: "r.request_type",
+    })) as
+    | (PrioritySuggestionSignals & {
+        assigneeUserId: number | null;
+        estimatedMonthlyEffort: string | number | null;
+      })
+    | undefined;
+
+  if (!row) return undefined;
+
+  return {
+    assigneeUserId: row.assigneeUserId,
+    signals: {
+      ...row,
+      estimatedMonthlyEffort:
+        row.estimatedMonthlyEffort === null ? null : Number(row.estimatedMonthlyEffort),
+    },
+  };
 }
 
 export async function listActiveCriteria(): Promise<CriterionRow[]> {

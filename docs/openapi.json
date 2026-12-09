@@ -3637,6 +3637,105 @@
           "calculatedBy": { "type": "integer" }
         }
       },
+      "SuggestPrioritizationRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "triageDraft": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "preliminaryComplexity": {
+                "type": "string",
+                "maxLength": 4000,
+                "description": "Complexidade preliminar do rascunho da Triagem. Aceita no contrato, mas neutra no B1 (#322); passa a influenciar a Nota no B2 (#323)."
+              }
+            }
+          }
+        }
+      },
+      "SuggestPrioritizationResponse": {
+        "type": "object",
+        "required": ["protocol", "suggestion"],
+        "additionalProperties": false,
+        "properties": {
+          "protocol": { "type": "string" },
+          "suggestion": { "$ref": "#/components/schemas/PrioritySuggestion" }
+        }
+      },
+      "PrioritySuggestion": {
+        "type": "object",
+        "required": [
+          "notes",
+          "score",
+          "maxScore",
+          "classification",
+          "justification",
+          "rulesVersion",
+          "criteria"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "notes": {
+            "type": "object",
+            "additionalProperties": { "type": "integer", "minimum": 1, "maximum": 5 },
+            "description": "Nota 1..5 por `criterion_id`; pré-preenche a Calculadora de Priorização."
+          },
+          "score": { "type": "number", "multipleOf": 0.1, "minimum": 10, "maximum": 50 },
+          "maxScore": { "type": "number", "enum": [50] },
+          "classification": { "type": "string", "enum": ["Baixa", "Média", "Alta", "Crítica"] },
+          "justification": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "Justificativa fixa gerada da tabela de regras, somente leitura."
+          },
+          "rulesVersion": { "type": "string", "example": "rules-v1" },
+          "criteria": {
+            "type": "array",
+            "minItems": 10,
+            "maxItems": 10,
+            "items": { "$ref": "#/components/schemas/PrioritizationSuggestedCriterion" }
+          }
+        }
+      },
+      "PrioritizationSuggestedCriterion": {
+        "type": "object",
+        "required": ["id", "name", "weight", "note", "isDefault", "sources"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "maxLength": 50 },
+          "name": { "type": "string" },
+          "weight": { "type": "number", "minimum": 1, "maximum": 10 },
+          "note": { "type": "integer", "minimum": 1, "maximum": 5 },
+          "isDefault": {
+            "type": "boolean",
+            "description": "`true` quando nenhum Sinal do Critério teve evidência."
+          },
+          "sources": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": { "$ref": "#/components/schemas/PrioritizationSuggestionSource" }
+          }
+        }
+      },
+      "PrioritizationSuggestionSource": {
+        "type": "object",
+        "required": ["field", "weight", "score", "isDefault"],
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "Nome do Sinal de priorização; nunca o texto bruto."
+          },
+          "weight": { "type": "number", "enum": [10, 5] },
+          "score": { "type": "integer", "minimum": 1, "maximum": 5 },
+          "isDefault": {
+            "type": "boolean",
+            "description": "`true` quando o Sinal não teve evidência e a Nota 3 padrão foi usada."
+          }
+        }
+      },
       "Profile": {
         "type": "object",
         "required": [
@@ -7334,6 +7433,78 @@
           },
           "409": {
             "description": "Ciclo ou custódia alterado durante a avaliação.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/prioritization/{protocol}/suggestion": {
+      "post": {
+        "tags": ["Priorização"],
+        "summary": "Sugerir prioridade",
+        "description": "Calcula a Sugestão de prioridade (RF30) por regras determinísticas e reutiliza a Calculadora de Priorização: exige exatamente 10 Critérios ativos, calcula o score pela média ponderada dos pesos vigentes e classifica pelas faixas cadastradas. No B1 (#322) apenas os Sinais estruturados são avaliados; os Sinais de texto ficam neutros (Nota 3, `isDefault: true`) até o B2 (#323). É somente leitura: não grava avaliação, não altera `requests.priority_id` e não cria evento de Auditoria. Exige `prioritization:write` + Custódia do Responsável da triagem.",
+        "operationId": "suggestPrioritization",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SuggestPrioritizationRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sugestão de prioridade calculada.",
+            "headers": {
+              "Cache-Control": {
+                "description": "A resposta não deve ser armazenada em cache.",
+                "schema": { "type": "string", "example": "no-store" }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SuggestPrioritizationResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Payload inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `prioritization:write` ou Custódia da linha.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Protocolo inexistente.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "500": {
+            "description": "Configuração de Critérios ou faixas inválida.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

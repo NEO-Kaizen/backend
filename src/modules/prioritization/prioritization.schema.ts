@@ -28,3 +28,25 @@ export const evaluateScoreSchema = z.object({
   }),
   justification: optionalString(500),
 });
+
+/**
+ * Corpo opcional de `POST /prioritization/:protocol/suggestion`.
+ *
+ * `triageDraft.preliminaryComplexity` já pertence ao contrato, mas só passa a
+ * influenciar a Nota no B2 (#323); no B1 os Sinais de texto seguem neutros.
+ */
+export const suggestPrioritySchema = z
+  .object({
+    triageDraft: z
+      .object({
+        preliminaryComplexity: z
+          .string()
+          .trim()
+          .max(4_000, "Máximo de 4.000 caracteres.")
+          .optional(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict()
+  .default({});

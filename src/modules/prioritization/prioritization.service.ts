@@ -6,6 +6,7 @@ import db from "../../database/conection.ts";
 import { hasPermissionCustody } from "../../shared/access/custody.ts";
 import type { PermissionActor } from "../../shared/access/permissionActor.ts";
 import { canonicalJson } from "../../shared/utils/json.ts";
+import { toSaoPauloDateOnly } from "../../shared/utils/date.ts";
 import type { Classification, CriterionRow } from "../../shared/types/prioritization.ts";
 import type {
   EvaluatePrioritizationRequest,
@@ -15,7 +16,9 @@ import type {
   CriterionResponse,
   EvaluatePrioritizationResponse,
   ListCriteriaResponse,
+  SuggestPrioritizationResponse,
 } from "../DTOs/prioritization/PrioritizationResponse.dto.ts";
+import { buildPrioritySuggestion, hasSuggestionRule } from "./prioritization.rules.ts";
 import * as repository from "./prioritization.repository.ts";
 
 export async function listActiveCriteria(): Promise<ListCriteriaResponse> {
@@ -129,6 +132,77 @@ export async function evaluateScore(
     classification: evaluation.classification,
     calculatedAt: evaluation.calculated_at.toISOString(),
     calculatedBy: evaluation.calculated_by,
+  };
+}
+
+const MAX_PRIORITIZATION_SCORE = 50;
+
+/**
+ * Sugestão de prioridade (RF30 / issue #322) — somente leitura.
+ *
+ * Reutiliza a Calculadora: exatamente 10 Critérios ativos, score por média
+ * ponderada e classificação pelas faixas vigentes. Não grava avaliação, não
+ * altera `requests.priority_id` e não cria evento de Auditoria.
+ */
+export async function suggestPriority(
+  protocol: string,
+  actor: PermissionActor,
+  ipAddress?: string,
+): Promise<SuggestPrioritizationResponse> {
+  const observed = await repository.findRequestSuggestionContext(protocol);
+  if (!observed) {
+    throw new AppError("Solicitação não encontrada", 404);
+  }
+
+  const canSuggest = hasPermissionCustody(
+    actor.permissions,
+    "prioritization:write",
+    { userId: actor.id, email: actor.email },
+    [observed.assigneeUserId],
+  );
+
+  if (!canSuggest) {
+    await recordAccessDeniedAttempt({
+      entityType: "request",
+      entityId: protocol,
+      userId: actor.id,
+      note: "Sugestão de prioridade negada: sem Custódia da solicitação.",
+      ipAddress,
+      deniedPermissionKeys: ["prioritization:write"],
+    });
+    throw new AppError("Acesso negado a esta solicitação", 403);
+  }
+
+  const criteria = await repository.listActiveCriteria();
+  assertActiveCriteriaCount(criteria);
+
+  const missingRule = criteria.find((criterion) => !hasSuggestionRule(criterion.criterion_id));
+  if (missingRule) {
+    throw new AppError(
+      `Sugestão indisponível: regra ausente para o critério ${missingRule.criterion_id}.`,
+      500,
+    );
+  }
+
+  const today = toSaoPauloDateOnly(new Date());
+  if (!today) {
+    throw new AppError("Sugestão indisponível: data corrente inválida.", 500);
+  }
+
+  // `observed.signals` já é o contrato compartilhado de Sinais (item 1 do
+  // code review): não há cópia campo a campo entre repository e regras.
+  const suggestion = buildPrioritySuggestion(observed.signals, criteria, today);
+  const score = calculateScore(suggestion.notes, criteria);
+  const classification = await classify(score);
+
+  return {
+    protocol,
+    suggestion: {
+      ...suggestion,
+      score,
+      maxScore: MAX_PRIORITIZATION_SCORE,
+      classification,
+    },
   };
 }
 

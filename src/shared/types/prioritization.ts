@@ -24,6 +24,25 @@ export interface PriorityRangeRow {
   max_score: number;
 }
 
+/**
+ * Sinais de priorização lidos da Solicitação para calcular a Sugestão de
+ * prioridade (RF30 / issue #322). São os mesmos campos lidos do banco no
+ * repository e consumidos pelas regras puras de `prioritization.rules.ts`.
+ */
+export interface PrioritySuggestionSignals {
+  operationalImpact: string | null;
+  perceivedCriticality: string | null;
+  hasManualControls: boolean | null;
+  desiredDeadline: Date | string | null;
+  executionFrequency: string | null;
+  approximateVolume: string | null;
+  peopleInvolved: number | null;
+  estimatedMonthlyEffort: number | null;
+  averageDuration: string | null;
+  dependsOnOtherAreas: boolean | null;
+  requestType: string | null;
+}
+
 /** Linha de `prioritization_evaluations` — estado atual da priorização. */
 export interface EvaluationRow {
   protocol: string;
