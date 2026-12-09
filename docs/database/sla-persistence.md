@@ -9,6 +9,18 @@ Convenções: tabelas e colunas em `snake_case`, DTOs em `camelCase`, tempos em
 usuário como texto. Toda escrita é transacional e auditable na mesma transação,
 como em `system_settings`.
 
+## Metadados de etapa para o relatório RF15 (Fase A)
+
+A migration `20261209150000_add_sla_stage_metadata.js` cria o catálogo fixo
+`sla_stages` com IDs 1–5 (`assignment`, `triage`, `mapping`, `development` e
+`homologation`) e adiciona `stage_id`, `next_stage_id` e `sla_mode` em
+`statuses`. As FKs usam IDs; `stage_key` é apenas o rótulo legível.
+
+Os 17 status normativos são classificados conforme `politicas-sla.md` §3.3.
+Status criados posteriormente mantêm `stage_id` e `next_stage_id` nulos e
+`sla_mode='none'`. Esta classificação suporta métricas de tempo corrido; não
+implementa política, metas, ciclos ou cálculo de conformidade de SLA.
+
 ## Visão geral
 
 Uma política global, versionada. A versão contém metas, habilitação de etapa,
@@ -157,14 +169,14 @@ catálogo tipado de auditoria (`sla_policy.create`, `sla_policy.activate`,
 `sla_alert_rule.update`). Cada registro guarda `previous_value` e `new_value` em
 JSON canônico, autor e momento da transação.
 
-## Fora do modelo nesta proposta
+## Fora do modelo da proposta de política
 
 - `sla_cycles`, `sla_clocks`, `sla_pauses`, `sla_waits`, `sla_alerts_sent` e
   `status_transitions`: pertencem ao motor.
 - Coluna de versão em `requests`: o vínculo solicitação ↔ versão será definido
   com o motor; o planejamento registra apenas a regra de grandfathering.
-- `slaMode`, `nextStageId`, `isTerminal` e `isCore` em Status: semântica do
-  motor e do catálogo de Status, não da política.
+- O vínculo de etapa/status da RF15 existe separadamente para o relatório de
+  Fase A. `isTerminal` e `isCore` continuam pertencendo ao catálogo de Status.
 - Múltiplas políticas ou coluna `is_default`: decisão rejeitada no ADR 0014.
 
 ## Migrations planejadas (não aplicadas)
