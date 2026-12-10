@@ -264,6 +264,24 @@ it("recusa analista sem Custódia da solicitação com 403", async () => {
   );
 });
 
+it("recusa autenticado sem permissão prioritization:write com 403", async () => {
+  const f = await fixture();
+  // Gestor tem sessão mas não possui a chave `prioritization:write`.
+  const gestor = await insertUser({
+    profileName: "gestor",
+    email: "gestor@example.invalid",
+  });
+  const gestorClient = await login(gestor.email);
+
+  const response = await gestorClient.post(suggestionPath(f.protocol), {});
+
+  expect(response.status).toBe(403);
+  expectErrorEnvelope(response, { statusCode: 403 });
+  expect(await testDb("prioritization_evaluations").where({ protocol: f.protocol })).toHaveLength(
+    0,
+  );
+});
+
 it("responde 404 para protocolo inexistente", async () => {
   const f = await fixture();
 

@@ -2,6 +2,7 @@ import type { CriterionRow, PrioritySuggestionSignals } from "../../shared/types
 import type {
   PrioritizationSuggestedCriterion,
   PrioritizationSuggestionSource,
+  SuggestionNote,
 } from "../DTOs/prioritization/PrioritizationResponse.dto.ts";
 
 /**
@@ -17,8 +18,8 @@ import type {
 
 export const RULES_VERSION = "rules-v1";
 
-const DEFAULT_SCORE = 3;
-const DEFAULT_CONVERSION: { score: number; isDefault: boolean } = {
+const DEFAULT_SCORE: SuggestionNote = 3;
+const DEFAULT_CONVERSION: SignalConversion = {
   score: DEFAULT_SCORE,
   isDefault: true,
 };
@@ -32,16 +33,19 @@ interface DateParts {
   day: number;
 }
 
+/** Resultado de conversão de um Sinal: nota 1–5 e se veio de default. */
+export interface SignalConversion {
+  score: number;
+  isDefault: boolean;
+}
+
 interface SignalRule {
   field: string;
   weight: number;
   evaluate: (
     signals: PrioritySuggestionSignals,
     today: string,
-  ) => {
-    score: number;
-    isDefault: boolean;
-  };
+  ) => SignalConversion;
 }
 
 function normalizeText(value: unknown): string {
@@ -58,7 +62,7 @@ function convertBoolean(
   value: unknown,
   whenTrue: number,
   whenFalse: number,
-): { score: number; isDefault: boolean } {
+): SignalConversion {
   if (value === true) return { score: whenTrue, isDefault: false };
   if (value === false) return { score: whenFalse, isDefault: false };
   return DEFAULT_CONVERSION;
@@ -68,15 +72,27 @@ function convertBoolean(
 function lookupScore(
   value: unknown,
   map: Record<string, number>,
-): {
-  score: number;
-  isDefault: boolean;
-} {
+): SignalConversion {
   const score = map[normalizeText(value)];
   return score === undefined ? DEFAULT_CONVERSION : { score, isDefault: false };
 }
 
-export function convertImpact(value: unknown): { score: number; isDefault: boolean } {
+/**
+ * Converte por faixas (cascata `if (value <= n)`). Usado por volume, pessoas,
+ * esforço, duração e prazo — evita repetir a mesma forma cinco vezes.
+ */
+function rangeConversion(
+  value: number | null,
+  bands: Array<{ max: number; score: number }>,
+): SignalConversion {
+  if (value === null) return DEFAULT_CONVERSION;
+  for (const { max, score } of bands) {
+    if (value <= max) return { score, isDefault: false };
+  }
+  return { score: bands[bands.length - 1]!.score, isDefault: false };
+}
+
+export function convertImpact(value: unknown): SignalConversion {
   return lookupScore(value, {
     baixo: 1,
     baixa: 1,
@@ -89,10 +105,7 @@ export function convertImpact(value: unknown): { score: number; isDefault: boole
   });
 }
 
-export function convertManualControls(value: unknown): {
-  score: number;
-  isDefault: boolean;
-} {
+export function convertManualControls(value: unknown): SignalConversion {
   return convertBoolean(value, 2, 5);
 }
 
@@ -157,21 +170,23 @@ function utcDayNumber(parts: DateParts): number {
 export function convertDeadline(
   value: unknown,
   today: string | Date,
-): { score: number; isDefault: boolean } {
+): SignalConversion {
   const deadline = parseDateParts(value);
   const current = parseDateParts(today);
   if (!deadline || !current) return DEFAULT_CONVERSION;
 
   const days = utcDayNumber(deadline) - utcDayNumber(current);
 
-  if (days <= 7) return { score: 5, isDefault: false };
-  if (days <= 30) return { score: 4, isDefault: false };
-  if (days <= 90) return { score: 3, isDefault: false };
-  if (days <= 180) return { score: 2, isDefault: false };
-  return { score: 1, isDefault: false };
+  return rangeConversion(days, [
+    { max: 7, score: 5 },
+    { max: 30, score: 4 },
+    { max: 90, score: 3 },
+    { max: 180, score: 2 },
+    { max: Infinity, score: 1 },
+  ]);
 }
 
-export function convertFrequency(value: unknown): { score: number; isDefault: boolean } {
+export function convertFrequency(value: unknown): SignalConversion {
   return lookupScore(value, {
     diaria: 5,
     diario: 5,
@@ -186,44 +201,46 @@ export function convertFrequency(value: unknown): { score: number; isDefault: bo
 }
 
 /** Volume aproximado: ≤10 = 1; ≤100 = 2; ≤500 = 3; ≤1.000 = 4; >1.000 = 5. */
-export function convertVolume(value: unknown): { score: number; isDefault: boolean } {
+export function convertVolume(value: unknown): SignalConversion {
   const volume = parseFirstNumber(value);
-  if (volume === null) return DEFAULT_CONVERSION;
-
-  if (volume <= 10) return { score: 1, isDefault: false };
-  if (volume <= 100) return { score: 2, isDefault: false };
-  if (volume <= 500) return { score: 3, isDefault: false };
-  if (volume <= 1_000) return { score: 4, isDefault: false };
-  return { score: 5, isDefault: false };
+  return rangeConversion(volume, [
+    { max: 10, score: 1 },
+    { max: 100, score: 2 },
+    { max: 500, score: 3 },
+    { max: 1_000, score: 4 },
+    { max: Infinity, score: 5 },
+  ]);
 }
 
 /** Pessoas envolvidas: 1 = 1; 2–5 = 2; 6–10 = 3; 11–20 = 4; >20 = 5. */
-export function convertPeople(value: unknown): { score: number; isDefault: boolean } {
+export function convertPeople(value: unknown): SignalConversion {
   if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
     return DEFAULT_CONVERSION;
   }
-
-  if (value === 1) return { score: 1, isDefault: false };
-  if (value <= 5) return { score: 2, isDefault: false };
-  if (value <= 10) return { score: 3, isDefault: false };
-  if (value <= 20) return { score: 4, isDefault: false };
-  return { score: 5, isDefault: false };
+  return rangeConversion(value, [
+    { max: 1, score: 1 },
+    { max: 5, score: 2 },
+    { max: 10, score: 3 },
+    { max: 20, score: 4 },
+    { max: Infinity, score: 5 },
+  ]);
 }
 
 /** Esforço mensal: <10h = 1; 10–40h = 2; 41–80h = 3; 81–160h = 4; >160h = 5. */
-export function convertEffort(value: unknown): { score: number; isDefault: boolean } {
+export function convertEffort(value: unknown): SignalConversion {
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
     return DEFAULT_CONVERSION;
   }
-
-  if (value < 10) return { score: 1, isDefault: false };
-  if (value <= 40) return { score: 2, isDefault: false };
-  if (value <= 80) return { score: 3, isDefault: false };
-  if (value <= 160) return { score: 4, isDefault: false };
-  return { score: 5, isDefault: false };
+  return rangeConversion(value, [
+    { max: 9.99, score: 1 },
+    { max: 40, score: 2 },
+    { max: 80, score: 3 },
+    { max: 160, score: 4 },
+    { max: Infinity, score: 5 },
+  ]);
 }
 
-/** Converte duração livre ("15 minutos", "2h", "1 dia") para minutos. */
+/** Converte duração livre ("15 minutos", "2h", "1 dia", "1h30min") para minutos. */
 function parseDurationMinutes(value: unknown): number | null {
   if (typeof value === "number") {
     return Number.isFinite(value) && value >= 0 ? value : null;
@@ -231,37 +248,51 @@ function parseDurationMinutes(value: unknown): number | null {
   if (typeof value !== "string") return null;
 
   const text = value.trim().toLowerCase();
-  const amount = parseFirstNumber(text);
-  if (amount === null) return null;
+  let totalMinutes = 0;
+  let matched = false;
 
-  if (/\bdias?\b/.test(text)) return amount * 1_440;
-  if (/hora|h\b/.test(text)) return amount * 60;
-  if (/min/.test(text)) return amount;
-  return null;
+  // Aceita múltiplos pares número+unidade: "1h30min" → 60 + 30 = 90
+  const unitRegex = /(\d+(?:[.,]\d+)?)\s*(dias?|horas?|h\b|minutos?|min\b)/g;
+  for (const match of text.matchAll(unitRegex)) {
+    matched = true;
+    const amount = Number(match[1].replace(",", "."));
+    const unit = match[2];
+    if (/^dias?$/.test(unit)) totalMinutes += amount * 1_440;
+    else if (/^horas?|^h\b$/.test(unit)) totalMinutes += amount * 60;
+    else if (/^minutos?|^min\b$/.test(unit)) totalMinutes += amount;
+  }
+
+  if (!matched) {
+    const amount = parseFirstNumber(text);
+    if (amount === null) return null;
+    if (/\bdias?\b/.test(text)) return amount * 1_440;
+    if (/hora|h\b/.test(text)) return amount * 60;
+    if (/min/.test(text)) return amount;
+    return null;
+  }
+
+  return totalMinutes;
 }
 
 /** Duração média: ≤15min = 1; ≤60 = 2; ≤240 = 3; ≤480 = 4; >480 = 5. */
-export function convertDuration(value: unknown): { score: number; isDefault: boolean } {
+export function convertDuration(value: unknown): SignalConversion {
   const minutes = parseDurationMinutes(value);
-  if (minutes === null) return DEFAULT_CONVERSION;
-
-  if (minutes <= 15) return { score: 1, isDefault: false };
-  if (minutes <= 60) return { score: 2, isDefault: false };
-  if (minutes <= 240) return { score: 3, isDefault: false };
-  if (minutes <= 480) return { score: 4, isDefault: false };
-  return { score: 5, isDefault: false };
+  return rangeConversion(minutes, [
+    { max: 15, score: 1 },
+    { max: 60, score: 2 },
+    { max: 240, score: 3 },
+    { max: 480, score: 4 },
+    { max: Infinity, score: 5 },
+  ]);
 }
 
 /** Depender de outras áreas amplia o impacto; não depender reduz. */
-export function convertDependsOnOtherAreas(value: unknown): {
-  score: number;
-  isDefault: boolean;
-} {
+export function convertDependsOnOtherAreas(value: unknown): SignalConversion {
   return convertBoolean(value, 5, 1);
 }
 
 /** Tipo de solicitação: Melhoria=4; Automação=3; Manutenção=2; desconhecido=3. */
-export function convertRequestType(value: unknown): { score: number; isDefault: boolean } {
+export function convertRequestType(value: unknown): SignalConversion {
   return lookupScore(value, {
     melhoria: 4,
     automacao: 3,
@@ -393,12 +424,12 @@ export function hasSuggestionRule(criterionId: string): boolean {
   return Object.hasOwn(CRITERIA_RULES, criterionId);
 }
 
-function clampNote(note: number): number {
-  return Math.min(MAX_NOTE, Math.max(MIN_NOTE, note));
+function clampNote(note: number): SuggestionNote {
+  return Math.min(MAX_NOTE, Math.max(MIN_NOTE, note)) as SuggestionNote;
 }
 
 function combineSources(sources: PrioritizationSuggestionSource[]): {
-  note: number;
+  note: SuggestionNote;
   isDefault: boolean;
 } {
   const available = sources.filter((source) => !source.isDefault);

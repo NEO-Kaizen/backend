@@ -21,11 +21,28 @@ export interface EvaluatePrioritizationResponse {
   calculatedBy: number;
 }
 
+/** Nome dos Sinais de priorização usados no cálculo da Sugestão (vocabulário fechado da v1). */
+export type SignalField =
+  | "operationalImpact"
+  | "perceivedCriticality"
+  | "hasManualControls"
+  | "desiredDeadline"
+  | "executionFrequency"
+  | "approximateVolume"
+  | "peopleInvolved"
+  | "estimatedMonthlyEffort"
+  | "averageDuration"
+  | "dependsOnOtherAreas"
+  | "requestType";
+
+/** Nota de critério sugerida: inteiro de 1 a 5. */
+export type SuggestionNote = 1 | 2 | 3 | 4 | 5;
+
 /** Sinal usado no cálculo de uma Nota de critério sugerida. */
 export interface PrioritizationSuggestionSource {
-  field: string;
+  field: SignalField;
   weight: number;
-  score: number;
+  score: SuggestionNote;
   isDefault: boolean;
 }
 
@@ -34,7 +51,7 @@ export interface PrioritizationSuggestedCriterion {
   id: string;
   name: string;
   weight: number;
-  note: number;
+  note: SuggestionNote;
   isDefault: boolean;
   sources: PrioritizationSuggestionSource[];
 }

@@ -32,6 +32,34 @@ export async function listActiveCriteria(): Promise<ListCriteriaResponse> {
 }
 
 /**
+ * Exige Custódia de uma chave para o protocolo dado. Em caso negativo,
+ * registra a tentativa de acesso negado e lança 403 — usado por
+ * `evaluateScore` e `suggestPriority` para não duplicar o bloco.
+ */
+async function assertPermissionCustody(
+  permissions: readonly import("../../shared/catalog/permissionCatalog.ts").EffectivePermission[],
+  key: import("../../shared/catalog/permissionCatalog.ts").PermissionKey,
+  actor: { userId: number; email: string },
+  responsibleIds: readonly (number | null | undefined)[],
+  protocol: string,
+  ipAddress: string | undefined,
+  deniedNote: string,
+): Promise<void> {
+  const can = hasPermissionCustody(permissions, key, actor, responsibleIds);
+  if (!can) {
+    await recordAccessDeniedAttempt({
+      entityType: "request",
+      entityId: protocol,
+      userId: actor.userId,
+      note: deniedNote,
+      ipAddress,
+      deniedPermissionKeys: [key],
+    });
+    throw new AppError("Acesso negado a esta solicitação", 403);
+  }
+}
+
+/**
  * Avalia a priorização de uma solicitação (RN-007 / issue-51) e persiste na
  * mesma transação: estado atual (`prioritization_evaluations`) + trilha
  * imutável (`audit_history`, evento `prioritization.evaluate`, com snapshot
@@ -47,25 +75,16 @@ export async function evaluateScore(
   if (!observed) {
     throw new AppError("Solicitação não encontrada", 404);
   }
-  const canEvaluate = (assigneeUserId: number | null) =>
-    hasPermissionCustody(
-      actor.permissions,
-      "prioritization:write",
-      { userId: actor.id, email: actor.email },
-      [assigneeUserId],
-    );
 
-  if (!canEvaluate(observed.assigneeUserId)) {
-    await recordAccessDeniedAttempt({
-      entityType: "request",
-      entityId: protocol,
-      userId: actor.id,
-      note: "Priorização negada: sem Custódia da solicitação.",
-      ipAddress,
-      deniedPermissionKeys: ["prioritization:write"],
-    });
-    throw new AppError("Acesso negado a esta solicitação", 403);
-  }
+  await assertPermissionCustody(
+    actor.permissions,
+    "prioritization:write",
+    actor,
+    [observed.assigneeUserId],
+    protocol,
+    ipAddress,
+    "Priorização negada: sem Custódia da solicitação.",
+  );
 
   const criteria = await repository.listActiveCriteria();
   assertActiveCriteriaCount(criteria);
@@ -154,28 +173,18 @@ export async function suggestPriority(
     throw new AppError("Solicitação não encontrada", 404);
   }
 
-  const canSuggest = hasPermissionCustody(
+  await assertPermissionCustody(
     actor.permissions,
     "prioritization:write",
     { userId: actor.id, email: actor.email },
     [observed.assigneeUserId],
+    protocol,
+    ipAddress,
+    "Sugestão de prioridade negada: sem Custódia da solicitação.",
   );
-
-  if (!canSuggest) {
-    await recordAccessDeniedAttempt({
-      entityType: "request",
-      entityId: protocol,
-      userId: actor.id,
-      note: "Sugestão de prioridade negada: sem Custódia da solicitação.",
-      ipAddress,
-      deniedPermissionKeys: ["prioritization:write"],
-    });
-    throw new AppError("Acesso negado a esta solicitação", 403);
-  }
 
   const criteria = await repository.listActiveCriteria();
   assertActiveCriteriaCount(criteria);
-
   const missingRule = criteria.find((criterion) => !hasSuggestionRule(criterion.criterion_id));
   if (missingRule) {
     throw new AppError(

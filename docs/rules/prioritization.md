@@ -102,6 +102,12 @@ o texto bruto da Solicitação nem PII.
 | `dependsOnOtherAreas`                        | `true` (depende) = 5; `false` = 1; ausente = 3 (padrão).                                                          |
 | `requestType`                                | Melhoria = 4; Automação = 3; Manutenção = 2; desconhecido/ausente = 3 (padrão).                                   |
 
+**Decisões de v1 registradas nesta entrega:**
+
+- `dependsOnOtherAreas`: a spec #321 não define valores para este sinal; `true=5; false=1` é a decisão v1 (depender de outras áreas amplia o impacto; não depender reduz), registrada aqui para rastreabilidade.
+- `executionFrequency`: além dos valores da lista fechada da spec #321 (`Diária`, `Semanal`, `Por Demanda`, `Mensal`), o conversor aceita variações sem acento e formas adverbiais (`diario`, `diariamente`, `semanalmente`, `sob demanda`, `mensalmente`) porque os dados reais da base usam essas formas. Valores fora da lista seguem a regra de default (Nota 3, `isDefault: true`).
+- `averageDuration`: aceita durações compostas (`"1h30min"` → 90 min → Nota 3) somando todos os pares número+unidade encontrados no texto.
+
 O rascunho aceito no corpo (`triageDraft.preliminaryComplexity`) já pertence ao
 contrato, mas só influencia a Nota no B2. No B1, `complexidade_estimada`
 permanece 3 com `isDefault: true`.

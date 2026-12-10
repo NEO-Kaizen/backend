@@ -34,11 +34,14 @@ export async function findRequestEvaluationContext(
 /**
  * Sinais estruturados da Solicitação usados pela Sugestão de prioridade (B1),
  * mais o `assigneeUserId` necessário à decisão de Custódia no serviço.
+ *
+ * Monta os sinais campo a campo, coercionando tipos do banco, em vez de espalhar
+ * a linha Knex (que vazaria `assigneeUserId` dentro dos sinais e exigiria `as`).
  */
 export async function findRequestSuggestionContext(
   protocol: string,
 ): Promise<{ signals: PrioritySuggestionSignals; assigneeUserId: number | null } | undefined> {
-  const row = (await db("requests as r")
+  const row = await db("requests as r")
     .leftJoin("details_professional as dp", "dp.professional_id", "r.professional_id")
     .where("r.protocol", protocol)
     .first({
@@ -54,23 +57,29 @@ export async function findRequestSuggestionContext(
       averageDuration: "r.average_duration",
       dependsOnOtherAreas: "r.depends_on_other_areas",
       requestType: "r.request_type",
-    })) as
-    | (PrioritySuggestionSignals & {
-        assigneeUserId: number | null;
-        estimatedMonthlyEffort: string | number | null;
-      })
-    | undefined;
+    });
 
   if (!row) return undefined;
 
-  return {
-    assigneeUserId: row.assigneeUserId,
-    signals: {
-      ...row,
-      estimatedMonthlyEffort:
-        row.estimatedMonthlyEffort === null ? null : Number(row.estimatedMonthlyEffort),
-    },
+  const signals: PrioritySuggestionSignals = {
+    operationalImpact: typeof row.operationalImpact === "string" ? row.operationalImpact : null,
+    perceivedCriticality:
+      typeof row.perceivedCriticality === "string" ? row.perceivedCriticality : null,
+    hasManualControls: row.hasManualControls === null ? null : Boolean(row.hasManualControls),
+    desiredDeadline: row.desiredDeadline ?? null,
+    executionFrequency:
+      typeof row.executionFrequency === "string" ? row.executionFrequency : null,
+    approximateVolume: typeof row.approximateVolume === "string" ? row.approximateVolume : null,
+    peopleInvolved: row.peopleInvolved === null ? null : Number(row.peopleInvolved),
+    estimatedMonthlyEffort:
+      row.estimatedMonthlyEffort === null ? null : Number(row.estimatedMonthlyEffort),
+    averageDuration: row.averageDuration ?? null,
+    dependsOnOtherAreas:
+      row.dependsOnOtherAreas === null ? null : Boolean(row.dependsOnOtherAreas),
+    requestType: typeof row.requestType === "string" ? row.requestType : null,
   };
+
+  return { signals, assigneeUserId: row.assigneeUserId ?? null };
 }
 
 export async function listActiveCriteria(): Promise<CriterionRow[]> {

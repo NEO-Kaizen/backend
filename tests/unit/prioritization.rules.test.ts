@@ -154,6 +154,8 @@ describe("prioritization.rules — conversões dos Sinais estruturados", () => {
     ["8h", 4],
     ["481 minutos", 5],
     ["1 dia", 5],
+    ["1h30min", 3],
+    ["2h15min", 4],
   ])("duração %s vira Nota %i", (value, score) => {
     expect(convertDuration(value)).toEqual({ score, isDefault: false });
   });
