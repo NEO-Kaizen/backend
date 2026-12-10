@@ -1,0 +1,489 @@
+import type { CriterionRow, PrioritySuggestionSignals } from "../../shared/types/prioritization.ts";
+import type {
+  PrioritizationSuggestedCriterion,
+  PrioritizationSuggestionSource,
+  SignalField,
+  SuggestionNote,
+} from "../DTOs/prioritization/PrioritizationResponse.dto.ts";
+
+/**
+ * Regras determinísticas v1 da Sugestão de prioridade (RF30 / issue #322).
+ *
+ * Este módulo é puro: não conhece HTTP, banco nem relógio. A data corrente é
+ * injetada em `buildPrioritySuggestion` para que prazos sejam testáveis.
+ *
+ * B1 cobre apenas os Sinais estruturados. Os Sinais de texto permanecem
+ * neutros (Nota 3, `isDefault: true`) até o B2 (#323), que substitui as
+ * entradas neutras pelas listas fechadas de palavras.
+ */
+
+export const RULES_VERSION = "rules-v1";
+
+const DEFAULT_SCORE: SuggestionNote = 3;
+const DEFAULT_CONVERSION: SignalConversion = {
+  score: DEFAULT_SCORE,
+  isDefault: true,
+};
+const MIN_NOTE = 1;
+const MAX_NOTE = 5;
+const MS_PER_DAY = 86_400_000;
+
+interface DateParts {
+  year: number;
+  month: number;
+  day: number;
+}
+
+/** Resultado de conversão de um Sinal: nota 1–5 e se veio de default. */
+export interface SignalConversion {
+  score: number;
+  isDefault: boolean;
+}
+
+interface SignalRule {
+  field: SignalField;
+  weight: number;
+  evaluate: (signals: PrioritySuggestionSignals, today: string) => SignalConversion;
+}
+
+function normalizeText(value: unknown): string {
+  if (typeof value !== "string") return "";
+  return value
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "");
+}
+
+/** Converte para "sim/não" apenas valores booleano; qualquer outra coisa é ausente. */
+function convertBoolean(value: unknown, whenTrue: number, whenFalse: number): SignalConversion {
+  if (value === true) return { score: whenTrue, isDefault: false };
+  if (value === false) return { score: whenFalse, isDefault: false };
+  return DEFAULT_CONVERSION;
+}
+
+/** Lookup de lista fechada de palavras, normalizando acentos e caixa. */
+function lookupScore(value: unknown, map: Record<string, number>): SignalConversion {
+  const score = map[normalizeText(value)];
+  return score === undefined ? DEFAULT_CONVERSION : { score, isDefault: false };
+}
+
+/**
+ * Converte por faixas (cascata `if (value <= n)`). Usado por volume, pessoas,
+ * esforço, duração e prazo — evita repetir a mesma forma cinco vezes.
+ */
+function rangeConversion(
+  value: number | null,
+  bands: Array<{ max: number; score: number }>,
+): SignalConversion {
+  if (value === null) return DEFAULT_CONVERSION;
+  for (const { max, score } of bands) {
+    if (value <= max) return { score, isDefault: false };
+  }
+  return { score: bands[bands.length - 1]!.score, isDefault: false };
+}
+
+export function convertImpact(value: unknown): SignalConversion {
+  return lookupScore(value, {
+    baixo: 1,
+    baixa: 1,
+    medio: 2,
+    media: 2,
+    alto: 4,
+    alta: 4,
+    critico: 5,
+    critica: 5,
+  });
+}
+
+export function convertManualControls(value: unknown): SignalConversion {
+  return convertBoolean(value, 2, 5);
+}
+
+/** Converte o primeiro número do texto; aceita separador de milhar pt-BR. */
+function parseFirstNumber(value: unknown): number | null {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (typeof value !== "string") return null;
+
+  const match = value.match(/\d+(?:[.,]\d+)*/);
+  if (!match) return null;
+
+  const raw = match[0];
+  let normalized: string;
+
+  if (raw.includes(",")) {
+    normalized = raw.replace(/\./g, "").replace(",", ".");
+  } else if (/^\d{1,3}(?:\.\d{3})+$/.test(raw)) {
+    normalized = raw.replace(/\./g, "");
+  } else {
+    normalized = raw;
+  }
+
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** Extrai ano/mês/dia de um `Date` ou de uma string ISO/`yyyy-mm-dd`. */
+function parseDateParts(value: unknown): DateParts | null {
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return null;
+    return { year: value.getFullYear(), month: value.getMonth() + 1, day: value.getDate() };
+  }
+
+  if (typeof value !== "string") return null;
+
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim());
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const utc = new Date(Date.UTC(year, month - 1, day));
+
+  if (
+    utc.getUTCFullYear() !== year ||
+    utc.getUTCMonth() !== month - 1 ||
+    utc.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  return { year, month, day };
+}
+
+function utcDayNumber(parts: DateParts): number {
+  return Math.floor(Date.UTC(parts.year, parts.month - 1, parts.day) / MS_PER_DAY);
+}
+
+/** Prazo desejado: vencido ou ≤7 dias = 5; ≤30 = 4; ≤90 = 3; ≤180 = 2; >180 = 1. */
+export function convertDeadline(value: unknown, today: string | Date): SignalConversion {
+  const deadline = parseDateParts(value);
+  const current = parseDateParts(today);
+  if (!deadline || !current) return DEFAULT_CONVERSION;
+
+  const days = utcDayNumber(deadline) - utcDayNumber(current);
+
+  return rangeConversion(days, [
+    { max: 7, score: 5 },
+    { max: 30, score: 4 },
+    { max: 90, score: 3 },
+    { max: 180, score: 2 },
+    { max: Infinity, score: 1 },
+  ]);
+}
+
+export function convertFrequency(value: unknown): SignalConversion {
+  return lookupScore(value, {
+    diaria: 5,
+    diario: 5,
+    diariamente: 5,
+    semanal: 4,
+    semanalmente: 4,
+    "por demanda": 3,
+    "sob demanda": 3,
+    mensal: 2,
+    mensalmente: 2,
+  });
+}
+
+/** Volume aproximado: ≤10 = 1; ≤100 = 2; ≤500 = 3; ≤1.000 = 4; >1.000 = 5. */
+export function convertVolume(value: unknown): SignalConversion {
+  const volume = parseFirstNumber(value);
+  return rangeConversion(volume, [
+    { max: 10, score: 1 },
+    { max: 100, score: 2 },
+    { max: 500, score: 3 },
+    { max: 1_000, score: 4 },
+    { max: Infinity, score: 5 },
+  ]);
+}
+
+/** Pessoas envolvidas: 1 = 1; 2–5 = 2; 6–10 = 3; 11–20 = 4; >20 = 5. */
+export function convertPeople(value: unknown): SignalConversion {
+  if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
+    return DEFAULT_CONVERSION;
+  }
+  return rangeConversion(value, [
+    { max: 1, score: 1 },
+    { max: 5, score: 2 },
+    { max: 10, score: 3 },
+    { max: 20, score: 4 },
+    { max: Infinity, score: 5 },
+  ]);
+}
+
+/** Esforço mensal: <10h = 1; 10–40h = 2; 41–80h = 3; 81–160h = 4; >160h = 5. */
+export function convertEffort(value: unknown): SignalConversion {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    return DEFAULT_CONVERSION;
+  }
+  if (value < 10) return { score: 1, isDefault: false };
+  return rangeConversion(value, [
+    { max: 40, score: 2 },
+    { max: 80, score: 3 },
+    { max: 160, score: 4 },
+    { max: Infinity, score: 5 },
+  ]);
+}
+
+/** Converte duração livre ("15 minutos", "2h", "1 dia", "1h30min") para minutos. */
+function parseDurationMinutes(value: unknown): number | null {
+  if (typeof value === "number") {
+    return Number.isFinite(value) && value >= 0 ? value : null;
+  }
+  if (typeof value !== "string") return null;
+
+  const text = value.trim().toLowerCase();
+  let totalMinutes = 0;
+  let matched = false;
+
+  // Aceita múltiplos pares número+unidade: "1h30min" → 60 + 30 = 90
+  const unitRegex = /(\d+(?:[.,]\d+)?)\s*(dias?|horas?|h|minutos?|min)/g;
+  for (const match of text.matchAll(unitRegex)) {
+    matched = true;
+    const amount = Number(match[1]!.replace(",", "."));
+    const unit = match[2]!;
+    if (/^dias?$/.test(unit)) totalMinutes += amount * 1_440;
+    else if (/^horas?|^h\b$/.test(unit)) totalMinutes += amount * 60;
+    else if (/^minutos?|^min\b$/.test(unit)) totalMinutes += amount;
+  }
+
+  if (!matched) {
+    const amount = parseFirstNumber(text);
+    if (amount === null) return null;
+    if (/\bdias?\b/.test(text)) return amount * 1_440;
+    if (/hora|h\b/.test(text)) return amount * 60;
+    if (/min/.test(text)) return amount;
+    return null;
+  }
+
+  return totalMinutes;
+}
+
+/** Duração média: ≤15min = 1; ≤60 = 2; ≤240 = 3; ≤480 = 4; >480 = 5. */
+export function convertDuration(value: unknown): SignalConversion {
+  const minutes = parseDurationMinutes(value);
+  return rangeConversion(minutes, [
+    { max: 15, score: 1 },
+    { max: 60, score: 2 },
+    { max: 240, score: 3 },
+    { max: 480, score: 4 },
+    { max: Infinity, score: 5 },
+  ]);
+}
+
+/** Depender de outras áreas amplia o impacto; não depender reduz. */
+export function convertDependsOnOtherAreas(value: unknown): SignalConversion {
+  return convertBoolean(value, 5, 1);
+}
+
+/** Tipo de solicitação: Melhoria=4; Automação=3; Manutenção=2; desconhecido=3. */
+export function convertRequestType(value: unknown): SignalConversion {
+  return lookupScore(value, {
+    melhoria: 4,
+    automacao: 3,
+    manutencao: 2,
+  });
+}
+
+function neutralSignal(field: SignalField, weight: number): SignalRule {
+  return { field, weight, evaluate: () => DEFAULT_CONVERSION };
+}
+
+/**
+ * Tabela v1: cada Critério tem um Sinal principal (peso 10) e um secundário
+ * (peso 5). Os Sinais de texto ainda não são avaliados em B1 (#323).
+ */
+const CRITERIA_RULES: Record<string, readonly [SignalRule, SignalRule]> = {
+  impacto_operacional: [
+    {
+      field: "operationalImpact",
+      weight: 10,
+      evaluate: (signals) => convertImpact(signals.operationalImpact),
+    },
+    {
+      field: "perceivedCriticality",
+      weight: 5,
+      evaluate: (signals) => convertImpact(signals.perceivedCriticality),
+    },
+  ],
+  risco_operacional: [
+    {
+      field: "hasManualControls",
+      weight: 10,
+      evaluate: (signals) => convertManualControls(signals.hasManualControls),
+    },
+    neutralSignal("mainRisks", 5),
+  ],
+  urgencia: [
+    {
+      field: "desiredDeadline",
+      weight: 10,
+      evaluate: (signals, today) => convertDeadline(signals.desiredDeadline, today),
+    },
+    {
+      field: "executionFrequency",
+      weight: 5,
+      evaluate: (signals) => convertFrequency(signals.executionFrequency),
+    },
+  ],
+  volumetria: [
+    {
+      field: "approximateVolume",
+      weight: 10,
+      evaluate: (signals) => convertVolume(signals.approximateVolume),
+    },
+    {
+      field: "peopleInvolved",
+      weight: 5,
+      evaluate: (signals) => convertPeople(signals.peopleInvolved),
+    },
+  ],
+  esforco_manual: [
+    {
+      field: "estimatedMonthlyEffort",
+      weight: 10,
+      evaluate: (signals) => convertEffort(signals.estimatedMonthlyEffort),
+    },
+    {
+      field: "averageDuration",
+      weight: 5,
+      evaluate: (signals) => convertDuration(signals.averageDuration),
+    },
+  ],
+  impacto_cliente: [
+    neutralSignal("clientImpact", 10),
+    {
+      field: "operationalImpact",
+      weight: 5,
+      evaluate: (signals) => convertImpact(signals.operationalImpact),
+    },
+  ],
+  prazo_regulatorio: [
+    {
+      field: "desiredDeadline",
+      weight: 10,
+      evaluate: (signals, today) => convertDeadline(signals.desiredDeadline, today),
+    },
+    neutralSignal("mainRisks", 5),
+  ],
+  areas_impactadas: [
+    {
+      field: "dependsOnOtherAreas",
+      weight: 10,
+      evaluate: (signals) => convertDependsOnOtherAreas(signals.dependsOnOtherAreas),
+    },
+    neutralSignal("otherAreasDetail", 5),
+  ],
+  alinhamento_estrategico: [
+    neutralSignal("justification", 10),
+    {
+      field: "requestType",
+      weight: 5,
+      evaluate: (signals) => convertRequestType(signals.requestType),
+    },
+  ],
+  complexidade_estimada: [
+    neutralSignal("preliminaryComplexity", 10),
+    neutralSignal("processSteps", 5),
+  ],
+};
+
+/**
+ * Justificativa fixa da v1. É gerada a partir da mesma tabela de regras
+ * (`CRITERIA_RULES`), nunca digitada à mão, para não divergir do cálculo.
+ * Cabe no limite de 1.000 caracteres do campo `justification` da avaliação
+ * salva.
+ */
+export function buildJustification(): string {
+  const partes = Object.entries(CRITERIA_RULES).map(([criterio, regras]) => {
+    const sinais = regras.map(({ field, weight }) => `${field} (${weight})`).join(" + ");
+    return `${criterio} = ${sinais}`;
+  });
+  return partes.join("; ");
+}
+
+/** Justificativa fixa da v1, gerada da tabela de regras acima. */
+export const JUSTIFICATION = buildJustification();
+
+export function hasSuggestionRule(criterionId: string): boolean {
+  return Object.hasOwn(CRITERIA_RULES, criterionId);
+}
+
+function clampNote(note: number): SuggestionNote {
+  return Math.min(MAX_NOTE, Math.max(MIN_NOTE, note)) as SuggestionNote;
+}
+
+function combineSources(sources: PrioritizationSuggestionSource[]): {
+  note: SuggestionNote;
+  isDefault: boolean;
+} {
+  const available = sources.filter((source) => !source.isDefault);
+
+  if (available.length === 0) {
+    return { note: DEFAULT_SCORE, isDefault: true };
+  }
+
+  const weighted = available.reduce((total, source) => total + source.score * source.weight, 0);
+  const weights = available.reduce((total, source) => total + source.weight, 0);
+
+  return { note: clampNote(Math.round(weighted / weights)), isDefault: false };
+}
+
+interface BuiltPrioritySuggestion {
+  notes: Record<string, number>;
+  justification: string;
+  rulesVersion: string;
+  criteria: PrioritizationSuggestedCriterion[];
+}
+
+/**
+ * Monta as Notas de critério, os Sinais usados e a justificativa fixa.
+ * O score e a classificação não são responsabilidade desta função pura.
+ */
+export function buildPrioritySuggestion(
+  signals: PrioritySuggestionSignals,
+  criteria: CriterionRow[],
+  today: string,
+): BuiltPrioritySuggestion {
+  const notes: Record<string, number> = {};
+  const suggestedCriteria: PrioritizationSuggestedCriterion[] = criteria.map((criterion) => {
+    const entry = Object.entries(CRITERIA_RULES).find(([id]) => id === criterion.criterion_id);
+    const rules = entry ? entry[1] : undefined;
+
+    if (!rules) {
+      throw new Error(`Regra de sugestão ausente para o critério "${criterion.criterion_id}".`);
+    }
+
+    const sources: PrioritizationSuggestionSource[] = rules.map((rule) => {
+      const conversion = rule.evaluate(signals, today);
+      return {
+        field: rule.field,
+        weight: rule.weight,
+        score: conversion.score as SuggestionNote,
+        isDefault: conversion.isDefault,
+      };
+    });
+    const combined = combineSources(sources);
+
+    notes[criterion.criterion_id] = combined.note;
+
+    return {
+      id: criterion.criterion_id,
+      name: criterion.name,
+      weight: criterion.weight,
+      note: combined.note,
+      isDefault: combined.isDefault,
+      sources,
+    };
+  });
+
+  return {
+    notes,
+    justification: JUSTIFICATION,
+    rulesVersion: RULES_VERSION,
+    criteria: suggestedCriteria,
+  };
+}

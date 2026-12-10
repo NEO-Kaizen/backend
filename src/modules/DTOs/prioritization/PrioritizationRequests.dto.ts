@@ -6,6 +6,13 @@ export interface EvaluatePrioritizationRequest {
   justification?: string;
 }
 
+/** Corpo opcional de `POST /prioritization/:protocol/suggestion`. */
+export interface SuggestPrioritizationRequest {
+  triageDraft?: {
+    preliminaryComplexity?: string;
+  };
+}
+
 /** Snapshot persistido no audit (notas + score + classificação). */
 export interface EvaluationSnapshot {
   notes: Record<string, number>;

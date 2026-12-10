@@ -24,6 +24,7 @@ OpenAPI deve ser corrigida se descrever o comportamento errado.
 | -------------------------------------------------------- | --------------------------------------------------------------------- |
 | [`requests-lifecycle.md`](requests-lifecycle.md)         | Ciclo de vida da solicitação, catálogo de Status e transições         |
 | [`triage.md`](triage.md)                                 | Triagem sequencial, campos condicionais e status de saída             |
+| [`prioritization.md`](prioritization.md)                 | Calculadora de Priorização e Sugestão de prioridade (RF30)            |
 | [`assignment.md`](assignment.md)                         | Responsável de triagem, designado de mapeamento e RN-010              |
 | [`pending-items.md`](pending-items.md)                   | Pendências por campo, respostas, revisão e anexos                     |
 | [`conversations.md`](conversations.md)                   | Conversa da solicitação, estados, mensagens e tempo real              |

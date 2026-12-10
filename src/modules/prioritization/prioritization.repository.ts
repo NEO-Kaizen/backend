@@ -6,6 +6,7 @@ import type {
   CriterionRow,
   EvaluationRow,
   PriorityRangeRow,
+  PrioritySuggestionSignals,
 } from "../../shared/types/prioritization.ts";
 
 /** Coluna DECIMAL do pg retorna string — normaliza para number uma vez (M1). */
@@ -28,6 +29,55 @@ export async function findRequestEvaluationContext(
     .where("r.protocol", protocol)
     .select(source.raw('r.reopen_ref AS "reopenRef"'))
     .first({ requestId: "r.request_id", assigneeUserId: "dp.user_id" });
+}
+
+/**
+ * Sinais estruturados da Solicitação usados pela Sugestão de prioridade (B1),
+ * mais o `assigneeUserId` necessário à decisão de Custódia no serviço.
+ *
+ * Monta os sinais campo a campo, coercionando tipos do banco, em vez de espalhar
+ * a linha Knex (que vazaria `assigneeUserId` dentro dos sinais e exigiria `as`).
+ */
+export async function findRequestSuggestionContext(
+  protocol: string,
+): Promise<{ signals: PrioritySuggestionSignals; assigneeUserId: number | null } | undefined> {
+  const row = await db("requests as r")
+    .leftJoin("details_professional as dp", "dp.professional_id", "r.professional_id")
+    .where("r.protocol", protocol)
+    .first({
+      assigneeUserId: "dp.user_id",
+      operationalImpact: "r.operational_impact",
+      perceivedCriticality: "r.perceived_criticality",
+      hasManualControls: "r.has_manual_controls",
+      desiredDeadline: "r.desired_deadline",
+      executionFrequency: "r.execution_frequency",
+      approximateVolume: "r.approximate_volume",
+      peopleInvolved: "r.people_involved",
+      estimatedMonthlyEffort: "r.estimated_monthly_effort",
+      averageDuration: "r.average_duration",
+      dependsOnOtherAreas: "r.depends_on_other_areas",
+      requestType: "r.request_type",
+    });
+
+  if (!row) return undefined;
+
+  const signals: PrioritySuggestionSignals = {
+    operationalImpact: typeof row.operationalImpact === "string" ? row.operationalImpact : null,
+    perceivedCriticality:
+      typeof row.perceivedCriticality === "string" ? row.perceivedCriticality : null,
+    hasManualControls: row.hasManualControls === null ? null : Boolean(row.hasManualControls),
+    desiredDeadline: row.desiredDeadline ?? null,
+    executionFrequency: typeof row.executionFrequency === "string" ? row.executionFrequency : null,
+    approximateVolume: typeof row.approximateVolume === "string" ? row.approximateVolume : null,
+    peopleInvolved: row.peopleInvolved === null ? null : Number(row.peopleInvolved),
+    estimatedMonthlyEffort:
+      row.estimatedMonthlyEffort === null ? null : Number(row.estimatedMonthlyEffort),
+    averageDuration: row.averageDuration ?? null,
+    dependsOnOtherAreas: row.dependsOnOtherAreas === null ? null : Boolean(row.dependsOnOtherAreas),
+    requestType: typeof row.requestType === "string" ? row.requestType : null,
+  };
+
+  return { signals, assigneeUserId: row.assigneeUserId ?? null };
 }
 
 export async function listActiveCriteria(): Promise<CriterionRow[]> {
