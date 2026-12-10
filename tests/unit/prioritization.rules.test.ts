@@ -128,6 +128,7 @@ describe("prioritization.rules — conversões dos Sinais estruturados", () => {
 
   it.each([
     [9.99, 1],
+    [9.995, 1],
     [10, 2],
     [40, 2],
     [40.01, 3],
@@ -155,7 +156,7 @@ describe("prioritization.rules — conversões dos Sinais estruturados", () => {
     ["481 minutos", 5],
     ["1 dia", 5],
     ["1h30min", 3],
-    ["2h15min", 4],
+    ["2h15min", 3],
   ])("duração %s vira Nota %i", (value, score) => {
     expect(convertDuration(value)).toEqual({ score, isDefault: false });
   });

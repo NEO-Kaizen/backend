@@ -39,18 +39,23 @@ export async function listActiveCriteria(): Promise<ListCriteriaResponse> {
 async function assertPermissionCustody(
   permissions: readonly import("../../shared/catalog/permissionCatalog.ts").EffectivePermission[],
   key: import("../../shared/catalog/permissionCatalog.ts").PermissionKey,
-  actor: { userId: number; email: string },
+  actor: PermissionActor,
   responsibleIds: readonly (number | null | undefined)[],
   protocol: string,
   ipAddress: string | undefined,
   deniedNote: string,
 ): Promise<void> {
-  const can = hasPermissionCustody(permissions, key, actor, responsibleIds);
+  const can = hasPermissionCustody(
+    permissions,
+    key,
+    { userId: actor.id, email: actor.email },
+    responsibleIds,
+  );
   if (!can) {
     await recordAccessDeniedAttempt({
       entityType: "request",
       entityId: protocol,
-      userId: actor.userId,
+      userId: actor.id,
       note: deniedNote,
       ipAddress,
       deniedPermissionKeys: [key],
@@ -106,7 +111,12 @@ export async function evaluateScore(
       !current ||
       current.requestId !== observed.requestId ||
       current.reopenRef !== observed.reopenRef ||
-      !canEvaluate(current.assigneeUserId)
+      !hasPermissionCustody(
+        actor.permissions,
+        "prioritization:write",
+        { userId: actor.id, email: actor.email },
+        [current.assigneeUserId],
+      )
     ) {
       throw new AppError(
         "Ciclo ou custódia da solicitação mudou.",
@@ -176,7 +186,7 @@ export async function suggestPriority(
   await assertPermissionCustody(
     actor.permissions,
     "prioritization:write",
-    { userId: actor.id, email: actor.email },
+    actor,
     [observed.assigneeUserId],
     protocol,
     ipAddress,

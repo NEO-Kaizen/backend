@@ -2,6 +2,7 @@ import type { CriterionRow, PrioritySuggestionSignals } from "../../shared/types
 import type {
   PrioritizationSuggestedCriterion,
   PrioritizationSuggestionSource,
+  SignalField,
   SuggestionNote,
 } from "../DTOs/prioritization/PrioritizationResponse.dto.ts";
 
@@ -40,12 +41,9 @@ export interface SignalConversion {
 }
 
 interface SignalRule {
-  field: string;
+  field: SignalField;
   weight: number;
-  evaluate: (
-    signals: PrioritySuggestionSignals,
-    today: string,
-  ) => SignalConversion;
+  evaluate: (signals: PrioritySuggestionSignals, today: string) => SignalConversion;
 }
 
 function normalizeText(value: unknown): string {
@@ -58,21 +56,14 @@ function normalizeText(value: unknown): string {
 }
 
 /** Converte para "sim/não" apenas valores booleano; qualquer outra coisa é ausente. */
-function convertBoolean(
-  value: unknown,
-  whenTrue: number,
-  whenFalse: number,
-): SignalConversion {
+function convertBoolean(value: unknown, whenTrue: number, whenFalse: number): SignalConversion {
   if (value === true) return { score: whenTrue, isDefault: false };
   if (value === false) return { score: whenFalse, isDefault: false };
   return DEFAULT_CONVERSION;
 }
 
 /** Lookup de lista fechada de palavras, normalizando acentos e caixa. */
-function lookupScore(
-  value: unknown,
-  map: Record<string, number>,
-): SignalConversion {
+function lookupScore(value: unknown, map: Record<string, number>): SignalConversion {
   const score = map[normalizeText(value)];
   return score === undefined ? DEFAULT_CONVERSION : { score, isDefault: false };
 }
@@ -167,10 +158,7 @@ function utcDayNumber(parts: DateParts): number {
 }
 
 /** Prazo desejado: vencido ou ≤7 dias = 5; ≤30 = 4; ≤90 = 3; ≤180 = 2; >180 = 1. */
-export function convertDeadline(
-  value: unknown,
-  today: string | Date,
-): SignalConversion {
+export function convertDeadline(value: unknown, today: string | Date): SignalConversion {
   const deadline = parseDateParts(value);
   const current = parseDateParts(today);
   if (!deadline || !current) return DEFAULT_CONVERSION;
@@ -231,8 +219,8 @@ export function convertEffort(value: unknown): SignalConversion {
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
     return DEFAULT_CONVERSION;
   }
+  if (value < 10) return { score: 1, isDefault: false };
   return rangeConversion(value, [
-    { max: 9.99, score: 1 },
     { max: 40, score: 2 },
     { max: 80, score: 3 },
     { max: 160, score: 4 },
@@ -252,11 +240,11 @@ function parseDurationMinutes(value: unknown): number | null {
   let matched = false;
 
   // Aceita múltiplos pares número+unidade: "1h30min" → 60 + 30 = 90
-  const unitRegex = /(\d+(?:[.,]\d+)?)\s*(dias?|horas?|h\b|minutos?|min\b)/g;
+  const unitRegex = /(\d+(?:[.,]\d+)?)\s*(dias?|horas?|h|minutos?|min)/g;
   for (const match of text.matchAll(unitRegex)) {
     matched = true;
-    const amount = Number(match[1].replace(",", "."));
-    const unit = match[2];
+    const amount = Number(match[1]!.replace(",", "."));
+    const unit = match[2]!;
     if (/^dias?$/.test(unit)) totalMinutes += amount * 1_440;
     else if (/^horas?|^h\b$/.test(unit)) totalMinutes += amount * 60;
     else if (/^minutos?|^min\b$/.test(unit)) totalMinutes += amount;
@@ -300,7 +288,7 @@ export function convertRequestType(value: unknown): SignalConversion {
   });
 }
 
-function neutralSignal(field: string, weight: number): SignalRule {
+function neutralSignal(field: SignalField, weight: number): SignalRule {
   return { field, weight, evaluate: () => DEFAULT_CONVERSION };
 }
 
@@ -474,7 +462,7 @@ export function buildPrioritySuggestion(
       return {
         field: rule.field,
         weight: rule.weight,
-        score: conversion.score,
+        score: conversion.score as SuggestionNote,
         isDefault: conversion.isDefault,
       };
     });

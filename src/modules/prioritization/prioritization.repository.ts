@@ -67,15 +67,13 @@ export async function findRequestSuggestionContext(
       typeof row.perceivedCriticality === "string" ? row.perceivedCriticality : null,
     hasManualControls: row.hasManualControls === null ? null : Boolean(row.hasManualControls),
     desiredDeadline: row.desiredDeadline ?? null,
-    executionFrequency:
-      typeof row.executionFrequency === "string" ? row.executionFrequency : null,
+    executionFrequency: typeof row.executionFrequency === "string" ? row.executionFrequency : null,
     approximateVolume: typeof row.approximateVolume === "string" ? row.approximateVolume : null,
     peopleInvolved: row.peopleInvolved === null ? null : Number(row.peopleInvolved),
     estimatedMonthlyEffort:
       row.estimatedMonthlyEffort === null ? null : Number(row.estimatedMonthlyEffort),
     averageDuration: row.averageDuration ?? null,
-    dependsOnOtherAreas:
-      row.dependsOnOtherAreas === null ? null : Boolean(row.dependsOnOtherAreas),
+    dependsOnOtherAreas: row.dependsOnOtherAreas === null ? null : Boolean(row.dependsOnOtherAreas),
     requestType: typeof row.requestType === "string" ? row.requestType : null,
   };
 
