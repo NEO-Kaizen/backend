@@ -53,6 +53,7 @@ describe("requests.service (Postgres real)", () => {
         fileName: "documento.pdf",
         mimeType: "application/pdf",
         sizeBytes: 1234,
+        contentHash: "0".repeat(64),
         storageKey: "documento.pdf",
         storagePath: "/tmp/nao-existe/documento.pdf",
       },
@@ -174,6 +175,7 @@ describe("requests.service (Postgres real)", () => {
           fileName: "vazio.pdf",
           mimeType: "application/pdf",
           sizeBytes: 0, // CHECK size_bytes > 0 falha depois do INSERT da request
+          contentHash: "0".repeat(64),
           storageKey: "vazio.pdf",
           storagePath: "/tmp/nao-existe/vazio.pdf",
         },
@@ -207,7 +209,7 @@ describe("requests.service (Postgres real)", () => {
     ).rejects.toMatchObject({ statusCode: 400 });
   });
 
-  it("rejeita anexo com content_type fora da lista e com tamanho acima de 10 MB", async () => {
+  it("rejeita anexo com content_type fora da lista e com tamanho acima de 30 MB", async () => {
     const response = await requestsService.registerRequest(makeRequestPayload(), []);
     const request = await testDb("requests").where({ protocol: response.protocol }).first();
 
@@ -227,7 +229,7 @@ describe("requests.service (Postgres real)", () => {
         file_name: "grande.pdf",
         file_path: "grande.pdf",
         content_type: "application/pdf",
-        size_bytes: 10 * 1024 * 1024 + 1,
+        size_bytes: 30 * 1024 * 1024 + 1,
       }),
     ).rejects.toThrow(/ck_attachments_size_bytes|check constraint/i);
   });

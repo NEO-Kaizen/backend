@@ -8,7 +8,14 @@ export const AuditActor = {
   type: "object",
   required: ["kind", "userId", "displayName", "profile"],
   properties: {
-    kind: { type: "string", enum: ["system", "user"], example: "user" },
+    kind: {
+      type: "string",
+      enum: ["system", "user", "requester"],
+      description:
+        "`requester` identifica a ação anônima (sem conta) do Solicitante; " +
+        "`system` identifica ações sem ator humano.",
+      example: "user",
+    },
     userId: { type: "integer", nullable: true, example: 101 },
     displayName: { type: "string", nullable: true, example: "Maria Silva" },
     profile: {
@@ -28,7 +35,7 @@ export const AuditHistorySummary = {
     entity_type: {
       type: "string",
       description:
-        "Valor persistido em `audit_history.entity_type`. O catálogo atual é `user`, `prioritization`, `request`, `mapping`, `settings`, `pending_item`, `queue`, `reports`, `profile`, `sla_policy`, `sla_calendar`, `sla_holiday` e `sla_alert_rule`; valores anteriores fora do catálogo continuam legíveis.",
+        "Valor persistido em `audit_history.entity_type`. O catálogo atual é `user`, `prioritization`, `request`, `mapping`, `settings`, `pending_item`, `queue`, `reports`, `profile`, `conversation`, `conversation_message`, `sla_policy`, `sla_calendar`, `sla_holiday` e `sla_alert_rule`; valores anteriores fora do catálogo continuam legíveis.",
       example: "request",
     },
     entity_type_label: { type: "string", example: "Usuários" },

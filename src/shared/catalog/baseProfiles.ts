@@ -63,7 +63,7 @@ export const BASE_PROFILES: readonly BaseProfile[] = [
     isAssignableTriage: false,
     isAssignableMapping: false,
     permissions: grantPermissions(
-      ["request:create", "request:track", "pending_item:respond"],
+      ["request:create", "request:track", "pending_item:respond", "conversation:reply"],
       "assigned",
     ),
   },
@@ -93,6 +93,9 @@ export const BASE_PROFILES: readonly BaseProfile[] = [
         "internal_note:read",
         "internal_note:write",
         "assignee_directory:read",
+        "conversation:read",
+        "conversation:write",
+        "conversation:reply",
       ],
       "assigned",
     ),
@@ -120,13 +123,15 @@ export const BASE_PROFILES: readonly BaseProfile[] = [
         "internal_note:write",
         "audit:read",
         "assignee_directory:read",
+        "conversation:read",
+        "conversation:reply",
         "sla_policy:read",
       ],
       "all",
     ),
   },
   {
-    // Coluna "Administrador": as 39 chaves; não atribuível (§ 1.4).
+    // Coluna "Administrador": todas as chaves; não atribuível (§ 1.4).
     profileName: "Administrador",
     isRoot: false,
     isAssignableTriage: false,

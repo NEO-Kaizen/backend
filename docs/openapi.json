@@ -33,6 +33,7 @@
     { "name": "Auditoria", "description": "Trilha de auditoria" },
     { "name": "Notas internas", "description": "Notas internas de solicitações" },
     { "name": "Pendências", "description": "Pendências e verificação pública" },
+    { "name": "Conversa", "description": "Conversa entre Solicitante e Responsável" },
     { "name": "Notificações", "description": "Notificações in-app e entrega SSE" },
     {
       "name": "Política de SLA",
@@ -811,15 +812,29 @@
       },
       "InternalAttachment": {
         "type": "object",
-        "required": ["fileName", "mimeType", "sizeBytes", "downloadUrl", "canDownload"],
+        "required": [
+          "id",
+          "fileName",
+          "mimeType",
+          "sizeBytes",
+          "origin",
+          "downloadUrl",
+          "canDownload"
+        ],
         "properties": {
+          "id": { "type": "string", "format": "uuid" },
           "fileName": { "type": "string", "example": "comprovante.pdf" },
           "mimeType": { "type": "string", "example": "application/pdf" },
           "sizeBytes": { "type": "integer", "example": 1024 },
+          "origin": {
+            "type": "string",
+            "enum": ["request", "pending_item"],
+            "description": "Origem do anexo na solicitação."
+          },
           "downloadUrl": {
             "type": "string",
             "nullable": true,
-            "example": "/uploads/requests/abc.pdf"
+            "example": "/requests/MAAT-8K3P-9X2M/attachments/9b2c1d8e-7f6a-4c5b-8a90-123456789abc"
           },
           "canDownload": { "type": "boolean", "example": true }
         }
@@ -972,13 +987,29 @@
       },
       "RequesterAttachment": {
         "type": "object",
-        "required": ["id", "fileName", "mimeType", "sizeBytes", "downloadUrl", "canDownload"],
+        "required": [
+          "id",
+          "fileName",
+          "mimeType",
+          "sizeBytes",
+          "origin",
+          "downloadUrl",
+          "canDownload"
+        ],
         "properties": {
-          "id": { "type": "string" },
+          "id": { "type": "string", "format": "uuid" },
           "fileName": { "type": "string" },
           "mimeType": { "type": "string" },
           "sizeBytes": { "type": "integer" },
-          "downloadUrl": { "type": "string" },
+          "origin": {
+            "type": "string",
+            "enum": ["request", "pending_item"],
+            "description": "Origem do anexo no acompanhamento."
+          },
+          "downloadUrl": {
+            "type": "string",
+            "example": "/requests/MAAT-8K3P-9X2M/attachments/9b2c1d8e-7f6a-4c5b-8a90-123456789abc"
+          },
           "canDownload": { "type": "boolean" }
         }
       },
@@ -993,7 +1024,8 @@
           "meeting",
           "requester",
           "demand",
-          "impacts"
+          "impacts",
+          "attachments"
         ],
         "properties": {
           "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
@@ -1008,7 +1040,12 @@
           },
           "requester": { "$ref": "#/components/schemas/RequesterBlock" },
           "demand": { "$ref": "#/components/schemas/DemandBlock" },
-          "impacts": { "$ref": "#/components/schemas/PublicOperationalImpacts" }
+          "impacts": { "$ref": "#/components/schemas/PublicOperationalImpacts" },
+          "attachments": {
+            "type": "array",
+            "description": "Anexos originais da solicitação e das Pendências.",
+            "items": { "$ref": "#/components/schemas/RequesterAttachment" }
+          }
         }
       },
       "RequesterRequestDetails": {
@@ -1024,6 +1061,7 @@
           "demand",
           "operational",
           "canCancel",
+          "canEdit",
           "canReopen",
           "schedulePreferences",
           "mappingDate",
@@ -1050,6 +1088,10 @@
           "cancelCycleRef": {
             "type": "string",
             "description": "Referência opaca do ciclo atual (`initial` ou o UUID da reabertura). Presente somente quando canCancel é verdadeiro."
+          },
+          "canEdit": {
+            "type": "boolean",
+            "description": "Indica se o titular autenticado pode editar: Solicitação enviada sem triagem."
           },
           "canReopen": {
             "type": "boolean",
@@ -1236,6 +1278,17 @@
         "required": ["status"],
         "properties": { "status": { "type": "string", "enum": ["Cancelado"] } }
       },
+      "RequesterUpdateResponse": {
+        "type": "object",
+        "required": ["protocol", "updated"],
+        "properties": {
+          "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
+          "updated": {
+            "type": "boolean",
+            "description": "`false` quando o payload não alterou nenhum campo: nesse caso não houve UPDATE nem auditoria."
+          }
+        }
+      },
       "UpdateStatusPayload": {
         "type": "object",
         "required": ["targetStatus", "justification"],
@@ -1341,13 +1394,13 @@
           "title": {
             "type": "string",
             "maxLength": 200,
-            "description": "Título público. Aberta usa o template; concluída dentro da janela usa o título tarjado ou o template quando o gate de PII reprova.",
-            "example": "Solicitação de Automação em andamento"
+            "description": "Título público. Abertas publicadas e concluídas dentro da janela usam o título tarjado; o fallback de PII ou texto vazio usa o template.",
+            "example": "Automatizar a conferência de notas fiscais de fornecedores"
           },
           "summary": {
             "type": "string",
-            "description": "Resumo público. Aberta usa o template; concluída usa descrição + problema tarjados ou o template de fallback.",
-            "example": "Solicitação em andamento da categoria Automação, registrada no período 2026-Q4."
+            "description": "Resumo público. Abertas publicadas e concluídas dentro da janela usam descrição + problema tarjados; o fallback de PII ou texto vazio usa o template.",
+            "example": "O time fiscal confere manualmente as notas fiscais recebidas dos fornecedores, comparando o valor, os impostos e o pedido de compra antes do lançamento no SAP."
           },
           "category": { "type": "string", "maxLength": 80, "example": "Automação" },
           "status": {
@@ -1366,13 +1419,13 @@
         "properties": {
           "confidence": {
             "type": "string",
-            "enum": ["high", "medium", "none"],
-            "description": "Faixa do Alerta: alta (até 3 itens), média (até 5 itens) ou nenhuma (lista vazia).",
-            "example": "medium"
+            "enum": ["high", "none"],
+            "description": "Faixa do Alerta: alta (até 3 itens) ou nenhuma (lista vazia).",
+            "example": "high"
           },
           "items": {
             "type": "array",
-            "maxItems": 5,
+            "maxItems": 3,
             "items": { "$ref": "#/components/schemas/DuplicateAlertItem" }
           }
         }
@@ -1782,13 +1835,31 @@
       },
       "PendingAttachment": {
         "type": "object",
-        "required": ["fileName", "mimeType", "sizeBytes", "downloadUrl", "canDownload"],
+        "required": [
+          "id",
+          "fileName",
+          "mimeType",
+          "sizeBytes",
+          "origin",
+          "downloadUrl",
+          "canDownload"
+        ],
         "properties": {
+          "id": { "type": "string", "format": "uuid" },
           "fileName": { "type": "string", "example": "comprovante.pdf" },
           "mimeType": { "type": "string", "example": "application/pdf" },
           "sizeBytes": { "type": "integer", "example": 1024 },
-          "downloadUrl": { "type": "string", "nullable": true },
-          "canDownload": { "type": "boolean", "example": false }
+          "origin": {
+            "type": "string",
+            "enum": ["request", "pending_item"],
+            "description": "Origem do anexo na solicitação."
+          },
+          "downloadUrl": {
+            "type": "string",
+            "nullable": true,
+            "example": "/requests/MAAT-8K3P-9X2M/attachments/9b2c1d8e-7f6a-4c5b-8a90-123456789abc"
+          },
+          "canDownload": { "type": "boolean", "example": true }
         }
       },
       "PendingItem": {
@@ -2119,11 +2190,370 @@
           }
         }
       },
+      "ConversationAuthor": {
+        "type": "object",
+        "required": ["id", "name", "avatarUrl", "kind"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Id do usuário autor; `anonymous` quando o Solicitante não tem conta.",
+            "example": "2"
+          },
+          "name": { "type": "string", "example": "Ana Analista" },
+          "avatarUrl": { "type": "string", "nullable": true, "example": null },
+          "kind": {
+            "type": "string",
+            "enum": ["responsible", "requester", "system"],
+            "description": "Lado do participante que escreveu a Mensagem. `system` identifica um marcador da própria Conversa (liberação/bloqueio), com o ator em `id`/`name` e o momento em `createdAt`; não é editável, excluível nem moderável.",
+            "example": "responsible"
+          }
+        }
+      },
+      "ConversationAttachment": {
+        "type": "object",
+        "description": "Anexo ativo de uma Mensagem. O binário só sai pela rota autorizada da Conversa; anexos de Mensagem removida não são devolvidos.",
+        "required": [
+          "id",
+          "fileName",
+          "mimeType",
+          "sizeBytes",
+          "origin",
+          "canDownload",
+          "downloadUrl"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "example": "9b2c1d8e-7f6a-4c5b-8a90-123456789abc"
+          },
+          "fileName": { "type": "string", "example": "evidencia.pdf" },
+          "mimeType": { "type": "string", "example": "application/pdf" },
+          "sizeBytes": { "type": "integer", "example": 412000 },
+          "origin": { "type": "string", "enum": ["conversation"], "example": "conversation" },
+          "canDownload": { "type": "boolean", "example": true },
+          "downloadUrl": {
+            "type": "string",
+            "example": "/requests/MAAT-8K3P-9X2M/conversation/attachments/9b2c1d8e-7f6a-4c5b-8a90-123456789abc"
+          }
+        }
+      },
+      "ConversationReference": {
+        "type": "object",
+        "description": "Referência `#` de uma Mensagem para um detalhe visível da própria solicitação: campo do acompanhamento, anexo ou Pendência. O nome e o valor são resolvidos com o estado atual; a Conversa não guarda snapshot. Alvo removido devolve `available: false` e o nome `Indisponível`.",
+        "required": ["type", "targetId", "name", "value", "available", "downloadUrl"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["field", "attachment", "pendency"],
+            "description": "Tipo do alvo da Referência.",
+            "example": "field"
+          },
+          "targetId": {
+            "type": "string",
+            "description": "Identidade do alvo: chave do campo (`request.protocol`, `request.status`, `request.meeting` ou uma chave do catálogo de campos), UUID do anexo ou UUID da Pendência.",
+            "example": "demand.category"
+          },
+          "name": {
+            "type": "string",
+            "description": "Nome exibido no chip. Para alvo removido, é `Indisponível`.",
+            "example": "Categoria"
+          },
+          "value": {
+            "type": "string",
+            "nullable": true,
+            "description": "Valor atual do alvo para chips curtos. `null` em texto longo, anexo, Pendência sem valor curto ou alvo indisponível.",
+            "example": "Automação"
+          },
+          "available": {
+            "type": "boolean",
+            "description": "`false` quando o alvo deixou de existir ou ficou invisível.",
+            "example": true
+          },
+          "downloadUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "URL relativa de download quando o alvo é anexo e está disponível; `null` para campo, Pendência ou alvo indisponível.",
+            "example": "/requests/MAAT-8K3P-9X2M/attachments/9b2c1d8e-7f6a-4c5b-8a90-123456789abc"
+          }
+        }
+      },
+      "ConversationReferenceRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Identidade de uma Referência no envio/edição da Mensagem. Apenas `field`, `attachment` ou `pendency`; o alvo precisa ser visível ao Solicitante na própria solicitação.",
+        "required": ["type", "targetId"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["field", "attachment", "pendency"],
+            "example": "field"
+          },
+          "targetId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "Chave do campo, UUID do anexo ou UUID da Pendência. Use um item do `referenceCatalog` devolvido por `GET /requests/{protocol}/conversation`.",
+            "example": "demand.category"
+          }
+        }
+      },
+      "ConversationMessage": {
+        "type": "object",
+        "description": "Mensagem de um participante ou marcador de sistema da própria Conversa (liberação/bloqueio da resposta), exibido na mesma timeline. Mensagem removida aparece como tombstone: `content` nulo, `attachments` e `references` vazios, `deletedAt`/`deletedBy` preenchidos e nenhum conteúdo original devolvido.",
+        "required": [
+          "id",
+          "content",
+          "author",
+          "createdAt",
+          "editedAt",
+          "deletedAt",
+          "deletedBy",
+          "attachments",
+          "references"
+        ],
+        "properties": {
+          "id": { "type": "string", "example": "12" },
+          "content": {
+            "type": "string",
+            "nullable": true,
+            "description": "Texto simples, com quebras de linha; sem Markdown. `null` quando a Mensagem foi removida (o original fica na Auditoria); string vazia em Mensagem só de anexo.",
+            "example": "Bom dia! Podemos agendar o mapeamento?"
+          },
+          "author": { "$ref": "#/components/schemas/ConversationAuthor" },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-03T14:00:00.000Z"
+          },
+          "editedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Momento da última edição; `null` quando nunca foi editada.",
+            "example": null
+          },
+          "deletedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Momento da remoção lógica; `null` enquanto a Mensagem está visível.",
+            "example": null
+          },
+          "deletedBy": {
+            "allOf": [{ "$ref": "#/components/schemas/ConversationAuthor" }],
+            "nullable": true,
+            "description": "Quem removeu a Mensagem (autor ou moderador); `null` enquanto a Mensagem está visível."
+          },
+          "attachments": {
+            "type": "array",
+            "maxItems": 5,
+            "description": "Anexos ativos da Mensagem; vazio no tombstone.",
+            "items": { "$ref": "#/components/schemas/ConversationAttachment" }
+          },
+          "references": {
+            "type": "array",
+            "maxItems": 20,
+            "description": "Referências `#` ativas da Mensagem; vazio no tombstone.",
+            "items": { "$ref": "#/components/schemas/ConversationReference" }
+          }
+        }
+      },
+      "ConversationState": {
+        "type": "object",
+        "required": ["responseLocked", "awaitingResponsible", "isTerminal"],
+        "properties": {
+          "responseLocked": {
+            "type": "boolean",
+            "description": "Resposta do Solicitante bloqueada (estado inicial).",
+            "example": true
+          },
+          "awaitingResponsible": {
+            "type": "boolean",
+            "description": "Solicitação ainda sem Responsável designado; ninguém envia.",
+            "example": false
+          },
+          "isTerminal": {
+            "type": "boolean",
+            "description": "Solicitação encerrada; a Conversa fica somente leitura para envio.",
+            "example": false
+          }
+        }
+      },
+      "ConversationResponse": {
+        "type": "object",
+        "required": [
+          "protocol",
+          "state",
+          "items",
+          "referenceCatalog",
+          "unread",
+          "receipts",
+          "nextCursor",
+          "pollCursor"
+        ],
+        "properties": {
+          "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
+          "state": { "$ref": "#/components/schemas/ConversationState" },
+          "items": {
+            "type": "array",
+            "description": "Página em ordem cronológica ascendente, com Mensagens e marcadores de sistema (`author.kind = system`) de liberação/bloqueio.",
+            "items": { "$ref": "#/components/schemas/ConversationMessage" }
+          },
+          "referenceCatalog": {
+            "type": "array",
+            "description": "Catálogo de Referências válidas para esta Conversa, derivado do recorte do acompanhamento: protocolo, Status público, Agendamento, campos, anexos e Pendências do ciclo corrente. Dados internos e outras solicitações ficam fora. O mesmo conjunto vale para o Solicitante e para o Responsável.",
+            "items": { "$ref": "#/components/schemas/ConversationReference" }
+          },
+          "unread": { "$ref": "#/components/schemas/ConversationUnread" },
+          "receipts": {
+            "type": "array",
+            "description": "Recibos das Mensagens da página enviadas pelo ator ao destinatário atual. Mensagem sem recibo ainda não foi entregue/lida.",
+            "items": { "$ref": "#/components/schemas/ConversationReceipt" }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Cursor opaco para a página anterior; `null` no início do histórico.",
+            "example": null
+          },
+          "pollCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Cursor opaco da Mensagem mais nova da Conversa. Use em `GET ...?after=` para buscar só as Mensagens novas no polling; `null` quando a Conversa está vazia.",
+            "example": "eyJpZCI6IjEyIn0"
+          }
+        }
+      },
+      "ConversationUnread": {
+        "type": "object",
+        "required": ["count", "hasUnread", "lastUnreadAt"],
+        "description": "Não lidas do destinatário atual (Solicitante ou Responsável corrente). Outros leitores internos não têm checkpoint e recebem contador zerado. O anônimo não tem estado de leitura.",
+        "properties": {
+          "count": { "type": "integer", "minimum": 0, "example": 2 },
+          "hasUnread": { "type": "boolean", "example": true },
+          "lastUnreadAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2026-12-04T14:30:00.000Z"
+          }
+        }
+      },
+      "ConversationReceipt": {
+        "type": "object",
+        "required": ["messageId", "deliveredAt", "readAt"],
+        "description": "Entrega/leitura de uma Mensagem enviada pelo ator ao destinatário atual. O remetente vê `deliveredAt` ao abrir do outro lado e `readAt` após a leitura. Outros leitores internos não geram recibo.",
+        "properties": {
+          "messageId": { "type": "string", "example": "12" },
+          "deliveredAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2026-12-04T14:31:00.000Z"
+          },
+          "readAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": "2026-12-04T14:32:00.000Z"
+          }
+        }
+      },
+      "MarkConversationReadRequest": {
+        "type": "object",
+        "required": ["lastMessageId"],
+        "additionalProperties": false,
+        "description": "Avança o checkpoint do participante autenticado. O valor é o id da última Mensagem visível; o checkpoint nunca retrocede.",
+        "properties": {
+          "lastMessageId": {
+            "type": "string",
+            "pattern": "^[1-9]\\d*$",
+            "description": "Identificador da Mensagem da Conversa.",
+            "example": "12"
+          }
+        }
+      },
+      "ConversationReadResponse": {
+        "type": "object",
+        "required": ["unread"],
+        "properties": { "unread": { "$ref": "#/components/schemas/ConversationUnread" } }
+      },
+      "ConversationStateResponse": {
+        "type": "object",
+        "required": ["protocol", "state"],
+        "properties": {
+          "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
+          "state": { "$ref": "#/components/schemas/ConversationState" }
+        }
+      },
+      "UpdateConversationResponseRequest": {
+        "type": "object",
+        "required": ["unlocked"],
+        "additionalProperties": false,
+        "properties": {
+          "unlocked": {
+            "type": "boolean",
+            "description": "`true` libera a resposta do Solicitante; `false` bloqueia. Cada mudança grava `conversation.unlock` ou `conversation.lock` na Auditoria.",
+            "example": true
+          }
+        }
+      },
+      "CreateConversationMessageRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Corpo JSON para Mensagem somente de texto. Para anexos, use `multipart/form-data`; a Mensagem pode ser só texto, só anexo ou ambos.",
+        "properties": {
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Texto simples, com até 2.000 caracteres. Espaços nas bordas são removidos antes da validação (whitespace-only é recusado).",
+            "example": "Bom dia! Podemos agendar o mapeamento?"
+          },
+          "references": {
+            "type": "array",
+            "maxItems": 20,
+            "description": "Referências `#` válidas no catálogo da própria solicitação. Um alvo de outra solicitação, um campo interno ou um alvo inexistente é recusado com `conversation_reference_invalid`.",
+            "items": { "$ref": "#/components/schemas/ConversationReferenceRequest" }
+          }
+        }
+      },
+      "UpdateConversationMessageRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Edição JSON aceita texto, remoção de anexos e Referências. Para adicionar anexos, use `multipart/form-data` com as partes `content`, `attachments`, `removeAttachmentIds` e `references` (JSON serializado). Omitir `references` preserva o conjunto atual; enviar `[]` limpa.",
+        "properties": {
+          "content": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Novo texto simples, com até 2.000 caracteres; vazio limpa o texto e exige que reste ao menos um anexo. Espaços nas bordas são removidos.",
+            "example": "Bom dia! Podemos reagendar o mapeamento?"
+          },
+          "removeAttachmentIds": {
+            "type": "array",
+            "items": { "type": "string", "format": "uuid" },
+            "maxItems": 5,
+            "description": "Anexos atuais a remover; o binário permanece na Auditoria."
+          },
+          "references": {
+            "type": "array",
+            "maxItems": 20,
+            "description": "Substitui as Referências da Mensagem. Omitir preserva; `[]` limpa. Cada alvo precisa existir no catálogo da própria solicitação.",
+            "items": { "$ref": "#/components/schemas/ConversationReferenceRequest" }
+          }
+        }
+      },
       "AuditActor": {
         "type": "object",
         "required": ["kind", "userId", "displayName", "profile"],
         "properties": {
-          "kind": { "type": "string", "enum": ["system", "user"], "example": "user" },
+          "kind": {
+            "type": "string",
+            "enum": ["system", "user", "requester"],
+            "description": "`requester` identifica a ação anônima (sem conta) do Solicitante; `system` identifica ações sem ator humano.",
+            "example": "user"
+          },
           "userId": { "type": "integer", "nullable": true, "example": 101 },
           "displayName": { "type": "string", "nullable": true, "example": "Maria Silva" },
           "profile": {
@@ -2148,7 +2578,7 @@
           "audit_id": { "type": "integer", "example": 1 },
           "entity_type": {
             "type": "string",
-            "description": "Valor persistido em `audit_history.entity_type`. O catálogo atual é `user`, `prioritization`, `request`, `mapping`, `settings`, `pending_item`, `queue`, `reports`, `profile`, `sla_policy`, `sla_calendar`, `sla_holiday` e `sla_alert_rule`; valores anteriores fora do catálogo continuam legíveis.",
+            "description": "Valor persistido em `audit_history.entity_type`. O catálogo atual é `user`, `prioritization`, `request`, `mapping`, `settings`, `pending_item`, `queue`, `reports`, `profile`, `conversation`, `conversation_message`, `sla_policy`, `sla_calendar`, `sla_holiday` e `sla_alert_rule`; valores anteriores fora do catálogo continuam legíveis.",
             "example": "request"
           },
           "entity_type_label": { "type": "string", "example": "Usuários" },
@@ -2190,6 +2620,12 @@
               "profile.activate",
               "profile.deactivate",
               "profile.duplicate",
+              "conversation.unlock",
+              "conversation.lock",
+              "conversation_message.create",
+              "conversation_message.edit",
+              "conversation_message.delete",
+              "conversation_message.moderate",
               "sla_policy.create",
               "sla_policy.activate",
               "sla_calendar.update",
@@ -2279,6 +2715,12 @@
               "profile.activate",
               "profile.deactivate",
               "profile.duplicate",
+              "conversation.unlock",
+              "conversation.lock",
+              "conversation_message.create",
+              "conversation_message.edit",
+              "conversation_message.delete",
+              "conversation_message.moderate",
               "sla_policy.create",
               "sla_policy.activate",
               "sla_calendar.update",
@@ -3525,6 +3967,45 @@
           "status": { "type": "string", "example": "Aguardando mapeamento" }
         }
       },
+      "NotificationConversationPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Payload ponteiro dos Eventos da Conversa: protocolo, título, tipo e autor. Nunca contém o texto da Mensagem, anexos ou Referências.",
+        "required": ["type", "protocol", "title", "actor"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "conversation_unlocked",
+              "conversation_locked",
+              "conversation_message_from_responsible",
+              "conversation_message_from_requester"
+            ],
+            "example": "conversation_message_from_responsible"
+          },
+          "protocol": { "type": "string", "maxLength": 25, "example": "MAAT-8K3P-9X2M" },
+          "title": {
+            "type": "string",
+            "maxLength": 150,
+            "example": "Automatizar conciliação bancária"
+          },
+          "actor": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "name", "kind"],
+            "description": "Identidade mínima de quem agiu na Conversa, sem e-mail ou Perfil.",
+            "properties": {
+              "id": { "type": "string", "example": "2" },
+              "name": { "type": "string", "example": "Ana Analista" },
+              "kind": {
+                "type": "string",
+                "enum": ["requester", "responsible"],
+                "example": "responsible"
+              }
+            }
+          }
+        }
+      },
       "NotificationPayload": {
         "oneOf": [
           { "$ref": "#/components/schemas/NotificationStatusChangedPayload" },
@@ -3532,7 +4013,8 @@
           { "$ref": "#/components/schemas/NotificationPendingItemLifecyclePayload" },
           { "$ref": "#/components/schemas/NotificationPendingItemRespondedPayload" },
           { "$ref": "#/components/schemas/NotificationPendingItemRespondedUnassignedPayload" },
-          { "$ref": "#/components/schemas/NotificationResponsibleAssignedPayload" }
+          { "$ref": "#/components/schemas/NotificationResponsibleAssignedPayload" },
+          { "$ref": "#/components/schemas/NotificationConversationPayload" }
         ],
         "discriminator": { "propertyName": "type" },
         "description": "Payload reduzido à Allowlist do Evento. Nunca contém mensagem técnica, scores, notas internas ou campos de triagem."
@@ -3552,7 +4034,11 @@
               "responsible_assigned",
               "pending_item_created",
               "pending_item_reopened",
-              "pending_item_validated"
+              "pending_item_validated",
+              "conversation_unlocked",
+              "conversation_locked",
+              "conversation_message_from_responsible",
+              "conversation_message_from_requester"
             ],
             "example": "status_changed"
           },
@@ -4253,7 +4739,7 @@
       "post": {
         "tags": ["Solicitações"],
         "summary": "Verificar duplicidade da Demanda",
-        "description": "Consulta o corpus público curado ao concluir a aba de Demanda (RF16). Público no modo `PUBLIC` e com sessão obrigatória no modo `AUTHENTICATED`; sujeito a rate limit por IP. A resposta nunca ecoa o texto enviado e pode trazer apenas `publicId`, `title`, `summary`, `category`, `status` e `period`. Flag desligada, índice indisponível ou falha de busca degradam para `200` com `confidence: \"none\"` e `items: []`. Solicitações em aberto aparecem apenas com o resumo de template; concluídas dentro da janela configurável entram com texto tarjado e caem para o template quando o gate de PII encontra suspeita (issue #210). O Alerta não vincula registros nem altera Status — a Marcação de duplicidade é o ato formal do RF25.",
+        "description": "Consulta o corpus público curado ao concluir a aba de Demanda (RF16). Público no modo `PUBLIC` e com sessão obrigatória no modo `AUTHENTICATED`; sujeito a rate limit por IP. A resposta nunca ecoa o texto enviado e pode trazer apenas `publicId`, `title`, `summary`, `category`, `status` e `period`. A faixa é binária: `high` com até 3 itens ou `none` com lista vazia. Flag desligada, índice indisponível ou falha de busca degradam para `200` com `confidence: \"none\"` e `items: []`. Abertas e concluídas com texto tarjado formam um único corpus; templates de fallback não entram no índice e o alerta exige match em título/resumo, ignorando match apenas de Categoria/período (issue #277). O texto passa pelo gate de PII e cai para o template do respectivo Status quando há suspeita. O Alerta não vincula registros nem altera Status — a Marcação de duplicidade é o ato formal do RF25.",
         "operationId": "postDuplicateCheck",
         "security": [{}, { "cookieAuth": [] }],
         "requestBody": {
@@ -4359,6 +4845,70 @@
           },
           "404": {
             "description": "Protocolo não encontrado ou de terceiro (anti-enumeração).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": ["Solicitações"],
+        "summary": "Editar a própria solicitação enviada",
+        "description": "Edição do Solicitante titular (Posse por `requester_user_id`), separada da edição interna. Somente com Status `Solicitação enviada` e sem avaliação registrada em `triages`; a elegibilidade é revalidada na gravação, sob lock, no padrão do cancelamento (RF07). Analista atribuído não bloqueia a edição. `fullName`/`corporateEmail` enviados são ignorados. Quando o payload é idêntico ao estado atual, não há gravação nem auditoria.",
+        "operationId": "patchRequesterRequest",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo da solicitação do titular autenticado.",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M", "pattern": "\\S" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpdateInternalRequestPayload" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Edição aplicada, ou `updated: false` quando nada mudou.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RequesterUpdateResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Protocolo vazio ou composto apenas por espaços em branco; ou categoria inexistente/inativa em `demand.category`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `request:track`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Protocolo inexistente, de terceiro ou sem vínculo com a conta (anti-enumeração).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Payload inválido ou solicitação inelegível (Status diferente de `Solicitação enviada` ou triagem registrada) — `rf27_not_eligible`.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -4603,7 +5153,7 @@
       "get": {
         "tags": ["Solicitações"],
         "summary": "Acompanhamento do solicitante",
-        "description": "Acompanhamento bimodal. Cookie de sessão do Solicitante → `mode: authenticated`; identidade pública (protocolo + nome + e-mail) via `X-Requester-Identity` → `mode: public`. O recorte exclui triagem, priorização e notas internas. Apenas o modo autenticado informa canReopen e, para titular direto elegível, closureRef.",
+        "description": "Acompanhamento bimodal. Cookie de sessão do Solicitante → `mode: authenticated`; identidade pública (protocolo + nome + e-mail) via `X-Requester-Identity` → `mode: public`. O recorte exclui triagem, priorização e notas internas. Apenas o modo autenticado informa canEdit/canReopen e, para titular direto elegível, closureRef.",
         "operationId": "getTracking",
         "security": [{ "cookieAuth": [] }, { "requesterIdentity": [] }],
         "parameters": [
@@ -4647,6 +5197,85 @@
           },
           "404": {
             "description": "Protocolo não encontrado ou de terceiro (anti-enumeração).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/attachments/{attachmentId}": {
+      "get": {
+        "tags": ["Solicitações"],
+        "summary": "Baixar anexo da solicitação",
+        "description": "Download autorizado de anexo de solicitação ou Pendência. Sessão interna exige `request:read` + Custódia do Responsável da triagem ou do mapeamento corrente; o Solicitante autenticado baixa os anexos da própria solicitação com `request:track` em `own`. Sem sessão, usa a mesma prova de identidade do acompanhamento (protocolo + nome + e-mail) no modo `PUBLIC`. Anexos de Mensagem da Conversa respondem 404 aqui e usam a rota própria da Conversa. O binário nunca é servido pela rota estática `/uploads`.",
+        "operationId": "downloadRequestAttachment",
+        "security": [{ "cookieAuth": [] }, { "requesterIdentity": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          },
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "required": true,
+            "description": "Identificador do anexo vinculado à solicitação.",
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conteúdo binário do anexo. O `Content-Type` é o MIME persistido, restrito à allowlist de anexos, e `Content-Disposition` usa o nome original.",
+            "headers": {
+              "Content-Disposition": {
+                "description": "Sempre `attachment; filename=\"...\"`.",
+                "schema": { "type": "string" }
+              },
+              "Cache-Control": { "schema": { "type": "string", "example": "private, no-store" } },
+              "X-Content-Type-Options": { "schema": { "type": "string", "example": "nosniff" } }
+            },
+            "content": {
+              "application/pdf": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": { "type": "string", "format": "binary" }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": { "type": "string", "format": "binary" }
+              },
+              "image/png": { "schema": { "type": "string", "format": "binary" } },
+              "image/jpeg": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "400": {
+            "description": "Protocolo ou `attachmentId` inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou identidade pública ausente/divergente.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sessão sem `request:read`/`request:track` ou verificação indisponível no modo AUTHENTICATED.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Solicitação ou anexo não encontrado (anti-enumeração).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas de identidade pública (rate-limit).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -4803,8 +5432,8 @@
     "/requests/{protocol}/duplicates": {
       "get": {
         "tags": ["Solicitações"],
-        "summary": "Solicitações com características em comum no Acompanhamento",
-        "description": "Seção do Acompanhamento (RF16 — issue #211). Usa a mesma credencial dual do `tracking`: cookie de sessão do Solicitante ou `X-Requester-Identity` no modo `PUBLIC`. Espelha a autorização do Acompanhamento (Posse, modo de acesso e perfil interno recusado) e exclui a própria Solicitação. Se a própria Solicitação não estiver publicada, a resposta é vazia. Sujeito a rate limit por IP e com `Cache-Control: no-store`, porque a resposta varia por chamador. O DTO é o mesmo do Alerta de duplicidade, com no máximo 5 itens e sem Protocolo, medida de Similaridade, total ou PII.",
+        "summary": "Possíveis duplicidades no Acompanhamento",
+        "description": "Seção do Acompanhamento (RF16 — issue #211). Usa a mesma credencial dual do `tracking`: cookie de sessão do Solicitante ou `X-Requester-Identity` no modo `PUBLIC`. Espelha a autorização do Acompanhamento (Posse, modo de acesso e perfil interno recusado) e exclui a própria Solicitação. Se a própria Solicitação não estiver publicada, a resposta é vazia. Usa o mesmo corpus de abertas e concluídas com texto tarjado e exige match em título/resumo, ignorando match apenas de Categoria/período (issue #277). Sujeito a rate limit por IP e com `Cache-Control: no-store`, porque a resposta varia por chamador. O DTO é o mesmo do Alerta de duplicidade, com a mesma regra binária `high`/`none`, no máximo 3 itens e sem Protocolo, medida de Similaridade, total ou PII.",
         "operationId": "getRequestDuplicates",
         "security": [{ "cookieAuth": [] }, { "requesterIdentity": [] }],
         "parameters": [
@@ -4826,7 +5455,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Itens públicos com características em comum, sem a própria Solicitação. Resposta vazia quando a flag está desligada, o índice não está pronto ou a Solicitação não está publicada.",
+            "description": "Itens públicos de possível duplicidade, sem a própria Solicitação. Resposta vazia quando a flag está desligada, o índice não está pronto ou a Solicitação não está publicada.",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/DuplicateCheckResponse" }
@@ -7315,13 +7944,22 @@
                 "settings",
                 "pending_item",
                 "profile",
+                "conversation",
+                "conversation_message",
                 "sla_policy",
                 "sla_calendar",
                 "sla_holiday",
                 "sla_alert_rule"
               ],
-              "example": "request"
+              "example": "conversation_message"
             }
+          },
+          {
+            "name": "protocol",
+            "in": "query",
+            "required": false,
+            "description": "Filtra os eventos vinculados a uma solicitação. Inclui os eventos da Conversa (`conversation`, `conversation_message`) pelo protocolo gravado no evento, além das entidades históricas ligadas à mesma solicitação.",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
           }
         ],
         "responses": {
@@ -7405,11 +8043,80 @@
         }
       }
     },
+    "/audit-history/{id}/attachments/{attachmentId}": {
+      "get": {
+        "tags": ["Auditoria"],
+        "summary": "Baixar anexo original pela Auditoria",
+        "description": "Serve o binário de um anexo que aparece no snapshot de um evento da Conversa, inclusive quando o anexo já foi removido da Conversa e do limite global. Exige `audit:read` + Custódia da solicitação do evento. O evento valida o vínculo: só o UUID presente em `previous_value` ou `new_value` é servido; evento de outra entidade, UUID fora do snapshot, anexo de outra Mensagem ou arquivo ausente respondem 404. O Solicitante não lê a Auditoria. Respostas com `Cache-Control: private, no-store`.",
+        "operationId": "downloadAuditAttachment",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Identificador do evento de auditoria.",
+            "schema": { "type": "integer", "minimum": 1, "example": 120 }
+          },
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "required": true,
+            "description": "Identificador do anexo presente no snapshot do evento.",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "9b2c1d8e-7f6a-4c5b-8a90-123456789abc"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conteúdo binário do anexo. O `Content-Type` é o MIME persistido e `Content-Disposition` usa o nome original.",
+            "headers": {
+              "Content-Disposition": {
+                "description": "Sempre `attachment; filename=\"...\"`.",
+                "schema": { "type": "string" }
+              },
+              "Cache-Control": { "schema": { "type": "string", "example": "private, no-store" } },
+              "X-Content-Type-Options": { "schema": { "type": "string", "example": "nosniff" } }
+            },
+            "content": {
+              "application/octet-stream": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "400": {
+            "description": "Identificador de evento ou anexo inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `audit:read` ou fora da Custódia da solicitação.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Evento, vínculo do anexo ou arquivo não encontrado.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
     "/audit-logs/{protocol}": {
       "get": {
         "tags": ["Auditoria"],
         "summary": "Linha do tempo de auditoria por protocolo",
-        "description": "Lista os eventos de auditoria de uma solicitação, com `Cache-Control: private, no-store`. Administrador e Visualizador podem consultar qualquer solicitação; Analista precisa ser responsável pela triagem ou designado do mapeamento. Solicitante não tem acesso.",
+        "description": "Lista os eventos de auditoria de uma solicitação, incluindo os eventos da Conversa (`conversation.unlock`/`lock` e `conversation_message.*`), com `Cache-Control: private, no-store`. Administrador e Visualizador podem consultar qualquer solicitação; Analista precisa ser responsável pela triagem ou designado do mapeamento. Solicitante não tem acesso.",
         "operationId": "getAuditLogsByProtocol",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -8277,6 +8984,589 @@
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/AuthenticationErrorResponse" }
               }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/conversation": {
+      "get": {
+        "tags": ["Conversa"],
+        "summary": "Ler o estado e o histórico da Conversa",
+        "description": "Devolve o estado da resposta, o histórico paginado e o catálogo de Referências. Aceita sessão interna ou a identidade pública do acompanhamento (protocolo + nome + e-mail) no modo `PUBLIC`. O anônimo lê o histórico e baixa anexos, mas recebe `unread` zerado e `receipts` vazio: não há checkpoint, recibo nem Notificação. `pollCursor` é o cursor da Mensagem mais nova e `after` devolve só as Mensagens posteriores, em ordem cronológica, para o polling de 2s do frontend público; nesse modo o catálogo só é recalculado quando a página nova traz Referências. Mensagens trazem `references` com o nome e o valor atual do alvo; a Conversa não guarda snapshot e alvo removido vira `available: false` com o nome `Indisponível`. O catálogo deriva do recorte do acompanhamento (campos, anexos e Pendências) e exclui dados internos e outras solicitações. Mensagem editada traz `editedAt`; Mensagem removida aparece como tombstone, com `content` nulo, `attachments`/`references` vazios e `deletedAt`/`deletedBy` preenchidos. Devolve `unread` (não lidas do destinatário atual) e `receipts` das Mensagens da página enviadas pelo ator ao lado oposto. Para o participante autenticado, abrir a página mais recente avança o checkpoint até a Mensagem mais nova devolvida, registra a entrega e a leitura (recibos) de todas as Mensagens até o checkpoint efetivo — inclusive as fora da página por causa do `limit` — e marca como lidas as Notificações da Conversa até o mesmo limite; um cursor antigo não regride o checkpoint nem marca Notificação posterior. Página vazia não avança o checkpoint, mas ainda devolve as não lidas do participante. Visualizador e outros leitores internos não têm estado de leitura: recebem `unread` zerado e `receipts` vazio. Leitura interna exige `conversation:read` sob a Custódia do Responsável da fase ativa; o Solicitante autenticado lê a própria Conversa por `request:track`. Antes da designação do Responsável, `awaitingResponsible` é `true` e ninguém envia.",
+        "operationId": "getConversation",
+        "security": [{ "cookieAuth": [] }, { "requesterIdentity": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          },
+          {
+            "name": "X-Requester-Identity",
+            "in": "header",
+            "required": false,
+            "description": "JSON `{\"name\":\"...\",\"email\":\"...\"}` verificado previamente em `POST .../public/verify`.",
+            "schema": { "type": "string" },
+            "example": "{\"name\":\"Maria Silva\",\"email\":\"maria.silva@empresa.com\"}"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco devolvido em `nextCursor`; pagina o histórico para trás.",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de polling devolvido em `pollCursor`; devolve só as Mensagens posteriores, em ordem cronológica. Não combine com `cursor`.",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Estado e página do histórico.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ConversationResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Protocolo, `limit`, cursor inválido ou `cursor` com `after`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão, identidade pública ausente/divergente ou protocolo inexistente.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `conversation:read`/`request:track` ou verificação indisponível no modo AUTHENTICATED.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Solicitação não encontrada ou fora da Custódia.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas de identidade pública.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/conversation/read": {
+      "put": {
+        "tags": ["Conversa"],
+        "summary": "Registrar a leitura da Conversa",
+        "description": "Avança o checkpoint do participante autenticado (Solicitante ou Responsável corrente) até `lastMessageId` e marca como lidas as Mensagens do lado oposto até esse ponto, produzindo recibos de leitura. O checkpoint nunca retrocede: um `lastMessageId` antigo não marca Notificação de Mensagem posterior. Também marca como lidas as Notificações da Conversa até o checkpoint efetivo. Outros leitores internos não têm estado de leitura e recebem 403; o anônimo não tem leitura persistente. A operação não gera evento de Auditoria.",
+        "operationId": "markConversationRead",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/MarkConversationReadRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Leitura registrada; não lidas restantes.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ConversationReadResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Payload inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Leitor interno que não é o destinatário atual da Conversa.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Solicitação ou Mensagem não encontrada, ou fora da Custódia/Posse.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/conversation/response": {
+      "patch": {
+        "tags": ["Conversa"],
+        "summary": "Liberar ou bloquear a resposta do Solicitante",
+        "description": "O Responsável da fase ativa, ou o Administrador/Admin Root com `conversation:write` em `all`, libera (`unlocked: true`) ou bloqueia (`unlocked: false`) a resposta do Solicitante. Exige designação prévia do Responsável e solicitação não terminal. Cada mudança grava `conversation.unlock`/`conversation.lock` na mesma transação, com ator, momento e estado anterior/novo, e insere um marcador de sistema na timeline (`author.kind = system`, `Resposta liberada`/`Resposta bloqueada`). Repetir o estado atual é idempotente e não cria marcador nem evento.",
+        "operationId": "updateConversationResponse",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpdateConversationResponseRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Estado da resposta após a operação.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ConversationStateResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Payload inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `conversation:write`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Solicitação não encontrada ou fora da Custódia.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Conversa aguardando Responsável ou solicitação terminal.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/conversation/messages": {
+      "post": {
+        "tags": ["Conversa"],
+        "summary": "Enviar Mensagem na Conversa",
+        "description": "Cria uma Mensagem de texto simples em nome do Responsável da fase ativa (ou do Administrador/Admin Root com `conversation:write`), que envia mesmo com a resposta bloqueada. O Solicitante autenticado envia pela posse de `conversation:reply`, que exige `request:track`, somente quando a resposta está liberada. O Solicitante anônimo usa protocolo + nome + e-mail no modo `PUBLIC`, também somente quando a resposta está liberada; a Mensagem é auditada como autor anônimo e exposta com `author.kind: requester` e `author.id: anonymous`. O Responsável recebe a Notificação in-app, sem o texto. Aceita Referências `#` para campo, anexo ou Pendência visíveis na própria solicitação; alvo de outra solicitação, dado interno ou inexistente é recusado com `conversation_reference_invalid`. A criação é auditada na mesma transação como `conversation_message.create`, com snapshot do texto, anexos e Referências (sem o valor do alvo).",
+        "operationId": "createConversationMessage",
+        "security": [{ "cookieAuth": [] }, { "requesterIdentity": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          },
+          {
+            "name": "X-Requester-Identity",
+            "in": "header",
+            "required": false,
+            "description": "JSON `{\"name\":\"...\",\"email\":\"...\"}` verificado previamente em `POST .../public/verify`.",
+            "schema": { "type": "string" },
+            "example": "{\"name\":\"Maria Silva\",\"email\":\"maria.silva@empresa.com\"}"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateConversationMessageRequest" }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "description": "Mensagem só de anexo, só de texto ou ambos. Ao menos uma parte (`content` ou `attachments`) é obrigatória.",
+                "properties": {
+                  "content": {
+                    "type": "string",
+                    "maxLength": 2000,
+                    "description": "Texto simples; omita para Mensagem só de anexo."
+                  },
+                  "references": {
+                    "type": "string",
+                    "description": "Array JSON de Referências válidas, por exemplo `[{\"type\":\"field\",\"targetId\":\"demand.category\"}]`."
+                  },
+                  "attachments": {
+                    "type": "array",
+                    "items": { "type": "string", "format": "binary" },
+                    "maxItems": 5,
+                    "description": "0 a 5 arquivos. Documento até 10MB, imagem até 30MB e total de 50MB por Mensagem. Formatos: PDF, DOC, DOCX, ODT, RTF, XLS, XLSX, CSV, ODS, PPT, PPTX, PNG, JPG/JPEG, WEBP e GIF."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Mensagem criada.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ConversationMessage" }
+              }
+            }
+          },
+          "400": {
+            "description": "Mensagem vazia, texto acima de 2.000 caracteres, formato não permitido, limite de anexos/tamanho, limite de 50 anexos da solicitação ou Referência inválida.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão, identidade pública ausente/divergente ou protocolo inexistente.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `conversation:write`/`conversation:reply` ou verificação indisponível no modo AUTHENTICATED.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Solicitação não encontrada, fora da Custódia ou fora da Posse.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Conversa aguardando Responsável, solicitação terminal ou resposta bloqueada.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas de identidade pública.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/conversation/messages/{messageId}": {
+      "patch": {
+        "tags": ["Conversa"],
+        "summary": "Editar a própria Mensagem da Conversa",
+        "description": "O autor edita o texto e/ou as Referências da própria Mensagem em até 15 minutos do envio. Omitir `references` preserva o conjunto; enviar `[]` limpa. Exige a Conversa ativa: no Status terminal a edição é recusada, e o Solicitante também é recusado com a resposta bloqueada. Referência a alvo de outra solicitação, dado interno ou inexistente é recusada com `conversation_reference_invalid`. A operação grava `conversation_message.edit` na mesma transação, com o snapshot anterior e o novo, incluindo as Referências sem congelar o valor do alvo; a Mensagem passa a exibir `editedAt` (marcador “editada”). Marcadores de sistema não são editáveis.",
+        "operationId": "updateConversationMessage",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "description": "Identificador da Mensagem da Conversa.",
+            "schema": { "type": "string", "pattern": "^[1-9]\\d*$", "example": "12" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpdateConversationMessageRequest" }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "description": "Edita texto e/ou anexos. Omitir `content` preserva o texto atual; omitir `attachments` não adiciona arquivos. `removeAttachmentIds` recebe um array JSON serializado, por exemplo `[\"<uuid>\"]`.",
+                "properties": {
+                  "content": {
+                    "type": "string",
+                    "maxLength": 2000,
+                    "description": "Novo texto; vazio limpa o texto e exige anexo restante."
+                  },
+                  "attachments": {
+                    "type": "array",
+                    "items": { "type": "string", "format": "binary" },
+                    "maxItems": 5,
+                    "description": "Arquivos a adicionar. O total final da Mensagem continua em no máximo 5 anexos e 50MB."
+                  },
+                  "removeAttachmentIds": {
+                    "type": "string",
+                    "description": "Array JSON de UUIDs dos anexos atuais a remover.",
+                    "example": "[\"9b2c1d8e-7f6a-4c5b-8a90-123456789abc\"]"
+                  },
+                  "references": {
+                    "type": "string",
+                    "description": "Array JSON que substitui as Referências da Mensagem; omitir preserva e `[]` limpa.",
+                    "example": "[{\"type\":\"field\",\"targetId\":\"demand.category\"}]"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Mensagem atualizada.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ConversationMessage" }
+              }
+            }
+          },
+          "400": {
+            "description": "Payload inválido, Mensagem que ficaria vazia, anexo inválido, limite de anexos/tamanho ou Referência inválida.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `conversation:write` nem `conversation:reply`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Solicitação ou Mensagem não encontrada, ou fora da autoria/Custódia.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Conversa aguardando Responsável, terminal, resposta bloqueada, Mensagem removida, marcador de sistema ou janela de 15 minutos encerrada.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["Conversa"],
+        "summary": "Excluir uma Mensagem da Conversa",
+        "description": "O autor exclui a própria Mensagem em até 15 minutos; o Responsável da fase ativa ou o Administrador/Admin Root com `conversation:write` modera qualquer Mensagem, a qualquer tempo, inclusive no Status terminal e com a resposta bloqueada. A exclusão é lógica: a Mensagem vira tombstone (`content` nulo, `deletedAt` e `deletedBy` preenchidos) e o original fica na Auditoria. A ação grava `conversation_message.delete` (autor) ou `conversation_message.moderate` (moderação) na mesma transação. Marcadores de sistema não são removíveis.",
+        "operationId": "deleteConversationMessage",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "description": "Identificador da Mensagem da Conversa.",
+            "schema": { "type": "string", "pattern": "^[1-9]\\d*$", "example": "12" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Mensagem removida (tombstone).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ConversationMessage" }
+              }
+            }
+          },
+          "400": {
+            "description": "Identificador de Mensagem inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `conversation:write` nem `conversation:reply`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Solicitação ou Mensagem não encontrada, ou fora da autoria/Custódia.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Conversa aguardando Responsável, terminal sem moderação, resposta bloqueada para o autor, Mensagem já removida, marcador de sistema ou janela de 15 minutos encerrada.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/conversation/attachments/{attachmentId}": {
+      "get": {
+        "tags": ["Conversa"],
+        "summary": "Baixar anexo da Conversa",
+        "description": "Serve o binário de um anexo ativo de Mensagem. A sessão interna passa pelas mesmas regras de leitura da Conversa (`conversation:read` sob a Custódia do Responsável da fase ativa ou `request:track` do Solicitante). O anônimo usa a identidade pública do acompanhamento (protocolo + nome + e-mail) no modo `PUBLIC`. Anexo de Mensagem removida responde 404 e só é recuperável pela rota de Auditoria do #262. O arquivo nunca é servido pelo estático público.",
+        "operationId": "downloadConversationAttachment",
+        "security": [{ "cookieAuth": [] }, { "requesterIdentity": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          },
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "required": true,
+            "description": "Identificador do anexo da Conversa.",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "9b2c1d8e-7f6a-4c5b-8a90-123456789abc"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conteúdo binário do anexo. O `Content-Type` é o MIME persistido da allowlist e `Content-Disposition` usa o nome original.",
+            "headers": {
+              "Content-Disposition": {
+                "description": "Sempre `attachment; filename=\"...\"`.",
+                "schema": { "type": "string" }
+              },
+              "Cache-Control": { "schema": { "type": "string", "example": "private, no-store" } },
+              "X-Content-Type-Options": { "schema": { "type": "string", "example": "nosniff" } }
+            },
+            "content": {
+              "application/pdf": { "schema": { "type": "string", "format": "binary" } },
+              "application/msword": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": { "type": "string", "format": "binary" }
+              },
+              "application/vnd.oasis.opendocument.text": {
+                "schema": { "type": "string", "format": "binary" }
+              },
+              "application/rtf": { "schema": { "type": "string", "format": "binary" } },
+              "text/rtf": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.ms-excel": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": { "type": "string", "format": "binary" }
+              },
+              "text/csv": { "schema": { "type": "string", "format": "binary" } },
+              "application/csv": { "schema": { "type": "string", "format": "binary" } },
+              "application/vnd.oasis.opendocument.spreadsheet": {
+                "schema": { "type": "string", "format": "binary" }
+              },
+              "application/vnd.ms-powerpoint": {
+                "schema": { "type": "string", "format": "binary" }
+              },
+              "application/vnd.openxmlformats-officedocument.presentationml.presentation": {
+                "schema": { "type": "string", "format": "binary" }
+              },
+              "image/png": { "schema": { "type": "string", "format": "binary" } },
+              "image/jpeg": { "schema": { "type": "string", "format": "binary" } },
+              "image/webp": { "schema": { "type": "string", "format": "binary" } },
+              "image/gif": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "400": {
+            "description": "Protocolo ou identificador de anexo inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Identidade pública divergente ou ausente.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `conversation:read`/`request:track` ou modo fora de `PUBLIC`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Solicitação, anexo ou Mensagem ativa não encontrados.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas de identidade pública.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           }
         }

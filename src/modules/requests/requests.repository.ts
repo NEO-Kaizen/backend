@@ -135,7 +135,10 @@ function yesNoDetail(value: YesNoDetail | undefined): YesNoDetailColumns {
   return { flag: null, detail: null };
 }
 
-async function findActiveCategoryId(name: string, trx: Knex.Transaction): Promise<number | null> {
+export async function findActiveCategoryId(
+  name: string,
+  trx: Knex.Transaction,
+): Promise<number | null> {
   const row: { category_id: number } | undefined = await trx("categories")
     .where({ name, status: "active" })
     .first("category_id");
@@ -582,6 +585,7 @@ export async function findRequestByProtocolWithOwner(
 /** Anexo de solicitação — projeção de `attachments` usada no detalhe. */
 export interface RequestAttachmentRow {
   attachment_id: string;
+  pending_item_id: string | null;
   file_name: string;
   content_type: string;
   size_bytes: string; // bigint do pg
@@ -594,10 +598,11 @@ export interface SchedulePreferenceRow {
 
 export async function findInternalRequestByProtocol(
   protocol: string,
+  source: Knex | Knex.Transaction = db,
 ): Promise<InternalRequestRow | null> {
-  const hasMapping = await db.schema.hasColumn("requests", "mapping_professional_id");
+  const hasMapping = await source.schema.hasColumn("requests", "mapping_professional_id");
 
-  let query = db("requests")
+  let query = source("requests")
     .where({ "requests.protocol": protocol })
     .leftJoin("requesters", "requesters.requester_id", "requests.requester_id")
     .leftJoin("categories", "categories.category_id", "requests.category_id")
@@ -637,7 +642,7 @@ export async function findInternalRequestByProtocol(
     "requests.requester_user_id",
     "requests.status_id",
     "requests.closure_ref",
-    hasHistoricalTriage(db),
+    hasHistoricalTriage(source),
     "requests.reopen_ref",
 
     "requests.protocol",
@@ -681,7 +686,7 @@ export async function findInternalRequestByProtocol(
     "requests.updated_at",
     "categories.name as category",
     "statuses.name as status",
-    db.raw(
+    source.raw(
       "CASE WHEN statuses.is_public = TRUE THEN statuses.name ELSE COALESCE(public_status.name, (SELECT fallback.name FROM statuses AS fallback WHERE fallback.status_id = 1)) END as public_status",
     ),
     "priorities.level as priority",
@@ -704,10 +709,10 @@ export async function findInternalRequestByProtocol(
         "mapping_user.email as mapping_email",
       ]
     : [
-        db.raw("NULL::uuid as mapping_professional_id"),
-        db.raw("NULL::int as mapping_user_id"),
-        db.raw("NULL::text as mapping_name"),
-        db.raw("NULL::text as mapping_email"),
+        source.raw("NULL::uuid as mapping_professional_id"),
+        source.raw("NULL::int as mapping_user_id"),
+        source.raw("NULL::text as mapping_name"),
+        source.raw("NULL::text as mapping_email"),
       ];
 
   const request: InternalRequestRow | undefined = await query
@@ -719,10 +724,15 @@ export async function findInternalRequestByProtocol(
 
 export async function findAttachmentsByRequestId(
   requestId: string,
+  source: Knex | Knex.Transaction = db,
 ): Promise<RequestAttachmentRow[]> {
-  const rows: RequestAttachmentRow[] = await db("attachments")
+  // Somente origens `request` e `pending_item`. Anexos de Mensagem da Conversa
+  // ficam na própria Conversa, inclusive os removidos.
+  const rows: RequestAttachmentRow[] = await source("attachments")
     .where({ request_id: requestId })
-    .select("attachment_id", "file_name", "content_type", "size_bytes")
+    .whereNull("conversation_message_id")
+    .whereNull("removed_at")
+    .select("attachment_id", "pending_item_id", "file_name", "content_type", "size_bytes")
     .orderBy("uploaded_at", "asc");
   return rows;
 }
@@ -1139,11 +1149,23 @@ export async function findProfessionalByUserId(
   return db("details_professional").where({ user_id: userId }).first("professional_id");
 }
 
+/**
+ * Extras da edição pelo titular (RF27): a rota nova grava `category_id`
+ * (resolvido do nome no service, mesmo contrato do POST) e toca
+ * `last_external_update_at` — a edição interna (/internal) não passa opções e
+ * mantém a semântica descrita acima.
+ */
+export interface RequestBlocksUpdateOptions {
+  categoryId?: number;
+  touchLastExternalUpdate?: boolean;
+}
+
 export async function updateRequestBlocks(
   trx: Knex.Transaction,
   requestId: string,
   payload: UpdateInternalRequestPayload,
   updatedBy: string,
+  options: RequestBlocksUpdateOptions = {},
 ): Promise<void> {
   const manualControls = yesNoDetail(payload.operational.hasManualControls);
   const processDocumentation = yesNoDetail(payload.complementary?.hasProcessDocumentation);
@@ -1155,6 +1177,7 @@ export async function updateRequestBlocks(
     .where({ request_id: requestId })
     .update({
       // Demand block
+      ...(options.categoryId !== undefined ? { category_id: options.categoryId } : {}),
       title: payload.demand.title,
       request_type: payload.demand.requestType,
       process_name: payload.demand.processName,
@@ -1193,6 +1216,7 @@ export async function updateRequestBlocks(
 
       updated_by: updatedBy,
       updated_at: trx.fn.now(),
+      ...(options.touchLastExternalUpdate ? { last_external_update_at: trx.fn.now() } : {}),
     });
 
   // Prazo/restrição (e demais campos do formulário) podem mudar a elegibilidade

@@ -165,6 +165,66 @@ describe("DB — canário de RN04: Acompanhamento (issue #213)", () => {
     expectNoSensitiveLog(capture);
   });
 });
+describe("DB — canário de RN04 da aberta com PII (issue #277)", () => {
+  it("projeção cai para v1-open-template e o termo/PII não entram no índice, DTO ou log", async () => {
+    const capture = captureLogOutput();
+    logCapture = capture;
+
+    const payload = makeRequestPayload();
+    payload.demand.title = `Canário ${RARE_TERM} com CPF ${PII_CPF}`;
+    payload.demand.description = `Descrição interna com ${RARE_TERM} e ${PII_EMAIL}.`;
+    payload.demand.problem = `Problema interno com ${PII_PHONE}.`;
+
+    const created = await createRequest(payload);
+    const request = await testDb("requests").where({ protocol: created.protocol }).first();
+    const projection = await testDb("request_public_projections")
+      .where({ request_id: request.request_id })
+      .first();
+
+    expect(projection).toMatchObject({
+      publication_status: "published",
+      redaction_version: "v1-open-template",
+      public_title: "Solicitação de Automação em andamento",
+    });
+    const projectionJson = JSON.stringify(projection);
+    expect(projectionJson).not.toContain(RARE_TERM);
+    expect(projectionJson).not.toContain(PII_CPF);
+    expect(projectionJson).not.toContain(PII_EMAIL);
+    expect(projectionJson).not.toContain(PII_PHONE);
+
+    await rebuildDuplicateIndex();
+
+    expect(searchDuplicateIndex(RARE_TERM, 20)).toEqual([]);
+    expect(JSON.stringify(searchDuplicateIndex("Solicitação de Automação", 20))).not.toContain(
+      RARE_TERM,
+    );
+
+    const client = new TestClient(server.baseUrl);
+    const checkResponse = await client.post("/requests/duplicates/check", {
+      demand: {
+        title: RARE_TERM,
+        requestType: payload.demand.requestType,
+        category: payload.demand.category,
+        processName: RARE_TERM,
+        description: `Descrição com ${PII_EMAIL} e ${PII_CPF}.`,
+        problem: `Problema com ${PII_PHONE}.`,
+        expectedResult: RARE_TERM,
+        justification: RARE_TERM,
+      },
+    });
+
+    expect(checkResponse.status).toBe(200);
+    expect(checkResponse.body).toEqual({ confidence: "none", items: [] });
+    const bodyText = JSON.stringify(checkResponse.body);
+    expect(bodyText).not.toContain(RARE_TERM);
+    expect(bodyText).not.toContain(PII_CPF);
+    expect(bodyText).not.toContain(PII_EMAIL);
+    expect(bodyText).not.toContain(PII_PHONE);
+
+    expectNoSensitiveLog(capture);
+  });
+});
+
 describe("DB — canário de RN04 (issue #213)", () => {
   it("POST /requests/duplicates/check não vaza termo raro, PII ou chaves proibidas no DTO, índice ou log", async () => {
     const capture = captureLogOutput();

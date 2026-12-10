@@ -1,5 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFile } from "node:fs/promises";
+import path from "node:path";
+import Config from "../../src/configs.ts";
 import { BASE_PROFILES } from "../../src/shared/catalog/baseProfiles.ts";
 import {
   makeAuthState,
@@ -230,6 +232,7 @@ describe("E2E — POST /requests (multipart real)", () => {
 
     const storagePath = attachments?.[0]?.storagePath;
     expect(storagePath).toBeTruthy();
+    expect(storagePath?.startsWith(path.resolve(Config.ATTACHMENT_DIR))).toBe(true);
     await expect(readFile(storagePath!, "utf8")).resolves.toBe(content.toString("utf8"));
   });
 

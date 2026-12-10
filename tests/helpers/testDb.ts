@@ -337,4 +337,14 @@ export async function restoreAuditWrites(): Promise<void> {
   await testDb.raw("DROP FUNCTION IF EXISTS test_fail_audit_write()");
 }
 
+/** Insere um profissional vinculado a um usuário, devolvendo o professional_id. */
+export async function insertProfessional(userId: number, jobTitle = "Analista"): Promise<string> {
+  const [row] = (await testDb("details_professional")
+    .insert({ user_id: userId, job_title: jobTitle })
+    .returning("professional_id")) as Array<{ professional_id: string }>;
+
+  if (!row) throw new Error("Falha ao inserir profissional de teste.");
+  return row.professional_id;
+}
+
 export type TestKnex = Knex;

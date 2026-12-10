@@ -13,6 +13,7 @@ import {
   resetDuplicateIndex,
 } from "../../src/modules/duplicates/indexLifecycle.ts";
 import type { DuplicateCheckResponse } from "../../src/shared/types/duplicates.ts";
+import type { DemandBlock } from "../../src/shared/types/requests.ts";
 import type { CreateRequestPayload } from "../../src/modules/DTOs/requests/RequestRequests.dto.ts";
 import type { CreateRequestResponse } from "../../src/modules/DTOs/requests/RequestResponse.dto.ts";
 
@@ -24,6 +25,27 @@ vi.mock("../../src/database/conection.ts", async () => {
 const PUBLIC_IDENTITY_HEADER = "x-requester-identity";
 const OWNER_EMAIL = "maria@neo.com";
 const OWNER_NAME = "Maria Solicitante";
+
+/** Texto realista da C01, longo o bastante para o piso conservador. */
+const RELATED_DEMAND: DemandBlock = {
+  title: "Automatizar a conferência de notas fiscais de fornecedores",
+  requestType: "Automação",
+  category: "Automação",
+  processName: "Conferência de notas fiscais",
+  description:
+    "O time fiscal confere manualmente as notas fiscais recebidas dos fornecedores, comparando o valor, os impostos e o pedido de compra antes do lançamento no SAP.",
+  problem:
+    "São cerca de 600 notas por mês conferidas em planilhas, o que gera retrabalho, atraso no fechamento e risco de lançamento com divergência.",
+  expectedResult:
+    "Conferência automática das notas fiscais, com validação de impostos e vínculo ao pedido de compra.",
+  justification: "Reduzir o trabalho manual e evitar lançamentos divergentes no fechamento.",
+};
+
+function makeRelatedPayload(): CreateRequestPayload {
+  const payload = makeRequestPayload();
+  payload.demand = { ...RELATED_DEMAND };
+  return payload;
+}
 
 let server: TestServer;
 
@@ -112,15 +134,21 @@ describe("DB — GET /requests/:protocol/duplicates (issue #211)", () => {
     const client = new TestClient(server.baseUrl);
     await login(client, owner.email);
 
-    const own = await createRequest(makeRequestPayload(), client);
-    const related = await createRequest(makeRequestPayload(), client);
+    const own = await createRequest(makeRelatedPayload(), client);
+    const related = await createRequest(makeRelatedPayload(), client);
 
     const body = await getDuplicates(own.protocol, {}, client);
     const ownPublicId = await publicIdFor(own.protocol);
     const relatedPublicId = await publicIdFor(related.protocol);
 
+    expect(body.confidence).toBe("high");
     expect(body.items).toHaveLength(1);
-    expect(body.items[0]).toMatchObject({ publicId: relatedPublicId });
+    expect(body.items[0]).toMatchObject({
+      publicId: relatedPublicId,
+      title: RELATED_DEMAND.title,
+      status: "Em andamento",
+    });
+    expect(body.items[0]?.title).not.toMatch(/^Solicitação de /);
     expect(body.items[0]?.publicId).not.toBe(ownPublicId);
     expect(Object.keys(body.items[0] ?? {}).sort()).toEqual([
       "category",
@@ -136,8 +164,8 @@ describe("DB — GET /requests/:protocol/duplicates (issue #211)", () => {
   it("identidade pública válida devolve a seção; ausente ou divergente usa o erro genérico do Acompanhamento", async () => {
     await setSolicitationMode("PUBLIC");
 
-    const own = await createRequest(makeRequestPayload());
-    const related = await createRequest(makeRequestPayload());
+    const own = await createRequest(makeRelatedPayload());
+    const related = await createRequest(makeRelatedPayload());
     const relatedPublicId = await publicIdFor(related.protocol);
 
     const identity = JSON.stringify({ name: OWNER_NAME, email: OWNER_EMAIL });

@@ -1,6 +1,6 @@
 import MiniSearch, { type SearchResult } from "minisearch";
 import type { SimilarityDocument, SimilarityHit } from "../../shared/types/duplicates.ts";
-import { processTerm, tokenizePt } from "./normalize.ts";
+import { processTerm, stemPt, tokenizePt } from "./normalize.ts";
 import { DUPLICATE_SEARCH_LIMIT, type SimilarityIndex } from "./similarityIndex.ts";
 
 /**
@@ -9,11 +9,24 @@ import { DUPLICATE_SEARCH_LIMIT, type SimilarityIndex } from "./similarityIndex.
  * - campos indexados: título (boost 3), resumo (1,2), categoria (0,15) e
  *   período (0,15); `status` fica apenas armazenado para o DTO;
  * - fuzzy e prefix desligados na v1; `combineWith: "OR"`;
+ * - um hit só conta se ao menos um termo casar em título ou resumo (#277);
+ *   match apenas em Categoria/período é descartado;
  * - upsert adiciona ou substitui conforme o id já exista, e remoção ignora id
  *   ausente (o poller pode enviar supressões de projeções nunca indexadas);
- * - busca limitada ao top 20.
+ * - busca limitada ao top 20;
+ * - `autoVacuum` desligado: o vacuum roda em uma única batch no fim do poll
+ *   (`maintain`), porque o auto-vacuum assíncrono do MiniSearch 7.2.0 lança
+ *   quando o índice muda entre lotes (lucaong/minisearch#316).
  */
 const INDEXED_FIELDS = ["title", "summary", "category", "period"] as const;
+
+/**
+ * Limiar do vacuum manual. Espelha o default do MiniSearch (20 descartes e
+ * 10% de sujeira) sem o disparo assíncrono entre lotes.
+ */
+const MAINTENANCE_MIN_DIRT_COUNT = 20;
+const MAINTENANCE_MIN_DIRT_FACTOR = 0.1;
+const CONTENT_FIELDS = new Set<string>(["title", "summary"]);
 const STORED_FIELDS = ["title", "summary", "category", "status", "period"] as const;
 
 const SEARCH_OPTIONS = {
@@ -44,6 +57,31 @@ function storedString(result: SearchResult, field: string): string {
   return typeof value === "string" ? value : "";
 }
 
+/**
+ * Termos literais da Categoria do próprio documento, já stemizados como o
+ * índice. Sinônimos expandidos pelo `processTerm` não entram: uma Categoria
+ * "Dashboard" não impede que o título "Painel" conte como conteúdo.
+ */
+function literalCategoryTerms(category: string): Set<string> {
+  return new Set(tokenizePt(category).map(stemPt));
+}
+
+/**
+ * `SearchResult.match` mapeia cada termo casado para os campos onde ele
+ * apareceu. O alerta exige evidência de conteúdo: título ou resumo, sem que o
+ * termo seja o nome literal da Categoria do documento. Sem isso, o nome da
+ * Categoria repetido no título de uma concluída única sustentaria o falso
+ * positivo Q9/C07; Categoria e período ficam só para desempate.
+ */
+function matchesContent(result: SearchResult): boolean {
+  const categoryTerms = literalCategoryTerms(storedString(result, "category"));
+
+  return Object.entries(result.match).some(
+    ([term, fields]) =>
+      fields.some((field) => CONTENT_FIELDS.has(field)) && !categoryTerms.has(term),
+  );
+}
+
 export class MiniSearchIndex implements SimilarityIndex {
   private readonly engine: MiniSearch<IndexedDocument>;
 
@@ -55,6 +93,7 @@ export class MiniSearchIndex implements SimilarityIndex {
       tokenize: tokenizePt,
       processTerm,
       searchOptions: SEARCH_OPTIONS,
+      autoVacuum: false,
     });
   }
 
@@ -66,6 +105,7 @@ export class MiniSearchIndex implements SimilarityIndex {
 
     return this.engine
       .search(query, SEARCH_OPTIONS)
+      .filter(matchesContent)
       .slice(0, cappedLimit)
       .flatMap((result) => {
         const publicId = typeof result.id === "string" ? result.id : "";
@@ -100,6 +140,17 @@ export class MiniSearchIndex implements SimilarityIndex {
     if (this.engine.has(publicId)) {
       this.engine.discard(publicId);
     }
+  }
+
+  maintain(): void {
+    if (this.engine.dirtCount < MAINTENANCE_MIN_DIRT_COUNT) return;
+    if (this.engine.dirtFactor < MAINTENANCE_MIN_DIRT_FACTOR) return;
+
+    // Uma única batch: o trabalho termina de forma síncrona, antes do próximo
+    // await, então nenhum add/replace concorrente invalida o iterador.
+    void this.engine.vacuum({ batchSize: Number.MAX_SAFE_INTEGER }).catch(() => {
+      console.warn("[duplicates] index vacuum failed");
+    });
   }
 
   rebuild(documents: readonly SimilarityDocument[]): void {

@@ -26,6 +26,7 @@ import type {
   Meeting,
   PublicOperationalImpacts,
   PublicRequestDetails,
+  RequesterAttachment,
   RequesterRequestDetails,
   TrackingDetailsResponse,
   TrackingMode,
@@ -33,7 +34,8 @@ import type {
 import { findDuplicatesForRequest } from "../duplicates/duplicates.service.ts";
 import type { DuplicateCheckResponse } from "../../shared/types/duplicates.ts";
 import { getCachedSolicitationMode } from "../portalConfig/portalConfig.cache.ts";
-import { normalizeEmail, normalizeName } from "../../shared/utils/normalizeIdentity.ts";
+import { attachmentDownloadUrl } from "../../shared/utils/attachmentUrl.ts";
+import { assertPublicIdentity, PUBLIC_IDENTITY_ERROR } from "../../shared/access/publicIdentity.ts";
 import type { SavedAttachment } from "../../shared/storage/fileStorage.ts";
 import { removeFiles } from "../../shared/storage/fileStorage.ts";
 import type {
@@ -41,6 +43,7 @@ import type {
   ListRequestsInput,
   UpdateInternalRequestPayload,
 } from "../DTOs/requests/RequestRequests.dto.ts";
+import { isRequesterUpdateEligible } from "./requests-requester-update.service.ts";
 import * as pendingItemsRepo from "../pendingItems/pendingItems.repository.ts";
 import type {
   AssignRequestResponse,
@@ -86,6 +89,7 @@ import {
   hasResponsibleCustody,
   isRequesterOwner,
   recordAccessDeniedAttempt,
+  requesterOwnershipFromRow,
   type PermissionActor,
 } from "../../shared/access/requestAccess.ts";
 import { hasAdministrativeAuditOrigin } from "../../shared/access/custody.ts";
@@ -454,13 +458,9 @@ export async function findInternalByProtocol(
         : null,
     mappingDate: meetingScheduledFor ? toSaoPauloDateOnly(meetingScheduledFor) : null,
     meeting,
-    attachments: attachments.map((attachment) => ({
-      fileName: attachment.file_name,
-      mimeType: attachment.content_type,
-      sizeBytes: Number(attachment.size_bytes),
-      downloadUrl: null,
-      canDownload: false,
-    })),
+    attachments: attachments.map((attachment) =>
+      mapRequestAttachment(request["protocol"] as string, attachment),
+    ),
     openedAt,
     lastUpdate,
     internalObservations: canReadInternalNotes
@@ -529,8 +529,6 @@ export interface TrackingCaller {
   requesterIdentity?: { name: string; email: string } | null;
 }
 
-const TRACKING_INVALID_IDENTITY = "Valide seus dados para acompanhar esta solicitação.";
-
 function mapTrackingMeeting(row: TrackingRequestRow): Meeting | null {
   const scheduledFor = row["meeting_scheduled_for"]
     ? new Date(row["meeting_scheduled_for"] as string).toISOString()
@@ -597,11 +595,30 @@ function mapTrackingComplementary(row: TrackingRequestRow): ComplementaryBlock {
   };
 }
 
-function buildPublicDetails(row: TrackingRequestRow): PublicRequestDetails {
+function mapRequestAttachment(
+  protocol: string,
+  attachment: repository.RequestAttachmentRow,
+): RequesterAttachment {
+  return {
+    id: attachment.attachment_id,
+    fileName: attachment.file_name,
+    mimeType: attachment.content_type,
+    sizeBytes: Number(attachment.size_bytes),
+    origin: attachment.pending_item_id ? "pending_item" : "request",
+    downloadUrl: attachmentDownloadUrl(protocol, attachment.attachment_id),
+    canDownload: true,
+  };
+}
+
+function buildPublicDetails(
+  row: TrackingRequestRow,
+  attachments: repository.RequestAttachmentRow[],
+): PublicRequestDetails {
   const openedAt = normalizeIsoDate(row["created_at"]) ?? new Date().toISOString();
+  const protocol = row["protocol"] as string;
 
   return {
-    protocol: row["protocol"] as string,
+    protocol,
     status: (row["public_status"] as string | null) ?? "Solicitação enviada",
     openedAt,
     lastUpdate:
@@ -613,6 +630,7 @@ function buildPublicDetails(row: TrackingRequestRow): PublicRequestDetails {
     requester: mapTrackingRequester(row),
     demand: mapTrackingDemand(row),
     impacts: mapTrackingImpacts(row),
+    attachments: attachments.map((attachment) => mapRequestAttachment(protocol, attachment)),
   };
 }
 
@@ -689,7 +707,7 @@ async function buildAuthenticatedDetails(
   const complementary = mapTrackingComplementary(row);
   // O modo autenticado não tem `impacts`: os mesmos campos vivem dentro de
   // `operational` (`RequesterOperational extends PublicOperationalImpacts`).
-  const { impacts, ...base } = buildPublicDetails(row);
+  const { impacts, ...base } = buildPublicDetails(row, attachments);
   const closureRef =
     row.requester_user_id === requesterUserId && isReopenableStatus(row.status_id)
       ? row.closure_ref
@@ -701,6 +719,7 @@ async function buildAuthenticatedDetails(
     canCancel,
     ...(canCancel ? { cancelCycleRef: row.reopen_ref ?? INITIAL_CANCEL_CYCLE } : {}),
     canReopen: Boolean(closureRef),
+    canEdit: row.requester_user_id === requesterUserId && isRequesterUpdateEligible(row),
     ...(closureRef ? { closureRef } : {}),
     operational: {
       ...impacts,
@@ -723,16 +742,6 @@ async function buildAuthenticatedDetails(
         ? schedulePreferences.map((preference) => toDateTimeMinutes(preference.scheduled_for))
         : null,
     mappingDate: meeting ? toSaoPauloDateOnly(meeting.scheduledFor) : null,
-    // Anexos do acompanhamento: metadados apenas; sem endpoint de download o
-    // `downloadUrl` fica vazio e `canDownload` falso (mesma postura do /internal).
-    attachments: attachments.map((attachment) => ({
-      id: attachment.attachment_id as string,
-      fileName: attachment.file_name as string,
-      mimeType: attachment.content_type as string,
-      sizeBytes: Number(attachment.size_bytes),
-      downloadUrl: "",
-      canDownload: false,
-    })),
   };
 }
 
@@ -746,10 +755,10 @@ async function buildAuthenticatedDetails(
 function isTrackingOwner(row: TrackingRequestRow, user: AuthenticatedUser): boolean {
   return isRequesterOwner(
     { id: Number(user.id), email: user.email },
-    {
-      requesterUserId: row["requester_user_id"] as number | null | undefined,
-      requesterEmail: row["requester_email"] as string | null | undefined,
-    },
+    requesterOwnershipFromRow({
+      requester_user_id: row["requester_user_id"] as number | null | undefined,
+      requester_email: row["requester_email"] as string | null | undefined,
+    }),
   );
 }
 
@@ -802,23 +811,21 @@ async function resolveTrackingAccess(
 
   // Sem cookie e sem header válido: exige validação prévia (anti-enumeração).
   if (!identity) {
-    throw new AppError(TRACKING_INVALID_IDENTITY, 401);
+    throw new AppError(PUBLIC_IDENTITY_ERROR, 401);
   }
 
   const row = await repository.findInternalRequestByProtocol(protocol);
 
-  const nameOk =
-    row !== null &&
-    normalizeName((row["requester_name"] as string) ?? "") === normalizeName(identity.name);
-  const emailOk =
-    row !== null &&
-    normalizeEmail((row["requester_email"] as string) ?? "") === normalizeEmail(identity.email);
-
   // Inexistente ou divergente → mesmo 401 genérico: não revela qual dado
   // divergiu nem se o protocolo existe.
-  if (!row || !nameOk || !emailOk) {
-    throw new AppError(TRACKING_INVALID_IDENTITY, 401);
+  if (!row) {
+    throw new AppError(PUBLIC_IDENTITY_ERROR, 401);
   }
+
+  assertPublicIdentity(identity, {
+    requester_name: row["requester_name"] as string | null,
+    requester_email: row["requester_email"] as string | null,
+  });
 
   return { mode: "public", row };
 }
@@ -841,12 +848,13 @@ export async function getTracking(
     };
   }
 
-  return { mode: "public", details: buildPublicDetails(access.row) };
+  const attachments = await repository.findAttachmentsByRequestId(access.row.request_id as string);
+  return { mode: "public", details: buildPublicDetails(access.row, attachments) };
 }
 
 /**
- * `GET /requests/:protocol/duplicates` (issue #211) — seção "Solicitações com
- * características em comum" do Acompanhamento. A autorização é a mesma do
+ * `GET /requests/:protocol/duplicates` (issue #211) — seção "Possíveis
+ * duplicidades" do Acompanhamento. A autorização é a mesma do
  * `tracking`; a busca usa o corpus público e exclui a própria Solicitação.
  */
 export async function getRequestDuplicates(

@@ -2,9 +2,9 @@ import type { SimilarityDocument, SimilarityHit } from "../../shared/types/dupli
 import { sweepCompletedWindow } from "./completedWindowSweep.ts";
 import {
   isDuplicateDetectionEnabled,
-  isPublishedProjection,
+  isIndexableProjection,
+  listIndexableProjections,
   listProjectionChangesSince,
-  listPublishedProjections,
   type PublicProjectionRow,
 } from "./duplicates.repository.ts";
 import { createIndexPoller, type IndexPoller } from "./indexPoller.ts";
@@ -59,7 +59,7 @@ export async function rebuildDuplicateIndex(): Promise<void> {
     // que o poll não tenha passado desde a última mudança de configuração.
     await sweepCompletedWindow();
 
-    const projections = await listPublishedProjections();
+    const projections = await listIndexableProjections();
     index.rebuild(projections.map(toSimilarityDocument));
     ready = true;
   } catch {
@@ -89,13 +89,13 @@ export function startDuplicateIndexPolling(): void {
     readEnabled: isDuplicateDetectionEnabled,
     sweepCompletedWindow,
     readAll: async () => {
-      const projections = await listPublishedProjections();
+      const projections = await listIndexableProjections();
       return projections.map(toSimilarityDocument);
     },
     readChanges: async (since) => {
       const changes = await listProjectionChangesSince(since);
       return changes.map((change) =>
-        isPublishedProjection(change)
+        isIndexableProjection(change)
           ? {
               publicId: change.public_id,
               published: true,
@@ -115,12 +115,13 @@ export function startDuplicateIndexPolling(): void {
       ready = false;
     },
     onSuccess: () => {
+      index.maintain();
       ready = true;
     },
     onError: () => {
-      // Falha de poll degrada a busca para vazio até o próximo sucesso; o
-      // índice antigo não pode continuar respondendo (issue #209).
-      ready = false;
+      // Falha transitória de poll não apaga o último snapshot bom: a próxima
+      // execução tenta de novo e a defasagem continua limitada pelo poll. O
+      // índice só é limpo quando a flag desliga ou o rebuild de boot falha.
       console.warn("[duplicates] index poll failed");
     },
     // O boot já reconstruiu o índice quando a flag está ligada; a primeira
@@ -129,4 +130,10 @@ export function startDuplicateIndexPolling(): void {
   });
 
   poller.start();
+}
+
+/** Para o poll; usado pelo shutdown gracioso e pelos testes. */
+export function stopDuplicateIndexPolling(): void {
+  poller?.stop();
+  poller = null;
 }

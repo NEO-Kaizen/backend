@@ -16,7 +16,9 @@ não se confunde com **Canal**, que é entrega de Notificação.
 - Administrador e Admin Root com `conversation:write` em `all` podem intervir
   mesmo sem serem o Responsável; a Mensagem mostra o autor real.
 - O Solicitante vê nome de exibição e avatar do autor; nunca e-mail, perfil ou
-  outros dados internos.
+  outros dados internos. A Mensagem anônima tem autor nulo no banco, aparece
+  como `author.kind: requester` com `author.id: anonymous` e nome do snapshot
+  do Solicitante.
 - A Conversa é auditada, mas não entra na Linha do tempo. O conteúdo original de
   Mensagens editadas ou removidas fica na Auditoria. Ver
   [`../adr/0011-conversa-auditavel.md`](../adr/0011-conversa-auditavel.md).
@@ -64,7 +66,8 @@ As chaves e a matriz estão em [`../rbac.md`](../rbac.md). Em resumo:
 | `conversation:write` | Responsável da fase ativa em `assigned`; Administrador e Admin Root em `all`               | Enviar, liberar/bloquear a resposta e moderar Mensagens |
 | `conversation:reply` | `own`, exige `request:track`                                                               | O Solicitante envia quando a resposta está liberada     |
 
-- O anônimo usa a porta pública, sem chave e sem perfil.
+- O anônimo usa a porta pública, sem chave e sem perfil: lê e responde com
+  protocolo + nome + e-mail, sem Notificação in-app, checkpoint ou recibo.
 - O `#` usa a leitura da Conversa/tracking; não cria chave nova.
 - Edição e exclusão do autor são regras da Mensagem, não uma chave.
 - `conversation:write` inclui moderação; não inclui editar o conteúdo alheio.
@@ -72,6 +75,13 @@ As chaves e a matriz estão em [`../rbac.md`](../rbac.md). Em resumo:
   avaliado na operação.
 - O Solicitante autenticado lê pela projeção de `request:track` e responde por
   `conversation:reply`.
+- Após reatribuição, o autor interno que perdeu a custódia corrente também perde
+  a edição/exclusão da própria Mensagem, mesmo dentro dos 15 minutos: a custódia
+  `assigned` do Responsável da fase ativa prevalece sobre a autoria. O novo
+  Responsável controla a Conversa e pode moderar; a autoria original continua no
+  tombstone e na Auditoria. O Solicitante não é afetado por essa regra: a
+  edição/exclusão dele é a regra da Mensagem, pela posse de `request:track` e
+  `conversation:reply`, e continua sujeita ao bloqueio da resposta.
 
 ## Mensagens
 
@@ -80,12 +90,17 @@ As chaves e a matriz estão em [`../rbac.md`](../rbac.md). Em resumo:
 - A Mensagem pode ter só texto, só anexo ou ambos; não pode ser vazia.
 - Cada Mensagem exibe autor, nome de exibição, avatar, momento e os marcadores
   de editada/removida.
-- O autor edita ou exclui as próprias Mensagens em até 15 minutos.
+- O autor edita ou exclui as próprias Mensagens em até 15 minutos, contados da
+  criação; uma edição não reinicia a janela.
 - Edição mostra o marcador “editada” e passa a exibir o texto atual; a versão
   anterior fica na Auditoria.
 - Exclusão é lógica: a Mensagem vira **Mensagem removida**, com autor, momento e
   quem removeu. Texto, anexos e Referências originais ficam na Auditoria; a
   Conversa não devolve esse conteúdo.
+- A exclusão pelo próprio autor grava `conversation_message.delete`; a remoção
+  por moderação grava `conversation_message.moderate`. Se o autor também for
+  moderador, a exclusão dentro da janela e com a Conversa ativa usa a ação de
+  autor; fora da janela ou no terminal, usa a moderação.
 - O Responsável corrente (ou Administrador/Admin Root com `conversation:write`)
   pode remover qualquer Mensagem por moderação, a qualquer tempo, inclusive no
   Status terminal.
@@ -94,8 +109,11 @@ As chaves e a matriz estão em [`../rbac.md`](../rbac.md). Em resumo:
 - Não existe Mensagem interna na Conversa; comunicação só do time continua na
   Nota interna.
 - A Conversa mostra apenas marcadores de sistema da própria Conversa (liberação,
-  bloqueio, edição, exclusão). Mudanças de Status, Pendências e Agendamentos
-  continuam nas suas seções próprias.
+  bloqueio, edição, exclusão). O marcador de liberação/bloqueio é um item do
+  histórico com `author.kind = system`, o ator em `author` e o momento em
+  `createdAt`; ele entra na paginação normal e não é editável, excluível nem
+  moderável. Mudanças de Status, Pendências e Agendamentos continuam nas suas
+  seções próprias.
 
 ## Anexos
 
@@ -110,8 +128,23 @@ As chaves e a matriz estão em [`../rbac.md`](../rbac.md). Em resumo:
   público, e deixam de contar no limite global. Os bytes permanecem no
   armazenamento privado e só são acessíveis pela Auditoria, com `audit:read`.
 - O acompanhamento público lista e baixa os anexos originais da solicitação e os
-  anexos de Pendências; os anexos da Conversa ficam na Conversa. O `#` lista
-  todos, com o rótulo da origem.
+  anexos de Pendências; os anexos da Conversa ficam na Conversa. O `#` lista os
+  anexos da solicitação e de Pendências, e não os da Conversa; o chip mostra o
+  nome do arquivo, sem rótulo de origem.
+- O upload da Mensagem é `multipart/form-data` com `content` e até 5
+  `attachments`; a Mensagem pode ser só texto, só anexo ou ambos. `content`
+  vazio com anexos equivale a omitir o texto. Na edição, o `PATCH` aceita
+  `content`, novos `attachments` e `removeAttachmentIds`; anexo removido ou
+  substituído mantém a linha e os bytes no armazenamento privado, mas sai da
+  Conversa e do limite global.
+- A allowlist valida extensão, MIME e assinatura do conteúdo. Formatos legados
+  podem conter macro; o sistema não executa nem serve o arquivo inline.
+- O download passa por
+  `GET /requests/:protocol/conversation/attachments/:attachmentId`, com a mesma
+  audiência da leitura: sessão interna com `conversation:read`/custódia ou o
+  Solicitante por `request:track`. Anexo de Mensagem removida responde 404 e só
+  é recuperável pela Auditoria (#262). Anexos da Conversa nunca aparecem na
+  rota de anexos da solicitação nem no estático público.
 - O anônimo baixa com a mesma prova de identidade do acompanhamento: protocolo +
   nome + e-mail, no modo `PUBLIC`.
 - Formatos legados podem conter macro; o sistema não executa o arquivo.
@@ -119,10 +152,14 @@ As chaves e a matriz estão em [`../rbac.md`](../rbac.md). Em resumo:
 ## Referências
 
 - O `#` referencia apenas detalhes visíveis ao Solicitante no acompanhamento:
-  protocolo, status público, categoria, demanda, descrição, problema, resultado
-  esperado, justificativa, impactos, agendamento, anexos e Pendências.
+  protocolo, Status público, agendamento, os campos do formulário de abertura
+  (identificação do Solicitante, demanda, operacional e complementar), anexos e
+  Pendências. O conjunto de campos é o mesmo `FIELD_KEYS` usado nas Pendências;
+  o catálogo deriva do DTO de tracking autenticado.
 - O catálogo exato acompanha o DTO de tracking; o Responsável usa o mesmo
   conjunto. Dados internos (triagem, priorização, Notas internas) ficam fora.
+- Cada Mensagem aceita até 20 Referências; a identidade do alvo é validada
+  contra o catálogo da própria solicitação no envio e na edição.
 - O compositor mostra o placeholder “Use # para referenciar detalhes da
   solicitação”; ao digitar `#`, abre o seletor. Só referências válidas viram
   chip; `#` digitado fora do seletor continua texto.
@@ -149,8 +186,8 @@ Em resumo:
 - A Notificação é criada na mesma transação da Mensagem ou da liberação/bloqueio.
 - O ator nunca recebe a própria ação.
 - O anônimo não recebe Notificação in-app; vê ao abrir. E-mail é RF31.
-- O Payload é um ponteiro: protocolo, título, tipo do evento e autor; nunca o
-  texto da Mensagem.
+- O Payload é um ponteiro: protocolo, título, tipo do evento e autor (`id`,
+  `name`, `kind`); nunca o texto da Mensagem.
 - Ao abrir a Conversa, as Notificações correspondentes são marcadas como lidas.
   Se a Conversa está aberta e visível, não há toast, mas a Notificação é criada.
 - Não há Notificação para edição, exclusão, `#`, leitura ou auditoria.
@@ -158,13 +195,17 @@ Em resumo:
 ## Tempo real e leitura
 
 Ver [`../adr/0012-tempo-real-da-conversa.md`](../adr/0012-tempo-real-da-conversa.md)
-para a decisão de transporte.
+para a decisão de transporte e
+[`conversation-websocket.md`](conversation-websocket.md) para o protocolo do
+WebSocket (autenticação, assinatura, eventos, reconexão e deduplicação).
 
 - Autenticado: WebSocket da Conversa para nova Mensagem, digitando, entrega,
   leitura, liberação/bloqueio e edição/exclusão; envio por HTTP; o Stream SSE do
   RF20 continua sendo o transporte das Notificações.
 - Anônimo: polling a cada 2s enquanto a Conversa está aberta e a aba visível;
-  pausa quando oculta. Sem digitando, entrega ou leitura.
+  pausa quando oculta. Sem digitando, entrega ou leitura. O `GET` devolve
+  `pollCursor` e aceita `after` para trazer só as Mensagens novas; o backend não
+  implementa o timer.
 - Confirmações no autenticado: o remetente vê enviada, entregue e lida por
   Mensagem. A leitura é do destinatário atual — Responsável corrente ou
   Solicitante; outros leitores internos não geram confirmação. O anônimo não tem
@@ -172,6 +213,18 @@ para a decisão de transporte.
 - Não lidas: checkpoint por participante; Solicitante autenticado e Responsável
   corrente têm marcador e badge. Abrir a Conversa marca como lida e compartilha
   o estado com a Confirmação de leitura. O anônimo não tem estado persistente.
+- `GET /requests/:protocol/conversation` devolve `unread` e os `receipts` das
+  Mensagens da página enviadas pelo ator ao destinatário atual. Abrir a página
+  mais recente avança o checkpoint até a Mensagem mais nova devolvida, registra
+  a entrega e a leitura (recibos) de todas as Mensagens até o checkpoint
+  efetivo — inclusive as fora da página por causa do `limit` — e marca as
+  Notificações da Conversa até o mesmo limite como lidas; um cursor antigo não
+  regride o checkpoint nem marca Notificação de Mensagem posterior. Página vazia
+  não avança o checkpoint, mas ainda devolve as não lidas.
+- `PUT /requests/:protocol/conversation/read` avança o checkpoint
+  (`lastMessageId`), emite os recibos de leitura, devolve as não lidas e não
+  gera evento de Auditoria. O checkpoint nunca retrocede: um `lastMessageId`
+  antigo (retry/outra aba) não marca Notificação de Mensagem posterior.
 - “Digitando” é efêmero, não persistido, expira em poucos segundos; presença
   online fica fora.
 - Múltiplas abas/dispositivos do mesmo usuário recebem a Mensagem; a leitura é
@@ -181,16 +234,22 @@ para a decisão de transporte.
 
 ## Métricas e auditoria
 
-- Liberação, bloqueio e Mensagens contam como interação para o RF01 (“tempo sem
-  movimentação”).
-- Não alteram o RF13 (“tempo por status”), o SLA nem a “Última atualização”
-  pública do acompanhamento; a Conversa tem timestamps próprios.
+- Não existe projeção própria de “tempo sem movimentação” (RF01) neste
+  repositório: não há coluna nem cálculo dedicado. A trilha de auditoria —
+  Mensagem, liberação e bloqueio — é a fonte de interação consumida pelo RF01.
+- Mensagens, liberação e bloqueio não alteram o RF13 (“tempo por status”), o SLA
+  nem `last_external_update_at`/a “Última atualização” pública do acompanhamento;
+  a Conversa tem timestamps próprios.
 - A Conversa é auditada: criação, edição, exclusão/moderação de Mensagem e
   liberação/bloqueio geram evento em `audit_history` na mesma transação, com
   snapshot do texto, dos anexos e das Referências. O original de uma Mensagem
   editada ou removida é recuperável na Auditoria; a Conversa mostra o estado
   atual ou o marcador. Ver
   [`../adr/0011-conversa-auditavel.md`](../adr/0011-conversa-auditavel.md).
+- O snapshot auditado de criação e edição inclui os metadados dos anexos
+  (#249) e a identidade das Referências (#250, `tipo` + `targetId`); o valor do
+  alvo não é congelado. O contrato de
+  `conversation_message.create/edit/delete/moderate` não muda.
 - Leitura, entrega, “digitando” e Notificações não entram na Auditoria.
 - A Auditoria da Conversa é lida pela trilha existente, filtrada por solicitação,
   com `audit:read` + custódia. O Solicitante não lê a Auditoria; não há aba

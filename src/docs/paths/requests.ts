@@ -1,6 +1,8 @@
 import { protocolParam, requesterIdentityHeaderParam } from "../components/parameters.ts";
 import { error, json } from "../components/responses.ts";
 
+const binaryAttachment = { schema: { type: "string", format: "binary" } };
+
 export default {
   "/requests": {
     get: {
@@ -161,8 +163,10 @@ export default {
         "Consulta o corpus público curado ao concluir a aba de Demanda (RF16). " +
         "Público no modo `PUBLIC` e com sessão obrigatória no modo `AUTHENTICATED`; sujeito a rate limit por IP. " +
         "A resposta nunca ecoa o texto enviado e pode trazer apenas `publicId`, `title`, `summary`, `category`, `status` e `period`. " +
+        "A faixa é binária: `high` com até 3 itens ou `none` com lista vazia. " +
         'Flag desligada, índice indisponível ou falha de busca degradam para `200` com `confidence: "none"` e `items: []`. ' +
-        "Solicitações em aberto aparecem apenas com o resumo de template; concluídas dentro da janela configurável entram com texto tarjado e caem para o template quando o gate de PII encontra suspeita (issue #210). " +
+        "Abertas e concluídas com texto tarjado formam um único corpus; templates de fallback não entram no índice e o alerta exige match em título/resumo, ignorando match apenas de Categoria/período (issue #277). " +
+        "O texto passa pelo gate de PII e cai para o template do respectivo Status quando há suspeita. " +
         "O Alerta não vincula registros nem altera Status — a Marcação de duplicidade é o ato formal do RF25.",
       operationId: "postDuplicateCheck",
       security: [{}, { cookieAuth: [] }],
@@ -223,6 +227,49 @@ export default {
         "400": error("Protocolo inválido."),
         "401": error("Modo AUTHENTICATED sem sessão válida."),
         "404": error("Protocolo não encontrado ou de terceiro (anti-enumeração)."),
+      },
+    },
+    patch: {
+      tags: ["Solicitações"],
+      summary: "Editar a própria solicitação enviada",
+      description:
+        "Edição do Solicitante titular (Posse por `requester_user_id`), separada da edição interna. " +
+        "Somente com Status `Solicitação enviada` e sem avaliação registrada em `triages`; a elegibilidade é revalidada na gravação, sob lock, no padrão do cancelamento (RF07). " +
+        "Analista atribuído não bloqueia a edição. `fullName`/`corporateEmail` enviados são ignorados. " +
+        "Quando o payload é idêntico ao estado atual, não há gravação nem auditoria.",
+      operationId: "patchRequesterRequest",
+      security: [{ cookieAuth: [] }],
+      parameters: [
+        {
+          ...protocolParam,
+          description: "Protocolo da solicitação do titular autenticado.",
+          schema: { ...protocolParam.schema, pattern: "\\S" },
+        },
+      ],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/UpdateInternalRequestPayload" },
+          },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Edição aplicada, ou `updated: false` quando nada mudou.",
+          ...json("RequesterUpdateResponse"),
+        },
+        "400": error(
+          "Protocolo vazio ou composto apenas por espaços em branco; ou categoria inexistente/inativa em `demand.category`.",
+        ),
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Sem `request:track`."),
+        "404": error(
+          "Protocolo inexistente, de terceiro ou sem vínculo com a conta (anti-enumeração).",
+        ),
+        "422": error(
+          "Payload inválido ou solicitação inelegível (Status diferente de `Solicitação enviada` ou triagem registrada) — `rf27_not_eligible`.",
+        ),
       },
     },
   },
@@ -350,7 +397,7 @@ export default {
       summary: "Acompanhamento do solicitante",
       description:
         "Acompanhamento bimodal. Cookie de sessão do Solicitante → `mode: authenticated`; identidade pública (protocolo + nome + e-mail) via `X-Requester-Identity` → `mode: public`. " +
-        "O recorte exclui triagem, priorização e notas internas. Apenas o modo autenticado informa canReopen e, para titular direto elegível, closureRef.",
+        "O recorte exclui triagem, priorização e notas internas. Apenas o modo autenticado informa canEdit/canReopen e, para titular direto elegível, closureRef.",
       operationId: "getTracking",
       security: [{ cookieAuth: [] }, { requesterIdentity: [] }],
       parameters: [protocolParam, requesterIdentityHeaderParam],
@@ -367,6 +414,62 @@ export default {
           "Sessão sem `request:track` ou verificação indisponível no modo AUTHENTICATED.",
         ),
         "404": error("Protocolo não encontrado ou de terceiro (anti-enumeração)."),
+      },
+    },
+  },
+
+  "/requests/{protocol}/attachments/{attachmentId}": {
+    get: {
+      tags: ["Solicitações"],
+      summary: "Baixar anexo da solicitação",
+      description:
+        "Download autorizado de anexo de solicitação ou Pendência. " +
+        "Sessão interna exige `request:read` + Custódia do Responsável da triagem ou do mapeamento corrente; " +
+        "o Solicitante autenticado baixa os anexos da própria solicitação com `request:track` em `own`. " +
+        "Sem sessão, usa a mesma prova de identidade do acompanhamento (protocolo + nome + e-mail) no modo `PUBLIC`. " +
+        "Anexos de Mensagem da Conversa respondem 404 aqui e usam a rota própria da Conversa. " +
+        "O binário nunca é servido pela rota estática `/uploads`.",
+      operationId: "downloadRequestAttachment",
+      security: [{ cookieAuth: [] }, { requesterIdentity: [] }],
+      parameters: [
+        protocolParam,
+        {
+          name: "attachmentId",
+          in: "path",
+          required: true,
+          description: "Identificador do anexo vinculado à solicitação.",
+          schema: { type: "string", format: "uuid" },
+        },
+      ],
+      responses: {
+        "200": {
+          description:
+            "Conteúdo binário do anexo. O `Content-Type` é o MIME persistido, " +
+            "restrito à allowlist de anexos, e `Content-Disposition` usa o nome original.",
+          headers: {
+            "Content-Disposition": {
+              description: 'Sempre `attachment; filename="..."`.',
+              schema: { type: "string" },
+            },
+            "Cache-Control": { schema: { type: "string", example: "private, no-store" } },
+            "X-Content-Type-Options": { schema: { type: "string", example: "nosniff" } },
+          },
+          content: {
+            "application/pdf": binaryAttachment,
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+              binaryAttachment,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": binaryAttachment,
+            "image/png": binaryAttachment,
+            "image/jpeg": binaryAttachment,
+          },
+        },
+        "400": error("Protocolo ou `attachmentId` inválido."),
+        "401": error("Sessão inválida ou identidade pública ausente/divergente."),
+        "403": error(
+          "Sessão sem `request:read`/`request:track` ou verificação indisponível no modo AUTHENTICATED.",
+        ),
+        "404": error("Solicitação ou anexo não encontrado (anti-enumeração)."),
+        "429": error("Muitas tentativas de identidade pública (rate-limit)."),
       },
     },
   },
@@ -442,20 +545,21 @@ export default {
   "/requests/{protocol}/duplicates": {
     get: {
       tags: ["Solicitações"],
-      summary: "Solicitações com características em comum no Acompanhamento",
+      summary: "Possíveis duplicidades no Acompanhamento",
       description:
         "Seção do Acompanhamento (RF16 — issue #211). Usa a mesma credencial dual do `tracking`: cookie de sessão do Solicitante ou `X-Requester-Identity` no modo `PUBLIC`. " +
         "Espelha a autorização do Acompanhamento (Posse, modo de acesso e perfil interno recusado) e exclui a própria Solicitação. " +
         "Se a própria Solicitação não estiver publicada, a resposta é vazia. " +
+        "Usa o mesmo corpus de abertas e concluídas com texto tarjado e exige match em título/resumo, ignorando match apenas de Categoria/período (issue #277). " +
         "Sujeito a rate limit por IP e com `Cache-Control: no-store`, porque a resposta varia por chamador. " +
-        "O DTO é o mesmo do Alerta de duplicidade, com no máximo 5 itens e sem Protocolo, medida de Similaridade, total ou PII.",
+        "O DTO é o mesmo do Alerta de duplicidade, com a mesma regra binária `high`/`none`, no máximo 3 itens e sem Protocolo, medida de Similaridade, total ou PII.",
       operationId: "getRequestDuplicates",
       security: [{ cookieAuth: [] }, { requesterIdentity: [] }],
       parameters: [protocolParam, requesterIdentityHeaderParam],
       responses: {
         "200": {
           description:
-            "Itens públicos com características em comum, sem a própria Solicitação. Resposta vazia quando a flag está desligada, o índice não está pronto ou a Solicitação não está publicada.",
+            "Itens públicos de possível duplicidade, sem a própria Solicitação. Resposta vazia quando a flag está desligada, o índice não está pronto ou a Solicitação não está publicada.",
           ...json("DuplicateCheckResponse"),
         },
         "400": error("Protocolo inválido."),

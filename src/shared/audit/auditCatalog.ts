@@ -68,6 +68,14 @@ export const auditCatalog = {
     label: "Perfis",
     actions: ["create", "update", "activate", "deactivate", "duplicate"],
   },
+  conversation: {
+    label: "Conversas",
+    actions: ["unlock", "lock"],
+  },
+  conversation_message: {
+    label: "Mensagens da Conversa",
+    actions: ["create", "edit", "delete", "moderate"],
+  },
   sla_policy: {
     label: "Política de SLA",
     actions: ["create", "activate"],

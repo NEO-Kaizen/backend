@@ -38,7 +38,13 @@ O domínio de solicitações é composto por estas tabelas:
 - `mapping_participants`: participantes internos ou externos de um mapeamento;
 - `triages`: histórico versionado de triagens;
 - `request_internal_notes`: observações internas imutáveis;
-- `request_internal_note_read_states`: checkpoint de leitura por usuário.
+- `request_internal_note_read_states`: checkpoint de leitura por usuário;
+- `request_conversations`: cabeçalho 1:1 da Conversa (estado da resposta);
+- `conversation_messages`: Mensagens da Conversa;
+- `conversation_message_receipts`: entrega/leitura por Mensagem e destinatário;
+- `conversation_read_states`: checkpoint de leitura por participante;
+- `conversation_message_references`: Referências `#` de cada Mensagem (campo,
+  anexo ou Pendência).
 
 Tabelas fora deste domínio: `profiles`, `users`, `audit_history`,
 `prioritization_evaluations`, `criteria`, `system_themes` e `system_settings`.
@@ -70,6 +76,10 @@ erDiagram
     USERS ||--o{ REQUEST_INTERNAL_NOTES : authors
     REQUESTS ||--o{ REQUEST_INTERNAL_NOTE_READ_STATES : tracks
     USERS ||--o{ REQUEST_INTERNAL_NOTE_READ_STATES : reads
+    REQUESTS ||--o| REQUEST_CONVERSATIONS : has
+    REQUEST_CONVERSATIONS ||--o{ CONVERSATION_MESSAGES : contains
+    USERS ||--o{ CONVERSATION_MESSAGES : authors
+    CONVERSATION_MESSAGES ||--o{ CONVERSATION_MESSAGE_REFERENCES : references
 ```
 
 `PK` = Primary Key; `FK` = Foreign Key; `UK` = Unique Key.
@@ -387,20 +397,61 @@ Armazena pendências por campo/observação. As regras de ciclo de vida estão e
 
 Metadados dos anexos derivados no servidor.
 
-| Campo             | Tipo          | Obrigatório | Restrição / Default           | Finalidade               |
-| ----------------- | ------------- | ----------- | ----------------------------- | ------------------------ |
-| `attachment_id`   | UUID          | Sim         | PK, `gen_random_uuid()`       | Identificador do anexo   |
-| `request_id`      | BIGINT        | Sim         | FK `requests` (CASCADE)       | Solicitação associada    |
-| `pending_item_id` | UUID          | Não         | FK `pending_items` (SET NULL) | Pendência associada      |
-| `file_name`       | VARCHAR(255)  | Sim         | NOT NULL                      | Nome original            |
-| `file_path`       | VARCHAR(1000) | Sim         | NOT NULL                      | Caminho de armazenamento |
-| `content_type`    | VARCHAR(100)  | Sim         | CHECK de formato              | MIME do anexo            |
-| `size_bytes`      | BIGINT        | Sim         | CHECK 1..10MB                 | Tamanho em bytes         |
-| `uploaded_by`     | VARCHAR(254)  | Não         | NULL permitido                | Usuário/e-mail do envio  |
-| `uploaded_at`     | TIMESTAMPTZ   | Sim         | DEFAULT `CURRENT_TIMESTAMP`   | Data e hora do envio     |
+| Campo                     | Tipo          | Obrigatório | Restrição / Default                  | Finalidade                 |
+| ------------------------- | ------------- | ----------- | ------------------------------------ | -------------------------- |
+| `attachment_id`           | UUID          | Sim         | PK, `gen_random_uuid()`              | Identificador do anexo     |
+| `request_id`              | BIGINT        | Sim         | FK `requests` (CASCADE)              | Solicitação associada      |
+| `pending_item_id`         | UUID          | Não         | FK `pending_items` (SET NULL)        | Pendência associada        |
+| `conversation_message_id` | BIGINT        | Não         | FK `conversation_messages` (CASCADE) | Mensagem da Conversa       |
+| `file_name`               | VARCHAR(255)  | Sim         | NOT NULL                             | Nome original              |
+| `file_path`               | VARCHAR(1000) | Sim         | NOT NULL                             | Chave no diretório privado |
+| `content_type`            | VARCHAR(100)  | Sim         | CHECK de formato                     | MIME do anexo              |
+| `size_bytes`              | BIGINT        | Sim         | CHECK 1..30MB                        | Tamanho em bytes           |
+| `content_hash`            | VARCHAR(64)   | Não         | NULL permitido                       | SHA-256 do binário         |
+| `uploaded_by`             | VARCHAR(254)  | Não         | NULL permitido                       | Usuário/e-mail do envio    |
+| `uploaded_at`             | TIMESTAMPTZ   | Sim         | DEFAULT `CURRENT_TIMESTAMP`          | Data e hora do envio       |
+| `removed_at`              | TIMESTAMPTZ   | Não         | NULL permitido                       | Remoção lógica do anexo    |
 
-- `content_type` restrito a PDF, DOCX, XLSX, PNG e JPG
-  (`ck_attachments_content_type`).
+- As origens são mutuamente exclusivas (`ck_attachments_single_origin`):
+  solicitação (`request_id` apenas), Pendência (`pending_item_id`) ou
+  Mensagem da Conversa (`conversation_message_id`). `request_id` existe em
+  todas para a contagem global e a autorização por protocolo.
+- `content_type` cobre a allowlist da Conversa: PDF, DOC, DOCX, ODT, RTF, XLS,
+  XLSX, CSV, ODS, PPT, PPTX, PNG, JPG/JPEG, WEBP e GIF
+  (`ck_attachments_content_type`). Solicitação e Pendência continuam aceitando
+  só PDF, DOCX, XLSX, PNG e JPG pela validação da aplicação.
+- `size_bytes` aceita até 30MB (`ck_attachments_size_bytes`); a aplicação
+  impõe 10MB para documento, 30MB para imagem da Conversa e mantém 10MB para
+  solicitação e Pendência. A Mensagem aceita 5 anexos e 50MB no total; a
+  solicitação aceita 50 anexos ativos somando as três origens.
+- `removed_at` marca o anexo substituído ou de Mensagem removida. A linha e os
+  bytes permanecem no armazenamento privado para a Auditoria (#262), mas o
+  anexo sai da Conversa, das listagens públicas e do limite global.
+- `content_hash` é o SHA-256 hexadecimal do binário. Ele é calculado apenas
+  nos uploads da Conversa e usado no snapshot canônico da Auditoria. A migration
+  `20261206120000_add_conversation_audit_protocol_and_hash` também preenche o
+  hash dos anexos de Mensagem existentes quando o arquivo está disponível.
+- A aplicação valida a assinatura do conteúdo além de extensão + MIME: PDF,
+  PNG, JPEG, GIF e WEBP pela assinatura do formato; OOXML/ODF pelo container
+  ZIP; DOC/XLS/PPT pelo container OLE2; RTF pelo cabeçalho e CSV como texto
+  UTF-8 ou Windows-1252 sem NUL. Um arquivo renomeado não atravessa a allowlist.
+- O `down` da migration `20261205150000_add_conversation_message_attachments`
+  é fail-closed, alinhado ao ADR 0008: se houver anexo de Mensagem ou Mensagem
+  só-anexo, recusa o rollback e orienta exportar/remover os dados antes; não
+  apaga linhas, bytes nem Auditoria automaticamente.
+- `file_path` é uma chave relativa a `ATTACHMENT_DIR` (default
+  `UPLOAD_DIR/private`), nunca uma URL pública. A rota estática `/uploads`
+  serve apenas `portal/` e `avatars/`; o binário só sai pela rota autorizada
+  `GET /requests/:protocol/attachments/:attachmentId` (solicitação/Pendência)
+  ou `GET /requests/:protocol/conversation/attachments/:attachmentId`
+  (Conversa). Anexos da Conversa respondem 404 na rota da solicitação.
+- Índice `idx_attachments_conversation_message` atende a listagem por Mensagem.
+- A migration `20261203120000_private_attachment_storage` move os arquivos
+  existentes para o diretório privado e normaliza `file_path`. O `up` registra
+  o caminho original de cada linha em um manifesto oculto dentro do
+  `ATTACHMENT_DIR`; o `down` usa esse manifesto para restaurar o caminho e o
+  arquivo exatos (basename, `/uploads/...` ou absoluto). Linhas criadas após o
+  `up` voltam ao formato de basename do armazenamento anterior.
 - Índices: `_pending_item`, `_uploaded_at` e `_request_uploaded` (novo, para a
   listagem ordenada por envio). O antigo `idx_attachments_request` foi removido
   por ser redundante com `_request_uploaded`. A coluna `is_restricted` e seu
@@ -546,6 +597,152 @@ Checkpoint de leitura por usuário (uma linha por solicitação/usuário).
 - FK `fk_internal_note_read_states_request_note` (`request_id`,
   `last_read_note_id`) → `request_internal_notes` (RESTRICT).
 
+## Tabelas da Conversa (RF21)
+
+A Conversa é única por solicitação (1:1) e nasce bloqueada e vazia. O banco
+cria a linha de cabeçalho para toda solicitação — backfill das existentes e
+trigger `trg_requests_create_conversation` para as novas —, de modo que a
+ausência da Conversa é uma inconsistência, não um estado válido.
+
+### `request_conversations`
+
+| Campo                          | Tipo        | Obrigatório | Restrição / Default         | Finalidade                        |
+| ------------------------------ | ----------- | ----------- | --------------------------- | --------------------------------- |
+| `conversation_id`              | BIGSERIAL   | Sim         | PK                          | Identificador                     |
+| `request_id`                   | BIGINT      | Sim         | FK `requests` (CASCADE); UK | Solicitação (1:1)                 |
+| `response_locked`              | BOOLEAN     | Sim         | DEFAULT `TRUE`              | Resposta do Solicitante bloqueada |
+| `response_unlocked_at`         | TIMESTAMPTZ | Não         | NULL permitido              | Momento da última liberação       |
+| `response_unlocked_by_user_id` | INTEGER     | Não         | FK `users` (SET NULL)       | Ator da última liberação          |
+| `created_at`                   | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP` | Criação                           |
+| `updated_at`                   | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP` | Última alteração do cabeçalho     |
+
+- UK `uk_request_conversations_request` (`request_id`) garante a relação 1:1.
+- `response_unlocked_at` e `response_unlocked_by_user_id` guardam a última
+  liberação; o bloqueio muda apenas `response_locked` e preserva esses campos.
+- Cada liberação/bloqueio grava `conversation.unlock`/`conversation.lock` na
+  mesma transação, com ator, momento e estado anterior/novo (ADR 0011).
+- Os eventos `conversation` e `conversation_message` gravam
+  `audit_history.request_protocol` (indexado) para a consulta por solicitação.
+  O download do anexo original usa
+  `GET /audit-history/:id/attachments/:attachmentId`, com `audit:read` +
+  Custódia, e valida o UUID no snapshot do evento.
+- `ON DELETE CASCADE` acompanha a remoção da solicitação (as Mensagens também
+  caem), sem apagar a Auditoria, que guarda o evento e o snapshot.
+
+### `conversation_messages`
+
+| Campo                | Tipo        | Obrigatório | Restrição / Default                                              | Finalidade           |
+| -------------------- | ----------- | ----------- | ---------------------------------------------------------------- | -------------------- |
+| `message_id`         | BIGSERIAL   | Sim         | PK                                                               | Identificador        |
+| `conversation_id`    | BIGINT      | Sim         | FK `request_conversations` (CASCADE)                             | Conversa             |
+| `author_user_id`     | INTEGER     | Não         | FK `users` (RESTRICT); nulo no autor anônimo                     | Autor da Mensagem    |
+| `author_kind`        | ENUM        | Sim         | `responsible`/`requester`/`system`                               | Lado do autor        |
+| `content`            | TEXT        | Sim         | CHECK 0..2000 (após `btrim`)                                     | Texto simples        |
+| `created_at`         | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`                                      | Criação              |
+| `edited_at`          | TIMESTAMPTZ | Não         | NULL permitido                                                   | Última edição        |
+| `deleted_at`         | TIMESTAMPTZ | Não         | NULL permitido                                                   | Remoção lógica       |
+| `deleted_by_user_id` | INTEGER     | Não         | FK `users` (SET NULL)                                            | Quem removeu         |
+| `deleted_by_kind`    | ENUM        | Não         | Tipo de `author_kind`; aplicação grava `requester`/`responsible` | Lado de quem removeu |
+
+- `author_kind = 'system'` identifica o marcador de liberação/bloqueio da
+  resposta: `content` é “Resposta liberada”/“Resposta bloqueada”,
+  `author_user_id` é o ator e `created_at` é o momento. O marcador entra na
+  timeline paginada e não emite `conversation_message.create`; o evento do gate
+  fica em `conversation.unlock`/`conversation.lock`.
+- O autor anônimo (Solicitante sem conta, #253) tem `author_user_id` nulo e
+  `author_kind = 'requester'`; o CHECK
+  `ck_conversation_messages_anonymous_author` exige o vínculo para os demais
+  lados. A projeção resolve o nome pelo snapshot do Solicitante e devolve
+  `author.id = anonymous`. O rollback dessa migration é fail-closed com
+  Mensagens anônimas (ADR 0008).
+- `idx_conversation_messages_history` (`conversation_id`, `message_id`) atende a
+  paginação por cursor. Não há índice dedicado a `deleted_at`: o tombstone é
+  lido na mesma página por `message_id` e filtrado na projeção.
+- A edição marca `edited_at` e grava `conversation_message.edit` com o snapshot
+  anterior e o novo. A exclusão lógica preenche `deleted_at`,
+  `deleted_by_user_id` e `deleted_by_kind`; a projeção devolve `content: null`
+  e o marcador, enquanto o texto original fica em `conversation_message.delete`
+  ou `conversation_message.moderate` (ADR 0011). A linha não é apagada.
+- `deleted_by_kind` reutiliza o enum de `author_kind`, que também aceita
+  `system`; a aplicação grava apenas `requester`/`responsible`. A moderação
+  interna, inclusive do Administrador, grava `responsible` com o
+  `deleted_by_user_id` real de quem removeu; o lado do autor original continua
+  em `author_kind`.
+- A janela de 15 minutos conta de `created_at` e é comparada no PostgreSQL com
+  `now()`, não com o relógio da aplicação; a moderação do
+  Responsável/Administrador não tem janela e vale no Status terminal.
+- `content` vazio representa Mensagem só de anexo; a aplicação exige ao menos
+  um anexo ativo nesse caso. Anexos vinculados por
+  `attachments.conversation_message_id` entram na issue #249.
+
+### `conversation_message_references`
+
+| Campo            | Tipo         | Obrigatório | Restrição / Default                   | Finalidade             |
+| ---------------- | ------------ | ----------- | ------------------------------------- | ---------------------- |
+| `reference_id`   | BIGSERIAL    | Sim         | PK                                    | Identificador          |
+| `message_id`     | BIGINT       | Sim         | FK `conversation_messages` (CASCADE)  | Mensagem da Referência |
+| `reference_type` | VARCHAR(20)  | Sim         | CHECK `field`/`attachment`/`pendency` | Tipo do alvo           |
+| `target_id`      | VARCHAR(255) | Sim         | —                                     | Identidade do alvo     |
+| `created_at`     | TIMESTAMPTZ  | Sim         | DEFAULT `CURRENT_TIMESTAMP`           | Criação                |
+
+- UK `uk_conversation_message_references_target` (`message_id`,
+  `reference_type`, `target_id`) impede a Referência duplicada na mesma
+  Mensagem. O índice por alvo não existe porque a leitura atual busca por
+  `message_id` (atendido pelo prefixo da UK); uma consulta por alvo, se surgir na
+  Auditoria (#262), pode criar o índice próprio.
+- A tabela guarda apenas a identidade (`reference_type` + `target_id`), sem nome
+  nem valor: a projeção resolve o valor atual no catálogo do acompanhamento. O
+  alvo removido continua vinculado e vira “Indisponível” na leitura.
+- `field` usa as chaves do catálogo de campos mais `request.protocol`,
+  `request.status` e `request.meeting`; `attachment` usa o UUID de anexo da
+  solicitação ou de Pendência; `pendency` usa o UUID de `pending_items` do ciclo
+  corrente. Dados internos e alvos de outra solicitação não entram no catálogo.
+- O snapshot de `conversation_message.create/edit` inclui as Referências como
+  identidade, sem congelar o valor do alvo (ADR 0011).
+- O `down` é fail-closed: com Referências gravadas, recusa apagar as linhas e
+  orienta removê-las antes (ADR 0008).
+
+### `conversation_read_states`
+
+| Campo                  | Tipo        | Obrigatório | Restrição / Default                  | Finalidade                |
+| ---------------------- | ----------- | ----------- | ------------------------------------ | ------------------------- |
+| `conversation_id`      | BIGINT      | Sim         | FK `request_conversations` (CASCADE) | Conversa                  |
+| `user_id`              | INTEGER     | Sim         | FK `users` (RESTRICT)                | Participante autenticado  |
+| `last_read_message_id` | BIGINT      | Sim         | FK `conversation_messages` (CASCADE) | Checkpoint de leitura     |
+| `read_at`              | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`          | Momento da última leitura |
+
+- PK `pk_conversation_read_states` (`conversation_id`, `user_id`): uma linha por
+  participante autenticado. Só o Solicitante e o Responsável corrente têm
+  checkpoint; outros leitores internos não geram estado. O anônimo não tem
+  linha.
+- O checkpoint só avança (`GREATEST`): reler Mensagens antigas não retrocede o
+  marcador. A leitura também marca as Notificações da Conversa como lidas.
+- Leitura e entrega não entram na Auditoria.
+
+### `conversation_message_receipts`
+
+| Campo               | Tipo        | Obrigatório | Restrição / Default                  | Finalidade         |
+| ------------------- | ----------- | ----------- | ------------------------------------ | ------------------ |
+| `receipt_id`        | BIGSERIAL   | Sim         | PK                                   | Identificador      |
+| `message_id`        | BIGINT      | Sim         | FK `conversation_messages` (CASCADE) | Mensagem           |
+| `recipient_user_id` | INTEGER     | Sim         | FK `users` (RESTRICT)                | Destinatário atual |
+| `delivered_at`      | TIMESTAMPTZ | Não         | NULL até a entrega                   | Entrega            |
+| `read_at`           | TIMESTAMPTZ | Não         | NULL até a leitura                   | Leitura            |
+| `created_at`        | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`          | Criação            |
+| `updated_at`        | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`          | Última atualização |
+
+- UK `uk_conversation_message_receipts_message_recipient` (`message_id`,
+  `recipient_user_id`) mantém um recibo por Mensagem e destinatário.
+- O destinatário é o Responsável corrente ou o Solicitante, resolvido no
+  contexto da Conversa. Mensagens do próprio participante, marcadores de sistema
+  e Mensagens removidas não geram recibo. Outros leitores internos não geram
+  confirmação.
+- Abrir a página mais recente preenche `delivered_at` e `read_at` de todas as
+  Mensagens do lado oposto até o checkpoint efetivo, inclusive as que ficaram
+  fora da página por causa do `limit`; `PUT /read` avança o checkpoint de forma
+  explícita e idempotente. O checkpoint antigo não marca Mensagem posterior. O
+  recibo é projetado de volta ao remetente na leitura da Conversa.
+
 ## Protocolo
 
 O identificador público de rastreio é o **protocolo**, uma coluna de texto
@@ -610,6 +807,10 @@ conforme as regras em [`docs/rules/requests-lifecycle.md`](../rules/requests-lif
   de Status usam `ON DELETE SET NULL`; a trigger permite somente essa nulificação
   automática dos IDs quando um Status é removido. Os valores textuais do evento
   permanecem no histórico (`20261201150000_fix_status_audit_constraints.js`).
+  A migration `20261206120000_add_conversation_audit_protocol_and_hash` faz um
+  backfill one-time de `request_protocol` com o trigger desligado apenas na
+  própria transação, exceção registrada em
+  [`docs/rules/audit-trail.md`](../rules/audit-trail.md).
 - **Exclusão de anexos:** `attachments.request_id` usa `ON DELETE CASCADE`
   (anexo não existe sem o pedido), enquanto a referência a `pending_items` usa
   `ON DELETE SET NULL`.

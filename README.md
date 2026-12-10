@@ -35,7 +35,8 @@ cp .env.example .env
 | `CORS_ORIGINS`                   | Origens permitidas para requisições cross-origin, separadas por `,`                        | `http://localhost:5173` |
 | `COOKIE_NAME`                    | Nome do cookie de sessão de autenticação                                                   | `session_id`            |
 | `PROTOCOL_FPE_KEY`               | Chave secreta do FPE/Feistel que gera o protocolo não enumerável (obrigatória em produção) | `sua-chave-fpe`         |
-| `UPLOAD_DIR`                     | Diretório onde os anexos das solicitações são gravados                                     | `uploads`               |
+| `UPLOAD_DIR`                     | Diretório dos assets públicos (portal e avatares)                                          | `uploads`               |
+| `ATTACHMENT_DIR`                 | Diretório privado dos anexos de solicitação, Pendência e Conversa                          | `uploads/private`       |
 | `SWAGGER_ENABLED`                | Habilita a documentação Swagger/OpenAPI (somente em desenvolvimento)                       | `true`                  |
 
 ## Rodando com Docker
