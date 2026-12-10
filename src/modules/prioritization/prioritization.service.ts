@@ -8,6 +8,7 @@ import type { PermissionActor } from "../../shared/access/permissionActor.ts";
 import { canonicalJson } from "../../shared/utils/json.ts";
 import { toSaoPauloDateOnly } from "../../shared/utils/date.ts";
 import type { Classification, CriterionRow } from "../../shared/types/prioritization.ts";
+import type { EffectivePermission, PermissionKey } from "../../shared/catalog/permissionCatalog.ts";
 import type {
   EvaluatePrioritizationRequest,
   EvaluationSnapshot,
@@ -37,8 +38,8 @@ export async function listActiveCriteria(): Promise<ListCriteriaResponse> {
  * `evaluateScore` e `suggestPriority` para não duplicar o bloco.
  */
 async function assertPermissionCustody(
-  permissions: readonly import("../../shared/catalog/permissionCatalog.ts").EffectivePermission[],
-  key: import("../../shared/catalog/permissionCatalog.ts").PermissionKey,
+  permissions: readonly EffectivePermission[],
+  key: PermissionKey,
   actor: PermissionActor,
   responsibleIds: readonly (number | null | undefined)[],
   protocol: string,

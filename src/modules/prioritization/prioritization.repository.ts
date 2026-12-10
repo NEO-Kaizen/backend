@@ -61,18 +61,28 @@ export async function findRequestSuggestionContext(
 
   if (!row) return undefined;
 
+  /** Normaliza uma data do banco (Date ou string ISO) para "yyyy-mm-dd". */
+  function toDateString(value: unknown): string | null {
+    if (typeof value === "string") return value;
+    if (value instanceof Date) {
+      const iso = value.toISOString();
+      return /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10) : null;
+    }
+    return null;
+  }
+
   const signals: PrioritySuggestionSignals = {
     operationalImpact: typeof row.operationalImpact === "string" ? row.operationalImpact : null,
     perceivedCriticality:
       typeof row.perceivedCriticality === "string" ? row.perceivedCriticality : null,
     hasManualControls: row.hasManualControls === null ? null : Boolean(row.hasManualControls),
-    desiredDeadline: row.desiredDeadline ?? null,
+    desiredDeadline: toDateString(row.desiredDeadline),
     executionFrequency: typeof row.executionFrequency === "string" ? row.executionFrequency : null,
     approximateVolume: typeof row.approximateVolume === "string" ? row.approximateVolume : null,
     peopleInvolved: row.peopleInvolved === null ? null : Number(row.peopleInvolved),
     estimatedMonthlyEffort:
       row.estimatedMonthlyEffort === null ? null : Number(row.estimatedMonthlyEffort),
-    averageDuration: row.averageDuration ?? null,
+    averageDuration: toDateString(row.averageDuration),
     dependsOnOtherAreas: row.dependsOnOtherAreas === null ? null : Boolean(row.dependsOnOtherAreas),
     requestType: typeof row.requestType === "string" ? row.requestType : null,
   };

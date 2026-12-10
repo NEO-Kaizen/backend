@@ -80,7 +80,9 @@ function rangeConversion(
   for (const { max, score } of bands) {
     if (value <= max) return { score, isDefault: false };
   }
-  return { score: bands[bands.length - 1]!.score, isDefault: false };
+  const last = bands[bands.length - 1];
+  if (!last) return DEFAULT_CONVERSION;
+  return { score: last.score, isDefault: false };
 }
 
 export function convertImpact(value: unknown): SignalConversion {
@@ -243,8 +245,8 @@ function parseDurationMinutes(value: unknown): number | null {
   const unitRegex = /(\d+(?:[.,]\d+)?)\s*(dias?|horas?|h|minutos?|min)/g;
   for (const match of text.matchAll(unitRegex)) {
     matched = true;
-    const amount = Number(match[1]!.replace(",", "."));
-    const unit = match[2]!;
+    const amount = Number(match[1]?.replace(",", ".") ?? "0");
+    const unit = match[2] ?? "";
     if (/^dias?$/.test(unit)) totalMinutes += amount * 1_440;
     else if (/^horas?|^h\b$/.test(unit)) totalMinutes += amount * 60;
     else if (/^minutos?|^min\b$/.test(unit)) totalMinutes += amount;
@@ -413,7 +415,11 @@ export function hasSuggestionRule(criterionId: string): boolean {
 }
 
 function clampNote(note: number): SuggestionNote {
-  return Math.min(MAX_NOTE, Math.max(MIN_NOTE, note)) as SuggestionNote;
+  const clamped = Math.min(MAX_NOTE, Math.max(MIN_NOTE, note));
+  if (clamped < MIN_NOTE || clamped > MAX_NOTE) {
+    throw new Error(`Nota fora do intervalo 1–5: ${clamped}`);
+  }
+  return clamped as SuggestionNote;
 }
 
 function combineSources(sources: PrioritizationSuggestionSource[]): {
@@ -459,10 +465,14 @@ export function buildPrioritySuggestion(
 
     const sources: PrioritizationSuggestionSource[] = rules.map((rule) => {
       const conversion = rule.evaluate(signals, today);
+      const score = conversion.score as SuggestionNote;
+      if (score < MIN_NOTE || score > MAX_NOTE) {
+        throw new Error(`Nota de sinal fora do intervalo 1–5: ${score}`);
+      }
       return {
         field: rule.field,
         weight: rule.weight,
-        score: conversion.score as SuggestionNote,
+        score,
         isDefault: conversion.isDefault,
       };
     });
