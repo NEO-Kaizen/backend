@@ -4,7 +4,7 @@ import {
   type AuditEntityType,
   type ComposedAuditAction,
 } from "../../shared/audit/auditLogger.ts";
-import { SLA_STAGES } from "../../shared/types/sla.ts";
+import { slaStageRank } from "../../shared/types/sla.ts";
 import { canonicalJson } from "../../shared/utils/json.ts";
 import type {
   SlaCalendarDTO,
@@ -36,8 +36,6 @@ interface AuditBlockChange<E extends AuditEntityType, A extends ComposedAuditAct
   readonly next: unknown;
 }
 
-const STAGE_RANK = new Map(SLA_STAGES.map((stageKey, index) => [stageKey, index]));
-
 function sortIntervals(intervals: readonly SlaCalendarIntervalDTO[]): SlaCalendarDTO["intervals"] {
   return [...intervals].sort(
     (left, right) =>
@@ -52,7 +50,7 @@ function sortConsumptionTriggers(
 ): SlaConsumptionTriggerDTO[] {
   return [...triggers].sort(
     (left, right) =>
-      (STAGE_RANK.get(left.stageKey) ?? 0) - (STAGE_RANK.get(right.stageKey) ?? 0) ||
+      slaStageRank(left.stageKey) - slaStageRank(right.stageKey) ||
       left.thresholdPercent - right.thresholdPercent,
   );
 }

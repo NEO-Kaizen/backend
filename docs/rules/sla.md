@@ -43,11 +43,12 @@ anterior.
 
 **RN-SLA-06**: uma versão só passa a valer quando ativada explicitamente.
 A ativação registra autor, momento e vigência, além da data de corte usada pelo
-motor para não classificar retroativamente solicitações anteriores. Solicitações
-em andamento **congelam a versão vigente na criação** para todo o seu ciclo de
-vida; a data de corte separa solicitações criadas antes e depois e não troca a
-versão de quem já está aberta. Reabertura usa a versão vigente no momento da
-reabertura.
+motor para não classificar retroativamente solicitações anteriores. Como
+recomendação provisória (ADR 0017), solicitações em andamento **congelam a versão
+vigente na criação** para todo o seu ciclo de vida; a data de corte separa
+solicitações criadas antes e depois e não troca a versão de quem já está aberta.
+Reabertura usa a versão vigente no momento da reabertura. A regra exata permanece
+pendente de Produto (v2.2 §9, pendência 8) e não é implementada nesta fatia.
 
 **RN-SLA-07**: alteração de calendário com vigência futura não apaga consumo já
 acumulado, não reinicia ciclos e não altera metas das versões anteriores.
@@ -60,7 +61,10 @@ registra na _Auditoria_ autor, momento, justificativa e valores anterior e novo,
 na mesma transação da alteração. Na criação de uma versão, os blocos de
 calendário, feriados e gatilhos que divergem da versão vigente geram eventos
 próprios (`sla_calendar.update`, `sla_holiday.create`/`remove` e
-`sla_alert_rule.update`), além de `sla_policy.create`.
+`sla_alert_rule.update`), além de `sla_policy.create`. A ativação não aceita
+corpo próprio: a justificativa registrada no evento `sla_policy.activate` é a
+da versão imutável que está sendo ativada — o mesmo motivo da criação, agora
+com autor, vigência e data de corte da ativação.
 
 ## Etapas e metas
 

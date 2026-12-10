@@ -234,7 +234,7 @@ A coluna **Custódia** diz se a chave depende da linha. A coluna **O que permite
 
 **Totais:** 42 chaves em doze verbos. **22 `custodial`** e **20 `global`**. As chaves `form:read` e `form:manage` existiram até a Rodada 01 e foram removidas por não terem rota nem consumidor.
 
-> O catálogo em código (`src/shared/catalog/permissionCatalog.ts`) tem 39 chaves: as três `conversation:*` já fazem parte deste contrato e da matriz, mas entram no catálogo quando a Conversa for mergeada. As duas chaves `sla_policy:*` desta fatia estão no código e na matriz.
+> O catálogo em código (`src/shared/catalog/permissionCatalog.ts`) tem as mesmas 42 chaves deste contrato, incluindo as três `conversation:*` (RF21) e as duas `sla_policy:*` (RF10), já integradas no `homolog`.
 
 Detalhes que costumam gerar bug:
 

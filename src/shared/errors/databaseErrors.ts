@@ -12,8 +12,8 @@ export function isUniqueViolation(error: unknown): boolean {
   );
 }
 
-/** Nome da constraint/índice que a `unique_violation` violou, quando informado. */
-export function getUniqueViolationConstraint(error: unknown): string | undefined {
+/** Nome da constraint/índice informada pelo driver na violação. */
+export function getViolationConstraint(error: unknown): string | undefined {
   return typeof error === "object" && error !== null
     ? (error as { constraint?: string }).constraint
     : undefined;
@@ -24,9 +24,4 @@ export function isCheckViolation(error: unknown): boolean {
   return (
     typeof error === "object" && error !== null && (error as { code?: string }).code === "23514"
   );
-}
-
-/** Nome da constraint CHECK violada, quando informado. */
-export function getCheckViolationConstraint(error: unknown): string | undefined {
-  return getUniqueViolationConstraint(error);
 }

@@ -2,8 +2,7 @@ import type { Knex } from "knex";
 import db from "../../database/conection.ts";
 import { recordAudit } from "../../shared/audit/auditLogger.ts";
 import {
-  getCheckViolationConstraint,
-  getUniqueViolationConstraint,
+  getViolationConstraint,
   isCheckViolation,
   isUniqueViolation,
 } from "../../shared/errors/databaseErrors.ts";
@@ -28,18 +27,15 @@ import type { CreateSlaPolicyVersionInput, ListSlaPolicyVersionsQuery } from "./
 import { toSlaPolicyVersionWrite } from "./sla.validation.ts";
 
 /** A invalidação só roda depois do commit: rollback não pode descartar cache válido. */
-async function runSlaWrite<T>(
+async function runSlaWriteWithCacheInvalidation<T>(
   operation: (trx: Knex.Transaction) => Promise<T>,
-  invalidateActive = false,
 ): Promise<T> {
   const result = await db.transaction(operation);
-  if (invalidateActive) {
-    invalidateActivePolicyCache();
-  }
+  invalidateActivePolicyCache();
   return result;
 }
 
-function versionNotFound(): AppError {
+function createVersionNotFoundError(): AppError {
   return new AppError(
     "Versão da Política de SLA não encontrada.",
     404,
@@ -58,7 +54,7 @@ function requireVersionSnapshot(snapshot: SlaPolicySnapshot | null | undefined):
 function checkViolationError(error: unknown): AppError | undefined {
   if (!isCheckViolation(error)) return undefined;
 
-  const constraint = getCheckViolationConstraint(error) ?? "";
+  const constraint = getViolationConstraint(error) ?? "";
   if (constraint.startsWith("ck_sla_development")) {
     return new AppError(
       "Limites de desenvolvimento inconsistentes.",
@@ -99,7 +95,7 @@ export async function createVersion(
   actorId: number,
 ): Promise<SlaPolicyVersionDTO> {
   try {
-    return await runSlaWrite(async (trx) => {
+    return await db.transaction(async (trx) => {
       await repository.lockVersionWrites(trx);
 
       // A matriz é validada contra as prioridades reais do catálogo, não contra ids fixos.
@@ -170,7 +166,7 @@ export async function getVersion(policyVersionId: number): Promise<SlaPolicyVers
   const snapshot = await repository.getVersionSnapshot(policyVersionId);
 
   if (!snapshot) {
-    throw versionNotFound();
+    throw createVersionNotFoundError();
   }
 
   return toSlaPolicyVersion(snapshot);
@@ -182,12 +178,12 @@ export async function activateVersion(
   actorId: number,
 ): Promise<SlaPolicyActiveResponseDTO> {
   try {
-    return await runSlaWrite(async (trx) => {
+    return await runSlaWriteWithCacheInvalidation(async (trx) => {
       await repository.lockVersionWrites(trx);
 
       const version = await repository.findVersionRow(trx, policyVersionId);
       if (!version) {
-        throw versionNotFound();
+        throw createVersionNotFoundError();
       }
       if (version.state === "active") {
         throw new AppError(
@@ -205,7 +201,10 @@ export async function activateVersion(
       }
 
       const previousSnapshot = await repository.loadActiveVersionSnapshot(trx);
-      const clock = await repository.getActivationClock(trx);
+      const versionSnapshot = requireVersionSnapshot(
+        await repository.loadVersionSnapshot(trx, policyVersionId),
+      );
+      const clock = await repository.getActivationClock(trx, versionSnapshot.calendar.timezone);
       await repository.activateVersionRow(trx, policyVersionId, actorId, clock);
 
       const snapshot = requireVersionSnapshot(
@@ -221,16 +220,18 @@ export async function activateVersion(
           ? canonicalJson(toSlaPolicyVersion(previousSnapshot))
           : null,
         newValue: canonicalJson(response),
+        // A versão é imutável: a justificativa da criação é também o motivo da
+        // ativação, registrada na auditoria de ambos os eventos (issue #294).
         note: version.justification,
         changeOrigin: "user",
       });
 
       return response;
-    }, true);
+    });
   } catch (error) {
     if (
       isUniqueViolation(error) &&
-      getUniqueViolationConstraint(error) === "uk_sla_policy_versions_active"
+      getViolationConstraint(error) === "uk_sla_policy_versions_active"
     ) {
       throw new AppError(
         "Já existe uma versão vigente da Política de SLA.",

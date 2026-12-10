@@ -424,7 +424,7 @@ const SLA_TARGET_STAGES = ["assignment", "triage", "mapping", "homologation"] as
 const SLA_PRIORITIES = [1, 2, 3, 4] as const;
 const SLA_MINUTES: Record<string, readonly number[]> = {
   triage: [2400, 1440, 960, 480],
-  mapping: [4800, 3600, 2400, 1440],
+  mapping: [4800, 3360, 2400, 1440],
   homologation: [2400, 1440, 960, 480],
 };
 

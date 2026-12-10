@@ -1,9 +1,6 @@
 import { AppError } from "../../shared/errors/AppError.ts";
 import type { Knex } from "knex";
-import {
-  isUniqueViolation,
-  getUniqueViolationConstraint,
-} from "../../shared/errors/databaseErrors.ts";
+import { isUniqueViolation, getViolationConstraint } from "../../shared/errors/databaseErrors.ts";
 import db from "../../database/conection.ts";
 import {
   ASSIGNABILITY_PREDICATES,
@@ -71,8 +68,7 @@ async function runProfileWrite<T>(
     return await operation();
   } catch (error) {
     const hasNameConflict =
-      isUniqueViolation(error) &&
-      PROFILE_NAME_CONSTRAINTS.has(getUniqueViolationConstraint(error) ?? "");
+      isUniqueViolation(error) && PROFILE_NAME_CONSTRAINTS.has(getViolationConstraint(error) ?? "");
 
     if (hasNameConflict) {
       throw new AppError(conflictMessage, 400, "profile_name_taken");

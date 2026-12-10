@@ -1,9 +1,8 @@
 import { AppError } from "../../shared/errors/AppError.ts";
 import {
   SLA_ASSIGNMENT_CONTEXTS,
-  SLA_STAGES,
+  slaStageRank,
   type SlaAssignmentContext,
-  type SlaStageKey,
 } from "../../shared/types/sla.ts";
 import type {
   SlaPolicyActiveResponseDTO,
@@ -14,17 +13,9 @@ import type {
 } from "../DTOs/sla/SlaPolicy.dto.ts";
 import type { SlaPolicySnapshot, SlaTargetRow, SlaVersionRow } from "./sla.repository.ts";
 
-const STAGE_ORDER = new Map<SlaStageKey, number>(
-  SLA_STAGES.map((stageKey, index) => [stageKey, index]),
-);
-
 const CONTEXT_ORDER = new Map<SlaAssignmentContext, number>(
   SLA_ASSIGNMENT_CONTEXTS.map((context, index) => [context, index]),
 );
-
-function stageRank(stageKey: SlaStageKey): number {
-  return STAGE_ORDER.get(stageKey) ?? Number.MAX_SAFE_INTEGER;
-}
 
 function contextRank(context: SlaAssignmentContext | null): number {
   return context === null ? -1 : (CONTEXT_ORDER.get(context) ?? Number.MAX_SAFE_INTEGER);
@@ -55,7 +46,7 @@ function toHourMinute(value: string): string {
 
 function sortTargets(targets: readonly SlaTargetRow[]): SlaTargetRow[] {
   return [...targets].sort((left, right) => {
-    const byStage = stageRank(left.stage_key) - stageRank(right.stage_key);
+    const byStage = slaStageRank(left.stage_key) - slaStageRank(right.stage_key);
     if (byStage !== 0) return byStage;
 
     const byContext = contextRank(left.context) - contextRank(right.context);
@@ -86,7 +77,7 @@ export function toSlaPolicyVersion(snapshot: SlaPolicySnapshot): SlaPolicyVersio
   const { version } = snapshot;
 
   const stages: SlaStagePolicyDTO[] = [...snapshot.stages]
-    .sort((left, right) => stageRank(left.stage_key) - stageRank(right.stage_key))
+    .sort((left, right) => slaStageRank(left.stage_key) - slaStageRank(right.stage_key))
     .map((stage) => ({
       stageKey: stage.stage_key,
       slaEnabled: stage.sla_enabled,
@@ -132,7 +123,7 @@ export function toSlaPolicyVersion(snapshot: SlaPolicySnapshot): SlaPolicyVersio
     consumptionTriggers: [...snapshot.consumptionTriggers]
       .sort(
         (left, right) =>
-          stageRank(left.stage_key) - stageRank(right.stage_key) ||
+          slaStageRank(left.stage_key) - slaStageRank(right.stage_key) ||
           left.threshold_percent - right.threshold_percent,
       )
       .map((trigger) => ({

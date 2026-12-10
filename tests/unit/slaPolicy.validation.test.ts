@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { SLA_PRIORITY_IDS } from "../../src/shared/types/sla.ts";
 import { toSlaPolicyVersionWrite } from "../../src/modules/sla/sla.validation.ts";
 import { makeSlaPolicyFreeCalendar, makeSlaPolicyPayload } from "../helpers/factories.ts";
 
 function factoryInput() {
   return makeSlaPolicyPayload();
+}
+
+function toWrite(input: ReturnType<typeof factoryInput>) {
+  return toSlaPolicyVersionWrite(input, SLA_PRIORITY_IDS);
 }
 
 function expectCode(error: unknown, code: string, statusCode = 400): void {
@@ -22,7 +27,7 @@ describe("validação da Versão da política", () => {
   });
 
   it("normaliza o payload de fábrica", () => {
-    const write = toSlaPolicyVersionWrite(factoryInput());
+    const write = toWrite(factoryInput());
 
     expect(write.stages).toHaveLength(5);
     expect(write.targets).toHaveLength(20);
@@ -33,9 +38,7 @@ describe("validação da Versão da política", () => {
   it("rejeita etapa desconhecida", () => {
     const input = factoryInput();
     input.stages[1] = { stageKey: "revisao", slaEnabled: true };
-    expect(() => toSlaPolicyVersionWrite(input)).toThrow(
-      expect.objectContaining({ code: "sla_stage_unknown" }),
-    );
+    expect(() => toWrite(input)).toThrow(expect.objectContaining({ code: "sla_stage_unknown" }));
   });
 
   it("rejeita linha de meta para desenvolvimento", () => {
@@ -46,7 +49,7 @@ describe("validação da Versão da política", () => {
       priorityId: 1,
       targetMinutes: 240,
     });
-    expect(() => toSlaPolicyVersionWrite(input)).toThrow(
+    expect(() => toWrite(input)).toThrow(
       expect.objectContaining({ code: "sla_target_stage_invalid" }),
     );
   });
@@ -54,13 +57,13 @@ describe("validação da Versão da política", () => {
   it("distingue etapa duplicada e ausente de etapa desconhecida", () => {
     const duplicated = factoryInput();
     duplicated.stages[1] = { stageKey: "assignment", slaEnabled: true };
-    expect(() => toSlaPolicyVersionWrite(duplicated)).toThrow(
+    expect(() => toWrite(duplicated)).toThrow(
       expect.objectContaining({ code: "sla_stage_duplicate" }),
     );
 
     const missing = factoryInput();
     missing.stages = missing.stages.filter((stage) => stage.stageKey !== "triage");
-    expect(() => toSlaPolicyVersionWrite(missing)).toThrow(
+    expect(() => toWrite(missing)).toThrow(
       expect.objectContaining({ code: "sla_stage_incomplete" }),
     );
   });
@@ -71,7 +74,7 @@ describe("validação da Versão da política", () => {
       (target) => !(target.stageKey === "triage" && target.priorityId === 4),
     );
     try {
-      toSlaPolicyVersionWrite(input);
+      toWrite(input);
       expect.unreachable("deveria rejeitar");
     } catch (error) {
       expectCode(error, "sla_target_incomplete");
@@ -88,7 +91,7 @@ describe("validação da Versão da política", () => {
       slaEnabled: stage.stageKey !== "assignment",
     }));
     expect(() =>
-      toSlaPolicyVersionWrite({
+      toWrite({
         ...withoutContext,
         targets: [
           ...withoutContext.targets,
@@ -100,7 +103,7 @@ describe("validação da Versão da política", () => {
     const withContext = factoryInput();
     const triage = withContext.targets.find((target) => target.stageKey === "triage");
     if (triage) triage.context = "assignment_triage";
-    expect(() => toSlaPolicyVersionWrite(withContext)).toThrow(
+    expect(() => toWrite(withContext)).toThrow(
       expect.objectContaining({ code: "sla_target_context_invalid" }),
     );
   });
@@ -118,7 +121,7 @@ describe("validação da Versão da política", () => {
       targetMinutes: 240,
     });
 
-    expect(() => toSlaPolicyVersionWrite(input)).toThrow(
+    expect(() => toWrite(input)).toThrow(
       expect.objectContaining({ code: "sla_enabled_target_conflict", statusCode: 409 }),
     );
   });
@@ -130,13 +133,13 @@ describe("validação da Versão da política", () => {
     );
     input.targets = input.targets.filter((target) => target.stageKey !== "mapping");
 
-    expect(toSlaPolicyVersionWrite(input).targets).toHaveLength(16);
+    expect(toWrite(input).targets).toHaveLength(16);
   });
 
   it("rejeita limites de desenvolvimento inconsistentes", () => {
     const input = factoryInput();
     input.development = { defaultHours: 40, minHours: 50, maxHours: 160 };
-    expect(() => toSlaPolicyVersionWrite(input)).toThrow(
+    expect(() => toWrite(input)).toThrow(
       expect.objectContaining({ code: "sla_development_bounds_invalid" }),
     );
   });
@@ -144,7 +147,7 @@ describe("validação da Versão da política", () => {
   it("rejeita limiar duplicado na mesma etapa", () => {
     const input = factoryInput();
     input.consumptionTriggers.push({ stageKey: "triage", thresholdPercent: 70 });
-    expect(() => toSlaPolicyVersionWrite(input)).toThrow(
+    expect(() => toWrite(input)).toThrow(
       expect.objectContaining({ code: "sla_threshold_invalid" }),
     );
   });
@@ -155,7 +158,7 @@ describe("validação da Versão da política", () => {
       { date: "2026-12-25", scope: "national", scopeValue: null, description: "Natal" },
       { date: "2026-12-25", scope: "national", scopeValue: null, description: "Natal" },
     );
-    expect(() => toSlaPolicyVersionWrite(input)).toThrow(
+    expect(() => toWrite(input)).toThrow(
       expect.objectContaining({ code: "sla_holiday_duplicate" }),
     );
   });
@@ -163,7 +166,7 @@ describe("validação da Versão da política", () => {
   it("rejeita intervalo de expediente duplicado", () => {
     const input = factoryInput();
     input.calendar.intervals.push({ weekday: 1, startTime: "09:00", endTime: "12:00" });
-    expect(() => toSlaPolicyVersionWrite(input)).toThrow(
+    expect(() => toWrite(input)).toThrow(
       expect.objectContaining({ code: "sla_calendar_interval_duplicate" }),
     );
   });
@@ -171,13 +174,13 @@ describe("validação da Versão da política", () => {
   it("rejeita limites de desenvolvimento fora de 4–160h", () => {
     const aboveMax = factoryInput();
     aboveMax.development = { defaultHours: 200, minHours: 4, maxHours: 200 };
-    expect(() => toSlaPolicyVersionWrite(aboveMax)).toThrow(
+    expect(() => toWrite(aboveMax)).toThrow(
       expect.objectContaining({ code: "sla_development_bounds_invalid" }),
     );
 
     const belowMin = factoryInput();
     belowMin.development = { defaultHours: 40, minHours: 2, maxHours: 160 };
-    expect(() => toSlaPolicyVersionWrite(belowMin)).toThrow(
+    expect(() => toWrite(belowMin)).toThrow(
       expect.objectContaining({ code: "sla_development_bounds_invalid" }),
     );
   });
@@ -189,7 +192,7 @@ describe("validação da Versão da política", () => {
         stageKey: "assignment",
         thresholdPercent,
       };
-      expect(() => toSlaPolicyVersionWrite(input)).toThrow(
+      expect(() => toWrite(input)).toThrow(
         expect.objectContaining({ code: "sla_threshold_invalid" }),
       );
     }
@@ -203,16 +206,14 @@ describe("validação da Versão da política", () => {
       scopeValue: null,
       description: "Natal",
     });
-    expect(() => toSlaPolicyVersionWrite(input)).toThrow(
-      expect.objectContaining({ code: "validation_error" }),
-    );
+    expect(() => toWrite(input)).toThrow(expect.objectContaining({ code: "validation_error" }));
   });
 
   it("aceita grade livre de calendário e feriados com escopo", () => {
     const input = factoryInput();
     input.calendar = makeSlaPolicyFreeCalendar();
 
-    const write = toSlaPolicyVersionWrite(input);
+    const write = toWrite(input);
 
     expect(write.calendar).toEqual(input.calendar);
   });

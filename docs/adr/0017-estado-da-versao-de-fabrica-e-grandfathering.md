@@ -1,6 +1,6 @@
 # Estado da versão de fábrica e grandfathering da Política de SLA
 
-**Status:** aceito — 06/12/2026
+**Status:** aceito (regra provisória; pendente de confirmação de Produto) — 06/12/2026
 
 A fundação da RF10 (issue #293) precisava fechar duas pendências que a
 especificação #284 deixou registradas: o estado da versão criada pela migration
@@ -53,7 +53,7 @@ sem versão vigente. O endpoint não cria uma versão implícita para evitar o
 
 ### 2. O grandfathering congela a versão na criação
 
-Decisão vigente: **opção A — congelamento na criação**. A solicitação usa a
+Decisão provisória: **opção A — congelamento na criação**. A solicitação usa a
 versão vigente no momento da criação para todo o seu ciclo de vida; a reabertura
 usa a versão vigente no momento da reabertura. A `cutover_at` separa solicitações
 criadas antes e depois da ativação, mas **não troca a versão** de quem já está
@@ -75,10 +75,13 @@ Consequências operacionais:
   a #293 registra a regra, mas não adiciona coluna em `requests` nem vínculo por
   ciclo. O motor deverá persistir ou derivar esse vínculo.
 
-**Data da decisão:** 06/12/2026. A decisão vale como regra corrente do motor. Se
-Produto aprovar, na revisão da v2.2, a opção B (próximo evento de etapa) ou C
-(data de corte), esta ADR é substituída e a RN-SLA-06/ADR 0014 precisam ser
-revisados; até lá, não há troca de versão para solicitações em andamento.
+**Data da decisão:** 06/12/2026. Esta é uma recomendação provisória: a #284
+mantém como pendência de Produto a regra exata para solicitações em andamento
+(política v2.2 §9, pendência 8), e esta fatia não implementa motor nem vínculo
+por solicitação. Se Produto aprovar, na revisão da v2.2, a opção B (próximo
+evento de etapa) ou C (data de corte), esta ADR é substituída e a
+RN-SLA-06/ADR 0014 precisam ser revisados; até lá, não há troca de versão para
+solicitações em andamento.
 
 ## Alternativas consideradas
 
@@ -99,8 +102,9 @@ revisados; até lá, não há troca de versão para solicitações em andamento.
   seed. Ela é idempotente e não reativa uma versão que já foi substituída.
 - A #294 deve invalidar o cache `sla:active-policy` após o commit de criação e
   ativação; até lá, a leitura é cacheada por `CACHE_TTL_SLA_MS`.
-- A regra A vale para o motor a partir de 06/12/2026. Se Produto aprovar B ou C
-  na v2.2, a mudança exige ADR substituta e revisão da RN-SLA-06/ADR 0014, sem
-  backfill silencioso.
+- A regra A é a recomendação corrente para o motor a partir de 06/12/2026,
+  enquanto Produto não decidir a pendência 8 da v2.2. Se Produto aprovar B ou C,
+  a mudança exige ADR substituta e revisão da RN-SLA-06/ADR 0014, sem backfill
+  silencioso.
 - Solicitações criadas antes da primeira versão ativa entram como "sem SLA" até
   a reabertura; não há backfill retroativo para a versão de fábrica.

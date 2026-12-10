@@ -15,6 +15,15 @@ export const SLA_STAGES = [
 
 export type SlaStageKey = (typeof SLA_STAGES)[number];
 
+const SLA_STAGE_RANK = new Map<SlaStageKey, number>(
+  SLA_STAGES.map((stageKey, index) => [stageKey, index]),
+);
+
+/** Ordem canônica das etapas, usada ao comparar linhas e valores auditados. */
+export function slaStageRank(stageKey: SlaStageKey): number {
+  return SLA_STAGE_RANK.get(stageKey) ?? Number.MAX_SAFE_INTEGER;
+}
+
 /** Etapas que participam da matriz de metas; `development` fica de fora. */
 export const SLA_TARGET_STAGES = ["assignment", "triage", "mapping", "homologation"] as const;
 

@@ -17,7 +17,7 @@ function actorIdFromRequest(req: Request): number {
 function parseVersionId(req: Request): number {
   const parsed = slaVersionIdParamSchema.safeParse(req.params.versionId);
   if (!parsed.success) {
-    throw new AppError("Id de versão inválido.", 400, "validation_error");
+    throw new AppError(formatZodIssues(parsed.error, "params"), 400, "validation_error");
   }
   return Number(parsed.data);
 }

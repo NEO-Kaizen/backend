@@ -2,7 +2,6 @@ import { AppError } from "../../shared/errors/AppError.ts";
 import {
   SLA_ASSIGNMENT_CONTEXTS,
   SLA_HOLIDAY_SCOPES,
-  SLA_PRIORITY_IDS,
   SLA_STAGES,
   SLA_TARGET_STAGES,
   type SlaAssignmentContext,
@@ -250,11 +249,11 @@ function validateConsumptionTriggers(
 
 /**
  * Valida o payload atômico e devolve o modelo normalizado da versão. `priorityIds`
- * vem do catálogo no banco; o default cobre a validação pura dos testes.
+ * vem do catálogo no banco e é sempre explícito, inclusive nos testes.
  */
 export function toSlaPolicyVersionWrite(
   input: CreateSlaPolicyVersionInput,
-  priorityIds: readonly number[] = SLA_PRIORITY_IDS,
+  priorityIds: readonly number[],
 ): SlaPolicyVersionWrite {
   if (priorityIds.length === 0) {
     // Falha de integridade de dados: 500 genérico, sem `code` (padrão do repo).

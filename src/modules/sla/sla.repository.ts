@@ -1,7 +1,6 @@
 import type { Knex } from "knex";
 import db from "../../database/conection.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
-import { SLA_TIMEZONE } from "../../shared/types/sla.ts";
 import type {
   SlaAssignmentContext,
   SlaHolidayScope,
@@ -333,14 +332,17 @@ export async function insertVersionBlocks(
   }
 }
 
-/** Data de vigência no fuso do negócio e instante da ativação, ambos no banco. */
-export async function getActivationClock(trx: Knex.Transaction): Promise<{
+/** Data de vigência no fuso da versão e instante da ativação, ambos no banco. */
+export async function getActivationClock(
+  trx: Knex.Transaction,
+  timezone: string,
+): Promise<{
   effectiveFrom: string;
   cutoverAt: Date;
 }> {
   const result = await trx.raw(
     "SELECT to_char(now() AT TIME ZONE ?, 'YYYY-MM-DD') AS effective_from, now() AS cutover_at",
-    [SLA_TIMEZONE],
+    [timezone],
   );
   const row = result.rows[0] as { effective_from: string; cutover_at: Date } | undefined;
   if (!row) {
