@@ -1,5 +1,5 @@
 import { csvDocument, csvField } from "../../shared/utils/csv.ts";
-import type { SlaReportResponse } from "../DTOs/reports/SlaReport.dto.ts";
+import type { SlaReportMode, SlaReportResponse } from "../DTOs/reports/SlaReport.dto.ts";
 
 const CSV_HEADERS = [
   "Tipo",
@@ -21,8 +21,17 @@ const STAGE_NAMES = {
   homologation: "Homologação",
 } as const;
 
+const SLA_MODE_LABELS: Record<SlaReportMode, string> = {
+  pause: "Pausa",
+  wait: "Espera",
+  close_cycle: "Decisão",
+  close_cycle_wait: "Decisão com espera",
+};
+
 function hours(milliseconds: number | null): string {
-  return milliseconds === null ? "" : (milliseconds / 3_600_000).toFixed(1);
+  return milliseconds === null
+    ? ""
+    : (milliseconds / 3_600_000).toFixed(1).replace(".", ",");
 }
 
 function stageLabel(stageKey: keyof typeof STAGE_NAMES, nextStageId: 2 | 3 | null): string {
@@ -53,7 +62,7 @@ export function formatSlaReportCsv(report: SlaReportResponse): string {
     [
       "Status sem etapa",
       status.statusName,
-      status.slaMode,
+      SLA_MODE_LABELS[status.slaMode],
       status.timeStats.completedCount,
       hours(status.timeStats.averageMs),
       hours(status.timeStats.p90Ms),
