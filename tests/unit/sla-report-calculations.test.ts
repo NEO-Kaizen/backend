@@ -41,12 +41,28 @@ const statuses: SlaReportStatusRow[] = [
     isTerminal: false,
   },
   {
+    statusId: 5,
+    statusName: "Aguardando mapeamento",
+    stageId: 1,
+    nextStageId: 3,
+    slaMode: "consume",
+    isTerminal: false,
+  },
+  {
     statusId: 6,
     statusName: "Mapeamento agendado",
     stageId: 3,
     nextStageId: null,
     slaMode: "consume",
     isTerminal: false,
+  },
+  {
+    statusId: 16,
+    statusName: "Cancelada",
+    stageId: null,
+    nextStageId: null,
+    slaMode: "close_terminal",
+    isTerminal: true,
   },
 ];
 
@@ -240,6 +256,312 @@ it("uses nearest-rank p90 and sums repeated visits to a stage", () => {
   const triage = report.stages.find((stage) => stage.stageId === 2);
   expect(triage?.timeStats.completedCount).toBe(10);
   expect(triage?.timeStats.p90Ms).toBe(10 * 60_000);
+});
+
+it("returns nearest-rank p90 for a single sample", () => {
+  const now = new Date("2026-11-02T20:00:00.000Z");
+  const requests = [request("P90-ONE", "2026-11-02T09:00:00.000Z", 4, "Pendente")];
+  const auditRows = [
+    transition(
+      "P90-ONE",
+      1,
+      1,
+      "Solicitação enviada",
+      3,
+      "Em triagem",
+      "2026-11-02T10:00:00.000Z",
+    ),
+    transition(
+      "P90-ONE",
+      2,
+      3,
+      "Em triagem",
+      4,
+      "Pendente de informações",
+      "2026-11-02T11:00:00.000Z",
+    ),
+  ];
+
+  const report = calculateSlaReport({}, now, requests, auditRows, statuses, stages);
+
+  expect(report.stages.find((stage) => stage.stageId === 2)?.timeStats).toEqual({
+    completedCount: 1,
+    averageMs: 3_600_000,
+    p90Ms: 3_600_000,
+  });
+});
+
+it("uses nearest-rank p90 for tied samples", () => {
+  const now = new Date("2026-11-02T20:00:00.000Z");
+  const requests = Array.from({ length: 10 }, (_, index) =>
+    request(`P90-${index}`, "2026-11-02T09:00:00.000Z", 4, "Pendente"),
+  );
+  const auditRows = requests.flatMap((item, index) => {
+    const durationHours = index < 5 ? 1 : 2;
+    return [
+      transition(
+        item.protocol,
+        index * 2 + 1,
+        1,
+        "Solicitação enviada",
+        3,
+        "Em triagem",
+        "2026-11-02T10:00:00.000Z",
+      ),
+      transition(
+        item.protocol,
+        index * 2 + 2,
+        3,
+        "Em triagem",
+        4,
+        "Pendente de informações",
+        new Date(
+          Date.parse("2026-11-02T10:00:00.000Z") + durationHours * 3_600_000,
+        ).toISOString(),
+      ),
+    ];
+  });
+
+  const report = calculateSlaReport({}, now, requests, auditRows, statuses, stages);
+
+  expect(report.stages.find((stage) => stage.stageId === 2)?.timeStats).toEqual({
+    completedCount: 10,
+    averageMs: 5_400_000,
+    p90Ms: 7_200_000,
+  });
+});
+
+it("documents terminal duration behavior", () => {
+  const now = new Date("2026-11-02T20:00:00.000Z");
+  const requests = [
+    request("TERMINAL", "2026-11-02T09:00:00.000Z", 16, "Cancelada"),
+  ];
+  const auditRows = [
+    transition(
+      "TERMINAL",
+      1,
+      1,
+      "Solicitação enviada",
+      3,
+      "Em triagem",
+      "2026-11-02T10:00:00.000Z",
+    ),
+    transition(
+      "TERMINAL",
+      2,
+      3,
+      "Em triagem",
+      16,
+      "Cancelada",
+      "2026-11-02T12:00:00.000Z",
+    ),
+  ];
+
+  const report = calculateSlaReport({}, now, requests, auditRows, statuses, stages);
+
+  expect(report.stages.find((stage) => stage.stageId === 2)?.timeStats).toEqual({
+    completedCount: 1,
+    averageMs: 7_200_000,
+    p90Ms: 7_200_000,
+  });
+  expect(report.stages.find((stage) => stage.stageId === 2)?.current.count).toBe(0);
+});
+
+it("documents the current stage behavior after reopening", () => {
+  const now = new Date("2026-11-02T20:00:00.000Z");
+  const requests = [
+    request("REOPEN", "2026-11-02T09:00:00.000Z", 3, "Em triagem"),
+  ];
+  const auditRows = [
+    transition(
+      "REOPEN",
+      1,
+      1,
+      "Solicitação enviada",
+      3,
+      "Em triagem",
+      "2026-11-02T10:00:00.000Z",
+    ),
+    transition(
+      "REOPEN",
+      2,
+      3,
+      "Em triagem",
+      16,
+      "Cancelada",
+      "2026-11-02T12:00:00.000Z",
+    ),
+    transition(
+      "REOPEN",
+      3,
+      16,
+      "Cancelada",
+      3,
+      "Em triagem",
+      "2026-11-02T14:00:00.000Z",
+    ),
+  ];
+
+  const report = calculateSlaReport({}, now, requests, auditRows, statuses, stages);
+
+  expect(report.stages.find((stage) => stage.stageId === 2)?.timeStats).toEqual({
+    completedCount: 0,
+    averageMs: null,
+    p90Ms: null,
+  });
+  expect(report.stages.find((stage) => stage.stageId === 2)?.current).toEqual({
+    count: 1,
+    averageAgeMs: 21_600_000,
+    oldest: [
+      expect.objectContaining({
+        protocol: "REOPEN",
+        enteredAt: "2026-11-02T14:00:00.000Z",
+      }),
+    ],
+  });
+});
+
+it("counts a paused status visit when it exits and returns", () => {
+  const now = new Date("2026-11-02T20:00:00.000Z");
+  const requests = [
+    request("PAUSE-RETURN", "2026-11-02T09:00:00.000Z", 3, "Em triagem"),
+  ];
+  const auditRows = [
+    transition(
+      "PAUSE-RETURN",
+      1,
+      1,
+      "Solicitação enviada",
+      4,
+      "Pendente de informações",
+      "2026-11-02T10:00:00.000Z",
+    ),
+    transition(
+      "PAUSE-RETURN",
+      2,
+      4,
+      "Pendente de informações",
+      1,
+      "Solicitação enviada",
+      "2026-11-02T12:00:00.000Z",
+    ),
+    transition(
+      "PAUSE-RETURN",
+      3,
+      1,
+      "Solicitação enviada",
+      3,
+      "Em triagem",
+      "2026-11-02T14:00:00.000Z",
+    ),
+  ];
+
+  const report = calculateSlaReport({}, now, requests, auditRows, statuses, stages);
+
+  expect(report.nonStageStatuses.find((status) => status.statusId === 4)?.timeStats).toEqual({
+    completedCount: 1,
+    averageMs: 7_200_000,
+    p90Ms: 7_200_000,
+  });
+});
+
+it("orders tied oldest items by protocol and caps them at five", () => {
+  const now = new Date("2026-11-02T20:00:00.000Z");
+  const protocols = ["REQ-F", "REQ-A", "REQ-E", "REQ-B", "REQ-D", "REQ-C"];
+  const requests = protocols.map((protocol) =>
+    request(protocol, "2026-11-02T09:00:00.000Z", 3, "Em triagem"),
+  );
+  const auditRows = requests.flatMap((item, index) =>
+    transition(
+      item.protocol,
+      index + 1,
+      1,
+      "Solicitação enviada",
+      3,
+      "Em triagem",
+      "2026-11-02T10:00:00.000Z",
+    ),
+  );
+
+  const report = calculateSlaReport({}, now, requests, auditRows, statuses, stages);
+
+  expect(
+    report.stages
+      .find((stage) => stage.stageId === 2)
+      ?.current.oldest.map((item) => item.protocol),
+  ).toEqual(["REQ-A", "REQ-B", "REQ-C", "REQ-D", "REQ-E"]);
+});
+
+it("counts a malformed status event as unreconstructable", () => {
+  const now = new Date("2026-11-02T20:00:00.000Z");
+  const requests = [
+    request("MALFORMED-EVENT", "2026-11-02T09:00:00.000Z", 3, "Em triagem"),
+  ];
+  const auditRows = [
+    transition(
+      "MALFORMED-EVENT",
+      1,
+      1,
+      "Solicitação enviada",
+      0,
+      "not-json",
+      "2026-11-02T10:00:00.000Z",
+    ),
+  ];
+
+  const report = calculateSlaReport({}, now, requests, auditRows, statuses, stages);
+
+  expect(report.population).toEqual({ requestCount: 1, unreconstructableCount: 1 });
+  expect(report.stages.find((stage) => stage.stageId === 2)?.current.count).toBe(0);
+});
+
+it("tracks assignment age by the destination stage", () => {
+  const calculatedAt = new Date("2026-11-02T20:00:00.000Z");
+  const requests = [
+    request(
+      "ASSIGNMENT-MAPPING",
+      "2026-11-02T09:00:00.000Z",
+      5,
+      "Aguardando mapeamento",
+    ),
+  ];
+  const auditRows = [
+    transition(
+      "ASSIGNMENT-MAPPING",
+      1,
+      1,
+      "Solicitação enviada",
+      5,
+      "Aguardando mapeamento",
+      "2026-11-02T12:00:00.000Z",
+    ),
+  ];
+
+  const report = calculateSlaReport(
+    {},
+    calculatedAt,
+    requests,
+    auditRows,
+    statuses,
+    stages,
+  );
+
+  expect(report.stages).toContainEqual(
+    expect.objectContaining({
+      stageId: 1,
+      nextStageId: 3,
+      current: {
+        count: 1,
+        averageAgeMs: 28_800_000,
+        oldest: [
+          expect.objectContaining({
+            protocol: "ASSIGNMENT-MAPPING",
+            enteredAt: "2026-11-02T12:00:00.000Z",
+          }),
+        ],
+      },
+    }),
+  );
 });
 
 it("caps an open-ended creation period at the calculation time", () => {

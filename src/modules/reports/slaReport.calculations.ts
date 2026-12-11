@@ -249,12 +249,20 @@ function currentEntry(
 function lastStageEntry(
   intervals: readonly StatusTimeInterval[],
   stageId: number,
+  nextStageId: number | null,
   statusByName: ReadonlyMap<string, StatusRecord>,
 ): StatusTimeInterval | null {
   let firstInCurrentVisit: StatusTimeInterval | null = null;
   for (let index = intervals.length - 1; index >= 0; index -= 1) {
     const interval = intervals[index];
-    if (!interval || statusByName.get(interval.status)?.stageId !== stageId) break;
+    const status = interval ? statusByName.get(interval.status) : undefined;
+    if (
+      !interval ||
+      status?.stageId !== stageId ||
+      status.nextStageId !== nextStageId
+    ) {
+      break;
+    }
     firstInCurrentVisit = interval;
   }
   return firstInCurrentVisit;
@@ -376,7 +384,12 @@ function addRequestMetrics(
     const bucket = stageBuckets.get(
       stageGroup(item.currentStatus.stageId, item.currentStatus.nextStageId),
     );
-    const entry = lastStageEntry(item.intervals, item.currentStatus.stageId, statusByName);
+    const entry = lastStageEntry(
+      item.intervals,
+      item.currentStatus.stageId,
+      item.currentStatus.nextStageId,
+      statusByName,
+    );
     if (bucket && entry) {
       bucket.current.entries.push(
         currentEntry(item.request.protocol, item.currentStatus, entry.enteredAt, now),
@@ -411,7 +424,7 @@ export function calculateSlaReport(
   auditRows: readonly SlaReportAuditRow[],
   statusRows: readonly SlaReportStatusRecord[],
   stageRows: readonly SlaReportStageCatalogRow[],
-): SlaReportResponse {
+): Omit<SlaReportResponse, "filterOptions"> {
   const statuses = normalizeStatuses(statusRows);
   const statusById = new Map(statuses.map((status) => [status.id, status]));
   const statusByName = new Map(statuses.map((status) => [status.name, status]));
