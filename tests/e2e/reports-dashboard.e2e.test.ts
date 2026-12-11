@@ -66,6 +66,20 @@ function visualizerSession() {
   return { cookie: `session_id=${makeToken()}` };
 }
 
+function administratorSession() {
+  const profile = BASE_PROFILES.find((item) => item.profileName === "Administrador");
+  vi.mocked(authRepository.getAuthState).mockResolvedValue(
+    makeAuthState({ profile_id: PROFILE_IDS.Administrador, profile_name: "administrador" }),
+  );
+  vi.mocked(authRepository.listProfilePermissions).mockResolvedValue(
+    (profile?.permissions ?? []).map(({ key, custody }) => ({
+      permission_key: key,
+      custody,
+    })),
+  );
+  return { cookie: `session_id=${makeToken()}` };
+}
+
 function sessionWithoutReportsPermission() {
   vi.mocked(authRepository.getAuthState).mockResolvedValue(
     makeAuthState({ profile_id: PROFILE_IDS.Solicitante, profile_name: "solicitante" }),
@@ -232,7 +246,7 @@ describe("E2E — GET /reports/dashboard", () => {
       );
 
       expect(response.status).toBe(200);
-      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
       expect(response.headers.get("content-disposition")).toBe(
         'attachment; filename="relatorio-sla-2026-12-09.csv"',
       );
@@ -252,6 +266,32 @@ describe("E2E — GET /reports/dashboard", () => {
       );
       expectErrorEnvelope(response, { statusCode: 403 });
       expect(slaReportService.exportSlaReportCsv).not.toHaveBeenCalled();
+    });
+
+    it("retorna 422 para query inválida na exportação CSV", async () => {
+      const response = await new TestClient(server.baseUrl).get(
+        "/reports/sla.csv?from=2026-12-02&to=2026-12-01",
+        visualizerSession(),
+      );
+
+      expectErrorEnvelope(response, { statusCode: 422 });
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      expect(slaReportService.exportSlaReportCsv).not.toHaveBeenCalled();
+    });
+
+    it("permite a exportação CSV ao perfil Administrador", async () => {
+      vi.mocked(slaReportService.exportSlaReportCsv).mockResolvedValue({
+        content: '\uFEFF"Tipo"\r\n',
+        filename: "relatorio-sla-2026-12-09.csv",
+      });
+
+      const response = await new TestClient(server.baseUrl).get(
+        "/reports/sla.csv",
+        administratorSession(),
+      );
+
+      expect(response.status).toBe(200);
+      expect(slaReportService.exportSlaReportCsv).toHaveBeenCalledWith({});
     });
   });
 });

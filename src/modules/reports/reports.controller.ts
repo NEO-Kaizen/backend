@@ -40,7 +40,7 @@ export async function exportSlaReportCsvController(req: Request, res: Response):
   return res
     .status(200)
     .set({
-      "Cache-Control": "no-store",
+      "Cache-Control": "private, no-store",
       "Content-Disposition": `attachment; filename="${file.filename}"`,
       "Content-Type": "text/csv; charset=utf-8",
       "X-Content-Type-Options": "nosniff",

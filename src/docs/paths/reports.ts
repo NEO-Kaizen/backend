@@ -193,7 +193,7 @@ export default {
               description: '`attachment; filename="solicitacoes-AAAA-MM-DD.csv"`.',
             },
             "Cache-Control": {
-              schema: { type: "string", enum: ["no-store"] },
+              schema: { type: "string", enum: ["private, no-store"] },
             },
             "X-Content-Type-Options": {
               schema: { type: "string", enum: ["nosniff"] },

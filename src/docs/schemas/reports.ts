@@ -86,7 +86,7 @@ export const SlaReportResponse = {
   ],
   properties: {
     calculatedAt: { type: "string", format: "date-time" },
-    timeBasis: { type: "string", enum: ["calendar", "business"] },
+    timeBasis: { type: "string", enum: ["calendar"] },
     filters: {
       type: "object",
       required: ["from", "to", "categoryId", "priorityId"],
