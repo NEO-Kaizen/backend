@@ -17,9 +17,12 @@ A migration `20261209150000_add_sla_stage_metadata.js` cria o catálogo fixo
 `statuses`. As FKs usam IDs; `stage_key` é apenas o rótulo legível.
 
 Os 17 status normativos são classificados conforme `politicas-sla.md` §3.3.
-Status criados posteriormente mantêm `stage_id` e `next_stage_id` nulos e
-`sla_mode='none'`. Esta classificação suporta métricas de tempo corrido; não
-implementa política, metas, ciclos ou cálculo de conformidade de SLA.
+Os status legados 18–22 ficam explicitamente fora das etapas:
+`stage_id=NULL`, `next_stage_id=NULL` e `sla_mode='none'`. O valor de
+`is_terminal` continua sendo o cadastro atual do Status; a migração não altera
+essa propriedade. Status customizáveis criados posteriormente recebem os mesmos
+defaults. Esta classificação suporta métricas de tempo corrido; não implementa
+política, metas, ciclos ou cálculo de conformidade de SLA.
 
 ## Visão geral
 

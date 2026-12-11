@@ -36,6 +36,21 @@ it("classifies the 17 SLA statuses and leaves later statuses without a stage", a
   );
 });
 
+it("leaves legacy statuses 18-22 outside the SLA stages", async () => {
+  const legacyStatuses = await testDb("statuses")
+    .select("status_id", "stage_id", "next_stage_id", "sla_mode")
+    .whereBetween("status_id", [18, 22])
+    .orderBy("status_id");
+
+  expect(legacyStatuses).toEqual([
+    { status_id: 18, stage_id: null, next_stage_id: null, sla_mode: "none" },
+    { status_id: 19, stage_id: null, next_stage_id: null, sla_mode: "none" },
+    { status_id: 20, stage_id: null, next_stage_id: null, sla_mode: "none" },
+    { status_id: 21, stage_id: null, next_stage_id: null, sla_mode: "none" },
+    { status_id: 22, stage_id: null, next_stage_id: null, sla_mode: "none" },
+  ]);
+});
+
 it("rejects consume statuses without a stage", async () => {
   const [lastStatus] = await testDb("statuses").max({ order_number: "order_number" });
   if (lastStatus?.order_number === undefined) throw new Error("Status de referência ausente.");
