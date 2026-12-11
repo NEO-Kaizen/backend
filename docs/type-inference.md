@@ -3212,7 +3212,7 @@ interface SignalRule {
 }
 ```
 
-#### L555 — interface BuiltPrioritySuggestion
+#### L556 — interface BuiltPrioritySuggestion
 
 ```ts
 interface BuiltPrioritySuggestion {
@@ -8878,76 +8878,76 @@ interface GroupedIssues {
 - L343 — retorno da função: `<anônima>()`
 - L352 — variável: `text`
 - L354 — variável: `count`
-- L396 — parâmetro: `signals`
-- L396 — retorno da função: `<anônima>()`
-- L401 — parâmetro: `signals`
-- L401 — retorno da função: `<anônima>()`
-- L408 — parâmetro: `signals`
-- L408 — retorno da função: `<anônima>()`
-- L413 — parâmetro: `signals`
-- L413 — retorno da função: `<anônima>()`
-- L420 — parâmetro: `signals`
-- L420 — parâmetro: `today`
-- L420 — retorno da função: `<anônima>()`
-- L425 — parâmetro: `signals`
-- L425 — retorno da função: `<anônima>()`
-- L432 — parâmetro: `signals`
-- L432 — retorno da função: `<anônima>()`
-- L437 — parâmetro: `signals`
-- L437 — retorno da função: `<anônima>()`
-- L444 — parâmetro: `signals`
-- L444 — retorno da função: `<anônima>()`
-- L449 — parâmetro: `signals`
-- L449 — retorno da função: `<anônima>()`
-- L456 — parâmetro: `signals`
-- L456 — retorno da função: `<anônima>()`
-- L461 — parâmetro: `signals`
-- L461 — retorno da função: `<anônima>()`
-- L468 — parâmetro: `signals`
-- L468 — parâmetro: `today`
-- L468 — retorno da função: `<anônima>()`
-- L473 — parâmetro: `signals`
-- L473 — retorno da função: `<anônima>()`
-- L480 — parâmetro: `signals`
-- L480 — retorno da função: `<anônima>()`
-- L485 — parâmetro: `signals`
-- L485 — retorno da função: `<anônima>()`
-- L492 — parâmetro: `signals`
-- L492 — retorno da função: `<anônima>()`
-- L497 — parâmetro: `signals`
-- L497 — retorno da função: `<anônima>()`
-- L504 — parâmetro: `signals`
-- L504 — retorno da função: `<anônima>()`
-- L509 — parâmetro: `signals`
-- L509 — retorno da função: `<anônima>()`
-- L521 — parâmetro: `[criterio, regras]`
-- L521 — retorno da função: `<anônima>()`
-- L521 — variável: `partes`
-- L522 — parâmetro: `{ field, weight }`
+- L397 — parâmetro: `signals`
+- L397 — retorno da função: `<anônima>()`
+- L402 — parâmetro: `signals`
+- L402 — retorno da função: `<anônima>()`
+- L409 — parâmetro: `signals`
+- L409 — retorno da função: `<anônima>()`
+- L414 — parâmetro: `signals`
+- L414 — retorno da função: `<anônima>()`
+- L421 — parâmetro: `signals`
+- L421 — parâmetro: `today`
+- L421 — retorno da função: `<anônima>()`
+- L426 — parâmetro: `signals`
+- L426 — retorno da função: `<anônima>()`
+- L433 — parâmetro: `signals`
+- L433 — retorno da função: `<anônima>()`
+- L438 — parâmetro: `signals`
+- L438 — retorno da função: `<anônima>()`
+- L445 — parâmetro: `signals`
+- L445 — retorno da função: `<anônima>()`
+- L450 — parâmetro: `signals`
+- L450 — retorno da função: `<anônima>()`
+- L457 — parâmetro: `signals`
+- L457 — retorno da função: `<anônima>()`
+- L462 — parâmetro: `signals`
+- L462 — retorno da função: `<anônima>()`
+- L469 — parâmetro: `signals`
+- L469 — parâmetro: `today`
+- L469 — retorno da função: `<anônima>()`
+- L474 — parâmetro: `signals`
+- L474 — retorno da função: `<anônima>()`
+- L481 — parâmetro: `signals`
+- L481 — retorno da função: `<anônima>()`
+- L486 — parâmetro: `signals`
+- L486 — retorno da função: `<anônima>()`
+- L493 — parâmetro: `signals`
+- L493 — retorno da função: `<anônima>()`
+- L498 — parâmetro: `signals`
+- L498 — retorno da função: `<anônima>()`
+- L505 — parâmetro: `signals`
+- L505 — retorno da função: `<anônima>()`
+- L510 — parâmetro: `signals`
+- L510 — retorno da função: `<anônima>()`
+- L522 — parâmetro: `[criterio, regras]`
 - L522 — retorno da função: `<anônima>()`
-- L522 — variável: `sinais`
-- L529 — variável: `JUSTIFICATION`
-- L543 — parâmetro: `source`
-- L543 — retorno da função: `<anônima>()`
-- L543 — variável: `available`
-- L549 — parâmetro: `source`
-- L549 — parâmetro: `total`
-- L549 — retorno da função: `<anônima>()`
-- L549 — variável: `weighted`
+- L522 — variável: `partes`
+- L523 — parâmetro: `{ field, weight }`
+- L523 — retorno da função: `<anônima>()`
+- L523 — variável: `sinais`
+- L530 — variável: `JUSTIFICATION`
+- L544 — parâmetro: `source`
+- L544 — retorno da função: `<anônima>()`
+- L544 — variável: `available`
 - L550 — parâmetro: `source`
 - L550 — parâmetro: `total`
 - L550 — retorno da função: `<anônima>()`
-- L550 — variável: `weights`
-- L572 — parâmetro: `criterion`
-- L572 — retorno da função: `<anônima>()`
-- L573 — parâmetro: `[id]`
+- L550 — variável: `weighted`
+- L551 — parâmetro: `source`
+- L551 — parâmetro: `total`
+- L551 — retorno da função: `<anônima>()`
+- L551 — variável: `weights`
+- L573 — parâmetro: `criterion`
 - L573 — retorno da função: `<anônima>()`
-- L573 — variável: `entry`
-- L574 — variável: `rules`
-- L580 — parâmetro: `rule`
-- L580 — retorno da função: `<anônima>()`
-- L581 — variável: `conversion`
-- L589 — variável: `combined`
+- L574 — parâmetro: `[id]`
+- L574 — retorno da função: `<anônima>()`
+- L574 — variável: `entry`
+- L575 — variável: `rules`
+- L581 — parâmetro: `rule`
+- L581 — retorno da função: `<anônima>()`
+- L582 — variável: `conversion`
+- L590 — variável: `combined`
 
 ### [src/modules/prioritization/prioritization.schema.ts](../src/modules/prioritization/prioritization.schema.ts)
 
