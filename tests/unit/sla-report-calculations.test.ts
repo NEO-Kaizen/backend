@@ -262,15 +262,7 @@ it("returns nearest-rank p90 for a single sample", () => {
   const now = new Date("2026-11-02T20:00:00.000Z");
   const requests = [request("P90-ONE", "2026-11-02T09:00:00.000Z", 4, "Pendente")];
   const auditRows = [
-    transition(
-      "P90-ONE",
-      1,
-      1,
-      "Solicitação enviada",
-      3,
-      "Em triagem",
-      "2026-11-02T10:00:00.000Z",
-    ),
+    transition("P90-ONE", 1, 1, "Solicitação enviada", 3, "Em triagem", "2026-11-02T10:00:00.000Z"),
     transition(
       "P90-ONE",
       2,
@@ -315,9 +307,7 @@ it("uses nearest-rank p90 for tied samples", () => {
         "Em triagem",
         4,
         "Pendente de informações",
-        new Date(
-          Date.parse("2026-11-02T10:00:00.000Z") + durationHours * 3_600_000,
-        ).toISOString(),
+        new Date(Date.parse("2026-11-02T10:00:00.000Z") + durationHours * 3_600_000).toISOString(),
       ),
     ];
   });
@@ -333,9 +323,7 @@ it("uses nearest-rank p90 for tied samples", () => {
 
 it("documents terminal duration behavior", () => {
   const now = new Date("2026-11-02T20:00:00.000Z");
-  const requests = [
-    request("TERMINAL", "2026-11-02T09:00:00.000Z", 16, "Cancelada"),
-  ];
+  const requests = [request("TERMINAL", "2026-11-02T09:00:00.000Z", 16, "Cancelada")];
   const auditRows = [
     transition(
       "TERMINAL",
@@ -346,15 +334,7 @@ it("documents terminal duration behavior", () => {
       "Em triagem",
       "2026-11-02T10:00:00.000Z",
     ),
-    transition(
-      "TERMINAL",
-      2,
-      3,
-      "Em triagem",
-      16,
-      "Cancelada",
-      "2026-11-02T12:00:00.000Z",
-    ),
+    transition("TERMINAL", 2, 3, "Em triagem", 16, "Cancelada", "2026-11-02T12:00:00.000Z"),
   ];
 
   const report = calculateSlaReport({}, now, requests, auditRows, statuses, stages);
@@ -369,37 +349,11 @@ it("documents terminal duration behavior", () => {
 
 it("documents the current stage behavior after reopening", () => {
   const now = new Date("2026-11-02T20:00:00.000Z");
-  const requests = [
-    request("REOPEN", "2026-11-02T09:00:00.000Z", 3, "Em triagem"),
-  ];
+  const requests = [request("REOPEN", "2026-11-02T09:00:00.000Z", 3, "Em triagem")];
   const auditRows = [
-    transition(
-      "REOPEN",
-      1,
-      1,
-      "Solicitação enviada",
-      3,
-      "Em triagem",
-      "2026-11-02T10:00:00.000Z",
-    ),
-    transition(
-      "REOPEN",
-      2,
-      3,
-      "Em triagem",
-      16,
-      "Cancelada",
-      "2026-11-02T12:00:00.000Z",
-    ),
-    transition(
-      "REOPEN",
-      3,
-      16,
-      "Cancelada",
-      3,
-      "Em triagem",
-      "2026-11-02T14:00:00.000Z",
-    ),
+    transition("REOPEN", 1, 1, "Solicitação enviada", 3, "Em triagem", "2026-11-02T10:00:00.000Z"),
+    transition("REOPEN", 2, 3, "Em triagem", 16, "Cancelada", "2026-11-02T12:00:00.000Z"),
+    transition("REOPEN", 3, 16, "Cancelada", 3, "Em triagem", "2026-11-02T14:00:00.000Z"),
   ];
 
   const report = calculateSlaReport({}, now, requests, auditRows, statuses, stages);
@@ -423,9 +377,7 @@ it("documents the current stage behavior after reopening", () => {
 
 it("counts a paused status visit when it exits and returns", () => {
   const now = new Date("2026-11-02T20:00:00.000Z");
-  const requests = [
-    request("PAUSE-RETURN", "2026-11-02T09:00:00.000Z", 3, "Em triagem"),
-  ];
+  const requests = [request("PAUSE-RETURN", "2026-11-02T09:00:00.000Z", 3, "Em triagem")];
   const auditRows = [
     transition(
       "PAUSE-RETURN",
@@ -486,17 +438,13 @@ it("orders tied oldest items by protocol and caps them at five", () => {
   const report = calculateSlaReport({}, now, requests, auditRows, statuses, stages);
 
   expect(
-    report.stages
-      .find((stage) => stage.stageId === 2)
-      ?.current.oldest.map((item) => item.protocol),
+    report.stages.find((stage) => stage.stageId === 2)?.current.oldest.map((item) => item.protocol),
   ).toEqual(["REQ-A", "REQ-B", "REQ-C", "REQ-D", "REQ-E"]);
 });
 
 it("counts a malformed status event as unreconstructable", () => {
   const now = new Date("2026-11-02T20:00:00.000Z");
-  const requests = [
-    request("MALFORMED-EVENT", "2026-11-02T09:00:00.000Z", 3, "Em triagem"),
-  ];
+  const requests = [request("MALFORMED-EVENT", "2026-11-02T09:00:00.000Z", 3, "Em triagem")];
   const auditRows = [
     transition(
       "MALFORMED-EVENT",
@@ -518,12 +466,7 @@ it("counts a malformed status event as unreconstructable", () => {
 it("tracks assignment age by the destination stage", () => {
   const calculatedAt = new Date("2026-11-02T20:00:00.000Z");
   const requests = [
-    request(
-      "ASSIGNMENT-MAPPING",
-      "2026-11-02T09:00:00.000Z",
-      5,
-      "Aguardando mapeamento",
-    ),
+    request("ASSIGNMENT-MAPPING", "2026-11-02T09:00:00.000Z", 5, "Aguardando mapeamento"),
   ];
   const auditRows = [
     transition(
@@ -537,14 +480,7 @@ it("tracks assignment age by the destination stage", () => {
     ),
   ];
 
-  const report = calculateSlaReport(
-    {},
-    calculatedAt,
-    requests,
-    auditRows,
-    statuses,
-    stages,
-  );
+  const report = calculateSlaReport({}, calculatedAt, requests, auditRows, statuses, stages);
 
   expect(report.stages).toContainEqual(
     expect.objectContaining({

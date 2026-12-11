@@ -134,11 +134,11 @@ it("neutralizes formula prefixes and preserves quotes, separators, line breaks a
   });
 
   expect(csv.startsWith("\uFEFF")).toBe(true);
-  expect(csv).toContain("\"'+Danger\"");
-  expect(csv).toContain("\"'-Danger\"");
-  expect(csv).toContain("\"'@Danger\"");
-  expect(csv).toContain("\"'\t+Danger\"");
-  expect(csv).toContain("\"'\r@Danger\"");
+  expect(csv).toContain('"\'+Danger"');
+  expect(csv).toContain('"\'-Danger"');
+  expect(csv).toContain('"\'@Danger"');
+  expect(csv).toContain('"\'\t+Danger"');
+  expect(csv).toContain('"\'\r@Danger"');
   expect(csv).toContain('"""Danger"""');
   expect(csv).toContain('"a;b"');
   expect(csv).toContain('"a\nb"');

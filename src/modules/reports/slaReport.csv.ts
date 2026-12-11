@@ -29,9 +29,7 @@ const SLA_MODE_LABELS: Record<SlaReportMode, string> = {
 };
 
 function hours(milliseconds: number | null): string {
-  return milliseconds === null
-    ? ""
-    : (milliseconds / 3_600_000).toFixed(1).replace(".", ",");
+  return milliseconds === null ? "" : (milliseconds / 3_600_000).toFixed(1).replace(".", ",");
 }
 
 function stageLabel(stageKey: keyof typeof STAGE_NAMES, nextStageId: 2 | 3 | null): string {

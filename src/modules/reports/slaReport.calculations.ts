@@ -256,11 +256,7 @@ function lastStageEntry(
   for (let index = intervals.length - 1; index >= 0; index -= 1) {
     const interval = intervals[index];
     const status = interval ? statusByName.get(interval.status) : undefined;
-    if (
-      !interval ||
-      status?.stageId !== stageId ||
-      status.nextStageId !== nextStageId
-    ) {
+    if (!interval || status?.stageId !== stageId || status.nextStageId !== nextStageId) {
       break;
     }
     firstInCurrentVisit = interval;
