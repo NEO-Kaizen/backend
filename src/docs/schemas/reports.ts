@@ -78,6 +78,7 @@ export const SlaReportResponse = {
     "calculatedAt",
     "timeBasis",
     "filters",
+    "filterOptions",
     "population",
     "stages",
     "nonStageStatuses",
@@ -95,6 +96,34 @@ export const SlaReportResponse = {
         categoryId: { type: "integer", nullable: true },
         priorityId: {
           oneOf: [{ type: "integer" }, { type: "string", enum: ["unassigned"] }, { type: "null" }],
+        },
+      },
+    },
+    filterOptions: {
+      type: "object",
+      required: ["categories", "priorities"],
+      properties: {
+        categories: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["id", "name"],
+            properties: {
+              id: { type: "integer" },
+              name: { type: "string" },
+            },
+          },
+        },
+        priorities: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["id", "label"],
+            properties: {
+              id: { type: "integer" },
+              label: { type: "string", enum: ["Baixa", "Média", "Alta", "Crítica"] },
+            },
+          },
         },
       },
     },

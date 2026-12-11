@@ -1,5 +1,11 @@
+import type { DashboardFilterOptions } from "./Dashboard.dto.ts";
+
 export type SlaReportMode = "pause" | "wait" | "close_cycle" | "close_cycle_wait";
 export type SlaReportPriorityFilter = number | "unassigned";
+export type SlaReportFilterOptions = Pick<
+  DashboardFilterOptions,
+  "categories" | "priorities"
+>;
 
 export interface SlaReportQuery {
   from?: string;
@@ -54,6 +60,7 @@ export interface SlaReportResponse {
     categoryId: number | null;
     priorityId: SlaReportPriorityFilter | null;
   };
+  filterOptions: SlaReportFilterOptions;
   population: {
     requestCount: number;
     unreconstructableCount: number;

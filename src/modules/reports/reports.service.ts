@@ -1,4 +1,5 @@
 import type {
+  DashboardFilterOptions,
   DashboardPriorityMetric,
   DashboardQuery,
   DashboardResponse,
@@ -56,7 +57,7 @@ export async function getDashboard(filters: DashboardQuery): Promise<DashboardRe
       repository.fetchDashboardByPriority(filters),
       repository.fetchDashboardByCategory(filters),
       repository.fetchDashboardOpenedOverTime(filters),
-      repository.fetchDashboardFilterOptions(),
+      getReportFilterOptions(),
     ]);
 
   return {
@@ -68,20 +69,7 @@ export async function getDashboard(filters: DashboardQuery): Promise<DashboardRe
       categoryId: filters.categoryId ?? null,
       priorityId: filters.priorityId ?? null,
     },
-    filterOptions: {
-      statuses: filterOptions.statuses.map((item) => ({
-        id: Number(item.id),
-        name: item.name,
-      })),
-      categories: filterOptions.categories.map((item) => ({
-        id: Number(item.id),
-        name: item.name,
-      })),
-      priorities: filterOptions.priorities.map((item) => ({
-        id: Number(item.id),
-        label: item.label as RequestPriority,
-      })),
-    },
+    filterOptions,
     summary: {
       total: Number(summary?.total ?? 0),
       open: Number(summary?.open ?? 0),
@@ -110,6 +98,24 @@ export async function getDashboard(filters: DashboardQuery): Promise<DashboardRe
     openedOverTime: openedOverTime.map((item) => ({
       period: item.period,
       count: Number(item.count),
+    })),
+  };
+}
+
+export async function getReportFilterOptions(): Promise<DashboardFilterOptions> {
+  const filterOptions = await repository.fetchDashboardFilterOptions();
+  return {
+    statuses: filterOptions.statuses.map((item) => ({
+      id: Number(item.id),
+      name: item.name,
+    })),
+    categories: filterOptions.categories.map((item) => ({
+      id: Number(item.id),
+      name: item.name,
+    })),
+    priorities: filterOptions.priorities.map((item) => ({
+      id: Number(item.id),
+      label: item.label as RequestPriority,
     })),
   };
 }
