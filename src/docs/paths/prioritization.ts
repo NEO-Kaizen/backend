@@ -60,7 +60,7 @@ export default {
       description:
         "Calcula a Sugestão de prioridade (RF30) por regras determinísticas e reutiliza a Calculadora de Priorização: " +
         "exige exatamente 10 Critérios ativos, calcula o score pela média ponderada dos pesos vigentes e classifica pelas faixas cadastradas. " +
-        "No B1 (#322) apenas os Sinais estruturados são avaliados; os Sinais de texto ficam neutros (Nota 3, `isDefault: true`) até o B2 (#323). " +
+        "No B2 (#323) os Sinais de texto são avaliados por listas fechadas de palavras e contagem de itens, e o `preliminaryComplexity` do rascunho da Triagem (corpo) influencia a Nota de complexidade; ausente ou vazio vira Nota padrão 3. " +
         "É somente leitura: não grava avaliação, não altera `requests.priority_id` e não cria evento de Auditoria. " +
         "Exige `prioritization:write` + Custódia do Responsável da triagem.",
       operationId: "suggestPrioritization",

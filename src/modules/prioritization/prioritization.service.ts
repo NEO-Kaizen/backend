@@ -7,10 +7,15 @@ import { hasPermissionCustody } from "../../shared/access/custody.ts";
 import type { PermissionActor } from "../../shared/access/permissionActor.ts";
 import { canonicalJson } from "../../shared/utils/json.ts";
 import { toSaoPauloDateOnly } from "../../shared/utils/date.ts";
-import type { Classification, CriterionRow } from "../../shared/types/prioritization.ts";
+import type {
+  Classification,
+  CriterionRow,
+  PrioritySuggestionSignals,
+} from "../../shared/types/prioritization.ts";
 import type {
   EvaluatePrioritizationRequest,
   EvaluationSnapshot,
+  SuggestPrioritizationRequest,
 } from "../DTOs/prioritization/PrioritizationRequests.dto.ts";
 import type {
   CriterionResponse,
@@ -176,6 +181,7 @@ const MAX_PRIORITIZATION_SCORE = 50;
 export async function suggestPriority(
   protocol: string,
   actor: PermissionActor,
+  body?: SuggestPrioritizationRequest,
   ipAddress?: string,
 ): Promise<SuggestPrioritizationResponse> {
   const observed = await repository.findRequestSuggestionContext(protocol);
@@ -210,7 +216,12 @@ export async function suggestPriority(
 
   // `observed.signals` já é o contrato compartilhado de Sinais (item 1 do
   // code review): não há cópia campo a campo entre repository e regras.
-  const suggestion = buildPrioritySuggestion(observed.signals, criteria, today);
+  // `preliminaryComplexity` vem do rascunho da Triagem no corpo da requisição.
+  const signals: PrioritySuggestionSignals = {
+    ...observed.signals,
+    preliminaryComplexity: body?.triageDraft?.preliminaryComplexity ?? null,
+  };
+  const suggestion = buildPrioritySuggestion(signals, criteria, today);
   const score = calculateScore(suggestion.notes, criteria);
   const classification = await classify(score);
 

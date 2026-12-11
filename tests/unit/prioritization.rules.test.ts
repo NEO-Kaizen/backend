@@ -16,6 +16,13 @@ import {
   convertPeople,
   convertRequestType,
   convertVolume,
+  convertMainRisks,
+  convertClientImpact,
+  convertJustification,
+  convertPreliminaryComplexity,
+  convertOtherAreasDetail,
+  convertProcessSteps,
+  convertSystemsUsed,
 } from "../../src/modules/prioritization/prioritization.rules.ts";
 
 const TODAY = "2026-01-01";
@@ -186,6 +193,64 @@ describe("prioritization.rules — conversões dos Sinais estruturados", () => {
   });
 });
 
+describe("prioritization.rules — conversões dos Sinais de texto", () => {
+  const DEFAULT = { score: 3, isDefault: true };
+
+  it("risco: texto vazio vira padrão; texto com grupos sobe até 5", () => {
+    expect(convertMainRisks(null)).toEqual(DEFAULT);
+    expect(convertMainRisks("")).toEqual(DEFAULT);
+    expect(convertMainRisks("   ")).toEqual(DEFAULT);
+    expect(convertMainRisks("erro de integração")).toEqual({ score: 4, isDefault: false });
+    expect(convertMainRisks("erro de integração e vazamento de dados")).toEqual({
+      score: 5,
+      isDefault: false,
+    });
+    expect(convertMainRisks("texto sem grupo reconhecido")).toEqual({ score: 3, isDefault: false });
+  });
+
+  it("cliente: texto vazio vira padrão; texto com grupos sobe até 5", () => {
+    expect(convertClientImpact(null)).toEqual(DEFAULT);
+    expect(convertClientImpact("reputação da marca em jogo")).toEqual({
+      score: 4,
+      isDefault: false,
+    });
+    expect(convertClientImpact("cliente interno e sla de atendimento")).toEqual({
+      score: 5,
+      isDefault: false,
+    });
+  });
+
+  it("estratégico (justificativa): texto vazio vira padrão; texto com grupos sobe até 5", () => {
+    expect(convertJustification(null)).toEqual(DEFAULT);
+    expect(convertJustification("inovação e transformação digital")).toEqual({
+      score: 5,
+      isDefault: false,
+    });
+    expect(convertJustification("apenas uma melhoria pontual")).toEqual({
+      score: 3,
+      isDefault: false,
+    });
+  });
+
+  it("complexidade preliminar: ausente vira padrão; texto sobe por grupo", () => {
+    expect(convertPreliminaryComplexity(null)).toEqual(DEFAULT);
+    expect(convertPreliminaryComplexity("")).toEqual(DEFAULT);
+    expect(convertPreliminaryComplexity("alta")).toEqual({ score: 4, isDefault: false });
+    expect(convertPreliminaryComplexity("baixa e alta")).toEqual({ score: 5, isDefault: false });
+  });
+
+  it("áreas/etapas/sistemas contam itens distintos", () => {
+    expect(convertOtherAreasDetail(null)).toEqual(DEFAULT);
+    expect(convertOtherAreasDetail("")).toEqual(DEFAULT);
+    expect(convertOtherAreasDetail("TI")).toEqual({ score: 4, isDefault: false });
+    expect(convertOtherAreasDetail("TI, Financeiro, RH")).toEqual({ score: 5, isDefault: false });
+    expect(convertProcessSteps("1. Receber; 2. Conferir.")).toEqual({ score: 5, isDefault: false });
+    expect(convertSystemsUsed("Excel, SAP")).toEqual({ score: 5, isDefault: false });
+    expect(convertSystemsUsed("texto sem itens claros")).toEqual({ score: 4, isDefault: false });
+    expect(convertSystemsUsed(",,,")).toEqual({ score: 3, isDefault: false });
+  });
+});
+
 describe("prioritization.rules — montagem da Sugestão de prioridade", () => {
   const signals: PrioritySuggestionSignals = {
     operationalImpact: "Alto",
@@ -199,6 +264,14 @@ describe("prioritization.rules — montagem da Sugestão de prioridade", () => {
     averageDuration: "2h",
     dependsOnOtherAreas: true,
     requestType: "Automação",
+    /** Sinais de texto: nulos no B1/mantidos neutros neste conjunto de sinal. */
+    mainRisks: null,
+    clientImpact: null,
+    justification: null,
+    otherAreasDetail: null,
+    processSteps: null,
+    systemsUsed: null,
+    preliminaryComplexity: null,
   };
 
   it("aplica a fórmula 10/5 sobre os Sinais estruturados disponíveis", () => {

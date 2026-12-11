@@ -39,7 +39,8 @@ export type SignalField =
   | "otherAreasDetail"
   | "justification"
   | "preliminaryComplexity"
-  | "processSteps";
+  | "processSteps"
+  | "systemsUsed";
 
 /** Nota de critério sugerida: inteiro de 1 a 5. */
 export type SuggestionNote = 1 | 2 | 3 | 4 | 5;

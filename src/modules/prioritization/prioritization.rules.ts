@@ -288,13 +288,106 @@ export function convertRequestType(value: unknown): SignalConversion {
   });
 }
 
-function neutralSignal(field: SignalField, weight: number): SignalRule {
-  return { field, weight, evaluate: () => DEFAULT_CONVERSION };
+/** Listas fechadas de grupos de palavras para os Sinais de texto (v1). */
+const RISK_GROUPS: RegExp[] = [
+  /\b(erro|falha|interrupcao|indisponibilidade|operacional)\b/,
+  /\b(lgpd|compliance|regulatorio|auditoria|norma)\b/,
+  /\b(seguranca|vazamento|invasao|ciber|ataque)\b/,
+  /\b(prejuizo|perda|custo|multa|financeiro)\b/,
+  /\b(processo|acao|judicial|responsabilidade|juridico)\b/,
+];
+
+const CLIENT_GROUPS: RegExp[] = [
+  /\b(colaborador|funcionario|interno|equipe|time)\b/,
+  /\b(cliente|consumidor|externo|usuario)\b/,
+  /\b(reputacao|marca|imagem)\b/,
+  /\b(receita|venda|faturamento|lucro)\b/,
+  /\b(sla|atendimento|suporte|disponibilidade)\b/,
+];
+
+const STRATEGIC_GROUPS: RegExp[] = [
+  /\b(inovacao|novo|criar|desenvolver|implantar)\b/,
+  /\b(digital|automacao|sistema|plataforma|tecnologia)\b/,
+  /\b(competitiv|mercado|vantagem|diferencial|lider)\b/,
+  /\b(expansao|crescer|crescimento|escalar)\b/,
+  /\b(reduzir|economia|custo|despesa|otimiza)\b/,
+];
+
+const COMPLEXITY_GROUPS: RegExp[] = [/\bbaixa\b/, /\bmedia\b/, /\b(alta|critica)\b/];
+
+/**
+ * Conversão genérica de Sinal de texto.
+ *
+ * Texto vazio → Nota padrão 3 com `isDefault: true` (sem evidência).
+ * Texto não vazio → parte da Nota 3 e sobe 1 ponto por grupo distinto da lista
+ * fechada, limitado a 5, com `isDefault: false` (há evidência, mesmo que sem
+ * grupo reconhecido).
+ */
+function convertTextGroups(value: unknown, groups: RegExp[]): SignalConversion {
+  const text = normalizeText(value);
+  if (!text) return DEFAULT_CONVERSION;
+  let distinct = 0;
+  for (const group of groups) {
+    if (group.test(text)) distinct += 1;
+  }
+  return { score: clampNote(3 + distinct), isDefault: false };
+}
+
+/** Conta itens distintos separados por vírgula, ponto, nova linha ou bullet. */
+function countDistinctItems(value: unknown): number {
+  const text = normalizeText(value);
+  if (!text) return 0;
+  const items = text
+    .split(/[,;\n\r\u2022\-–—]/)
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+  return new Set(items).size;
+}
+
+/**
+ * Conversão de Sinal de texto que conta itens (`otherAreasDetail`,
+ * `processSteps`, `systemsUsed`). Vazio → padrão 3; 1 item → 4; 2+ → 5.
+ */
+function convertCountSignal(value: unknown): SignalConversion {
+  const text = normalizeText(value);
+  if (!text) return DEFAULT_CONVERSION;
+  const count = countDistinctItems(text);
+  if (count === 0) return { score: 3, isDefault: false };
+  return { score: clampNote(3 + Math.min(count, 2)), isDefault: false };
+}
+
+export function convertMainRisks(value: unknown): SignalConversion {
+  return convertTextGroups(value, RISK_GROUPS);
+}
+
+export function convertClientImpact(value: unknown): SignalConversion {
+  return convertTextGroups(value, CLIENT_GROUPS);
+}
+
+export function convertJustification(value: unknown): SignalConversion {
+  return convertTextGroups(value, STRATEGIC_GROUPS);
+}
+
+export function convertPreliminaryComplexity(value: unknown): SignalConversion {
+  return convertTextGroups(value, COMPLEXITY_GROUPS);
+}
+
+export function convertOtherAreasDetail(value: unknown): SignalConversion {
+  return convertCountSignal(value);
+}
+
+export function convertProcessSteps(value: unknown): SignalConversion {
+  return convertCountSignal(value);
+}
+
+export function convertSystemsUsed(value: unknown): SignalConversion {
+  return convertCountSignal(value);
 }
 
 /**
  * Tabela v1: cada Critério tem um Sinal principal (peso 10) e um secundário
- * (peso 5). Os Sinais de texto ainda não são avaliados em B1 (#323).
+ * (peso 5). Os Sinais de texto são avaliados no B2 (issue #323) por listas
+ * fechadas de palavras e contagem de itens.
  */
 const CRITERIA_RULES: Record<string, readonly [SignalRule, SignalRule]> = {
   impacto_operacional: [
@@ -315,7 +408,11 @@ const CRITERIA_RULES: Record<string, readonly [SignalRule, SignalRule]> = {
       weight: 10,
       evaluate: (signals) => convertManualControls(signals.hasManualControls),
     },
-    neutralSignal("mainRisks", 5),
+    {
+      field: "mainRisks",
+      weight: 5,
+      evaluate: (signals) => convertMainRisks(signals.mainRisks),
+    },
   ],
   urgencia: [
     {
@@ -354,7 +451,11 @@ const CRITERIA_RULES: Record<string, readonly [SignalRule, SignalRule]> = {
     },
   ],
   impacto_cliente: [
-    neutralSignal("clientImpact", 10),
+    {
+      field: "clientImpact",
+      weight: 10,
+      evaluate: (signals) => convertClientImpact(signals.clientImpact),
+    },
     {
       field: "operationalImpact",
       weight: 5,
@@ -367,7 +468,11 @@ const CRITERIA_RULES: Record<string, readonly [SignalRule, SignalRule]> = {
       weight: 10,
       evaluate: (signals, today) => convertDeadline(signals.desiredDeadline, today),
     },
-    neutralSignal("mainRisks", 5),
+    {
+      field: "mainRisks",
+      weight: 5,
+      evaluate: (signals) => convertMainRisks(signals.mainRisks),
+    },
   ],
   areas_impactadas: [
     {
@@ -375,10 +480,18 @@ const CRITERIA_RULES: Record<string, readonly [SignalRule, SignalRule]> = {
       weight: 10,
       evaluate: (signals) => convertDependsOnOtherAreas(signals.dependsOnOtherAreas),
     },
-    neutralSignal("otherAreasDetail", 5),
+    {
+      field: "otherAreasDetail",
+      weight: 5,
+      evaluate: (signals) => convertOtherAreasDetail(signals.otherAreasDetail),
+    },
   ],
   alinhamento_estrategico: [
-    neutralSignal("justification", 10),
+    {
+      field: "justification",
+      weight: 10,
+      evaluate: (signals) => convertJustification(signals.justification),
+    },
     {
       field: "requestType",
       weight: 5,
@@ -386,8 +499,16 @@ const CRITERIA_RULES: Record<string, readonly [SignalRule, SignalRule]> = {
     },
   ],
   complexidade_estimada: [
-    neutralSignal("preliminaryComplexity", 10),
-    neutralSignal("processSteps", 5),
+    {
+      field: "preliminaryComplexity",
+      weight: 10,
+      evaluate: (signals) => convertPreliminaryComplexity(signals.preliminaryComplexity),
+    },
+    {
+      field: "processSteps",
+      weight: 5,
+      evaluate: (signals) => convertProcessSteps(signals.processSteps),
+    },
   ],
 };
 

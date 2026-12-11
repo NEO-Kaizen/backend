@@ -57,6 +57,12 @@ export async function findRequestSuggestionContext(
       averageDuration: "r.average_duration",
       dependsOnOtherAreas: "r.depends_on_other_areas",
       requestType: "r.request_type",
+      mainRisks: "r.main_risks",
+      clientImpact: "r.client_impact",
+      justification: "r.justification",
+      otherAreasDetail: "r.other_areas_detail",
+      processSteps: "r.process_steps",
+      systemsUsed: "r.systems_used",
     });
 
   if (!row) return undefined;
@@ -75,6 +81,15 @@ export async function findRequestSuggestionContext(
     averageDuration: row.averageDuration ?? null,
     dependsOnOtherAreas: row.dependsOnOtherAreas === null ? null : Boolean(row.dependsOnOtherAreas),
     requestType: typeof row.requestType === "string" ? row.requestType : null,
+    /** Sinais de texto lidos da Solicitação. */
+    mainRisks: typeof row.mainRisks === "string" ? row.mainRisks : null,
+    clientImpact: typeof row.clientImpact === "string" ? row.clientImpact : null,
+    justification: typeof row.justification === "string" ? row.justification : null,
+    otherAreasDetail: typeof row.otherAreasDetail === "string" ? row.otherAreasDetail : null,
+    processSteps: typeof row.processSteps === "string" ? row.processSteps : null,
+    systemsUsed: typeof row.systemsUsed === "string" ? row.systemsUsed : null,
+    /** `preliminaryComplexity` vem do rascunho da Triagem no corpo da requisição, não do banco. */
+    preliminaryComplexity: null,
   };
 
   return { signals, assigneeUserId: row.assigneeUserId ?? null };
