@@ -125,6 +125,7 @@ export const BASE_PROFILES: readonly BaseProfile[] = [
         "assignee_directory:read",
         "conversation:read",
         "conversation:reply",
+        "sla_policy:read",
       ],
       "all",
     ),

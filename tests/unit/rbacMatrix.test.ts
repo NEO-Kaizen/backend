@@ -33,6 +33,43 @@ describe("matriz de perfis base — atribuição", () => {
   });
 });
 
+describe("matriz de perfis base — Política de SLA", () => {
+  it("expõe apenas as duas chaves sla_policy no catálogo", () => {
+    expect(PERMISSION_CATALOG.filter((entry) => entry.key.startsWith("sla:"))).toEqual([]);
+    expect(PERMISSION_CATALOG.filter((entry) => entry.key.startsWith("sla_policy:"))).toHaveLength(
+      2,
+    );
+  });
+
+  it("o Visualizador lê a política sem gerenciá-la", () => {
+    expect(grantOf("Visualizador", "sla_policy:read")).toEqual({
+      key: "sla_policy:read",
+      custody: "global",
+    });
+    expect(grantOf("Visualizador", "sla_policy:manage")).toBeUndefined();
+  });
+
+  it("Administrador e Admin Root leem e gerenciam a política", () => {
+    for (const name of ["Administrador", "Admin Root"]) {
+      expect(grantOf(name, "sla_policy:read")).toEqual({
+        key: "sla_policy:read",
+        custody: "global",
+      });
+      expect(grantOf(name, "sla_policy:manage")).toEqual({
+        key: "sla_policy:manage",
+        custody: "global",
+      });
+    }
+  });
+
+  it("Solicitante e Analista não recebem chave de política", () => {
+    for (const name of ["Solicitante", "Analista"]) {
+      expect(grantOf(name, "sla_policy:read")).toBeUndefined();
+      expect(grantOf(name, "sla_policy:manage")).toBeUndefined();
+    }
+  });
+});
+
 describe("matriz de perfis base — composição", () => {
   it("cobre exatamente o catálogo para os perfis com todas as chaves", () => {
     for (const name of ["Administrador", "Admin Root"]) {

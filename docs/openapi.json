@@ -34,7 +34,11 @@
     { "name": "Notas internas", "description": "Notas internas de solicitações" },
     { "name": "Pendências", "description": "Pendências e verificação pública" },
     { "name": "Conversa", "description": "Conversa entre Solicitante e Responsável" },
-    { "name": "Notificações", "description": "Notificações in-app e entrega SSE" }
+    { "name": "Notificações", "description": "Notificações in-app e entrega SSE" },
+    {
+      "name": "Política de SLA",
+      "description": "Versão vigente da Política de SLA: metas, calendário e gatilhos"
+    }
   ],
   "security": [{ "cookieAuth": [] }],
   "components": {
@@ -1608,7 +1612,7 @@
           },
           "scheduledFor": { "type": "string", "format": "date-time", "nullable": true },
           "durationMinutes": { "type": "integer", "minimum": 15, "maximum": 480, "nullable": true },
-          "modality": { "type": "string", "enum": ["REMOTE", "IN_PERSON"], "nullable": true },
+          "modality": { "type": "string", "enum": ["REMOTE", "IN_PERSON", null], "nullable": true },
           "meetingLink": { "type": "string", "nullable": true },
           "location": { "type": "string", "nullable": true },
           "participants": {
@@ -1641,7 +1645,7 @@
           },
           "scheduledFor": { "type": "string", "format": "date-time", "nullable": true },
           "durationMinutes": { "type": "integer", "minimum": 15, "maximum": 480, "nullable": true },
-          "modality": { "type": "string", "enum": ["REMOTE", "IN_PERSON"], "nullable": true },
+          "modality": { "type": "string", "enum": ["REMOTE", "IN_PERSON", null], "nullable": true },
           "meetingLink": { "type": "string", "nullable": true },
           "location": { "type": "string", "nullable": true },
           "participants": {
@@ -2574,7 +2578,7 @@
           "audit_id": { "type": "integer", "example": 1 },
           "entity_type": {
             "type": "string",
-            "description": "Valor persistido em `audit_history.entity_type`. Segue o `auditCatalog` vigente; valores anteriores fora do catálogo continuam legíveis.",
+            "description": "Valor persistido em `audit_history.entity_type`. O catálogo atual é `user`, `prioritization`, `request`, `mapping`, `settings`, `pending_item`, `queue`, `reports`, `profile`, `conversation`, `conversation_message`, `sla_policy`, `sla_calendar`, `sla_holiday` e `sla_alert_rule`; valores anteriores fora do catálogo continuam legíveis.",
             "example": "request"
           },
           "entity_type_label": { "type": "string", "example": "Usuários" },
@@ -2621,7 +2625,13 @@
               "conversation_message.create",
               "conversation_message.edit",
               "conversation_message.delete",
-              "conversation_message.moderate"
+              "conversation_message.moderate",
+              "sla_policy.create",
+              "sla_policy.activate",
+              "sla_calendar.update",
+              "sla_holiday.create",
+              "sla_holiday.remove",
+              "sla_alert_rule.update"
             ],
             "example": "request.status_change"
           },
@@ -2710,7 +2720,13 @@
               "conversation_message.create",
               "conversation_message.edit",
               "conversation_message.delete",
-              "conversation_message.moderate"
+              "conversation_message.moderate",
+              "sla_policy.create",
+              "sla_policy.activate",
+              "sla_calendar.update",
+              "sla_holiday.create",
+              "sla_holiday.remove",
+              "sla_alert_rule.update"
             ],
             "example": "request.status_change"
           },
@@ -4072,6 +4088,352 @@
         "type": "object",
         "required": ["markedRead"],
         "properties": { "markedRead": { "type": "integer", "example": 2 } }
+      },
+      "SlaStagePolicy": {
+        "type": "object",
+        "required": ["stageKey", "slaEnabled"],
+        "properties": {
+          "stageKey": {
+            "type": "string",
+            "enum": ["assignment", "triage", "mapping", "development", "homologation"],
+            "description": "Etapa de SLA do catálogo fixo.",
+            "example": "assignment"
+          },
+          "slaEnabled": {
+            "type": "boolean",
+            "description": "Habilita a medição de SLA na etapa; não confunde com a disponibilidade do Status.",
+            "example": true
+          }
+        }
+      },
+      "SlaTarget": {
+        "type": "object",
+        "required": ["stageKey", "context", "priorityId", "targetMinutes"],
+        "properties": {
+          "stageKey": {
+            "type": "string",
+            "enum": ["assignment", "triage", "mapping", "homologation"],
+            "description": "Desenvolvimento não tem linha de meta: o prazo é manual por solicitação.",
+            "example": "triage"
+          },
+          "context": {
+            "type": "string",
+            "nullable": true,
+            "enum": ["assignment_triage", "assignment_mapping", null],
+            "description": "Preenchido somente em `assignment`, distinguindo o destino da distribuição; `null` nas demais etapas.",
+            "example": null
+          },
+          "priorityId": {
+            "type": "integer",
+            "description": "Identificador da prioridade existente (1 Baixa, 2 Média, 3 Alta, 4 Crítica).",
+            "example": 4
+          },
+          "targetMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Meta em minutos.",
+            "example": 480
+          }
+        }
+      },
+      "SlaDevelopmentParams": {
+        "type": "object",
+        "required": ["defaultHours", "minHours", "maxHours"],
+        "properties": {
+          "defaultHours": { "type": "integer", "minimum": 4, "maximum": 160, "example": 40 },
+          "minHours": { "type": "integer", "minimum": 4, "maximum": 160, "example": 4 },
+          "maxHours": { "type": "integer", "minimum": 4, "maximum": 160, "example": 160 }
+        }
+      },
+      "SlaCalendarInterval": {
+        "type": "object",
+        "required": ["weekday", "startTime", "endTime"],
+        "properties": {
+          "weekday": { "type": "integer", "minimum": 1, "maximum": 7, "example": 1 },
+          "startTime": {
+            "type": "string",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "example": "09:00"
+          },
+          "endTime": {
+            "type": "string",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "example": "12:00"
+          }
+        }
+      },
+      "SlaHoliday": {
+        "type": "object",
+        "required": ["date", "scope", "scopeValue", "description"],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-25",
+            "description": "Data concreta do feriado; não há recorrência automática."
+          },
+          "scope": {
+            "type": "string",
+            "enum": ["national", "state", "municipal"],
+            "example": "national"
+          },
+          "scopeValue": {
+            "type": "string",
+            "nullable": true,
+            "description": "Estado ou município quando aplicável; `null` para feriado nacional.",
+            "example": null
+          },
+          "description": {
+            "type": "string",
+            "example": "Natal",
+            "description": "Motivo do feriado."
+          }
+        }
+      },
+      "SlaCalendar": {
+        "type": "object",
+        "required": ["timezone", "intervals", "holidays"],
+        "properties": {
+          "timezone": {
+            "type": "string",
+            "example": "America/Sao_Paulo",
+            "description": "Fuso da medição. O valor de fábrica é `America/Sao_Paulo`; a grade é livre e o fuso é um dado explícito da versão."
+          },
+          "intervals": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SlaCalendarInterval" },
+            "description": "Intervalos de expediente por dia da semana. A grade de fábrica é segunda a sexta, 09h–12h e 13h–18h, totalizando oito horas úteis por dia; o intervalo das 12h às 13h não conta."
+          },
+          "holidays": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SlaHoliday" },
+            "description": "Feriados de datas concretas. Ponto facultativo conta como dia útil salvo se cadastrado aqui."
+          }
+        }
+      },
+      "SlaConsumptionTrigger": {
+        "type": "object",
+        "required": ["stageKey", "thresholdPercent"],
+        "properties": {
+          "stageKey": {
+            "type": "string",
+            "enum": ["assignment", "triage", "mapping", "development", "homologation"],
+            "example": "triage",
+            "description": "Etapa de SLA em que o limiar é avaliado."
+          },
+          "thresholdPercent": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "example": 70,
+            "description": "Percentual de Consumo. 70% é indicador visual de atenção; 90% notifica o responsável pelo Ciclo de SLA; 100% notifica o responsável e os Administradores e marca o vencimento. Cada limiar dispara no máximo uma vez por Ciclo de SLA, sem escalonamento automático. Valores duplicados na mesma Etapa de SLA são rejeitados."
+          }
+        }
+      },
+      "SlaPolicyActiveResponse": {
+        "type": "object",
+        "required": [
+          "versionId",
+          "versionNumber",
+          "state",
+          "justification",
+          "createdBy",
+          "createdAt",
+          "activatedBy",
+          "activatedAt",
+          "effectiveFrom",
+          "cutoverAt",
+          "stages",
+          "targets",
+          "development",
+          "calendar",
+          "consumptionTriggers"
+        ],
+        "properties": {
+          "versionId": { "type": "integer", "example": 1 },
+          "versionNumber": { "type": "integer", "example": 1 },
+          "state": { "type": "string", "enum": ["active"], "example": "active" },
+          "justification": { "type": "string", "example": "Versão de fábrica da Política de SLA." },
+          "createdBy": { "type": "string", "example": "seed" },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-05T12:00:00.000Z"
+          },
+          "activatedBy": { "type": "string", "example": "seed" },
+          "activatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-05T12:00:00.000Z"
+          },
+          "effectiveFrom": { "type": "string", "format": "date", "example": "2026-12-05" },
+          "cutoverAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-05T12:00:00.000Z"
+          },
+          "stages": { "type": "array", "items": { "$ref": "#/components/schemas/SlaStagePolicy" } },
+          "targets": { "type": "array", "items": { "$ref": "#/components/schemas/SlaTarget" } },
+          "development": { "$ref": "#/components/schemas/SlaDevelopmentParams" },
+          "calendar": { "$ref": "#/components/schemas/SlaCalendar" },
+          "consumptionTriggers": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SlaConsumptionTrigger" }
+          }
+        }
+      },
+      "SlaPolicyVersionSummary": {
+        "type": "object",
+        "required": [
+          "versionId",
+          "versionNumber",
+          "state",
+          "justification",
+          "createdBy",
+          "createdAt",
+          "activatedBy",
+          "activatedAt",
+          "effectiveFrom",
+          "cutoverAt"
+        ],
+        "properties": {
+          "versionId": { "type": "integer", "example": 2 },
+          "versionNumber": { "type": "integer", "example": 2 },
+          "state": {
+            "type": "string",
+            "enum": ["draft", "active", "superseded"],
+            "example": "draft"
+          },
+          "justification": { "type": "string", "example": "Ajuste trimestral das metas" },
+          "createdBy": { "type": "string", "example": "12" },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-06T12:00:00.000Z"
+          },
+          "activatedBy": { "type": "string", "nullable": true, "example": null },
+          "activatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": null
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": null
+          },
+          "cutoverAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": null
+          }
+        }
+      },
+      "SlaPolicyVersion": {
+        "type": "object",
+        "required": [
+          "versionId",
+          "versionNumber",
+          "state",
+          "justification",
+          "createdBy",
+          "createdAt",
+          "activatedBy",
+          "activatedAt",
+          "effectiveFrom",
+          "cutoverAt",
+          "stages",
+          "targets",
+          "development",
+          "calendar",
+          "consumptionTriggers"
+        ],
+        "properties": {
+          "versionId": { "type": "integer", "example": 2 },
+          "versionNumber": { "type": "integer", "example": 2 },
+          "state": {
+            "type": "string",
+            "enum": ["draft", "active", "superseded"],
+            "example": "draft"
+          },
+          "justification": { "type": "string", "example": "Ajuste trimestral das metas" },
+          "createdBy": { "type": "string", "example": "12" },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-06T12:00:00.000Z"
+          },
+          "activatedBy": { "type": "string", "nullable": true, "example": null },
+          "activatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": null
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": null
+          },
+          "cutoverAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": null
+          },
+          "stages": { "type": "array", "items": { "$ref": "#/components/schemas/SlaStagePolicy" } },
+          "targets": { "type": "array", "items": { "$ref": "#/components/schemas/SlaTarget" } },
+          "development": { "$ref": "#/components/schemas/SlaDevelopmentParams" },
+          "calendar": { "$ref": "#/components/schemas/SlaCalendar" },
+          "consumptionTriggers": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SlaConsumptionTrigger" }
+          }
+        }
+      },
+      "CreateSlaPolicyVersionRequest": {
+        "type": "object",
+        "required": [
+          "justification",
+          "stages",
+          "targets",
+          "development",
+          "calendar",
+          "consumptionTriggers"
+        ],
+        "properties": {
+          "justification": {
+            "type": "string",
+            "minLength": 1,
+            "example": "Ajuste trimestral das metas"
+          },
+          "stages": { "type": "array", "items": { "$ref": "#/components/schemas/SlaStagePolicy" } },
+          "targets": { "type": "array", "items": { "$ref": "#/components/schemas/SlaTarget" } },
+          "development": { "$ref": "#/components/schemas/SlaDevelopmentParams" },
+          "calendar": { "$ref": "#/components/schemas/SlaCalendar" },
+          "consumptionTriggers": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SlaConsumptionTrigger" }
+          }
+        }
+      },
+      "SlaPolicyVersionListResponse": {
+        "type": "object",
+        "required": ["data", "page", "pageSize", "total", "totalPages"],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SlaPolicyVersionSummary" }
+          },
+          "page": { "type": "integer", "minimum": 1, "example": 1 },
+          "pageSize": { "type": "integer", "minimum": 1, "maximum": 100, "example": 20 },
+          "total": { "type": "integer", "minimum": 0, "example": 3 },
+          "totalPages": { "type": "integer", "minimum": 0, "example": 1 }
+        }
       }
     }
   },
@@ -7583,7 +7945,11 @@
                 "pending_item",
                 "profile",
                 "conversation",
-                "conversation_message"
+                "conversation_message",
+                "sla_policy",
+                "sla_calendar",
+                "sla_holiday",
+                "sla_alert_rule"
               ],
               "example": "conversation_message"
             }
@@ -9199,6 +9565,266 @@
           },
           "429": {
             "description": "Muitas tentativas de identidade pública.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/sla-policy": {
+      "get": {
+        "tags": ["Política de SLA"],
+        "summary": "Consultar a versão vigente da Política de SLA",
+        "description": "Devolve a versão vigente da Política de SLA com metas, habilitação de etapa, parâmetros de desenvolvimento, calendário e gatilhos. Exige a permissão `sla_policy:read`. Quando não há versão ativa, responde `404` com o código `sla_policy_no_active_version`. A leitura é resolvida uma única vez e cacheada em processo; escritas invalidam o cache somente após o commit.",
+        "operationId": "getActiveSlaPolicy",
+        "security": [{ "cookieAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Versão vigente da Política de SLA.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SlaPolicyActiveResponse" }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil sem a permissão `sla_policy:read`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Nenhuma versão ativa (`sla_policy_no_active_version`).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/sla-policy/versions": {
+      "get": {
+        "tags": ["Política de SLA"],
+        "summary": "Listar versões da Política de SLA",
+        "description": "Lista paginada das versões, ordenada por número decrescente. Exige `sla_policy:read`. Query é estrita: parâmetro desconhecido ou estado inválido responde `400` com `validation_error`.",
+        "operationId": "listSlaPolicyVersions",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Página solicitada (padrão: 1).",
+            "schema": { "type": "integer", "minimum": 1, "default": 1, "example": 1 }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "Itens por página (padrão: 20; máximo: 100).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "example": 20
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "description": "Filtra as versões por estado.",
+            "schema": {
+              "type": "string",
+              "enum": ["draft", "active", "superseded"],
+              "example": "draft"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de versões.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SlaPolicyVersionListResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Query inválida (`validation_error`).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil sem a permissão `sla_policy:read`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Política de SLA"],
+        "summary": "Criar versão da Política de SLA",
+        "description": "Cria uma versão em `draft` com payload atômico. Exige `sla_policy:manage`. A versão é imutável; correções geram outra versão. Calendário, feriados e gatilhos são blocos da versão: a grade de calendário é livre, feriados são datas concretas sem recorrência automática e limiares de 70/90/100% seguem a política v2.2. Na criação, os blocos que divergem da versão vigente geram auditoria com valores anterior e novo. Códigos estáveis: `validation_error`, `sla_stage_unknown`, `sla_stage_duplicate`, `sla_stage_incomplete`, `sla_target_stage_invalid`, `sla_target_incomplete`, `sla_target_context_invalid`, `sla_enabled_target_conflict`, `sla_development_bounds_invalid`, `sla_threshold_invalid`, `sla_calendar_interval_duplicate`, `sla_holiday_duplicate`, `sla_policy_version_conflict`.",
+        "operationId": "createSlaPolicyVersion",
+        "security": [{ "cookieAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateSlaPolicyVersionRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Versão criada em rascunho.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/SlaPolicyVersion" } }
+            }
+          },
+          "400": {
+            "description": "Payload inválido ou regra de negócio violada.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil sem a permissão `sla_policy:manage`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Conflito de escrita: `sla_enabled_target_conflict` ou `sla_policy_version_conflict`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/sla-policy/versions/{versionId}": {
+      "get": {
+        "tags": ["Política de SLA"],
+        "summary": "Consultar versão da Política de SLA",
+        "description": "Devolve o detalhe completo de uma versão em qualquer estado. Exige `sla_policy:read`.",
+        "operationId": "getSlaPolicyVersion",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "minimum": 1, "example": 2 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Detalhe da versão.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/SlaPolicyVersion" } }
+            }
+          },
+          "400": {
+            "description": "Id de versão inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil sem a permissão `sla_policy:read`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Versão inexistente (`sla_policy_version_not_found`).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/sla-policy/versions/{versionId}/activate": {
+      "post": {
+        "tags": ["Política de SLA"],
+        "summary": "Ativar versão da Política de SLA",
+        "description": "Ativa explicitamente a versão, marca a anterior como substituída e registra autor, momento, vigência e data de corte na mesma transação. Exige `sla_policy:manage`. O cache da versão vigente é invalidado após o commit.",
+        "operationId": "activateSlaPolicyVersion",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "minimum": 1, "example": 2 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Versão vigente após a ativação.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SlaPolicyActiveResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Id de versão inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil sem a permissão `sla_policy:manage`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Versão inexistente (`sla_policy_version_not_found`).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Versão já vigente (`sla_policy_version_already_active`) ou substituída (`sla_policy_version_immutable`).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

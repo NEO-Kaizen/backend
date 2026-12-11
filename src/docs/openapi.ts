@@ -50,6 +50,10 @@ export const openapiBase = {
     { name: "Pendências", description: "Pendências e verificação pública" },
     { name: "Conversa", description: "Conversa entre Solicitante e Responsável" },
     { name: "Notificações", description: "Notificações in-app e entrega SSE" },
+    {
+      name: "Política de SLA",
+      description: "Versão vigente da Política de SLA: metas, calendário e gatilhos",
+    },
   ],
   security: [
     {
