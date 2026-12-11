@@ -172,6 +172,13 @@ import {
   DashboardCategoryMetric,
   DashboardTrendPoint,
   DashboardResponse,
+  SlaReportMode,
+  SlaReportTimeStats,
+  SlaReportOldestItem,
+  SlaReportCurrent,
+  SlaReportStage,
+  SlaReportStatus,
+  SlaReportResponse,
 } from "./reports.ts";
 
 import {
@@ -392,6 +399,13 @@ export const schemas = {
   DashboardCategoryMetric,
   DashboardTrendPoint,
   DashboardResponse,
+  SlaReportMode,
+  SlaReportTimeStats,
+  SlaReportOldestItem,
+  SlaReportCurrent,
+  SlaReportStage,
+  SlaReportStatus,
+  SlaReportResponse,
 
   // Portal config
   PortalConfig,

@@ -3,6 +3,147 @@ export const DashboardSituation = {
   enum: ["open", "closed", "overdue", "unassigned"],
 };
 
+export const SlaReportMode = {
+  type: "string",
+  enum: ["pause", "wait", "close_cycle", "close_cycle_wait"],
+};
+
+export const SlaReportTimeStats = {
+  type: "object",
+  required: ["completedCount", "averageMs", "p90Ms"],
+  properties: {
+    completedCount: { type: "integer", minimum: 0 },
+    averageMs: { type: "integer", minimum: 0, nullable: true },
+    p90Ms: { type: "integer", minimum: 0, nullable: true },
+  },
+};
+
+export const SlaReportOldestItem = {
+  type: "object",
+  required: ["protocol", "statusId", "statusName", "enteredAt", "ageMs"],
+  properties: {
+    protocol: { type: "string" },
+    statusId: { type: "integer" },
+    statusName: { type: "string" },
+    enteredAt: { type: "string", format: "date-time" },
+    ageMs: { type: "integer", minimum: 0 },
+  },
+};
+
+export const SlaReportCurrent = {
+  type: "object",
+  required: ["count", "averageAgeMs", "oldest"],
+  properties: {
+    count: { type: "integer", minimum: 0 },
+    averageAgeMs: { type: "integer", minimum: 0, nullable: true },
+    oldest: {
+      type: "array",
+      maxItems: 5,
+      items: { $ref: "#/components/schemas/SlaReportOldestItem" },
+    },
+  },
+};
+
+export const SlaReportStage = {
+  type: "object",
+  required: ["stageId", "stageKey", "nextStageId", "timeStats", "current", "sla"],
+  properties: {
+    stageId: { type: "integer", enum: [1, 2, 3, 4, 5] },
+    stageKey: {
+      type: "string",
+      enum: ["assignment", "triage", "mapping", "development", "homologation"],
+    },
+    nextStageId: { type: "integer", enum: [2, 3], nullable: true },
+    timeStats: { $ref: "#/components/schemas/SlaReportTimeStats" },
+    current: { $ref: "#/components/schemas/SlaReportCurrent" },
+    sla: { type: "object", nullable: true },
+  },
+};
+
+export const SlaReportStatus = {
+  type: "object",
+  required: ["statusId", "statusName", "slaMode", "timeStats", "current"],
+  properties: {
+    statusId: { type: "integer" },
+    statusName: { type: "string" },
+    slaMode: { $ref: "#/components/schemas/SlaReportMode" },
+    timeStats: { $ref: "#/components/schemas/SlaReportTimeStats" },
+    current: { $ref: "#/components/schemas/SlaReportCurrent" },
+  },
+};
+
+export const SlaReportResponse = {
+  type: "object",
+  required: [
+    "calculatedAt",
+    "timeBasis",
+    "filters",
+    "filterOptions",
+    "population",
+    "stages",
+    "nonStageStatuses",
+    "sla",
+  ],
+  properties: {
+    calculatedAt: { type: "string", format: "date-time" },
+    timeBasis: { type: "string", enum: ["calendar"] },
+    filters: {
+      type: "object",
+      required: ["from", "to", "categoryId", "priorityId"],
+      properties: {
+        from: { type: "string", format: "date", nullable: true },
+        to: { type: "string", format: "date", nullable: true },
+        categoryId: { type: "integer", nullable: true },
+        priorityId: {
+          oneOf: [{ type: "integer" }, { type: "string", enum: ["unassigned"] }, { type: "null" }],
+        },
+      },
+    },
+    filterOptions: {
+      type: "object",
+      required: ["categories", "priorities"],
+      properties: {
+        categories: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["id", "name"],
+            properties: {
+              id: { type: "integer" },
+              name: { type: "string" },
+            },
+          },
+        },
+        priorities: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["id", "label"],
+            properties: {
+              id: { type: "integer" },
+              label: { type: "string", enum: ["Baixa", "Média", "Alta", "Crítica"] },
+            },
+          },
+        },
+      },
+    },
+    population: {
+      type: "object",
+      required: ["requestCount", "unreconstructableCount"],
+      properties: {
+        requestCount: { type: "integer", minimum: 0 },
+        unreconstructableCount: { type: "integer", minimum: 0 },
+      },
+    },
+    stages: { type: "array", items: { $ref: "#/components/schemas/SlaReportStage" } },
+    nonStageStatuses: {
+      type: "array",
+      items: { $ref: "#/components/schemas/SlaReportStatus" },
+    },
+    sla: { type: "object", nullable: true },
+  },
+};
+
 export const DashboardSummary = {
   type: "object",
   required: ["total", "open", "closed", "overdue", "unassigned"],

@@ -1,4 +1,5 @@
 import type {
+  DashboardFilterOptions,
   DashboardPriorityMetric,
   DashboardQuery,
   DashboardResponse,
@@ -10,6 +11,7 @@ import type { RequestPriority } from "../../shared/types/requests.ts";
 import type { StatusTone } from "../../shared/types/systemTheme.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { resolveResponsibleScope } from "../../shared/access/custody.ts";
+import { csvDocument, csvField } from "../../shared/utils/csv.ts";
 import type { PermissionActor } from "../../shared/access/permissionActor.ts";
 import * as repository from "./reports.repository.ts";
 import { getDashboardIndicators } from "./dashboardIndicators.service.ts";
@@ -55,7 +57,7 @@ export async function getDashboard(filters: DashboardQuery): Promise<DashboardRe
       repository.fetchDashboardByPriority(filters),
       repository.fetchDashboardByCategory(filters),
       repository.fetchDashboardOpenedOverTime(filters),
-      repository.fetchDashboardFilterOptions(),
+      getReportFilterOptions(),
     ]);
 
   return {
@@ -67,20 +69,7 @@ export async function getDashboard(filters: DashboardQuery): Promise<DashboardRe
       categoryId: filters.categoryId ?? null,
       priorityId: filters.priorityId ?? null,
     },
-    filterOptions: {
-      statuses: filterOptions.statuses.map((item) => ({
-        id: Number(item.id),
-        name: item.name,
-      })),
-      categories: filterOptions.categories.map((item) => ({
-        id: Number(item.id),
-        name: item.name,
-      })),
-      priorities: filterOptions.priorities.map((item) => ({
-        id: Number(item.id),
-        label: item.label as RequestPriority,
-      })),
-    },
+    filterOptions,
     summary: {
       total: Number(summary?.total ?? 0),
       open: Number(summary?.open ?? 0),
@@ -113,6 +102,24 @@ export async function getDashboard(filters: DashboardQuery): Promise<DashboardRe
   };
 }
 
+export async function getReportFilterOptions(): Promise<DashboardFilterOptions> {
+  const filterOptions = await repository.fetchDashboardFilterOptions();
+  return {
+    statuses: filterOptions.statuses.map((item) => ({
+      id: Number(item.id),
+      name: item.name,
+    })),
+    categories: filterOptions.categories.map((item) => ({
+      id: Number(item.id),
+      name: item.name,
+    })),
+    priorities: filterOptions.priorities.map((item) => ({
+      id: Number(item.id),
+      label: item.label as RequestPriority,
+    })),
+  };
+}
+
 function formatDateTime(value: string | Date | null): string {
   if (!value) return "";
 
@@ -137,13 +144,6 @@ function triageResultFromInternalNotes(raw: string | null): string {
   } catch {
     return "";
   }
-}
-
-/** Neutraliza fórmulas de planilha e aplica escaping RFC 4180 com `;`. */
-function csvField(value: string | number | null | undefined): string {
-  const raw = value === null || value === undefined ? "" : String(value);
-  const protectedValue = /^\s*[=+\-@]/.test(raw) ? `'${raw}` : raw;
-  return `"${protectedValue.replaceAll('"', '""')}"`;
 }
 
 function rowToCsv(row: QueueExportRow): string {
@@ -180,8 +180,7 @@ export async function exportQueueCsv(
   const lines = [CSV_HEADERS.map(csvField).join(";"), ...rows.map(rowToCsv)];
 
   return {
-    // BOM garante que Excel reconheça os acentos como UTF-8.
-    content: `\uFEFF${lines.join("\r\n")}\r\n`,
+    content: csvDocument(lines),
     filename: `solicitacoes-${filenameDateFormatter.format(new Date())}.csv`,
   };
 }

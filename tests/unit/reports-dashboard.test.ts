@@ -13,9 +13,18 @@ vi.mock("../../src/modules/reports/dashboardIndicators.service.ts", () => ({
   getDashboardIndicators: vi.fn(),
 }));
 
+vi.mock("../../src/modules/reports/slaReport.repository.ts", () => ({
+  fetchSlaReportAuditRows: vi.fn(),
+  fetchSlaReportRequests: vi.fn(),
+  fetchSlaReportStages: vi.fn(),
+  fetchSlaReportStatuses: vi.fn(),
+}));
+
 const repository = await import("../../src/modules/reports/reports.repository.ts");
 const indicators = await import("../../src/modules/reports/dashboardIndicators.service.ts");
+const slaRepository = await import("../../src/modules/reports/slaReport.repository.ts");
 const { getDashboard } = await import("../../src/modules/reports/reports.service.ts");
+const { getSlaReport } = await import("../../src/modules/reports/slaReport.service.ts");
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -35,6 +44,10 @@ beforeEach(() => {
     categories: [],
     priorities: [],
   });
+  vi.mocked(slaRepository.fetchSlaReportRequests).mockResolvedValue([]);
+  vi.mocked(slaRepository.fetchSlaReportStatuses).mockResolvedValue([]);
+  vi.mocked(slaRepository.fetchSlaReportStages).mockResolvedValue([]);
+  vi.mocked(slaRepository.fetchSlaReportAuditRows).mockResolvedValue([]);
   vi.mocked(indicators.getDashboardIndicators).mockResolvedValue({
     period: {
       startAt: "2026-01-01T00:00:00.000Z",
@@ -96,5 +109,27 @@ describe("reports dashboard service", () => {
     expect(indicators.getDashboardIndicators).toHaveBeenCalledWith(
       expect.objectContaining({ situation: "open", statusId: 3 }),
     );
+  });
+
+  it("uses the dashboard category and priority options in the SLA report", async () => {
+    vi.mocked(repository.fetchDashboardFilterOptions).mockResolvedValue({
+      statuses: [{ id: 1, name: "Solicitação enviada" }],
+      categories: [
+        { id: 1, name: "Categoria A" },
+        { id: 2, name: "Categoria B" },
+      ],
+      priorities: [
+        { id: 1, label: "Baixa" },
+        { id: 2, label: "Alta" },
+      ],
+    });
+
+    const dashboard = await getDashboard({});
+    const slaReport = await getSlaReport({});
+
+    expect(slaReport.filterOptions).toEqual({
+      categories: dashboard.filterOptions.categories,
+      priorities: dashboard.filterOptions.priorities,
+    });
   });
 });
