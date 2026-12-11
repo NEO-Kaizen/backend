@@ -143,15 +143,15 @@ usuário somente dentro da transação de limpeza
 
 ## Cobertura documentada
 
-| Área                                  | Onde está coberta                                        |
-| ------------------------------------- | -------------------------------------------------------- |
-| Autenticação, sessão e troca de senha | `unit` (JWT/senha), `integration` (service), `db` (HTTP) |
-| Middlewares e autorização             | `integration` (auth/roles/dual/access) e `e2e` (/users)  |
-| Usuários e perfis                     | `integration` (service) e `db` (constraints/auditoria)   |
-| Solicitações                          | `e2e` (contrato/multipart) e `db` (persistência real)    |
-| Upload                                | `e2e` (multer + limites) e `db` (anexo persistido)       |
-| Priorização, protocolo, validação     | `unit`                                                   |
-| Configuração do portal (mappers)      | `unit`                                                   |
+| Área                                  | Onde está coberta                                              |
+| ------------------------------------- | -------------------------------------------------------------- |
+| Autenticação, sessão e troca de senha | `unit` (JWT/senha), `integration` (service), `db` (HTTP)       |
+| Middlewares e autorização             | `integration` (auth/roles/dual/access) e `e2e` (/users)        |
+| Usuários e perfis                     | `integration` (service) e `db` (constraints/auditoria)         |
+| Solicitações                          | `e2e` (contrato/multipart) e `db` (persistência real)          |
+| Upload                                | `e2e` (multer + limites) e `db` (anexo persistido)             |
+| Priorização, protocolo, validação     | `unit` (regras e conversões) e `db` (HTTP + persistência real) |
+| Configuração do portal (mappers)      | `unit`                                                         |
 
 Lacunas conhecidas ficam registradas no PR que adicionar o comportamento; não
 use um teste de mock para declarar uma área "coberta".
