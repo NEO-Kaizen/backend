@@ -6,6 +6,7 @@ const report: SlaReportResponse = {
   calculatedAt: "2026-12-09T14:00:00.000Z",
   timeBasis: "calendar",
   filters: { from: null, to: null, categoryId: null, priorityId: null },
+  filterOptions: { categories: [], priorities: [] },
   population: { requestCount: 1, unreconstructableCount: 0 },
   stages: [
     {
