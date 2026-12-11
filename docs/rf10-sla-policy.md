@@ -1,9 +1,12 @@
 # RF10 — Criar Política de SLA parametrizável
 
-Índice e plano de implementação futura da RF10. **Esta entrega é de
-planejamento**: não há código, migration, seed, endpoint real nem alteração de
-`src/docs/`. A issue de rastreabilidade é
-[#278](https://github.com/NEO-Kaizen/backend/issues/278).
+Índice e plano de implementação da RF10. O planejamento foi entregue na
+[#278](https://github.com/NEO-Kaizen/backend/issues/278). A fundação (schema,
+RBAC, auditoria, migration de dados de fábrica e `GET /sla-policy`) foi entregue na
+[#293](https://github.com/NEO-Kaizen/backend/issues/293), a gestão de versões na
+[#294](https://github.com/NEO-Kaizen/backend/issues/294) e a configuração de
+calendário, feriados e gatilhos na
+[#295](https://github.com/NEO-Kaizen/backend/issues/295).
 
 ## Requisito
 
@@ -50,9 +53,10 @@ implementação:
   espera, pausa e decisão são conceitos distintos, com `slaState` derivado.
 - Regras de saída de espera, reabertura, pulo de fluxo e bypass administrativo.
 
-O anexo v2.2 está marcado como "em revisão". Antes da implementação, validar com
-Produto as pendências listadas ao fim deste documento; o que ficou sem decisão
-não foi inventado aqui.
+O anexo v2.2 está marcado como "em revisão". Antes da implementação do motor,
+validar com Produto as pendências listadas ao fim deste documento. A regra de
+grandfathering foi fechada na ADR 0017 (congelamento na versão de criação); as
+demais pendências continuam em validação.
 
 ## Decisões fechadas no planejamento
 
@@ -66,34 +70,37 @@ não foi inventado aqui.
 | 6   | Gatilhos 70/90/100 configuráveis por etapa, um disparo por ciclo, Notificação interna, sem escalonamento.                                                                                                                                                |
 | 7   | Priorização manual é regra de fronteira (autor + justificativa), sem endpoint novo e fora do payload versionado.                                                                                                                                         |
 | 8   | Chaves RBAC `sla_policy:read` e `sla_policy:manage`; demais `sla:*` pendentes de fatias futuras.                                                                                                                                                         |
-| 9   | Contrato proposto com cinco rotas, sem `PATCH` em versão, mantido fora de `src/docs/` até a implementação.                                                                                                                                               |
-| 10  | ADRs 0014–0016 registram versionamento, calendário e gatilhos.                                                                                                                                                                                           |
+| 9   | Contrato com cinco rotas, sem `PATCH` em versão; as cinco estão implementadas em `src/docs/`.                                                                                                                                                            |
+| 10  | ADRs 0014–0017 registram versionamento, calendário, gatilhos e grandfathering.                                                                                                                                                                           |
 
 ## Artefatos deste plano
 
-| Artefato                                                                                                 | Conteúdo                                                |
-| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| [`rules/sla.md`](rules/sla.md)                                                                           | Regras de negócio RN-SLA-01…25 e fronteiras do escopo   |
-| [`database/sla-persistence.md`](database/sla-persistence.md)                                             | Modelo de persistência proposto e migrations planejadas |
-| [`contracts/rf10-sla-policy.md`](contracts/rf10-sla-policy.md)                                           | Contrato HTTP proposto, payloads e códigos de erro      |
-| [`adr/0014-versao-imutavel-da-politica-de-sla.md`](adr/0014-versao-imutavel-da-politica-de-sla.md)       | Versão imutável, ativação e grandfathering              |
-| [`adr/0015-calendario-e-feriados-versionados.md`](adr/0015-calendario-e-feriados-versionados.md)         | Calendário e feriados na versão, datas concretas        |
-| [`adr/0016-gatilhos-de-consumo-como-notificacoes.md`](adr/0016-gatilhos-de-consumo-como-notificacoes.md) | Gatilhos como Notificação interna                       |
-| `GLOSSARY.md`                                                                                            | Termos canônicos do domínio de SLA                      |
-| [`rules/README.md`](rules/README.md)                                                                     | Índice das regras atualizado                            |
+| Artefato                                                                                                               | Conteúdo                                               |
+| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| [`rules/sla.md`](rules/sla.md)                                                                                         | Regras de negócio RN-SLA-01…25 e fronteiras do escopo  |
+| [`database/sla-persistence.md`](database/sla-persistence.md)                                                           | Persistência implementada: schema, factory e auditoria |
+| [`contracts/rf10-sla-policy.md`](contracts/rf10-sla-policy.md)                                                         | Contrato HTTP das cinco rotas; demais propostas        |
+| [`adr/0014-versao-imutavel-da-politica-de-sla.md`](adr/0014-versao-imutavel-da-politica-de-sla.md)                     | Versão imutável, ativação e grandfathering             |
+| [`adr/0015-calendario-e-feriados-versionados.md`](adr/0015-calendario-e-feriados-versionados.md)                       | Calendário e feriados na versão, datas concretas       |
+| [`adr/0016-gatilhos-de-consumo-como-notificacoes.md`](adr/0016-gatilhos-de-consumo-como-notificacoes.md)               | Gatilhos como Notificação interna                      |
+| [`adr/0017-estado-da-versao-de-fabrica-e-grandfathering.md`](adr/0017-estado-da-versao-de-fabrica-e-grandfathering.md) | Versão de fábrica ativa e congelamento na criação      |
+| `GLOSSARY.md`                                                                                                          | Termos canônicos do domínio de SLA                     |
+| [`rules/README.md`](rules/README.md)                                                                                   | Índice das regras atualizado                           |
 
 ## Plano de implementação futura
 
-1. **Fundação**: migrations de schema, extensão do CHECK de `entity_type` de
-   `audit_history`, catálogo de auditoria, chaves RBAC no catálogo, seeds de
-   perfis e versão de fábrica; documentação de persistência e RBAC no mesmo PR.
-2. **Leitura e escrita da política**: módulo `src/modules/sla/` nos padrões
-   `<módulo>.{router,controller,service,repository,schema}.ts`, DTOs em
-   `src/modules/DTOs/sla/`, transação com `FOR UPDATE` na versão ativa e
-   `recordAudit` no mesmo commit, invalidação de cache após o commit.
-3. **Contrato**: migrar `docs/contracts/rf10-sla-policy.md` para `src/docs/paths/`
-   e `src/docs/schemas/`, gerar `docs/openapi.json` com `npm run docs:openapi` e
-   checar com `npm run docs:openapi:check` no mesmo PR.
+1. **Fundação** (#293, concluído): migrations de schema, extensão do CHECK de
+   `entity_type` de `audit_history`, catálogo de auditoria, chaves RBAC no
+   catálogo, seeds de perfis e versão de fábrica.
+2. **Leitura e escrita da política** (#293/#294/#295, concluído): módulo
+   `src/modules/sla/` nos padrões
+   `<módulo>.{router,controller,service,repository,schema,validation}.ts`, DTOs
+   em `src/modules/DTOs/sla/`, lock advisory para serializar escrita, `recordAudit`
+   no mesmo commit e invalidação de cache após o commit. Calendário, feriados e
+   gatilhos são blocos da versão, auditados por bloco contra a versão vigente.
+3. **Contrato** (#293/#294/#295, concluído para as cinco rotas): migração para
+   `src/docs/paths/` e `src/docs/schemas/`, geração de `docs/openapi.json` com
+   `npm run docs:openapi` e checagem com `npm run docs:openapi:check` no mesmo PR.
 4. **Integração com o motor** (outra história): vincular solicitação à versão,
    implementar relógio injetável, ciclos, pausa, espera, cálculo em horas úteis e
    disparo de Notificações; atualizar `overdue`, `sla` e `slaAlertWindowMs` do
@@ -133,7 +140,7 @@ não foi inventado aqui.
 5. Defaults/mín/máx de desenvolvimento definitivos (aqui 40/4/160).
 6. Limite operacional de "sem próximo passo" e aging de espera.
 7. Visibilidade de Gestor/Visualizador sobre SLA, espera e decisão.
-8. Data de corte e regra exatas para solicitações em andamento.
+8. Regra para solicitações em andamento: decidida na ADR 0017 (congelamento na versão de criação); revisar se a v2.2 optar por próximo evento de etapa ou data de corte.
 9. Exibição de "pausado — vencido" e "sem SLA ativo".
 10. Canal de notificação além da plataforma.
 

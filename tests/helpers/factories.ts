@@ -6,6 +6,7 @@ import { generateToken, type TokenPayload } from "../../src/shared/utils/jwtUtil
 import type { CriterionRow } from "../../src/shared/types/prioritization.ts";
 import type { LoginResponseDTO } from "../../src/modules/DTOs/auth/LoginResponse.dto.ts";
 import type { CreateRequestPayload } from "../../src/modules/DTOs/requests/RequestRequests.dto.ts";
+import type { CreateSlaPolicyVersionInput } from "../../src/modules/sla/sla.schema.ts";
 import type { CreateRequestResponse } from "../../src/modules/DTOs/requests/RequestResponse.dto.ts";
 import type { TrackingDetailsResponse } from "../../src/modules/DTOs/requests/RequestTracking.dto.ts";
 import type {
@@ -417,4 +418,89 @@ export function makeCriteria(weights: number[] = Array(10).fill(5)): CriterionRo
     active: true,
     display_order: index + 1,
   }));
+}
+
+const SLA_TARGET_STAGES = ["assignment", "triage", "mapping", "homologation"] as const;
+const SLA_PRIORITIES = [1, 2, 3, 4] as const;
+const SLA_MINUTES: Record<string, readonly number[]> = {
+  triage: [2400, 1440, 960, 480],
+  mapping: [4800, 3360, 2400, 1440],
+  homologation: [2400, 1440, 960, 480],
+};
+
+/** Grade livre da #295: fuso diferente, sábado, horários deslocados e feriados. */
+export function makeSlaPolicyFreeCalendar(): CreateSlaPolicyVersionInput["calendar"] {
+  return {
+    timezone: "America/Manaus",
+    intervals: [1, 2, 3, 4, 5, 6].flatMap((weekday) => [
+      { weekday, startTime: "08:00", endTime: "12:00" },
+      { weekday, startTime: "13:00", endTime: "17:00" },
+    ]),
+    holidays: [
+      {
+        date: "2026-12-25",
+        scope: "national",
+        scopeValue: null,
+        description: "Natal",
+      },
+      {
+        date: "2027-01-25",
+        scope: "municipal",
+        scopeValue: "São Paulo",
+        description: "Aniversário da cidade",
+      },
+    ],
+  };
+}
+
+/** Limiares diferentes do padrão 70/90/100, um conjunto por etapa. */
+export function makeSlaPolicyCustomTriggers(): CreateSlaPolicyVersionInput["consumptionTriggers"] {
+  return ["assignment", "triage", "mapping", "development", "homologation"].flatMap((stageKey) =>
+    [50, 80, 95].map((thresholdPercent) => ({ stageKey, thresholdPercent })),
+  );
+}
+
+/** Payload de fábrica da Política de SLA, base para os testes de escrita da #294. */
+export function makeSlaPolicyPayload(): CreateSlaPolicyVersionInput {
+  const targets = SLA_TARGET_STAGES.flatMap((stageKey) => {
+    const contexts =
+      stageKey === "assignment" ? ["assignment_triage", "assignment_mapping"] : [null];
+
+    return contexts.flatMap((context) =>
+      SLA_PRIORITIES.map((priorityId) => ({
+        stageKey,
+        context,
+        priorityId,
+        targetMinutes:
+          stageKey === "assignment" ? 240 : (SLA_MINUTES[stageKey]?.[priorityId - 1] ?? 240),
+      })),
+    );
+  });
+
+  const intervals = [1, 2, 3, 4, 5].flatMap((weekday) => [
+    { weekday, startTime: "09:00", endTime: "12:00" },
+    { weekday, startTime: "13:00", endTime: "18:00" },
+  ]);
+
+  const consumptionTriggers = [
+    "assignment",
+    "triage",
+    "mapping",
+    "development",
+    "homologation",
+  ].flatMap((stageKey) =>
+    [70, 90, 100].map((thresholdPercent) => ({ stageKey, thresholdPercent })),
+  );
+
+  return {
+    justification: "Ajuste trimestral das metas",
+    stages: ["assignment", "triage", "mapping", "development", "homologation"].map((stageKey) => ({
+      stageKey,
+      slaEnabled: true,
+    })),
+    targets,
+    development: { defaultHours: 40, minHours: 4, maxHours: 160 },
+    calendar: { timezone: "America/Sao_Paulo", intervals, holidays: [] },
+    consumptionTriggers,
+  };
 }

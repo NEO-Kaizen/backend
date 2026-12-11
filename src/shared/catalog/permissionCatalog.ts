@@ -283,6 +283,19 @@ export const PERMISSION_CATALOG = [
     allowedCustodies: ["own"],
     dependencies: ["request:track"],
   },
+  // § 3.9 — Política de SLA
+  {
+    key: "sla_policy:read",
+    custodyType: "global",
+    allowedCustodies: ["global"],
+    dependencies: [],
+  },
+  {
+    key: "sla_policy:manage",
+    custodyType: "global",
+    allowedCustodies: ["global"],
+    dependencies: ["sla_policy:read"],
+  },
 ] as const satisfies readonly PermissionDefinition[];
 
 export type PermissionKey = (typeof PERMISSION_CATALOG)[number]["key"];

@@ -16,6 +16,7 @@ import profilesRoutes from "./modules/profiles/profiles.router.ts";
 import notificationsRoutes from "./modules/notifications/notifications.router.ts";
 import attachmentsRoutes from "./modules/attachments/attachments.router.ts";
 import conversationsRoutes from "./modules/conversations/conversations.router.ts";
+import slaPolicyRoutes from "./modules/sla/sla.router.ts";
 
 const router = Router();
 
@@ -34,6 +35,7 @@ router.use("/profiles", profilesRoutes);
 
 router.use("/queue", queueRoutes);
 router.use("/portal-config", portalConfigRoutes);
+router.use("/sla-policy", slaPolicyRoutes);
 router.use("/reports", reportsRoutes);
 router.use("/audit-history", auditHistoryRoutes);
 router.use("/audit-logs", auditLogsRouter);
