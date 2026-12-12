@@ -268,6 +268,7 @@ describe("PATCH /requests/:protocol — prazo desejado", () => {
       fileName: "novo.pdf",
       mimeType: "application/pdf",
       sizeBytes: 12,
+      contentHash: null,
       storageKey: "novo-uuid.pdf",
       storagePath: "C:\\uploads\\novo-uuid.pdf",
     };
@@ -305,6 +306,7 @@ describe("PATCH /requests/:protocol — prazo desejado", () => {
       fileName: "novo.pdf",
       mimeType: "application/pdf",
       sizeBytes: 12,
+      contentHash: null,
       storageKey: "novo-uuid.pdf",
       storagePath: "C:\\uploads\\novo-uuid.pdf",
     };
