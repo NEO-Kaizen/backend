@@ -47,7 +47,7 @@ regras determinísticas (`rules-v1`).
 
 ## Tabela v1 de Critérios e Sinais
 
-Cada Critério combina um Sinal principal (peso 10) e um secundário (peso 5).
+Cada Critério combina um Sinal principal (peso 10) e um secundário (peso 5); a exceção é `complexidade_estimada`, com dois secundários (`processSteps` e `systemsUsed`, peso 5 cada).
 
 | Critério                  | Sinal principal (10)                          | Sinal secundário (5)                     |
 | ------------------------- | --------------------------------------------- | ---------------------------------------- |
@@ -66,19 +66,31 @@ fechadas de palavras e contagem de itens:
   distinto da lista fechada, limitado a 5, com `isDefault: false`.
 - `justification` (estratégico): mesma regra de grupos de palavras.
 - `preliminaryComplexity` (rascunho da Triagem, enviado no corpo da
-  requisição): usada quando presente; ausente ou vazia → Nota 3 com
-  `isDefault: true`. Quando presente, segue a regra de grupos de complexidade.
+  requisição): texto livre de até 4.000 caracteres, não um enum. Usada quando
+  presente; ausente ou vazia → Nota 3 com `isDefault: true`. Quando presente,
+  vale o rótulo de complexidade citado como palavra inteira (ex.:
+  "alta complexidade", "muito alta") pelo mapeamento direto da tabela;
+  se vários rótulos aparecerem, vale o maior.
 - `otherAreasDetail`, `processSteps` e `systemsUsed`: contam áreas, etapas e
-  sistemas distintos separados por vírgula, ponto, nova linha ou bullet. Vazio
+  sistemas distintos separados por vírgula, ponto, nova linha ou bullet. O
+  ponto só separa quando lista de fato (entre letras, após número seguido de
+  espaço ou após palavra seguida de espaço): decimais/versões ("v1.2") e
+  abreviações conhecidas ("Sr. Silva", "Dr. ...") **não** separam itens. Vazio
   → Nota 3 padrão; 1 item → 4; 2 ou mais → 5.
 
 ## Fórmula da Nota de critério v1
 
-Com os dois Sinais disponíveis:
+Com os dois Sinais disponíveis (10 + 5), a Nota é a média ponderada sobre as
+fontes **disponíveis** (com evidência), pesando cada fonte pelo seu peso:
 
 ```text
-nota = clamp(round((10 × sinalPrincipal + 5 × sinalSecundário) / 15), 1, 5)
+nota = clamp(round(Σ(nota × peso) / Σ(pesos disponíveis)), 1, 5)
 ```
+
+Ex.: com principal (10) e um secundário (5) disponíveis,
+`nota = clamp(round((10 × sinalPrincipal + 5 × sinalSecundário) / 15), 1, 5)`;
+em `complexidade_estimada`, a soma cobre as três fontes (10 + 5 + 5) quando
+todas têm evidência.
 
 - Se apenas um Sinal tiver evidência, vale a Nota desse Sinal (os pesos não
   diluem a evidência restante).
@@ -114,22 +126,22 @@ são ignorados). Texto vazio → Nota 3 com `isDefault: true`; texto não vazio
 parte da Nota 3 e sobe 1 ponto por grupo distinto, limitado a 5, com
 `isDefault: false`.
 
-| Sinal                     | Lista fechada de grupos (exemplos)                                           | Regra                                           |
-| ------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------- |
-| `mainRisks` (risco)       | operacional, segurança, financeiro, jurídico                                 | 0 grupos → 3; 1 → 4; 2+ → 5 (texto não vazio)   |
-| `mainRisks` (regulatório) | lgpd, compliance, regulatório, auditoria, norma                              | idêntica à acima (usado em `prazo_regulatorio`) |
-| `clientImpact`            | cliente interno, cliente externo, reputação, receita, SLA/atendimento        | idêntica à acima                                |
-| `justification`           | inovação, transformação digital, competitividade, expansão, redução de custo | idêntica à acima                                |
-| `preliminaryComplexity`   | baixa → 1; média → 3; alta → 4; crítica → 5                                  | mapeamento direto (vem do corpo `triageDraft`)  |
-| `otherAreasDetail`        | áreas listadas (separadas por vírgula/ponto/nova linha)                      | vazio → 3 padrão; 1 item → 4; 2+ → 5            |
-| `processSteps`            | etapas do processo                                                           | idêntica à acima                                |
-| `systemsUsed`             | sistemas listados                                                            | idêntica à acima                                |
+| Sinal                     | Lista fechada de grupos (exemplos)                                                                                         | Regra                                                                                            |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `mainRisks` (risco)       | operacional, segurança, financeiro, jurídico                                                                               | 0 grupos → 3; 1 → 4; 2+ → 5 (texto não vazio)                                                    |
+| `mainRisks` (regulatório) | lgpd, compliance, regulatório(a), regulamentação, auditoria, norma(s)/normativa                                            | idêntica à acima (usado em `prazo_regulatorio`)                                                  |
+| `clientImpact`            | cliente interno, cliente externo, reputação, receita, SLA/atendimento                                                      | idêntica à acima                                                                                 |
+| `justification`           | inovação/inovar, criação, desenvolvimento, implantação, transformação digital, competitividade, expansão, redução de custo | idêntica à acima                                                                                 |
+| `preliminaryComplexity`   | baixa → 1; média → 3; alta → 4; crítica → 5                                                                                | mapeamento direto do rótulo citado como palavra inteira em texto livre; vários rótulos → o maior |
+| `otherAreasDetail`        | áreas listadas (separadas por vírgula/ponto/nova linha; "v1.2" e abreviações como "Sr." não separam)                       | vazio → 3 padrão; 1 item → 4; 2+ → 5                                                             |
+| `processSteps`            | etapas do processo                                                                                                         | idêntica à acima                                                                                 |
+| `systemsUsed`             | sistemas listados                                                                                                          | idêntica à acima                                                                                 |
 
 **Decisões de v1 registradas nesta entrega:**
 
 - `mainRisks` (risco) / `clientImpact` / `justification`: apenas grupos reconhecidos contam; texto sem grupo reconhecido fica na Nota 3 com `isDefault: false` (há evidência de texto, sem grupo classificado).
-- `mainRisks` (regulatório): usado apenas em `prazo_regulatorio` com lista separada de grupos regulatórios (lgpd, compliance, regulatório, auditoria, norma).
-- `preliminaryComplexity`: vem do rascunho da Triagem no corpo da requisição (`triageDraft.preliminaryComplexity`, limite de 4.000 caracteres), não da coluna do banco. Mapeamento direto: baixa → 1, média → 3, alta → 4, crítica → 5.
+- `mainRisks` (regulatório): usado apenas em `prazo_regulatorio` com lista separada de grupos regulatórios (lgpd, compliance, regulatório(a), regulamentação, auditoria, norma(s)/normativa).
+- `preliminaryComplexity`: vem do rascunho da Triagem no corpo da requisição (`triageDraft.preliminaryComplexity`, limite de 4.000 caracteres), não da coluna do banco. Mapeamento direto: baixa → 1, média → 3, alta → 4, crítica → 5. O campo é texto livre: o rótulo vale como palavra inteira dentro da frase (ex.: "alta complexidade"); sem rótulo em texto não vazio, a Nota é 3 com evidência (`isDefault: false`); com vários rótulos, vale o maior.
 - `otherAreasDetail` / `processSteps` / `systemsUsed`: contagem de itens distintos, não correspondência de palavras.
 
 - `dependsOnOtherAreas`: a spec #321 não define valores para este sinal; `true=5; false=1` é a decisão v1 (depender de outras áreas amplia o impacto; não depender reduz), registrada aqui para rastreabilidade.
