@@ -56,6 +56,14 @@ it("aceita justificativa de 1.000 caracteres e grava no note do prioritization.e
   });
   expect(events).toHaveLength(1);
   expect(events[0]?.note).toBe(justification);
+
+  // `audit_history.note` é TEXT (migration 202609100009), sem teto de tamanho:
+  // é o suporte físico para o limite de 1.000 sem migration.
+  const noteColumn = await testDb("information_schema.columns")
+    .where({ table_name: "audit_history", column_name: "note" })
+    .first("data_type", "character_maximum_length");
+  expect(noteColumn?.data_type).toBe("text");
+  expect(noteColumn?.character_maximum_length).toBeNull();
 });
 
 it("recusa justificativa acima de 1.000 caracteres com 400 sem gravar avaliação", async () => {
