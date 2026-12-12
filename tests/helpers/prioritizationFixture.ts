@@ -3,10 +3,9 @@ import { makeRequestPayload } from "./factories.ts";
 import { TestClient } from "./http.ts";
 import { DEFAULT_TEST_PASSWORD, insertProfessional, insertUser, testDb } from "./testDb.ts";
 import { registerRequest } from "../../src/modules/requests/requests.service.ts";
-import type { CreateRequestPayload } from "../../src/modules/DTOs/requests/RequestRequests.dto.ts";
 
 /** Faz login com a senha padrão da suíte e devolve o cliente com a sessão. */
-export async function loginAs(baseUrl: string, email: string): Promise<TestClient> {
+async function login(baseUrl: string, email: string): Promise<TestClient> {
   const client = new TestClient(baseUrl);
   const response = await client.post("/auth/login", {
     email,
@@ -23,13 +22,9 @@ export interface PrioritizationFixture {
 
 /**
  * Solicitação sob Custódia de um analista recém-criado, com o cliente dele já
- * autenticado. `customizePayload` ajusta a demanda padrão antes do registro
- * (ex.: Sinais conhecidos da Sugestão de prioridade).
+ * autenticado.
  */
-export async function createPrioritizationFixture(
-  baseUrl: string,
-  customizePayload?: (payload: CreateRequestPayload) => CreateRequestPayload,
-): Promise<PrioritizationFixture> {
+export async function createPrioritizationFixture(baseUrl: string): Promise<PrioritizationFixture> {
   const requester = await insertUser({
     profileName: "solicitante",
     email: "titular@example.invalid",
@@ -40,9 +35,8 @@ export async function createPrioritizationFixture(
   });
   const professionalId = await insertProfessional(analyst.user_id);
 
-  const payload = customizePayload ? customizePayload(makeRequestPayload()) : makeRequestPayload();
-  const { protocol } = await registerRequest(payload, [], requester.user_id);
+  const { protocol } = await registerRequest(makeRequestPayload(), [], requester.user_id);
   await testDb("requests").where({ protocol }).update({ professional_id: professionalId });
 
-  return { protocol, client: await loginAs(baseUrl, analyst.email) };
+  return { protocol, client: await login(baseUrl, analyst.email) };
 }
