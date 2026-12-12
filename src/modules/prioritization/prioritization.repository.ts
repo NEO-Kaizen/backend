@@ -1,5 +1,6 @@
 import type { Knex } from "knex";
 import db from "../../database/conection.ts";
+import { toDateOnly } from "../../shared/utils/date.ts";
 import { canonicalJson } from "../../shared/utils/json.ts";
 import type {
   Classification,
@@ -8,6 +9,18 @@ import type {
   PriorityRangeRow,
   PrioritySuggestionSignals,
 } from "../../shared/types/prioritization.ts";
+
+/**
+ * Prazo desejado: coluna DATE volta `Date` do driver pg (não string), então
+ * converte via `toDateOnly`; string é aceita como já normalizada e qualquer
+ * outro valor vira ausente.
+ */
+function toDeadlineString(value: unknown): string | null {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : toDateOnly(value);
+  }
+  return typeof value === "string" ? toDateOnly(value) : null;
+}
 
 /** Coluna DECIMAL do pg retorna string — normaliza para number uma vez (M1). */
 function normalizeRow(row: EvaluationRow): EvaluationRow {
@@ -72,7 +85,7 @@ export async function findRequestSuggestionContext(
     perceivedCriticality:
       typeof row.perceivedCriticality === "string" ? row.perceivedCriticality : null,
     hasManualControls: row.hasManualControls === null ? null : Boolean(row.hasManualControls),
-    desiredDeadline: typeof row.desiredDeadline === "string" ? row.desiredDeadline : null,
+    desiredDeadline: toDeadlineString(row.desiredDeadline),
     executionFrequency: typeof row.executionFrequency === "string" ? row.executionFrequency : null,
     approximateVolume: typeof row.approximateVolume === "string" ? row.approximateVolume : null,
     peopleInvolved: row.peopleInvolved === null ? null : Number(row.peopleInvolved),

@@ -305,9 +305,10 @@ const RISK_GROUPS: RegExp[] = [
 const REGULATORY_GROUPS: RegExp[] = [
   /\blgpd\b/,
   /\bcompliance\b/,
-  /\bregulatorio\b/,
-  /\bauditoria\b/,
-  /\bnorma\b/,
+  /\bregulatori[oa]s?\b/,
+  /\bregulament/,
+  /\bauditori/,
+  /\bnorm(?:a|as|ativa|ativo|ativas|ativos)\b/,
 ];
 
 const CLIENT_GROUPS: RegExp[] = [
@@ -319,7 +320,7 @@ const CLIENT_GROUPS: RegExp[] = [
 ];
 
 const STRATEGIC_GROUPS: RegExp[] = [
-  /\b(inovacao|novo|criar|desenvolver|implantar)\b/,
+  /\b(inov|novo|nova|novidade|criar|criac|desenvolv|implant)/,
   /\b(digital|automacao|sistema|plataforma|tecnologia)\b/,
   /\b(competitiv|mercado|vantagem|diferencial|lider)/,
   /\b(expansao|crescer|crescimento|escalar)\b/,
@@ -344,12 +345,54 @@ function convertTextGroups(value: unknown, groups: RegExp[]): SignalConversion {
   return { score: clampNote(3 + distinct), isDefault: false };
 }
 
+/**
+ * Abreviações em que o ponto não separa itens ("Sr. Silva" é um item só).
+ * O texto já passou por `normalizeText` (caixa baixa, sem acentos).
+ */
+const DOT_ABBREVIATIONS = new Set(["sr", "sra", "dr", "dra", "prof", "profa", "etc", "obs"]);
+
+/**
+ * O ponto só separa itens quando lista de fato: entre letras ("Excel.SAP"),
+ * após número seguido de espaço (etapa numerada "1. coletar") ou após palavra
+ * seguida de espaço ("Excel. SAP"). Não separa decimais/versões ("v1.2") nem
+ * abreviações conhecidas ("Sr. Silva").
+ */
+function isItemSeparatorDot(text: string, index: number): boolean {
+  const previous = text[index - 1];
+  const next = text[index + 1];
+  if (previous === undefined) return false;
+  if (/\d/.test(previous)) return next !== undefined && !/\d/.test(next);
+  if (!/[a-z]/.test(previous)) return false;
+  if (next !== undefined && /[a-z]/.test(next)) return true;
+  if (next !== undefined && /\s/.test(next)) {
+    const word = /([a-z]+)$/.exec(text.slice(0, index))?.[1];
+    return word === undefined || !DOT_ABBREVIATIONS.has(word);
+  }
+  return false;
+}
+
+/** Separa itens por vírgula, ponto e vírgula, nova linha, bullet, travessão ou ponto de lista. */
+function splitCountItems(text: string): string[] {
+  const items: string[] = [];
+  let current = "";
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index] ?? "";
+    if (/[,;\n\r\u2022\-–—]/.test(char) || (char === "." && isItemSeparatorDot(text, index))) {
+      items.push(current);
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+  items.push(current);
+  return items;
+}
+
 /** Conta itens distintos separados por vírgula, ponto, nova linha ou bullet. */
 function countDistinctItems(value: unknown): number {
   const text = normalizeText(value);
   if (!text) return 0;
-  const items = text
-    .split(/[,.;\n\r\u2022\-–—]/)
+  const items = splitCountItems(text)
     .map((item) => item.trim())
     .filter((item) => item.length > 0);
   return new Set(items).size;
@@ -383,13 +426,28 @@ export function convertJustification(value: unknown): SignalConversion {
   return convertTextGroups(value, STRATEGIC_GROUPS);
 }
 
+const COMPLEXITY_SCORES: Record<string, SuggestionNote> = {
+  baixa: 1,
+  media: 3,
+  alta: 4,
+  critica: 5,
+};
+
+/**
+ * O rascunho é texto livre (até 4.000 caracteres), não um enum: vale o rótulo
+ * de complexidade citado como palavra inteira ("alta complexidade", "muito
+ * alta"). Se vários rótulos aparecerem, vale o maior; nenhum rótulo em texto
+ * não vazio vira Nota 3 com evidência (`isDefault: false`).
+ */
 export function convertPreliminaryComplexity(value: unknown): SignalConversion {
   const text = normalizeText(value);
   if (!text) return DEFAULT_CONVERSION;
-  const mapa: Record<string, SuggestionNote> = { baixa: 1, media: 3, alta: 4, critica: 5 };
-  const score = mapa[text];
-  if (score === undefined) return { score: DEFAULT_SCORE, isDefault: false };
-  return { score, isDefault: false };
+  const scores = text
+    .split(/[^a-z0-9]+/)
+    .map((token) => COMPLEXITY_SCORES[token])
+    .filter((score): score is SuggestionNote => score !== undefined);
+  if (scores.length === 0) return { score: DEFAULT_SCORE, isDefault: false };
+  return { score: clampNote(Math.max(...scores)), isDefault: false };
 }
 
 export function convertOtherAreasDetail(value: unknown): SignalConversion {

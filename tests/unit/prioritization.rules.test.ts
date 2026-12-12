@@ -215,6 +215,11 @@ describe("prioritization.rules — conversões dos Sinais de texto", () => {
     expect(convertRegulatoryRisks("lgpd e compliance")).toEqual({ score: 5, isDefault: false });
     expect(convertRegulatoryRisks("erro de integração")).toEqual({ score: 3, isDefault: false });
     expect(convertRegulatoryRisks("auditoria interna")).toEqual({ score: 4, isDefault: false });
+    // Variantes documentadas: plural, feminino e substantivo derivado contam.
+    expect(convertRegulatoryRisks("normas internas")).toEqual({ score: 4, isDefault: false });
+    expect(convertRegulatoryRisks("normativa vigente")).toEqual({ score: 4, isDefault: false });
+    expect(convertRegulatoryRisks("regulamentação nova")).toEqual({ score: 4, isDefault: false });
+    expect(convertRegulatoryRisks("norma regulatória")).toEqual({ score: 5, isDefault: false });
   });
 
   it("cliente: texto vazio vira padrão; texto com grupos sobe até 5", () => {
@@ -247,6 +252,15 @@ describe("prioritization.rules — conversões dos Sinais de texto", () => {
       score: 5,
       isDefault: false,
     });
+    // Substantivos derivados dos verbos da lista fechada contam no mesmo grupo.
+    expect(convertJustification("criação de plataforma digital")).toEqual({
+      score: 5,
+      isDefault: false,
+    });
+    expect(convertJustification("desenvolvimento da implantação")).toEqual({
+      score: 4,
+      isDefault: false,
+    });
   });
 
   it("complexidade preliminar: ausente vira padrão; texto mapeia por nível", () => {
@@ -258,6 +272,21 @@ describe("prioritization.rules — conversões dos Sinais de texto", () => {
     expect(convertPreliminaryComplexity("critica")).toEqual({ score: 5, isDefault: false });
     expect(convertPreliminaryComplexity("texto desconhecido")).toEqual({
       score: 3,
+      isDefault: false,
+    });
+    // Texto livre: o rótulo vale como palavra inteira dentro da frase.
+    expect(convertPreliminaryComplexity("alta complexidade")).toEqual({
+      score: 4,
+      isDefault: false,
+    });
+    expect(convertPreliminaryComplexity("muito alta")).toEqual({ score: 4, isDefault: false });
+    expect(convertPreliminaryComplexity("complexidade baixa")).toEqual({
+      score: 1,
+      isDefault: false,
+    });
+    // Vários rótulos no texto: vale o maior.
+    expect(convertPreliminaryComplexity("baixa, mas com trecho de alta complexidade")).toEqual({
+      score: 4,
       isDefault: false,
     });
   });
@@ -272,6 +301,10 @@ describe("prioritization.rules — conversões dos Sinais de texto", () => {
     expect(convertSystemsUsed("texto sem itens claros")).toEqual({ score: 4, isDefault: false });
     expect(convertSystemsUsed(",,,")).toEqual({ score: 3, isDefault: false });
     expect(convertSystemsUsed("Excel.SAP")).toEqual({ score: 5, isDefault: false });
+    // Ponto que não lista itens não separa: versão/decimal e abreviação contam como um item.
+    expect(convertSystemsUsed("v1.2")).toEqual({ score: 4, isDefault: false });
+    expect(convertSystemsUsed("Sr. Silva")).toEqual({ score: 4, isDefault: false });
+    expect(convertProcessSteps("1. Receber\n2. Conferir")).toEqual({ score: 5, isDefault: false });
   });
 });
 

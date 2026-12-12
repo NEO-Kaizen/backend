@@ -4,6 +4,7 @@ import { recordAudit } from "../../shared/audit/auditLogger.ts";
 import { recordAccessDeniedAttempt } from "../../shared/audit/accessDenied.ts";
 import db from "../../database/conection.ts";
 import { hasPermissionCustody } from "../../shared/access/custody.ts";
+import type { EffectivePermission, PermissionKey } from "../../shared/catalog/permissionCatalog.ts";
 import type { PermissionActor } from "../../shared/access/permissionActor.ts";
 import { canonicalJson } from "../../shared/utils/json.ts";
 import { toSaoPauloDateOnly } from "../../shared/utils/date.ts";
@@ -42,8 +43,8 @@ export async function listActiveCriteria(): Promise<ListCriteriaResponse> {
  * `evaluateScore` e `suggestPriority` para não duplicar o bloco.
  */
 async function assertPermissionCustody(
-  permissions: readonly import("../../shared/catalog/permissionCatalog.ts").EffectivePermission[],
-  key: import("../../shared/catalog/permissionCatalog.ts").PermissionKey,
+  permissions: readonly EffectivePermission[],
+  key: PermissionKey,
   actor: PermissionActor,
   responsibleIds: readonly (number | null | undefined)[],
   protocol: string,

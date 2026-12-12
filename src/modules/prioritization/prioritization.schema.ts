@@ -32,8 +32,9 @@ export const evaluateScoreSchema = z.object({
 /**
  * Corpo opcional de `POST /prioritization/:protocol/suggestion`.
  *
- * `triageDraft.preliminaryComplexity` já pertence ao contrato, mas só passa a
- * influenciar a Nota no B2 (#323); no B1 os Sinais de texto seguem neutros.
+ * `triageDraft.preliminaryComplexity` é texto livre de até 4.000 caracteres
+ * (não um enum): desde o B2 (#323) influencia a Nota de complexidade quando um
+ * rótulo (baixa/média/alta/crítica) é citado; ausente ou sem rótulo, vale o padrão.
  */
 export const suggestPrioritySchema = z
   .object({

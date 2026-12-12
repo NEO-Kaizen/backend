@@ -118,12 +118,14 @@ it("devolve a Sugestão de prioridade com Sinais estruturados e sem efeitos cola
         volumetria: 3,
         esforco_manual: 2,
         impacto_cliente: 4,
-        prazo_regulatorio: 3,
+        // desiredDeadline (+20 dias → 4) pontua de fato: o pg devolve o DATE
+        // como Date e o repository converte via toDateOnly (não anula).
+        prazo_regulatorio: 4,
         areas_impactadas: 5,
         alinhamento_estrategico: 3,
         complexidade_estimada: 4,
       },
-      score: 37,
+      score: 38,
       maxScore: 50,
       classification: "Alta",
       rulesVersion: "rules-v1",
@@ -202,7 +204,7 @@ it("recalcula o score com os pesos vigentes e classifica pelas faixas cadastrada
     const weighted = await f.client.post(suggestionPath(f.protocol), {});
     expect(weighted.status).toBe(200);
     expect(weighted.body).toMatchObject({
-      suggestion: { score: 43.7, classification: "Crítica" },
+      suggestion: { score: 44.2, classification: "Crítica" },
     });
 
     await testDb("criteria").update({ weight: 10 });
@@ -211,7 +213,7 @@ it("recalcula o score com os pesos vigentes e classifica pelas faixas cadastrada
     const reclassified = await f.client.post(suggestionPath(f.protocol), {});
     expect(reclassified.status).toBe(200);
     expect(reclassified.body).toMatchObject({
-      suggestion: { score: 38, classification: "Baixa" },
+      suggestion: { score: 39, classification: "Baixa" },
     });
   } finally {
     await testDb("criteria").update({ weight: 10 });
