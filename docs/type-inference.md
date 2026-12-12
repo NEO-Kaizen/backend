@@ -7,9 +7,9 @@
 - Arquivos-fonte analisados: **283**.
 - Tipos nomeados: **575** — 402 interfaces, 169 aliases `type`, 4 classes e 0 enums.
 - Declarações sem anotação explícita: **3852** — 2715 variáveis, 578 parâmetros e 559 retornos de funções/métodos.
-- Declarações com tipo efetivo `any` detectado pelo checker: **65**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
+- Declarações com tipo efetivo `any` detectado pelo checker: **57**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **228**; arquivos sem ocorrências são omitidos das seções 2 e 3.
-- Erros de typecheck no momento da geração: **4** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
+- Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
 ## Como interpretar
 
@@ -3850,37 +3850,37 @@ export interface RequestBlocksUpdateOptions {
 
 ### [src/modules/requests/requests.schema.ts](../src/modules/requests/requests.schema.ts)
 
-#### L217 — alias UpdateRequestPayload
+#### L214 — alias UpdateRequestPayload
 
 ```ts
 export type UpdateRequestPayload = z.infer<typeof updateRequestPayloadSchema>;
 ```
 
-#### L218 — alias RequesterUpdatePayload
+#### L215 — alias RequesterUpdatePayload
 
 ```ts
 export type RequesterUpdatePayload = z.infer<typeof requesterUpdatePayloadSchema>;
 ```
 
-#### L265 — alias AssignRequestPayload
+#### L262 — alias AssignRequestPayload
 
 ```ts
 export type AssignRequestPayload = z.infer<typeof assignRequestSchema>;
 ```
 
-#### L289 — alias AssignAnalystPayload
+#### L286 — alias AssignAnalystPayload
 
 ```ts
 export type AssignAnalystPayload = z.infer<typeof assignAnalystSchema>;
 ```
 
-#### L305 — alias CancelRequestPayload
+#### L302 — alias CancelRequestPayload
 
 ```ts
 export type CancelRequestPayload = z.infer<typeof cancelRequestSchema>;
 ```
 
-#### L318 — alias UpdateStatusPayload
+#### L315 — alias UpdateStatusPayload
 
 ```ts
 export type UpdateStatusPayload = z.infer<typeof updateStatusSchema>;
@@ -9894,32 +9894,32 @@ interface GroupedIssues {
 - L141 — parâmetro: `preferences`
 - L141 — retorno da função: `<anônima>()`
 - L142 — variável: `nowInBusinessTimeZone`
-- L147 — parâmetro: `index`
-- L147 — parâmetro: `preference`
-- L147 — retorno da função: `<anônima>()`
-- L163 — variável: `createRequestPayloadSchema`
-- L183 — variável: `todaySaoPauloYmd`
-- L185 — variável: `desiredDeadlineUpdateSchema`
-- L188 — parâmetro: `value`
-- L188 — retorno da função: `<anônima>()`
-- L192 — variável: `operationalUpdateSchema`
-- L198 — variável: `updateRequesterSchema`
-- L200 — variável: `updateRequestPayloadSchema`
-- L209 — variável: `requesterUpdatePayloadSchema`
-- L227 — variável: `parsed`
-- L231 — variável: `{ fields, message }`
-- L236 — variável: `listRequestsQuerySchema`
-- L257 — variável: `listAuthenticatedRequestsQuerySchema`
-- L259 — variável: `assignRequestSchema`
-- L270 — variável: `analystIdSchema`
-- L272 — variável: `assignAnalystSchema`
-- L277 — parâmetro: `ctx`
-- L277 — parâmetro: `data`
-- L277 — retorno da função: `<anônima>()`
-- L278 — variável: `hasAssignee`
-- L279 — variável: `hasMapping`
-- L298 — variável: `cancelRequestSchema`
-- L307 — variável: `updateStatusSchema`
+- L144 — parâmetro: `index`
+- L144 — parâmetro: `preference`
+- L144 — retorno da função: `<anônima>()`
+- L160 — variável: `createRequestPayloadSchema`
+- L180 — variável: `todaySaoPauloYmd`
+- L182 — variável: `desiredDeadlineUpdateSchema`
+- L185 — parâmetro: `value`
+- L185 — retorno da função: `<anônima>()`
+- L189 — variável: `operationalUpdateSchema`
+- L195 — variável: `updateRequesterSchema`
+- L197 — variável: `updateRequestPayloadSchema`
+- L206 — variável: `requesterUpdatePayloadSchema`
+- L224 — variável: `parsed`
+- L228 — variável: `{ fields, message }`
+- L233 — variável: `listRequestsQuerySchema`
+- L254 — variável: `listAuthenticatedRequestsQuerySchema`
+- L256 — variável: `assignRequestSchema`
+- L267 — variável: `analystIdSchema`
+- L269 — variável: `assignAnalystSchema`
+- L274 — parâmetro: `ctx`
+- L274 — parâmetro: `data`
+- L274 — retorno da função: `<anônima>()`
+- L275 — variável: `hasAssignee`
+- L276 — variável: `hasMapping`
+- L295 — variável: `cancelRequestSchema`
+- L304 — variável: `updateStatusSchema`
 
 ### [src/modules/requests/requests.service.ts](../src/modules/requests/requests.service.ts)
 
@@ -11303,17 +11303,6 @@ interface GroupedIssues {
 
 - L254 — variável: `[inserted]`
 - L324 — variável: `row`
-
-### [src/modules/conversations/conversations.websocket.ts](../src/modules/conversations/conversations.websocket.ts)
-
-- L97 — variável: `wss`
-- L200 — variável: `[socket, state]`
-- L221 — variável: `[socket, state]`
-- L333 — parâmetro: `webSocket`
-- L348 — parâmetro: `isBinary`
-- L348 — parâmetro: `raw`
-- L380 — variável: `socket`
-- L407 — variável: `socket`
 
 ### [src/modules/pendingItems/pendingItems.repository.ts](../src/modules/pendingItems/pendingItems.repository.ts)
 
