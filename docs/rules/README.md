@@ -20,24 +20,25 @@ OpenAPI deve ser corrigida se descrever o comportamento errado.
 
 ## Índice
 
-| Documento                                              | Cobre                                                                 |
-| ------------------------------------------------------ | --------------------------------------------------------------------- |
-| [`requests-lifecycle.md`](requests-lifecycle.md)       | Ciclo de vida da solicitação, catálogo de Status e transições         |
-| [`triage.md`](triage.md)                               | Triagem sequencial, campos condicionais e status de saída             |
-| [`assignment.md`](assignment.md)                       | Responsável de triagem, designado de mapeamento e RN-010              |
-| [`pending-items.md`](pending-items.md)                 | Pendências por campo, respostas, revisão e anexos                     |
-| [`conversations.md`](conversations.md)                 | Conversa da solicitação, estados, mensagens e tempo real              |
-| [`internal-observations.md`](internal-observations.md) | Linha do tempo de notas/eventos e checkpoint de leitura               |
-| [`audit-trail.md`](audit-trail.md)                     | Auditoria append-only, catálogo e origens                             |
-| [`portal-config.md`](portal-config.md)                 | Configuração do portal, categorias, status e assets                   |
-| [`users-and-profiles.md`](users-and-profiles.md)       | Extensões de solicitante/profissional e autoatendimento               |
-| [`reports.md`](reports.md)                             | Dashboard, métricas e exportação CSV                                  |
-| [`notifications.md`](notifications.md)                 | Eventos, audiência, allowlist e entrega SSE                           |
-| [`public-tracking.md`](public-tracking.md)             | Modo de acesso, identidade do solicitante e anti-enumeração           |
-| [`session-idle.md`](session-idle.md)                   | Janela de inatividade, renovação e expiração da sessão                |
-| [`request-search.md`](request-search.md)               | Busca por conteúdo, filtros de data/departamento e ordenação          |
-| [`duplicate-detection.md`](duplicate-detection.md)     | Alerta de duplicidade, corpus, texto tarjado, janela e confiança      |
-| [`sla.md`](sla.md)                                     | Política de SLA parametrizável, versões, metas, calendário e gatilhos |
+| Documento                                                | Cobre                                                                 |
+| -------------------------------------------------------- | --------------------------------------------------------------------- |
+| [`requests-lifecycle.md`](requests-lifecycle.md)         | Ciclo de vida da solicitação, catálogo de Status e transições         |
+| [`triage.md`](triage.md)                                 | Triagem sequencial, campos condicionais e status de saída             |
+| [`assignment.md`](assignment.md)                         | Responsável de triagem, designado de mapeamento e RN-010              |
+| [`pending-items.md`](pending-items.md)                   | Pendências por campo, respostas, revisão e anexos                     |
+| [`conversations.md`](conversations.md)                   | Conversa da solicitação, estados, mensagens e tempo real              |
+| [`conversation-websocket.md`](conversation-websocket.md) | Protocolo do WebSocket da Conversa (eventos, assinatura e reconexão)  |
+| [`internal-observations.md`](internal-observations.md)   | Linha do tempo de notas/eventos e checkpoint de leitura               |
+| [`audit-trail.md`](audit-trail.md)                       | Auditoria append-only, catálogo e origens                             |
+| [`portal-config.md`](portal-config.md)                   | Configuração do portal, categorias, status e assets                   |
+| [`users-and-profiles.md`](users-and-profiles.md)         | Extensões de solicitante/profissional e autoatendimento               |
+| [`reports.md`](reports.md)                               | Dashboard, métricas e exportação CSV                                  |
+| [`notifications.md`](notifications.md)                   | Eventos, audiência, allowlist e entrega SSE                           |
+| [`public-tracking.md`](public-tracking.md)               | Modo de acesso, identidade do solicitante e anti-enumeração           |
+| [`session-idle.md`](session-idle.md)                     | Janela de inatividade, renovação e expiração da sessão                |
+| [`request-search.md`](request-search.md)                 | Busca por conteúdo, filtros de data/departamento e ordenação          |
+| [`duplicate-detection.md`](duplicate-detection.md)       | Alerta de duplicidade, corpus, texto tarjado, janela e confiança      |
+| [`sla.md`](sla.md)                                       | Política de SLA parametrizável, versões, metas, calendário e gatilhos |
 
 ## Decisões pendentes
 

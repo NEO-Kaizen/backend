@@ -1,4 +1,7 @@
+import { resolveAttachmentDir, resolveUploadDir } from "./shared/storage/storagePaths.ts";
+
 const NODE_ENV = process.env.NODE_ENV ?? "development";
+const UPLOAD_DIR = resolveUploadDir();
 
 function resolveProtocolFpeKey(): string {
   const key = process.env.PROTOCOL_FPE_KEY;
@@ -64,7 +67,13 @@ const Config = {
   ],
   COOKIE_MAX_AGE: jwtExpiryToMs(process.env.JWT_EXPIRES_IN ?? "1d"),
   COOKIE_NAME: process.env.COOKIE_NAME ?? "session_id",
-  UPLOAD_DIR: process.env.UPLOAD_DIR ?? "uploads",
+  UPLOAD_DIR,
+  /**
+   * Diretório privado dos anexos de solicitação, Pendência e Conversa.
+   * Fica fora das subpastas públicas servidas por `/uploads` e é preservado
+   * pelo diretório `UPLOAD_DIR` no deploy.
+   */
+  ATTACHMENT_DIR: resolveAttachmentDir(),
   PROTOCOL_FPE_KEY: resolveProtocolFpeKey(),
   /** Conta Admin Root — criada apenas pelo seed, nunca por rota (contrato RBAC § 4.2). */
   ADMIN_ROOT_EMAIL: process.env.ADMIN_ROOT_EMAIL,
@@ -79,6 +88,8 @@ const Config = {
   CACHE_TTL_RBAC_MS: positiveIntegerEnv("CACHE_TTL_RBAC_MS", 5 * 60_000),
   /** Configuração pública do portal — invalidada em todo PATCH. */
   CACHE_TTL_PORTAL_MS: positiveIntegerEnv("CACHE_TTL_PORTAL_MS", 5 * 60_000),
+  /** Versão vigente da Política de SLA — invalidada após escrita confirmada. */
+  CACHE_TTL_SLA_MS: positiveIntegerEnv("CACHE_TTL_SLA_MS", 5 * 60_000),
   /** Janela de inatividade da sessão autenticada (RF23). */
   SESSION_IDLE_TIMEOUT_SECONDS: sessionIdle.idleTimeoutSeconds,
   SESSION_IDLE_TIMEOUT_MS: sessionIdle.idleTimeoutSeconds * 1000,

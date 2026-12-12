@@ -152,7 +152,7 @@ export const MappingResponse = {
     },
     scheduledFor: { type: "string", format: "date-time", nullable: true },
     durationMinutes: { type: "integer", minimum: 15, maximum: 480, nullable: true },
-    modality: { type: "string", enum: ["REMOTE", "IN_PERSON"], nullable: true },
+    modality: { type: "string", enum: ["REMOTE", "IN_PERSON", null], nullable: true },
     meetingLink: { type: "string", nullable: true },
     location: { type: "string", nullable: true },
     participants: {
@@ -205,7 +205,7 @@ export const MappingPayload = {
     },
     scheduledFor: { type: "string", format: "date-time", nullable: true },
     durationMinutes: { type: "integer", minimum: 15, maximum: 480, nullable: true },
-    modality: { type: "string", enum: ["REMOTE", "IN_PERSON"], nullable: true },
+    modality: { type: "string", enum: ["REMOTE", "IN_PERSON", null], nullable: true },
     meetingLink: { type: "string", nullable: true },
     location: { type: "string", nullable: true },
     participants: {

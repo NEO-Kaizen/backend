@@ -133,7 +133,12 @@ it("E01: a titularidade direta exige também a permissão de acompanhamento", as
   const closureRef = await getClosureRef(protocol);
   await testDb("profile_permissions")
     .where({ profile_id: user.profile_id })
-    .whereIn("permission_key", ["request:create", "request:track", "pending_item:respond"])
+    .whereIn("permission_key", [
+      "request:create",
+      "request:track",
+      "pending_item:respond",
+      "conversation:reply",
+    ])
     .del();
 
   expectError(

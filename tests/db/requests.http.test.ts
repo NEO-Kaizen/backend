@@ -70,8 +70,12 @@ describe("HTTP real — POST /requests multipart", () => {
     // BIGINT chega como string no driver pg.
     expect(Number(attachments[0].size_bytes)).toBe(content.byteLength);
     await expect(
-      readFile(path.join(Config.UPLOAD_DIR, attachments[0].file_path), "utf8"),
+      readFile(path.join(Config.ATTACHMENT_DIR, attachments[0].file_path), "utf8"),
     ).resolves.toBe(content.toString("utf8"));
+
+    // O anexo privado não pode ser servido pela rota estática de assets.
+    const staticResponse = await client.get(`/uploads/${attachments[0].file_path}`);
+    expect(staticResponse.status).toBe(404);
 
     const listing = await client.get(`/requests?email=${encodeURIComponent("maria@neo.com")}`);
     expect(listing.status).toBe(200);

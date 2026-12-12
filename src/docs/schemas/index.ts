@@ -101,6 +101,21 @@ import {
 import { TriageAssignee, TriagemResponse, CreateTriagePayload } from "./triage.ts";
 
 import {
+  SlaStagePolicy,
+  SlaTarget,
+  SlaDevelopmentParams,
+  SlaCalendarInterval,
+  SlaHoliday,
+  SlaCalendar,
+  SlaConsumptionTrigger,
+  SlaPolicyActiveResponse,
+  SlaPolicyVersionSummary,
+  SlaPolicyVersion,
+  CreateSlaPolicyVersionRequest,
+  SlaPolicyVersionListResponse,
+} from "./slaPolicy.ts";
+
+import {
   PendingFieldRef,
   PendingAttachment,
   PendingItem,
@@ -124,6 +139,24 @@ import {
   CreateInternalNoteRequest,
   MarkInternalNotesReadRequest,
 } from "./internalNotes.ts";
+
+import {
+  ConversationAuthor,
+  ConversationAttachment,
+  ConversationReference,
+  ConversationReferenceRequest,
+  ConversationMessage,
+  ConversationState,
+  ConversationResponse,
+  ConversationUnread,
+  ConversationReceipt,
+  MarkConversationReadRequest,
+  ConversationReadResponse,
+  ConversationStateResponse,
+  UpdateConversationResponseRequest,
+  CreateConversationMessageRequest,
+  UpdateConversationMessageRequest,
+} from "./conversation.ts";
 
 import {
   AuditActor,
@@ -179,6 +212,7 @@ import {
   NotificationPendingItemRespondedPayload,
   NotificationPendingItemRespondedUnassignedPayload,
   NotificationResponsibleAssignedPayload,
+  NotificationConversationPayload,
   NotificationPayload,
   NotificationItem,
   NotificationListResponse,
@@ -329,6 +363,23 @@ export const schemas = {
   CreateInternalNoteRequest,
   MarkInternalNotesReadRequest,
 
+  // Conversa
+  ConversationAuthor,
+  ConversationAttachment,
+  ConversationReference,
+  ConversationReferenceRequest,
+  ConversationMessage,
+  ConversationState,
+  ConversationResponse,
+  ConversationUnread,
+  ConversationReceipt,
+  MarkConversationReadRequest,
+  ConversationReadResponse,
+  ConversationStateResponse,
+  UpdateConversationResponseRequest,
+  CreateConversationMessageRequest,
+  UpdateConversationMessageRequest,
+
   // Audit history
   AuditActor,
   AuditHistorySummary,
@@ -394,10 +445,25 @@ export const schemas = {
   NotificationPendingItemRespondedPayload,
   NotificationPendingItemRespondedUnassignedPayload,
   NotificationResponsibleAssignedPayload,
+  NotificationConversationPayload,
   NotificationPayload,
   NotificationItem,
   NotificationListResponse,
   NotificationUnreadCountResponse,
   NotificationMarkReadResponse,
   NotificationMarkAllReadResponse,
+
+  // Política de SLA
+  SlaStagePolicy,
+  SlaTarget,
+  SlaDevelopmentParams,
+  SlaCalendarInterval,
+  SlaHoliday,
+  SlaCalendar,
+  SlaConsumptionTrigger,
+  SlaPolicyActiveResponse,
+  SlaPolicyVersionSummary,
+  SlaPolicyVersion,
+  CreateSlaPolicyVersionRequest,
+  SlaPolicyVersionListResponse,
 } as const;

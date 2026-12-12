@@ -35,7 +35,8 @@ cp .env.example .env
 | `CORS_ORIGINS`                   | Origens permitidas para requisições cross-origin, separadas por `,`                        | `http://localhost:5173` |
 | `COOKIE_NAME`                    | Nome do cookie de sessão de autenticação                                                   | `session_id`            |
 | `PROTOCOL_FPE_KEY`               | Chave secreta do FPE/Feistel que gera o protocolo não enumerável (obrigatória em produção) | `sua-chave-fpe`         |
-| `UPLOAD_DIR`                     | Diretório onde os anexos das solicitações são gravados                                     | `uploads`               |
+| `UPLOAD_DIR`                     | Diretório dos assets públicos (portal e avatares)                                          | `uploads`               |
+| `ATTACHMENT_DIR`                 | Diretório privado dos anexos de solicitação, Pendência e Conversa                          | `uploads/private`       |
 | `SWAGGER_ENABLED`                | Habilita a documentação Swagger/OpenAPI (somente em desenvolvimento)                       | `true`                  |
 
 ## Rodando com Docker
@@ -150,7 +151,7 @@ npm run db:setup
 
 > Se o histórico de migrations estiver inválido (por exemplo, após migrations renomeadas ou removidas), recrie o banco de desenvolvimento com `npm run docker:db:reset` (remove o volume) e depois `npm run docker:db:setup`.
 
-Os perfis iniciais da aplicação são inseridos automaticamente pela migration `insert_initial_profiles`; a composição de Permissões, a marca de Admin Root e as flags de Atribuibilidade são aplicadas de forma idempotente pelo seed `014_base_profile_permissions.js`. A conta Admin Root nasce do seed `015_admin_root_account.js` a partir de `ADMIN_ROOT_EMAIL`/`ADMIN_ROOT_PASSWORD`/`ADMIN_ROOT_NAME` (sem essas variáveis, o seed apenas avisa e não cria a conta); ela nasce com troca de senha obrigatória no primeiro login.
+Os perfis iniciais da aplicação são inseridos automaticamente pela migration `insert_initial_profiles`; a composição de Permissões, a marca de Admin Root e as flags de Atribuibilidade são aplicadas de forma idempotente pelo seed `014_base_profile_permissions.js`. A conta Admin Root nasce do seed `015_admin_root_account.js` a partir de `ADMIN_ROOT_EMAIL`/`ADMIN_ROOT_PASSWORD`/`ADMIN_ROOT_NAME` (sem essas variáveis, o seed apenas avisa e não cria a conta); ela nasce com troca de senha obrigatória no primeiro login. A Política de SLA de fábrica (versão 1 ativa) nasce da migration de dados `20261205120200_seed_default_sla_policy.js`, que garante as quatro prioridades da matriz de forma não destrutiva antes de inserir a versão.
 
 Para desfazer o último lote de migrations:
 

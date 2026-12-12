@@ -41,20 +41,26 @@ sessão e sem receber JWT ou cookie novo.
 ## Recorte do acompanhamento
 
 O acompanhamento nunca inclui triagem, priorização, notas internas ou dados de
-outros solicitantes. Alvo do RF21: o recorte público passa a mostrar o estado
-externo, os anexos originais da solicitação, os anexos de pendências e a
-Conversa; o recorte autenticado do Solicitante acrescenta os blocos do
-formulário e as preferências de agendamento.
+outros solicitantes. O recorte público mostra o estado externo, os anexos
+originais da solicitação, os anexos de Pendências e a Conversa; o recorte
+autenticado do Solicitante acrescenta os blocos do formulário e as preferências
+de agendamento. A Conversa é lida por `GET /requests/:protocol/conversation` e
+respondida por `POST /requests/:protocol/conversation/messages`, com a mesma
+prova de identidade do acompanhamento.
 
 ## Anexos
 
-Alvo do RF21: o acompanhamento público passa a listar os anexos originais da
-solicitação e os anexos de pendências, com nome, tipo, tamanho e origem. Até a
-implementação, o recorte público continua sem anexos.
+O acompanhamento lista os anexos originais da solicitação e os anexos de
+Pendências.
 
 - O download usa a mesma prova de identidade do acompanhamento: protocolo +
   nome + e-mail, no modo `PUBLIC`. Sem identidade válida, a resposta é o mesmo
   erro genérico do acompanhamento.
+- A sessão interna usa `request:read` + Custódia do Responsável corrente; o
+  Solicitante autenticado usa `request:track` em `own` sobre a própria
+  solicitação.
+- O download público aplica o mesmo limite de tentativas de identidade do
+  acompanhamento; falhas contam e downloads legítimos não são bloqueados.
 - Os anexos da Conversa ficam na própria Conversa; não são duplicados no bloco
   de anexos da solicitação.
 - Anexos de Mensagem removida desaparecem do acompanhamento e da Conversa, mas
@@ -66,20 +72,25 @@ implementação, o recorte público continua sem anexos.
 
 ## Conversa
 
-Alvo do RF21: a Conversa passa a fazer parte do acompanhamento; o histórico é
-visível ao Solicitante. Até a implementação, o acompanhamento continua sem
-Conversa.
+A Conversa faz parte do acompanhamento; o histórico é visível ao Solicitante.
 
-- A resposta do Solicitante nasce bloqueada; o Responsável libera. Enquanto
-  bloqueada, o Solicitante lê o histórico e baixa anexos, mas não envia, edita
-  ou exclui.
+- `GET /requests/:protocol/conversation` aceita sessão ou a identidade pública
+  (protocolo + nome + e-mail) no modo `PUBLIC`. O anônimo lê o histórico com
+  `unread` zerado e `receipts` vazio; não há checkpoint persistente.
+- `POST /requests/:protocol/conversation/messages` responde com a mesma prova de
+  identidade, somente quando a resposta está liberada. Bloqueado é somente
+  leitura.
+- Para o polling, a resposta traz `pollCursor` (cursor da Mensagem mais nova) e
+  `GET ...?after=<pollCursor>` devolve só as Mensagens posteriores, em ordem
+  cronológica. O frontend polla a cada 2s com a aba visível e pausa quando ela
+  fica oculta; o backend não implementa o timer.
 - O anônimo não recebe Notificação in-app; ele vê a Mensagem ao abrir ou pelo
-  polling de 2s enquanto a Conversa está aberta e a aba visível. O polling pausa
-  quando a aba fica oculta.
+  polling. O Responsável recebe a Notificação da Mensagem anônima, sem o texto.
 - O anônimo não tem “digitando”, confirmação de entrega ou de leitura.
 - As Referências `#` só apontam para detalhes visíveis neste recorte.
 - A Conversa é auditada; o acompanhamento mostra as Mensagens atuais e os
-  marcadores, nunca o conteúdo original de uma Mensagem editada ou removida.
+  marcadores, nunca o conteúdo original de uma Mensagem editada ou removida nem
+  a Auditoria.
 
 A exceção é a seção "Possíveis duplicidades" (issue #211): ela só aparece
 quando o Alerta retorna `high`, mostra até 3 itens públicos de outras
@@ -93,7 +104,7 @@ recolhível das demais. Regras em
   divergentes”.
 - A listagem por e-mail só devolve as solicitações do e-mail informado ou da
   sessão.
-- O download de anexos usa a mesma identidade e o mesmo erro genérico do
-  acompanhamento; não revela a existência do protocolo.
+- O download de anexos e a Conversa usam a mesma identidade e o mesmo erro
+  genérico do acompanhamento; não revelam a existência do protocolo.
 - O protocolo é gerado por FPE sobre o id interno; não é sequencial nem
   enumerável.

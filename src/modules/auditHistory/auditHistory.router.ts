@@ -4,6 +4,7 @@ import { requirePermission } from "../../shared/middleware/requirePermission.ts"
 import {
   listAuditHistoryController,
   getAuditHistoryDetailController,
+  getAuditAttachmentDownloadController,
   getAuditLogsByProtocolController,
   getStatusTimesByProtocolController,
 } from "./auditHistory.controller.ts";
@@ -28,6 +29,13 @@ auditHistoryRoutes.get(
   authMiddleware,
   requirePermission("audit:read"),
   listAuditHistoryController,
+);
+
+auditHistoryRoutes.get(
+  "/:id/attachments/:attachmentId",
+  authMiddleware,
+  requirePermission("audit:read"),
+  getAuditAttachmentDownloadController,
 );
 
 auditHistoryRoutes.get(

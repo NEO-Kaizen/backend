@@ -1,6 +1,9 @@
 export async function seed(knex) {
   // `categories` e `statuses` são dados de referência e vêm das migrations
   // (202609100013_insert_reference_data), por isso não são truncadas aqui.
+  // `priorities` segue o mesmo racional (referência semeada de forma idempotente
+  // pelo seed 003): truncá-la com CASCADE apagaria `sla_targets` da versão de
+  // fábrica da Política de SLA, que referencia `priorities`.
   const tables = [
     "attachments",
     "request_time_preferences",
@@ -8,7 +11,6 @@ export async function seed(knex) {
     "prioritization_evaluations",
     "requests",
     "details_professional",
-    "priorities",
     "requesters",
   ];
 

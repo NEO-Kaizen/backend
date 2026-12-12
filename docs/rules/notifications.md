@@ -78,13 +78,20 @@ ponteiro; nunca carrega o texto da Mensagem.
 - Emitidos na mesma transação da Mensagem ou da liberação/bloqueio.
 - O ator nunca recebe a própria ação.
 - O solicitante anônimo não recebe Notificação in-app; vê ao abrir. E-mail é
-  RF31.
+  RF31. A Mensagem anônima notifica o Responsável com `actor.id: anonymous` e o
+  nome do snapshot; o texto nunca entra no Payload.
 - A Mensagem do Responsável notifica mesmo com a resposta bloqueada; a
   Notificação não promete resposta.
+- Sem Responsável, a Mensagem do Solicitante cai nos Administradores ativos. O
+  gate atual responde 409 antes da designação, então esse fallback é defesa
+  para estados futuros e não tem cenário HTTP válido hoje.
 - Não há Notificação para edição, exclusão, Referência `#`, leitura ou
   auditoria.
-- Ao abrir a Conversa, as Notificações correspondentes são marcadas como lidas.
-  Se a Conversa está aberta e visível, não há toast, mas a Notificação é criada.
+- Ao abrir a Conversa (`GET`) ou registrar a leitura
+  (`PUT /requests/:protocol/conversation/read`), as Notificações até o
+  checkpoint efetivo são marcadas como lidas. Checkpoint antigo (retry/outra
+  aba) ou cursor antigo não marca Notificação de Mensagem posterior. Se a
+  Conversa está aberta e visível, não há toast, mas a Notificação é criada.
 
 ## Leitura
 

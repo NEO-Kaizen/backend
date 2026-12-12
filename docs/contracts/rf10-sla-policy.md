@@ -1,11 +1,10 @@
-# Contrato HTTP proposto — Política de SLA (RF10)
+# Contrato HTTP — Política de SLA (RF10)
 
-**Proposto, não implementado.** Este documento está fora de `src/docs/`
-deliberadamente: `scripts/check-openapi.mjs` compara as rotas reais do Express
-com a especificação, e documentar rotas inexistentes em `src/docs/` faria
-`npm run docs:openapi:check` falhar. Na implementação, este conteúdo migra para
-`src/docs/paths/`, `src/docs/schemas/`, `docs/openapi.json` e para a regra
-[`sla.md`](../rules/sla.md).
+**Implementado.** `GET /sla-policy` veio da issue #293; as rotas de criação,
+listagem, detalhe e ativação de versões vieram da #294; a configuração de
+calendário, feriados e gatilhos veio da #295. Todas estão em
+`src/docs/paths/slaPolicy.ts`, em `src/docs/schemas/slaPolicy.ts` e no artefato
+`docs/openapi.json`. A regra de negócio vive em [`sla.md`](../rules/sla.md).
 
 Convenções herdadas do contrato atual: envelopes de erro
 `{ status, statusCode, message, code?, fields? }`, `code` em `snake_case`,
@@ -105,7 +104,7 @@ obrigatórios; uma versão parcial não é aceita.
     ],
     "holidays": []
   },
-  "alertRules": [
+  "consumptionTriggers": [
     { "stageKey": "triage", "thresholdPercent": 70 },
     { "stageKey": "triage", "thresholdPercent": 90 },
     { "stageKey": "triage", "thresholdPercent": 100 }
@@ -115,18 +114,46 @@ obrigatórios; uma versão parcial não é aceita.
 
 Resposta `201` com `SlaPolicyVersion` (`state: "draft"`).
 
+O bloco `calendar` é persistido com **grade livre**: `timezone` explícito,
+`weekday` de 1 a 7 e horários `HH:mm`, desde que `startTime < endTime` e sem
+intervalos duplicados. Os valores de fábrica — `America/Sao_Paulo`, segunda a
+sexta, 09h–12h e 13h–18h, totalizando oito horas úteis por dia, sem feriados —
+são default, não uma restrição de configuração. Feriados são datas concretas com
+escopo `national`, `state` ou `municipal`; não há recorrência automática. Ponto
+facultativo conta como dia útil salvo se cadastrado como feriado.
+
+O bloco `consumptionTriggers` corresponde ao "alerta de consumo" da política de
+produto. Cada limiar é inteiro de 1 a 100 e não pode repetir o mesmo valor na
+mesma etapa; uma etapa pode ter vários limiares. Conforme a política v2.2 §7.1:
+70% é indicador visual de atenção; 90% notifica o responsável pelo ciclo; 100%
+notifica o responsável e os Administradores, marcando o vencimento. Cada gatilho
+dispara no máximo uma vez por ciclo e não há escalonamento automático. Nesta
+fatia o gatilho apenas é configurado e auditado; a emissão depende do motor.
+
+Na criação da versão, os blocos que divergem da versão vigente geram eventos de
+auditoria próprios: `sla_calendar.update`, `sla_holiday.create`/`remove` e
+`sla_alert_rule.update`, com autor, momento e valores anterior e novo. A troca de
+descrição no mesmo feriado gera `remove` + `create`, porque o catálogo de
+auditoria não possui `sla_holiday.update`. Versão é imutável; alterar calendário,
+feriado ou limiar sempre cria outra versão.
+
 Validações e códigos estáveis:
 
-| Situação                                           | Status | `code`                           |
-| -------------------------------------------------- | ------ | -------------------------------- |
-| Body inválido ou justificativa vazia               | 400    | `validation_error`               |
-| Metas incompletas para alguma prioridade           | 400    | `sla_target_incomplete`          |
-| Contexto informado em etapa que não é `assignment` | 400    | `sla_target_context_invalid`     |
-| `slaEnabled=false` com meta ativa                  | 409    | `sla_enabled_target_conflict`    |
-| Limites de desenvolvimento inconsistentes          | 400    | `sla_development_bounds_invalid` |
-| Limiar fora de 1–100 ou duplicado                  | 400    | `sla_threshold_invalid`          |
-| Etapa desconhecida                                 | 400    | `sla_stage_unknown`              |
-| Sem permissão                                      | 403    | envelope padrão                  |
+| Situação                                                    | Status | `code`                                         |
+| ----------------------------------------------------------- | ------ | ---------------------------------------------- |
+| Body inválido ou justificativa vazia                        | 400    | `validation_error`                             |
+| Matriz incompleta para alguma prioridade/contexto           | 400    | `sla_target_incomplete`                        |
+| Número de versão já existente (concorrência)                | 409    | `sla_policy_version_conflict`                  |
+| Contexto informado em etapa que não é `assignment`          | 400    | `sla_target_context_invalid`                   |
+| Linha de meta em `development`                              | 400    | `sla_target_stage_invalid`                     |
+| `slaEnabled=false` com meta ativa                           | 409    | `sla_enabled_target_conflict`                  |
+| Limites de desenvolvimento fora de 4–160h ou inconsistentes | 400    | `sla_development_bounds_invalid`               |
+| Limiar fora de 1–100 ou duplicado                           | 400    | `sla_threshold_invalid`                        |
+| Etapa desconhecida                                          | 400    | `sla_stage_unknown`                            |
+| Etapa duplicada ou ausente no catálogo fixo                 | 400    | `sla_stage_duplicate` / `sla_stage_incomplete` |
+| Intervalo de expediente duplicado                           | 400    | `sla_calendar_interval_duplicate`              |
+| Feriado duplicado na mesma data/escopo                      | 400    | `sla_holiday_duplicate`                        |
+| Sem permissão                                               | 403    | envelope padrão                                |
 
 ## `POST /sla-policy/versions/{versionId}/activate`
 
@@ -146,7 +173,7 @@ Resposta `200` com `SlaPolicyVersion` (`state: "active"`). Erros:
 
 **`SlaPolicyVersion`**: `versionId`, `versionNumber`, `state`, `justification`,
 `createdBy`, `createdAt`, `activatedBy?`, `activatedAt?`, `effectiveFrom?`,
-`cutoverAt?`, `stages`, `targets`, `development`, `calendar`, `alertRules`.
+`cutoverAt?`, `stages`, `targets`, `development`, `calendar`, `consumptionTriggers`.
 
 **`SlaStagePolicy`**: `stageKey` (enum das cinco etapas), `slaEnabled`.
 
@@ -157,9 +184,14 @@ Resposta `200` com `SlaPolicyVersion` (`state: "active"`). Erros:
 **`SlaDevelopmentParams`**: `defaultHours`, `minHours`, `maxHours`.
 
 **`SlaCalendar`**: `timezone`, `intervals` (`weekday` 1–7, `startTime`,
-`endTime`), `holidays` (`date`, `scope`, `scopeValue?`, `description`).
+`endTime`), `holidays` (`date`, `scope`, `scopeValue?`, `description`). Grade
+livre; fábrica em `America/Sao_Paulo`, segunda a sexta, 09h–12h e 13h–18h, sem
+feriados.
 
-**`SlaAlertRule`**: `stageKey`, `thresholdPercent` (1–100).
+**`SlaConsumptionTrigger`**: `stageKey`, `thresholdPercent` (1–100). 70% é
+indicador visual; 90% notifica o responsável; 100% notifica responsável e
+Administradores e marca o vencimento. Um disparo por limiar por ciclo; sem
+escalonamento automático.
 
 **`SlaPolicyActiveResponse`**: `SlaPolicyVersion` com `state = "active"` e
 `effectiveFrom`, `cutoverAt` obrigatórios.
