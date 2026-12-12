@@ -54,6 +54,7 @@ export const suggestPriority = async (req: Request, res: Response): Promise<Resp
   const response = await service.suggestPriority(
     parsedParams.data.protocol,
     permissionActorFromRequest(req),
+    parsed.data,
     req.ip,
   );
 

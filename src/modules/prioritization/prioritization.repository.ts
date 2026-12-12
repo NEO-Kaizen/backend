@@ -57,34 +57,39 @@ export async function findRequestSuggestionContext(
       averageDuration: "r.average_duration",
       dependsOnOtherAreas: "r.depends_on_other_areas",
       requestType: "r.request_type",
+      mainRisks: "r.main_risks",
+      clientImpact: "r.client_impact",
+      justification: "r.justification",
+      otherAreasDetail: "r.other_areas_detail",
+      processSteps: "r.process_steps",
+      systemsUsed: "r.systems_used",
     });
 
   if (!row) return undefined;
-
-  /** Normaliza uma data do banco (Date ou string ISO) para "yyyy-mm-dd". */
-  function toDateString(value: unknown): string | null {
-    if (typeof value === "string") return value;
-    if (value instanceof Date) {
-      const iso = value.toISOString();
-      return /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10) : null;
-    }
-    return null;
-  }
 
   const signals: PrioritySuggestionSignals = {
     operationalImpact: typeof row.operationalImpact === "string" ? row.operationalImpact : null,
     perceivedCriticality:
       typeof row.perceivedCriticality === "string" ? row.perceivedCriticality : null,
     hasManualControls: row.hasManualControls === null ? null : Boolean(row.hasManualControls),
-    desiredDeadline: toDateString(row.desiredDeadline),
+    desiredDeadline: row.desiredDeadline ?? null,
     executionFrequency: typeof row.executionFrequency === "string" ? row.executionFrequency : null,
     approximateVolume: typeof row.approximateVolume === "string" ? row.approximateVolume : null,
     peopleInvolved: row.peopleInvolved === null ? null : Number(row.peopleInvolved),
     estimatedMonthlyEffort:
       row.estimatedMonthlyEffort === null ? null : Number(row.estimatedMonthlyEffort),
-    averageDuration: toDateString(row.averageDuration),
+    averageDuration: row.averageDuration ?? null,
     dependsOnOtherAreas: row.dependsOnOtherAreas === null ? null : Boolean(row.dependsOnOtherAreas),
     requestType: typeof row.requestType === "string" ? row.requestType : null,
+    /** Sinais de texto lidos da Solicitação. */
+    mainRisks: typeof row.mainRisks === "string" ? row.mainRisks : null,
+    clientImpact: typeof row.clientImpact === "string" ? row.clientImpact : null,
+    justification: typeof row.justification === "string" ? row.justification : null,
+    otherAreasDetail: typeof row.otherAreasDetail === "string" ? row.otherAreasDetail : null,
+    processSteps: typeof row.processSteps === "string" ? row.processSteps : null,
+    systemsUsed: typeof row.systemsUsed === "string" ? row.systemsUsed : null,
+    /** `preliminaryComplexity` vem do rascunho da Triagem no corpo da requisição, não do banco. */
+    preliminaryComplexity: null,
   };
 
   return { signals, assigneeUserId: row.assigneeUserId ?? null };

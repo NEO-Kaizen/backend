@@ -113,17 +113,17 @@ it("devolve a Sugestão de prioridade com Sinais estruturados e sem efeitos cola
     suggestion: {
       notes: {
         impacto_operacional: 5,
-        risco_operacional: 5,
+        risco_operacional: 4,
         urgencia: 4,
         volumetria: 3,
         esforco_manual: 2,
-        impacto_cliente: 5,
+        impacto_cliente: 4,
         prazo_regulatorio: 4,
         areas_impactadas: 5,
         alinhamento_estrategico: 3,
-        complexidade_estimada: 3,
+        complexidade_estimada: 4,
       },
-      score: 39,
+      score: 38,
       maxScore: 50,
       classification: "Alta",
       rulesVersion: "rules-v1",
@@ -172,11 +172,11 @@ it("devolve a Sugestão de prioridade com Sinais estruturados e sem efeitos cola
     ],
   });
   expect(suggestion.criteria[9]).toMatchObject({
-    note: 3,
-    isDefault: true,
+    note: 4,
+    isDefault: false,
     sources: [
-      { field: "preliminaryComplexity", weight: 10, score: 3, isDefault: true },
-      { field: "processSteps", weight: 5, score: 3, isDefault: true },
+      { field: "preliminaryComplexity", weight: 10, score: 3, isDefault: false },
+      { field: "processSteps", weight: 5, score: 5, isDefault: false },
     ],
   });
 
@@ -267,13 +267,13 @@ it("recusa analista sem Custódia da solicitação com 403", async () => {
 it("recusa autenticado sem permissão prioritization:write com 403", async () => {
   const f = await fixture();
   // Visualizador tem sessão mas não possui a chave `prioritization:write`.
-  const viewer = await insertUser({
+  const gestor = await insertUser({
     profileName: "visualizador",
-    email: "visualizador@example.invalid",
+    email: "gestor@example.invalid",
   });
-  const viewerClient = await login(viewer.email);
+  const gestorClient = await login(gestor.email);
 
-  const response = await viewerClient.post(suggestionPath(f.protocol), {});
+  const response = await gestorClient.post(suggestionPath(f.protocol), {});
 
   expect(response.status).toBe(403);
   expectErrorEnvelope(response, { statusCode: 403 });
@@ -305,20 +305,35 @@ it("responde 500 quando a configuração de Critérios está divergente", async 
   }
 });
 
-it("mantém os Sinais de texto neutros no B1 mesmo com rascunho preenchido", async () => {
+it("avalia os Sinais de texto do banco e usa o preliminaryComplexity do rascunho", async () => {
   const f = await fixture();
-  const secrets = `${PRIVACY_MARKER} texto sensível`;
 
   const withDraft = await f.client.post(suggestionPath(f.protocol), {
-    triageDraft: { preliminaryComplexity: secrets },
+    triageDraft: { preliminaryComplexity: "alta" },
   });
-  const withoutDraft = await f.client.post(suggestionPath(f.protocol), {});
 
   expect(withDraft.status).toBe(200);
-  expect(withoutDraft.status).toBe(200);
-  expect(withDraft.text).not.toContain(PRIVACY_MARKER);
+  // Sinais de texto do banco são avaliados (não são mais neutros):
+  // mainRisks tem texto sem grupo reconhecido → 3, participa da média com hasManualControls(5) → 4
+  // clientImpact tem "cliente" → 4, com operationalImpact(4) → 4
+  // preliminaryComplexity "alta" (4) + processSteps do banco (5) → 4
   expect(withDraft.body).toMatchObject({
-    suggestion: { notes: { complexidade_estimada: 3 } },
+    suggestion: {
+      notes: {
+        risco_operacional: 4,
+        impacto_cliente: 4,
+        complexidade_estimada: 4,
+      },
+    },
   });
-  expect(withDraft.body).toEqual(withoutDraft.body);
+  expect(withDraft.text).not.toContain(PRIVACY_MARKER);
+
+  const withoutDraft = await f.client.post(suggestionPath(f.protocol), {});
+  expect(withoutDraft.status).toBe(200);
+  // sem preliminaryComplexity, complexidade_estimada fica só com processSteps (5)
+  expect(withoutDraft.body).toMatchObject({
+    suggestion: { notes: { complexidade_estimada: 5 } },
+  });
+
+  expect(withDraft.body).not.toEqual(withoutDraft.body);
 });

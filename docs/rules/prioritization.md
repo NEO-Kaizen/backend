@@ -62,10 +62,19 @@ Cada Critério combina um Sinal principal (peso 10) e um secundário (peso 5).
 | `alinhamento_estrategico` | `justification` (texto)                       | `requestType`                          |
 | `complexidade_estimada`   | `preliminaryComplexity` (rascunho da Triagem) | `processSteps` / `systemsUsed` (texto) |
 
-Nesta entrega (B1, issue #322) apenas os **Sinais estruturados** são avaliados.
-Os Sinais de texto ficam **neutros**: contribuem com a Nota 3 padrão e
-`isDefault: true`. As listas fechadas de risco, cliente, regulatório,
-estratégico, complexidade, áreas e etapas/sistemas entram no B2 (issue #323).
+Na entrega B2 (issue #323) os **Sinais de texto** são avaliados por listas
+fechadas de palavras e contagem de itens:
+
+- `mainRisks` e `clientImpact` (risco e cliente): texto vazio → Nota 3 com
+  `isDefault: true`; texto não vazio parte da Nota 3 e sobe 1 ponto por grupo
+  distinto da lista fechada, limitado a 5, com `isDefault: false`.
+- `justification` (estratégico): mesma regra de grupos de palavras.
+- `preliminaryComplexity` (rascunho da Triagem, enviado no corpo da
+  requisição): usada quando presente; ausente ou vazia → Nota 3 com
+  `isDefault: true`. Quando presente, segue a regra de grupos de complexidade.
+- `otherAreasDetail`, `processSteps` e `systemsUsed`: contam áreas, etapas e
+  sistemas distintos separados por vírgula, ponto, nova linha ou bullet. Vazio
+  → Nota 3 padrão; 1 item → 4; 2 ou mais → 5.
 
 ## Fórmula da Nota de critério v1
 
@@ -102,15 +111,36 @@ o texto bruto da Solicitação nem PII.
 | `dependsOnOtherAreas`                        | `true` (depende) = 5; `false` = 1; ausente = 3 (padrão).                                                          |
 | `requestType`                                | Melhoria = 4; Automação = 3; Manutenção = 2; desconhecido/ausente = 3 (padrão).                                   |
 
+## Conversões dos Sinais de texto
+
+Os Sinais de texto usam listas fechadas de grupos de palavras (acentos e caixa
+são ignorados). Texto vazio → Nota 3 com `isDefault: true`; texto não vazio
+parte da Nota 3 e sobe 1 ponto por grupo distinto, limitado a 5, com
+`isDefault: false`.
+
+| Sinal                   | Lista fechada de grupos (exemplos)                                           | Regra                                         |
+| ----------------------- | ---------------------------------------------------------------------------- | --------------------------------------------- |
+| `mainRisks`             | operacional, compliance/regulatório, segurança, financeiro, jurídico         | 0 grupos → 3; 1 → 4; 2+ → 5 (texto não vazio) |
+| `clientImpact`          | cliente interno, cliente externo, reputação, receita, SLA/atendimento        | idêntica à acima                              |
+| `justification`         | inovação, transformação digital, competitividade, expansão, redução de custo | idêntica à acima                              |
+| `preliminaryComplexity` | baixa, média, alta/crítica                                                   | idêntica à acima (vem do corpo `triageDraft`) |
+| `otherAreasDetail`      | áreas listadas (separadas por vírgula/ponto/nova linha)                      | vazio → 3 padrão; 1 item → 4; 2+ → 5          |
+| `processSteps`          | etapas do processo                                                           | idêntica à acima                              |
+| `systemsUsed`           | sistemas listados                                                            | idêntica à acima                              |
+
 **Decisões de v1 registradas nesta entrega:**
+
+- `mainRisks` / `clientImpact` / `justification`: apenas grupos reconhecidos contam; texto sem grupo reconhecido fica na Nota 3 com `isDefault: false` (há evidência de texto, sem grupo classificado).
+- `preliminaryComplexity`: vem do rascunho da Triagem no corpo da requisição (`triageDraft.preliminaryComplexity`, limite de 4.000 caracteres), não da coluna do banco.
+- `otherAreasDetail` / `processSteps` / `systemsUsed`: contagem de itens distintos, não correspondência de palavras.
 
 - `dependsOnOtherAreas`: a spec #321 não define valores para este sinal; `true=5; false=1` é a decisão v1 (depender de outras áreas amplia o impacto; não depender reduz), registrada aqui para rastreabilidade.
 - `executionFrequency`: além dos valores da lista fechada da spec #321 (`Diária`, `Semanal`, `Por Demanda`, `Mensal`), o conversor aceita variações sem acento e formas adverbiais (`diario`, `diariamente`, `semanalmente`, `sob demanda`, `mensalmente`) porque os dados reais da base usam essas formas. Valores fora da lista seguem a regra de default (Nota 3, `isDefault: true`).
 - `averageDuration`: aceita durações compostas (`"1h30min"` → 90 min → Nota 3) somando todos os pares número+unidade encontrados no texto.
 
-O rascunho aceito no corpo (`triageDraft.preliminaryComplexity`) já pertence ao
-contrato, mas só influencia a Nota no B2. No B1, `complexidade_estimada`
-permanece 3 com `isDefault: true`.
+O rascunho aceito no corpo (`triageDraft.preliminaryComplexity`) influencia a
+Nota de `complexidade_estimada` (peso 10) desde o B2 (issue #323); ausente ou
+vazio, o Critério fica com Nota 3 padrão e `isDefault: true`.
 
 ## Justificativa fixa
 

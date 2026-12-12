@@ -6,7 +6,7 @@
 
 - Arquivos-fonte analisados: **270**.
 - Tipos nomeados: **552** — 387 interfaces, 161 aliases `type`, 4 classes e 0 enums.
-- Declarações sem anotação explícita: **3705** — 2630 variáveis, 543 parâmetros e 532 retornos de funções/métodos.
+- Declarações sem anotação explícita: **3725** — 2633 variáveis, 552 parâmetros e 540 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **56**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **217**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -1288,16 +1288,17 @@ export type SignalField =
   | "otherAreasDetail"
   | "justification"
   | "preliminaryComplexity"
-  | "processSteps";
+  | "processSteps"
+  | "systemsUsed";
 ```
 
-#### L45 — alias SuggestionNote
+#### L46 — alias SuggestionNote
 
 ```ts
 export type SuggestionNote = 1 | 2 | 3 | 4 | 5;
 ```
 
-#### L48 — interface PrioritizationSuggestionSource
+#### L49 — interface PrioritizationSuggestionSource
 
 ```ts
 export interface PrioritizationSuggestionSource {
@@ -1308,7 +1309,7 @@ export interface PrioritizationSuggestionSource {
 }
 ```
 
-#### L56 — interface PrioritizationSuggestedCriterion
+#### L57 — interface PrioritizationSuggestedCriterion
 
 ```ts
 export interface PrioritizationSuggestedCriterion {
@@ -1321,7 +1322,7 @@ export interface PrioritizationSuggestedCriterion {
 }
 ```
 
-#### L66 — interface PrioritySuggestion
+#### L67 — interface PrioritySuggestion
 
 ```ts
 export interface PrioritySuggestion {
@@ -1335,7 +1336,7 @@ export interface PrioritySuggestion {
 }
 ```
 
-#### L77 — interface SuggestPrioritizationResponse
+#### L78 — interface SuggestPrioritizationResponse
 
 ```ts
 export interface SuggestPrioritizationResponse {
@@ -3211,7 +3212,7 @@ interface SignalRule {
 }
 ```
 
-#### L441 — interface BuiltPrioritySuggestion
+#### L556 — interface BuiltPrioritySuggestion
 
 ```ts
 interface BuiltPrioritySuggestion {
@@ -5849,10 +5850,19 @@ export interface PrioritySuggestionSignals {
   averageDuration: string | null;
   dependsOnOtherAreas: boolean | null;
   requestType: string | null;
+  /** Sinais de texto (avaliados no B2 / issue #323). */
+  mainRisks: string | null;
+  clientImpact: string | null;
+  justification: string | null;
+  otherAreasDetail: string | null;
+  processSteps: string | null;
+  systemsUsed: string | null;
+  /** Rascunho da Triagem enviado no corpo da requisição (não vem do banco). */
+  preliminaryComplexity: string | null;
 }
 ```
 
-#### L47 — interface EvaluationRow
+#### L56 — interface EvaluationRow
 
 ```ts
 export interface EvaluationRow {
@@ -8818,12 +8828,11 @@ interface GroupedIssues {
 ### [src/modules/prioritization/prioritization.repository.ts](../src/modules/prioritization/prioritization.repository.ts)
 
 - L44 — variável: `row`
-- L68 — variável: `iso`
-- L99 — variável: `scoreRounded`
-- L118 — variável: `row`
-- L133 — variável: `data`
-- L143 — variável: `rows`
-- L149 — variável: `row`
+- L104 — variável: `scoreRounded`
+- L123 — variável: `row`
+- L138 — variável: `data`
+- L148 — variável: `rows`
+- L154 — variável: `row`
 
 ### [src/modules/prioritization/prioritization.router.ts](../src/modules/prioritization/prioritization.router.ts)
 
@@ -8837,87 +8846,108 @@ interface GroupedIssues {
 - L29 — variável: `MS_PER_DAY`
 - L67 — variável: `score`
 - L80 — variável: `{ max, score }`
-- L83 — variável: `last`
-- L112 — variável: `match`
-- L115 — variável: `raw`
-- L126 — variável: `parsed`
-- L139 — variável: `match`
-- L142 — variável: `year`
-- L143 — variável: `month`
-- L144 — variável: `day`
-- L145 — variável: `utc`
-- L164 — variável: `deadline`
-- L165 — variável: `current`
-- L168 — variável: `days`
-- L195 — variável: `volume`
-- L240 — variável: `text`
-- L241 — variável: `totalMinutes`
-- L242 — variável: `matched`
-- L245 — variável: `unitRegex`
-- L246 — variável: `match`
-- L248 — variável: `amount`
-- L249 — variável: `unit`
-- L256 — variável: `amount`
-- L269 — variável: `minutes`
-- L294 — retorno da função: `<anônima>()`
-- L306 — parâmetro: `signals`
-- L306 — retorno da função: `<anônima>()`
-- L311 — parâmetro: `signals`
-- L311 — retorno da função: `<anônima>()`
-- L318 — parâmetro: `signals`
-- L318 — retorno da função: `<anônima>()`
-- L326 — parâmetro: `signals`
-- L326 — parâmetro: `today`
-- L326 — retorno da função: `<anônima>()`
-- L331 — parâmetro: `signals`
-- L331 — retorno da função: `<anônima>()`
-- L338 — parâmetro: `signals`
-- L338 — retorno da função: `<anônima>()`
-- L343 — parâmetro: `signals`
+- L110 — variável: `match`
+- L113 — variável: `raw`
+- L124 — variável: `parsed`
+- L137 — variável: `match`
+- L140 — variável: `year`
+- L141 — variável: `month`
+- L142 — variável: `day`
+- L143 — variável: `utc`
+- L162 — variável: `deadline`
+- L163 — variável: `current`
+- L166 — variável: `days`
+- L193 — variável: `volume`
+- L238 — variável: `text`
+- L239 — variável: `totalMinutes`
+- L240 — variável: `matched`
+- L243 — variável: `unitRegex`
+- L244 — variável: `match`
+- L246 — variável: `amount`
+- L247 — variável: `unit`
+- L254 — variável: `amount`
+- L267 — variável: `minutes`
+- L327 — variável: `text`
+- L329 — variável: `distinct`
+- L330 — variável: `group`
+- L338 — variável: `text`
+- L340 — variável: `items`
+- L342 — parâmetro: `item`
+- L342 — retorno da função: `<anônima>()`
+- L343 — parâmetro: `item`
 - L343 — retorno da função: `<anônima>()`
-- L350 — parâmetro: `signals`
-- L350 — retorno da função: `<anônima>()`
-- L355 — parâmetro: `signals`
-- L355 — retorno da função: `<anônima>()`
-- L363 — parâmetro: `signals`
-- L363 — retorno da função: `<anônima>()`
-- L370 — parâmetro: `signals`
-- L370 — parâmetro: `today`
-- L370 — retorno da função: `<anônima>()`
-- L378 — parâmetro: `signals`
-- L378 — retorno da função: `<anônima>()`
-- L387 — parâmetro: `signals`
-- L387 — retorno da função: `<anônima>()`
-- L403 — parâmetro: `[criterio, regras]`
-- L403 — retorno da função: `<anônima>()`
-- L403 — variável: `partes`
-- L404 — parâmetro: `{ field, weight }`
-- L404 — retorno da função: `<anônima>()`
-- L404 — variável: `sinais`
-- L411 — variável: `JUSTIFICATION`
-- L418 — variável: `clamped`
-- L429 — parâmetro: `source`
-- L429 — retorno da função: `<anônima>()`
-- L429 — variável: `available`
-- L435 — parâmetro: `source`
-- L435 — parâmetro: `total`
-- L435 — retorno da função: `<anônima>()`
-- L435 — variável: `weighted`
-- L436 — parâmetro: `source`
-- L436 — parâmetro: `total`
-- L436 — retorno da função: `<anônima>()`
-- L436 — variável: `weights`
-- L458 — parâmetro: `criterion`
-- L458 — retorno da função: `<anônima>()`
-- L459 — parâmetro: `[id]`
-- L459 — retorno da função: `<anônima>()`
-- L459 — variável: `entry`
-- L460 — variável: `rules`
-- L466 — parâmetro: `rule`
-- L466 — retorno da função: `<anônima>()`
-- L467 — variável: `conversion`
-- L468 — variável: `score`
-- L479 — variável: `combined`
+- L352 — variável: `text`
+- L354 — variável: `count`
+- L397 — parâmetro: `signals`
+- L397 — retorno da função: `<anônima>()`
+- L402 — parâmetro: `signals`
+- L402 — retorno da função: `<anônima>()`
+- L409 — parâmetro: `signals`
+- L409 — retorno da função: `<anônima>()`
+- L414 — parâmetro: `signals`
+- L414 — retorno da função: `<anônima>()`
+- L421 — parâmetro: `signals`
+- L421 — parâmetro: `today`
+- L421 — retorno da função: `<anônima>()`
+- L426 — parâmetro: `signals`
+- L426 — retorno da função: `<anônima>()`
+- L433 — parâmetro: `signals`
+- L433 — retorno da função: `<anônima>()`
+- L438 — parâmetro: `signals`
+- L438 — retorno da função: `<anônima>()`
+- L445 — parâmetro: `signals`
+- L445 — retorno da função: `<anônima>()`
+- L450 — parâmetro: `signals`
+- L450 — retorno da função: `<anônima>()`
+- L457 — parâmetro: `signals`
+- L457 — retorno da função: `<anônima>()`
+- L462 — parâmetro: `signals`
+- L462 — retorno da função: `<anônima>()`
+- L469 — parâmetro: `signals`
+- L469 — parâmetro: `today`
+- L469 — retorno da função: `<anônima>()`
+- L474 — parâmetro: `signals`
+- L474 — retorno da função: `<anônima>()`
+- L481 — parâmetro: `signals`
+- L481 — retorno da função: `<anônima>()`
+- L486 — parâmetro: `signals`
+- L486 — retorno da função: `<anônima>()`
+- L493 — parâmetro: `signals`
+- L493 — retorno da função: `<anônima>()`
+- L498 — parâmetro: `signals`
+- L498 — retorno da função: `<anônima>()`
+- L505 — parâmetro: `signals`
+- L505 — retorno da função: `<anônima>()`
+- L510 — parâmetro: `signals`
+- L510 — retorno da função: `<anônima>()`
+- L522 — parâmetro: `[criterio, regras]`
+- L522 — retorno da função: `<anônima>()`
+- L522 — variável: `partes`
+- L523 — parâmetro: `{ field, weight }`
+- L523 — retorno da função: `<anônima>()`
+- L523 — variável: `sinais`
+- L530 — variável: `JUSTIFICATION`
+- L544 — parâmetro: `source`
+- L544 — retorno da função: `<anônima>()`
+- L544 — variável: `available`
+- L550 — parâmetro: `source`
+- L550 — parâmetro: `total`
+- L550 — retorno da função: `<anônima>()`
+- L550 — variável: `weighted`
+- L551 — parâmetro: `source`
+- L551 — parâmetro: `total`
+- L551 — retorno da função: `<anônima>()`
+- L551 — variável: `weights`
+- L573 — parâmetro: `criterion`
+- L573 — retorno da função: `<anônima>()`
+- L574 — parâmetro: `[id]`
+- L574 — retorno da função: `<anônima>()`
+- L574 — variável: `entry`
+- L575 — variável: `rules`
+- L581 — parâmetro: `rule`
+- L581 — retorno da função: `<anônima>()`
+- L582 — variável: `conversion`
+- L590 — variável: `combined`
 
 ### [src/modules/prioritization/prioritization.schema.ts](../src/modules/prioritization/prioritization.schema.ts)
 
@@ -8930,52 +8960,52 @@ interface GroupedIssues {
 
 ### [src/modules/prioritization/prioritization.service.ts](../src/modules/prioritization/prioritization.service.ts)
 
-- L26 — variável: `rows`
-- L27 — parâmetro: `row`
-- L27 — retorno da função: `<anônima>()`
-- L49 — variável: `can`
-- L80 — variável: `observed`
-- L95 — variável: `criteria`
-- L99 — variável: `score`
-- L100 — variável: `classification`
-- L108 — parâmetro: `trx`
-- L108 — retorno da função: `<anônima>()`
-- L108 — variável: `evaluation`
-- L110 — variável: `current`
-- L128 — variável: `previous`
-- L137 — variável: `row`
-- L168 — variável: `MAX_PRIORITIZATION_SCORE`
-- L182 — variável: `observed`
-- L197 — variável: `criteria`
-- L199 — parâmetro: `criterion`
-- L199 — retorno da função: `<anônima>()`
-- L199 — variável: `missingRule`
-- L207 — variável: `today`
-- L214 — variável: `suggestion`
-- L215 — variável: `score`
-- L216 — variável: `classification`
-- L245 — parâmetro: `row`
-- L245 — retorno da função: `<anônima>()`
-- L245 — variável: `validIds`
-- L247 — parâmetro: `row`
-- L247 — retorno da função: `<anônima>()`
-- L247 — variável: `missing`
-- L249 — parâmetro: `row`
-- L249 — retorno da função: `<anônima>()`
-- L249 — variável: `list`
-- L253 — parâmetro: `key`
-- L253 — retorno da função: `<anônima>()`
-- L253 — variável: `unknown`
-- L261 — variável: `shown`
-- L267 — variável: `somaPonderada`
-- L268 — parâmetro: `acc`
-- L268 — parâmetro: `row`
-- L268 — retorno da função: `<anônima>()`
-- L271 — parâmetro: `acc`
-- L271 — parâmetro: `row`
-- L271 — retorno da função: `<anônima>()`
-- L271 — variável: `somaPesos`
-- L282 — variável: `range`
+- L30 — variável: `rows`
+- L31 — parâmetro: `row`
+- L31 — retorno da função: `<anônima>()`
+- L53 — variável: `can`
+- L84 — variável: `observed`
+- L99 — variável: `criteria`
+- L103 — variável: `score`
+- L104 — variável: `classification`
+- L112 — parâmetro: `trx`
+- L112 — retorno da função: `<anônima>()`
+- L112 — variável: `evaluation`
+- L114 — variável: `current`
+- L132 — variável: `previous`
+- L141 — variável: `row`
+- L172 — variável: `MAX_PRIORITIZATION_SCORE`
+- L187 — variável: `observed`
+- L202 — variável: `criteria`
+- L204 — parâmetro: `criterion`
+- L204 — retorno da função: `<anônima>()`
+- L204 — variável: `missingRule`
+- L212 — variável: `today`
+- L224 — variável: `suggestion`
+- L225 — variável: `score`
+- L226 — variável: `classification`
+- L255 — parâmetro: `row`
+- L255 — retorno da função: `<anônima>()`
+- L255 — variável: `validIds`
+- L257 — parâmetro: `row`
+- L257 — retorno da função: `<anônima>()`
+- L257 — variável: `missing`
+- L259 — parâmetro: `row`
+- L259 — retorno da função: `<anônima>()`
+- L259 — variável: `list`
+- L263 — parâmetro: `key`
+- L263 — retorno da função: `<anônima>()`
+- L263 — variável: `unknown`
+- L271 — variável: `shown`
+- L277 — variável: `somaPonderada`
+- L278 — parâmetro: `acc`
+- L278 — parâmetro: `row`
+- L278 — retorno da função: `<anônima>()`
+- L281 — parâmetro: `acc`
+- L281 — parâmetro: `row`
+- L281 — retorno da função: `<anônima>()`
+- L281 — variável: `somaPesos`
+- L292 — variável: `range`
 
 ### [src/modules/profiles/profiles.composition.ts](../src/modules/profiles/profiles.composition.ts)
 
@@ -10955,7 +10985,7 @@ interface GroupedIssues {
 ### [src/modules/prioritization/prioritization.repository.ts](../src/modules/prioritization/prioritization.repository.ts)
 
 - L44 — variável: `row`
-- L118 — variável: `row`
+- L123 — variável: `row`
 
 ### [src/modules/profiles/profiles.repository.ts](../src/modules/profiles/profiles.repository.ts)
 
