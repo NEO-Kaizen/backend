@@ -1,3 +1,5 @@
+import { EVALUATION_JUSTIFICATION_MAX_LENGTH } from "../../shared/types/prioritization.ts";
+
 export const PrioritizationCriterion = {
   type: "object",
   required: ["id", "name", "weight"],
@@ -32,7 +34,7 @@ export const EvaluatePrioritizationRequest = {
         "Nota 1..5 por `criterion_id`. O peso vem de `criteria.weight`, nunca do payload; chaves extras são descartadas.",
       example: { impacto_operacional: 4, urgencia: 5, complexidade_estimada: 2 },
     },
-    justification: { type: "string", maxLength: 500 },
+    justification: { type: "string", maxLength: EVALUATION_JUSTIFICATION_MAX_LENGTH },
   },
 };
 
@@ -133,7 +135,7 @@ export const PrioritySuggestion = {
     },
     justification: {
       type: "string",
-      maxLength: 1_000,
+      maxLength: EVALUATION_JUSTIFICATION_MAX_LENGTH,
       description: "Justificativa fixa gerada da tabela de regras, somente leitura.",
     },
     rulesVersion: { type: "string", example: "rules-v1" },

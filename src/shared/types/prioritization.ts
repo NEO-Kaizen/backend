@@ -1,3 +1,9 @@
+/**
+ * Limite da justificativa da avaliação salva (`PUT /prioritization/:protocol/score`).
+ * É o teto que a justificativa fixa da Sugestão de prioridade (RF30) precisa caber.
+ */
+export const EVALUATION_JUSTIFICATION_MAX_LENGTH = 1_000;
+
 /** Linha da tabela `criteria`. */
 export interface CriterionRow {
   criterion_id: string;
