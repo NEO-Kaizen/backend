@@ -1,5 +1,6 @@
 import type { Knex } from "knex";
 import db from "../../database/conection.ts";
+import { toDateOnly } from "../../shared/utils/date.ts";
 import { canonicalJson } from "../../shared/utils/json.ts";
 import type {
   Classification,
@@ -8,6 +9,18 @@ import type {
   PriorityRangeRow,
   PrioritySuggestionSignals,
 } from "../../shared/types/prioritization.ts";
+
+/**
+ * Prazo desejado: coluna DATE volta `Date` do driver pg (não string), então
+ * converte via `toDateOnly`; string é aceita como já normalizada e qualquer
+ * outro valor vira ausente.
+ */
+function toDeadlineString(value: unknown): string | null {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : toDateOnly(value);
+  }
+  return typeof value === "string" ? toDateOnly(value) : null;
+}
 
 /** Coluna DECIMAL do pg retorna string — normaliza para number uma vez (M1). */
 function normalizeRow(row: EvaluationRow): EvaluationRow {
@@ -57,34 +70,39 @@ export async function findRequestSuggestionContext(
       averageDuration: "r.average_duration",
       dependsOnOtherAreas: "r.depends_on_other_areas",
       requestType: "r.request_type",
+      mainRisks: "r.main_risks",
+      clientImpact: "r.client_impact",
+      justification: "r.justification",
+      otherAreasDetail: "r.other_areas_detail",
+      processSteps: "r.process_steps",
+      systemsUsed: "r.systems_used",
     });
 
   if (!row) return undefined;
-
-  /** Normaliza uma data do banco (Date ou string ISO) para "yyyy-mm-dd". */
-  function toDateString(value: unknown): string | null {
-    if (typeof value === "string") return value;
-    if (value instanceof Date) {
-      const iso = value.toISOString();
-      return /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10) : null;
-    }
-    return null;
-  }
 
   const signals: PrioritySuggestionSignals = {
     operationalImpact: typeof row.operationalImpact === "string" ? row.operationalImpact : null,
     perceivedCriticality:
       typeof row.perceivedCriticality === "string" ? row.perceivedCriticality : null,
     hasManualControls: row.hasManualControls === null ? null : Boolean(row.hasManualControls),
-    desiredDeadline: toDateString(row.desiredDeadline),
+    desiredDeadline: toDeadlineString(row.desiredDeadline),
     executionFrequency: typeof row.executionFrequency === "string" ? row.executionFrequency : null,
     approximateVolume: typeof row.approximateVolume === "string" ? row.approximateVolume : null,
     peopleInvolved: row.peopleInvolved === null ? null : Number(row.peopleInvolved),
     estimatedMonthlyEffort:
       row.estimatedMonthlyEffort === null ? null : Number(row.estimatedMonthlyEffort),
-    averageDuration: toDateString(row.averageDuration),
+    averageDuration: typeof row.averageDuration === "string" ? row.averageDuration : null,
     dependsOnOtherAreas: row.dependsOnOtherAreas === null ? null : Boolean(row.dependsOnOtherAreas),
     requestType: typeof row.requestType === "string" ? row.requestType : null,
+    /** Sinais de texto lidos da Solicitação. */
+    mainRisks: typeof row.mainRisks === "string" ? row.mainRisks : null,
+    clientImpact: typeof row.clientImpact === "string" ? row.clientImpact : null,
+    justification: typeof row.justification === "string" ? row.justification : null,
+    otherAreasDetail: typeof row.otherAreasDetail === "string" ? row.otherAreasDetail : null,
+    processSteps: typeof row.processSteps === "string" ? row.processSteps : null,
+    systemsUsed: typeof row.systemsUsed === "string" ? row.systemsUsed : null,
+    /** `preliminaryComplexity` vem do rascunho da Triagem no corpo da requisição, não do banco. */
+    preliminaryComplexity: null,
   };
 
   return { signals, assigneeUserId: row.assigneeUserId ?? null };

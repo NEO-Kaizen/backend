@@ -41,6 +41,15 @@ export interface PrioritySuggestionSignals {
   averageDuration: string | null;
   dependsOnOtherAreas: boolean | null;
   requestType: string | null;
+  /** Sinais de texto (avaliados no B2 / issue #323). */
+  mainRisks: string | null;
+  clientImpact: string | null;
+  justification: string | null;
+  otherAreasDetail: string | null;
+  processSteps: string | null;
+  systemsUsed: string | null;
+  /** Rascunho da Triagem enviado no corpo da requisição (não vem do banco). */
+  preliminaryComplexity: string | null;
 }
 
 /** Linha de `prioritization_evaluations` — estado atual da priorização. */

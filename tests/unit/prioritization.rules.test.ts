@@ -16,6 +16,14 @@ import {
   convertPeople,
   convertRequestType,
   convertVolume,
+  convertMainRisks,
+  convertClientImpact,
+  convertJustification,
+  convertPreliminaryComplexity,
+  convertRegulatoryRisks,
+  convertOtherAreasDetail,
+  convertProcessSteps,
+  convertSystemsUsed,
 } from "../../src/modules/prioritization/prioritization.rules.ts";
 
 const TODAY = "2026-01-01";
@@ -186,6 +194,120 @@ describe("prioritization.rules — conversões dos Sinais estruturados", () => {
   });
 });
 
+describe("prioritization.rules — conversões dos Sinais de texto", () => {
+  const DEFAULT = { score: 3, isDefault: true };
+
+  it("risco: texto vazio vira padrão; texto com grupos sobe até 5", () => {
+    expect(convertMainRisks(null)).toEqual(DEFAULT);
+    expect(convertMainRisks("")).toEqual(DEFAULT);
+    expect(convertMainRisks("   ")).toEqual(DEFAULT);
+    expect(convertMainRisks("erro de integração")).toEqual({ score: 4, isDefault: false });
+    expect(convertMainRisks("erro de integração e vazamento de dados")).toEqual({
+      score: 5,
+      isDefault: false,
+    });
+    expect(convertMainRisks("texto sem grupo reconhecido")).toEqual({ score: 3, isDefault: false });
+  });
+
+  it("risco regulatório: apenas grupos regulatórios contam", () => {
+    expect(convertRegulatoryRisks(null)).toEqual(DEFAULT);
+    expect(convertRegulatoryRisks("")).toEqual(DEFAULT);
+    expect(convertRegulatoryRisks("lgpd e compliance")).toEqual({ score: 5, isDefault: false });
+    expect(convertRegulatoryRisks("erro de integração")).toEqual({ score: 3, isDefault: false });
+    expect(convertRegulatoryRisks("auditoria interna")).toEqual({ score: 4, isDefault: false });
+    // Variantes documentadas: plural, feminino e substantivo derivado contam.
+    expect(convertRegulatoryRisks("normas internas")).toEqual({ score: 4, isDefault: false });
+    expect(convertRegulatoryRisks("normativa vigente")).toEqual({ score: 4, isDefault: false });
+    expect(convertRegulatoryRisks("regulamentação nova")).toEqual({ score: 4, isDefault: false });
+    expect(convertRegulatoryRisks("norma regulatória")).toEqual({ score: 5, isDefault: false });
+  });
+
+  it("cliente: texto vazio vira padrão; texto com grupos sobe até 5", () => {
+    expect(convertClientImpact(null)).toEqual(DEFAULT);
+    expect(convertClientImpact("reputação da marca em jogo")).toEqual({
+      score: 4,
+      isDefault: false,
+    });
+    expect(convertClientImpact("cliente interno e sla de atendimento")).toEqual({
+      score: 5,
+      isDefault: false,
+    });
+  });
+
+  it("estratégico (justificativa): texto vazio vira padrão; texto com grupos sobe até 5", () => {
+    expect(convertJustification(null)).toEqual(DEFAULT);
+    expect(convertJustification("inovação e transformação digital")).toEqual({
+      score: 5,
+      isDefault: false,
+    });
+    expect(convertJustification("apenas uma melhoria pontual")).toEqual({
+      score: 3,
+      isDefault: false,
+    });
+    expect(convertJustification("competitividade no mercado")).toEqual({
+      score: 4,
+      isDefault: false,
+    });
+    expect(convertJustification("liderança e otimização de custos")).toEqual({
+      score: 5,
+      isDefault: false,
+    });
+    // Substantivos derivados dos verbos da lista fechada contam no mesmo grupo.
+    expect(convertJustification("criação de plataforma digital")).toEqual({
+      score: 5,
+      isDefault: false,
+    });
+    expect(convertJustification("desenvolvimento da implantação")).toEqual({
+      score: 4,
+      isDefault: false,
+    });
+  });
+
+  it("complexidade preliminar: ausente vira padrão; texto mapeia por nível", () => {
+    expect(convertPreliminaryComplexity(null)).toEqual(DEFAULT);
+    expect(convertPreliminaryComplexity("")).toEqual(DEFAULT);
+    expect(convertPreliminaryComplexity("baixa")).toEqual({ score: 1, isDefault: false });
+    expect(convertPreliminaryComplexity("media")).toEqual({ score: 3, isDefault: false });
+    expect(convertPreliminaryComplexity("alta")).toEqual({ score: 4, isDefault: false });
+    expect(convertPreliminaryComplexity("critica")).toEqual({ score: 5, isDefault: false });
+    expect(convertPreliminaryComplexity("texto desconhecido")).toEqual({
+      score: 3,
+      isDefault: false,
+    });
+    // Texto livre: o rótulo vale como palavra inteira dentro da frase.
+    expect(convertPreliminaryComplexity("alta complexidade")).toEqual({
+      score: 4,
+      isDefault: false,
+    });
+    expect(convertPreliminaryComplexity("muito alta")).toEqual({ score: 4, isDefault: false });
+    expect(convertPreliminaryComplexity("complexidade baixa")).toEqual({
+      score: 1,
+      isDefault: false,
+    });
+    // Vários rótulos no texto: vale o maior.
+    expect(convertPreliminaryComplexity("baixa, mas com trecho de alta complexidade")).toEqual({
+      score: 4,
+      isDefault: false,
+    });
+  });
+
+  it("áreas/etapas/sistemas contam itens distintos", () => {
+    expect(convertOtherAreasDetail(null)).toEqual(DEFAULT);
+    expect(convertOtherAreasDetail("")).toEqual(DEFAULT);
+    expect(convertOtherAreasDetail("TI")).toEqual({ score: 4, isDefault: false });
+    expect(convertOtherAreasDetail("TI, Financeiro, RH")).toEqual({ score: 5, isDefault: false });
+    expect(convertProcessSteps("1. Receber; 2. Conferir.")).toEqual({ score: 5, isDefault: false });
+    expect(convertSystemsUsed("Excel, SAP")).toEqual({ score: 5, isDefault: false });
+    expect(convertSystemsUsed("texto sem itens claros")).toEqual({ score: 4, isDefault: false });
+    expect(convertSystemsUsed(",,,")).toEqual({ score: 3, isDefault: false });
+    expect(convertSystemsUsed("Excel.SAP")).toEqual({ score: 5, isDefault: false });
+    // Ponto que não lista itens não separa: versão/decimal e abreviação contam como um item.
+    expect(convertSystemsUsed("v1.2")).toEqual({ score: 4, isDefault: false });
+    expect(convertSystemsUsed("Sr. Silva")).toEqual({ score: 4, isDefault: false });
+    expect(convertProcessSteps("1. Receber\n2. Conferir")).toEqual({ score: 5, isDefault: false });
+  });
+});
+
 describe("prioritization.rules — montagem da Sugestão de prioridade", () => {
   const signals: PrioritySuggestionSignals = {
     operationalImpact: "Alto",
@@ -199,6 +321,14 @@ describe("prioritization.rules — montagem da Sugestão de prioridade", () => {
     averageDuration: "2h",
     dependsOnOtherAreas: true,
     requestType: "Automação",
+    /** Sinais de texto: nulos (sem evidência) neste conjunto de sinal. */
+    mainRisks: null,
+    clientImpact: null,
+    justification: null,
+    otherAreasDetail: null,
+    processSteps: null,
+    systemsUsed: null,
+    preliminaryComplexity: null,
   };
 
   it("aplica a fórmula 10/5 sobre os Sinais estruturados disponíveis", () => {
@@ -235,6 +365,7 @@ describe("prioritization.rules — montagem da Sugestão de prioridade", () => {
     expect(complexidade?.sources).toEqual([
       { field: "preliminaryComplexity", weight: 10, score: 3, isDefault: true },
       { field: "processSteps", weight: 5, score: 3, isDefault: true },
+      { field: "systemsUsed", weight: 5, score: 3, isDefault: true },
     ]);
 
     const risco = suggestion.criteria.find((row) => row.id === "risco_operacional");
@@ -256,13 +387,16 @@ describe("prioritization.rules — montagem da Sugestão de prioridade", () => {
     expect(suggestion.notes.impacto_cliente).toBe(5);
   });
 
-  it("devolve a justificativa fixa de 637 caracteres", () => {
+  it("devolve a justificativa fixa com cabe no limite de 1.000 caracteres", () => {
     expect(buildJustification()).toBe(JUSTIFICATION);
-    expect(JUSTIFICATION).toHaveLength(637);
+    expect(JUSTIFICATION).toHaveLength(655);
+    expect(JUSTIFICATION.length).toBeLessThanOrEqual(1_000);
     expect(
       buildPrioritySuggestion(signals, makeCriteria(undefined, CRITERION_IDS), TODAY).justification,
     ).toBe(JUSTIFICATION);
     expect(JUSTIFICATION).toContain("impacto_operacional = operationalImpact (10)");
-    expect(JUSTIFICATION).toContain("complexidade_estimada = preliminaryComplexity (10)");
+    expect(JUSTIFICATION).toContain(
+      "complexidade_estimada = preliminaryComplexity (10) + processSteps (5) + systemsUsed (5)",
+    );
   });
 });

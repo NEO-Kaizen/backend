@@ -47,33 +47,50 @@ regras determinísticas (`rules-v1`).
 
 ## Tabela v1 de Critérios e Sinais
 
-Cada Critério combina um Sinal principal (peso 10) e um secundário (peso 5).
+Cada Critério combina um Sinal principal (peso 10) e um secundário (peso 5); a exceção é `complexidade_estimada`, com dois secundários (`processSteps` e `systemsUsed`, peso 5 cada).
 
-| Critério                  | Sinal principal (10)                          | Sinal secundário (5)                   |
-| ------------------------- | --------------------------------------------- | -------------------------------------- |
-| `impacto_operacional`     | `operationalImpact`                           | `perceivedCriticality`                 |
-| `risco_operacional`       | `hasManualControls`                           | `mainRisks` (texto)                    |
-| `urgencia`                | `desiredDeadline`                             | `executionFrequency`                   |
-| `volumetria`              | `approximateVolume`                           | `peopleInvolved`                       |
-| `esforco_manual`          | `estimatedMonthlyEffort`                      | `averageDuration`                      |
-| `impacto_cliente`         | `clientImpact` (texto)                        | `operationalImpact`                    |
-| `prazo_regulatorio`       | `desiredDeadline`                             | `mainRisks` (texto)                    |
-| `areas_impactadas`        | `dependsOnOtherAreas`                         | `otherAreasDetail` (texto)             |
-| `alinhamento_estrategico` | `justification` (texto)                       | `requestType`                          |
-| `complexidade_estimada`   | `preliminaryComplexity` (rascunho da Triagem) | `processSteps` / `systemsUsed` (texto) |
+| Critério                  | Sinal principal (10)                          | Sinal secundário (5)                     |
+| ------------------------- | --------------------------------------------- | ---------------------------------------- |
+| `impacto_operacional`     | `operationalImpact`                           | `perceivedCriticality`                   |
+| `risco_operacional`       | `hasManualControls`                           | `mainRisks` (texto, grupos de risco)     |
+| `prazo_regulatorio`       | `desiredDeadline`                             | `mainRisks` (texto, grupos regulatórios) |
+| `areas_impactadas`        | `dependsOnOtherAreas`                         | `otherAreasDetail` (texto)               |
+| `alinhamento_estrategico` | `justification` (texto)                       | `requestType`                            |
+| `complexidade_estimada`   | `preliminaryComplexity` (rascunho da Triagem) | `processSteps` / `systemsUsed` (texto)   |
 
-Nesta entrega (B1, issue #322) apenas os **Sinais estruturados** são avaliados.
-Os Sinais de texto ficam **neutros**: contribuem com a Nota 3 padrão e
-`isDefault: true`. As listas fechadas de risco, cliente, regulatório,
-estratégico, complexidade, áreas e etapas/sistemas entram no B2 (issue #323).
+Na entrega B2 (issue #323) os **Sinais de texto** são avaliados por listas
+fechadas de palavras e contagem de itens:
+
+- `mainRisks` e `clientImpact` (risco e cliente): texto vazio → Nota 3 com
+  `isDefault: true`; texto não vazio parte da Nota 3 e sobe 1 ponto por grupo
+  distinto da lista fechada, limitado a 5, com `isDefault: false`.
+- `justification` (estratégico): mesma regra de grupos de palavras.
+- `preliminaryComplexity` (rascunho da Triagem, enviado no corpo da
+  requisição): texto livre de até 4.000 caracteres, não um enum. Usada quando
+  presente; ausente ou vazia → Nota 3 com `isDefault: true`. Quando presente,
+  vale o rótulo de complexidade citado como palavra inteira (ex.:
+  "alta complexidade", "muito alta") pelo mapeamento direto da tabela;
+  se vários rótulos aparecerem, vale o maior.
+- `otherAreasDetail`, `processSteps` e `systemsUsed`: contam áreas, etapas e
+  sistemas distintos separados por vírgula, ponto, nova linha ou bullet. O
+  ponto só separa quando lista de fato (entre letras, após número seguido de
+  espaço ou após palavra seguida de espaço): decimais/versões ("v1.2") e
+  abreviações conhecidas ("Sr. Silva", "Dr. ...") **não** separam itens. Vazio
+  → Nota 3 padrão; 1 item → 4; 2 ou mais → 5.
 
 ## Fórmula da Nota de critério v1
 
-Com os dois Sinais disponíveis:
+Com os dois Sinais disponíveis (10 + 5), a Nota é a média ponderada sobre as
+fontes **disponíveis** (com evidência), pesando cada fonte pelo seu peso:
 
 ```text
-nota = clamp(round((10 × sinalPrincipal + 5 × sinalSecundário) / 15), 1, 5)
+nota = clamp(round(Σ(nota × peso) / Σ(pesos disponíveis)), 1, 5)
 ```
+
+Ex.: com principal (10) e um secundário (5) disponíveis,
+`nota = clamp(round((10 × sinalPrincipal + 5 × sinalSecundário) / 15), 1, 5)`;
+em `complexidade_estimada`, a soma cobre as três fontes (10 + 5 + 5) quando
+todas têm evidência.
 
 - Se apenas um Sinal tiver evidência, vale a Nota desse Sinal (os pesos não
   diluem a evidência restante).
@@ -102,23 +119,46 @@ o texto bruto da Solicitação nem PII.
 | `dependsOnOtherAreas`                        | `true` (depende) = 5; `false` = 1; ausente = 3 (padrão).                                                          |
 | `requestType`                                | Melhoria = 4; Automação = 3; Manutenção = 2; desconhecido/ausente = 3 (padrão).                                   |
 
+## Conversões dos Sinais de texto
+
+Os Sinais de texto usam listas fechadas de grupos de palavras (acentos e caixa
+são ignorados). Texto vazio → Nota 3 com `isDefault: true`; texto não vazio
+parte da Nota 3 e sobe 1 ponto por grupo distinto, limitado a 5, com
+`isDefault: false`.
+
+| Sinal                     | Lista fechada de grupos (exemplos)                                                                                         | Regra                                                                                            |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `mainRisks` (risco)       | operacional, segurança, financeiro, jurídico                                                                               | 0 grupos → 3; 1 → 4; 2+ → 5 (texto não vazio)                                                    |
+| `mainRisks` (regulatório) | lgpd, compliance, regulatório(a), regulamentação, auditoria, norma(s)/normativa                                            | idêntica à acima (usado em `prazo_regulatorio`)                                                  |
+| `clientImpact`            | cliente interno, cliente externo, reputação, receita, SLA/atendimento                                                      | idêntica à acima                                                                                 |
+| `justification`           | inovação/inovar, criação, desenvolvimento, implantação, transformação digital, competitividade, expansão, redução de custo | idêntica à acima                                                                                 |
+| `preliminaryComplexity`   | baixa → 1; média → 3; alta → 4; crítica → 5                                                                                | mapeamento direto do rótulo citado como palavra inteira em texto livre; vários rótulos → o maior |
+| `otherAreasDetail`        | áreas listadas (separadas por vírgula/ponto/nova linha; "v1.2" e abreviações como "Sr." não separam)                       | vazio → 3 padrão; 1 item → 4; 2+ → 5                                                             |
+| `processSteps`            | etapas do processo                                                                                                         | idêntica à acima                                                                                 |
+| `systemsUsed`             | sistemas listados                                                                                                          | idêntica à acima                                                                                 |
+
 **Decisões de v1 registradas nesta entrega:**
+
+- `mainRisks` (risco) / `clientImpact` / `justification`: apenas grupos reconhecidos contam; texto sem grupo reconhecido fica na Nota 3 com `isDefault: false` (há evidência de texto, sem grupo classificado).
+- `mainRisks` (regulatório): usado apenas em `prazo_regulatorio` com lista separada de grupos regulatórios (lgpd, compliance, regulatório(a), regulamentação, auditoria, norma(s)/normativa).
+- `preliminaryComplexity`: vem do rascunho da Triagem no corpo da requisição (`triageDraft.preliminaryComplexity`, limite de 4.000 caracteres), não da coluna do banco. Mapeamento direto: baixa → 1, média → 3, alta → 4, crítica → 5. O campo é texto livre: o rótulo vale como palavra inteira dentro da frase (ex.: "alta complexidade"); sem rótulo em texto não vazio, a Nota é 3 com evidência (`isDefault: false`); com vários rótulos, vale o maior.
+- `otherAreasDetail` / `processSteps` / `systemsUsed`: contagem de itens distintos, não correspondência de palavras.
 
 - `dependsOnOtherAreas`: a spec #321 não define valores para este sinal; `true=5; false=1` é a decisão v1 (depender de outras áreas amplia o impacto; não depender reduz), registrada aqui para rastreabilidade.
 - `executionFrequency`: além dos valores da lista fechada da spec #321 (`Diária`, `Semanal`, `Por Demanda`, `Mensal`), o conversor aceita variações sem acento e formas adverbiais (`diario`, `diariamente`, `semanalmente`, `sob demanda`, `mensalmente`) porque os dados reais da base usam essas formas. Valores fora da lista seguem a regra de default (Nota 3, `isDefault: true`).
 - `averageDuration`: aceita durações compostas (`"1h30min"` → 90 min → Nota 3) somando todos os pares número+unidade encontrados no texto.
 
-O rascunho aceito no corpo (`triageDraft.preliminaryComplexity`) já pertence ao
-contrato, mas só influencia a Nota no B2. No B1, `complexidade_estimada`
-permanece 3 com `isDefault: true`.
+O rascunho aceito no corpo (`triageDraft.preliminaryComplexity`) influencia a
+Nota de `complexidade_estimada` (peso 10) desde o B2 (issue #323); ausente ou
+vazio, o Critério fica com Nota 3 padrão e `isDefault: true`.
 
 ## Justificativa fixa
 
-A sugestão devolve uma justificativa fixa de 637 caracteres, gerada da mesma
+A sugestão devolve uma justificativa fixa de 655 caracteres, gerada da mesma
 tabela de regras e somente leitura:
 
 ```text
-impacto_operacional = operationalImpact (10) + perceivedCriticality (5); risco_operacional = hasManualControls (10) + mainRisks (5); urgencia = desiredDeadline (10) + executionFrequency (5); volumetria = approximateVolume (10) + peopleInvolved (5); esforco_manual = estimatedMonthlyEffort (10) + averageDuration (5); impacto_cliente = clientImpact (10) + operationalImpact (5); prazo_regulatorio = desiredDeadline (10) + mainRisks (5); areas_impactadas = dependsOnOtherAreas (10) + otherAreasDetail (5); alinhamento_estrategico = justification (10) + requestType (5); complexidade_estimada = preliminaryComplexity (10) + processSteps (5)
+impacto_operacional = operationalImpact (10) + perceivedCriticality (5); risco_operacional = hasManualControls (10) + mainRisks (5); urgencia = desiredDeadline (10) + executionFrequency (5); volumetria = approximateVolume (10) + peopleInvolved (5); esforco_manual = estimatedMonthlyEffort (10) + averageDuration (5); impacto_cliente = clientImpact (10) + operationalImpact (5); prazo_regulatorio = desiredDeadline (10) + mainRisks (5); areas_impactadas = dependsOnOtherAreas (10) + otherAreasDetail (5); alinhamento_estrategico = justification (10) + requestType (5); complexidade_estimada = preliminaryComplexity (10) + processSteps (5) + systemsUsed (5)
 ```
 
 Ao aceitar a sugestão, esse texto pré-preenche a justificativa da Calculadora.

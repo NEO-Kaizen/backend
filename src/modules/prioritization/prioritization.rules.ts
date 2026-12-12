@@ -12,9 +12,8 @@ import type {
  * Este módulo é puro: não conhece HTTP, banco nem relógio. A data corrente é
  * injetada em `buildPrioritySuggestion` para que prazos sejam testáveis.
  *
- * B1 cobre apenas os Sinais estruturados. Os Sinais de texto permanecem
- * neutros (Nota 3, `isDefault: true`) até o B2 (#323), que substitui as
- * entradas neutras pelas listas fechadas de palavras.
+ * B2 (#323) avalia os Sinais de texto por listas fechadas de palavras e
+ * contagem de itens, completando os Sinais estruturados do B1.
  */
 
 export const RULES_VERSION = "rules-v1";
@@ -36,7 +35,7 @@ interface DateParts {
 
 /** Resultado de conversão de um Sinal: nota 1–5 e se veio de default. */
 export interface SignalConversion {
-  score: number;
+  score: SuggestionNote;
   isDefault: boolean;
 }
 
@@ -56,14 +55,18 @@ function normalizeText(value: unknown): string {
 }
 
 /** Converte para "sim/não" apenas valores booleano; qualquer outra coisa é ausente. */
-function convertBoolean(value: unknown, whenTrue: number, whenFalse: number): SignalConversion {
+function convertBoolean(
+  value: unknown,
+  whenTrue: SuggestionNote,
+  whenFalse: SuggestionNote,
+): SignalConversion {
   if (value === true) return { score: whenTrue, isDefault: false };
   if (value === false) return { score: whenFalse, isDefault: false };
   return DEFAULT_CONVERSION;
 }
 
 /** Lookup de lista fechada de palavras, normalizando acentos e caixa. */
-function lookupScore(value: unknown, map: Record<string, number>): SignalConversion {
+function lookupScore(value: unknown, map: Record<string, SuggestionNote>): SignalConversion {
   const score = map[normalizeText(value)];
   return score === undefined ? DEFAULT_CONVERSION : { score, isDefault: false };
 }
@@ -74,15 +77,13 @@ function lookupScore(value: unknown, map: Record<string, number>): SignalConvers
  */
 function rangeConversion(
   value: number | null,
-  bands: Array<{ max: number; score: number }>,
+  bands: Array<{ max: number; score: SuggestionNote }>,
 ): SignalConversion {
   if (value === null) return DEFAULT_CONVERSION;
   for (const { max, score } of bands) {
     if (value <= max) return { score, isDefault: false };
   }
-  const last = bands[bands.length - 1];
-  if (!last) return DEFAULT_CONVERSION;
-  return { score: last.score, isDefault: false };
+  return { score: bands.at(-1)?.score ?? DEFAULT_SCORE, isDefault: false };
 }
 
 export function convertImpact(value: unknown): SignalConversion {
@@ -245,8 +246,11 @@ function parseDurationMinutes(value: unknown): number | null {
   const unitRegex = /(\d+(?:[.,]\d+)?)\s*(dias?|horas?|h|minutos?|min)/g;
   for (const match of text.matchAll(unitRegex)) {
     matched = true;
-    const amount = Number(match[1]?.replace(",", ".") ?? "0");
-    const unit = match[2] ?? "";
+    const amountGroup = match[1];
+    const unitGroup = match[2];
+    if (!amountGroup || !unitGroup) continue;
+    const amount = Number(amountGroup.replace(",", "."));
+    const unit = unitGroup;
     if (/^dias?$/.test(unit)) totalMinutes += amount * 1_440;
     else if (/^horas?|^h\b$/.test(unit)) totalMinutes += amount * 60;
     else if (/^minutos?|^min\b$/.test(unit)) totalMinutes += amount;
@@ -290,15 +294,180 @@ export function convertRequestType(value: unknown): SignalConversion {
   });
 }
 
-function neutralSignal(field: SignalField, weight: number): SignalRule {
-  return { field, weight, evaluate: () => DEFAULT_CONVERSION };
+/** Listas fechadas de grupos de palavras para os Sinais de texto (v1). */
+const RISK_GROUPS: RegExp[] = [
+  /\b(erro|falha|interrupcao|indisponibilidade|operacional)\b/,
+  /\b(seguranca|vazamento|invasao|ciber|ataque)\b/,
+  /\b(prejuizo|perda|custo|multa|financeiro)\b/,
+  /\b(processo|acao|judicial|responsabilidade|juridico)\b/,
+];
+
+const REGULATORY_GROUPS: RegExp[] = [
+  /\blgpd\b/,
+  /\bcompliance\b/,
+  /\bregulatori[oa]s?\b/,
+  /\bregulament/,
+  /\bauditori/,
+  /\bnorm(?:a|as|ativa|ativo|ativas|ativos)\b/,
+];
+
+const CLIENT_GROUPS: RegExp[] = [
+  /\b(colaborador|funcionario|interno|equipe|time)\b/,
+  /\b(cliente|consumidor|externo|usuario)\b/,
+  /\b(reputacao|marca|imagem)\b/,
+  /\b(receita|venda|faturamento|lucro)\b/,
+  /\b(sla|atendimento|suporte|disponibilidade)\b/,
+];
+
+const STRATEGIC_GROUPS: RegExp[] = [
+  /\b(inov|novo|nova|novidade|criar|criac|desenvolv|implant)/,
+  /\b(digital|automacao|sistema|plataforma|tecnologia)\b/,
+  /\b(competitiv|mercado|vantagem|diferencial|lider)/,
+  /\b(expansao|crescer|crescimento|escalar)\b/,
+  /\b(reduzir|economia|custo|despesa|otimiza)/,
+];
+
+/**
+ * Conversão genérica de Sinal de texto.
+ *
+ * Texto vazio → Nota padrão 3 com `isDefault: true` (sem evidência).
+ * Texto não vazio → parte da Nota 3 e sobe 1 ponto por grupo distinto da lista
+ * fechada, limitado a 5, com `isDefault: false` (há evidência, mesmo que sem
+ * grupo reconhecido).
+ */
+function convertTextGroups(value: unknown, groups: RegExp[]): SignalConversion {
+  const text = normalizeText(value);
+  if (!text) return DEFAULT_CONVERSION;
+  let distinct = 0;
+  for (const group of groups) {
+    if (group.test(text)) distinct += 1;
+  }
+  return { score: clampNote(3 + distinct), isDefault: false };
+}
+
+/**
+ * Abreviações em que o ponto não separa itens ("Sr. Silva" é um item só).
+ * O texto já passou por `normalizeText` (caixa baixa, sem acentos).
+ */
+const DOT_ABBREVIATIONS = new Set(["sr", "sra", "dr", "dra", "prof", "profa", "etc", "obs"]);
+
+/**
+ * O ponto só separa itens quando lista de fato: entre letras ("Excel.SAP"),
+ * após número seguido de espaço (etapa numerada "1. coletar") ou após palavra
+ * seguida de espaço ("Excel. SAP"). Não separa decimais/versões ("v1.2") nem
+ * abreviações conhecidas ("Sr. Silva").
+ */
+function isItemSeparatorDot(text: string, index: number): boolean {
+  const previous = text[index - 1];
+  const next = text[index + 1];
+  if (previous === undefined) return false;
+  if (/\d/.test(previous)) return next !== undefined && !/\d/.test(next);
+  if (!/[a-z]/.test(previous)) return false;
+  if (next !== undefined && /[a-z]/.test(next)) return true;
+  if (next !== undefined && /\s/.test(next)) {
+    const word = /([a-z]+)$/.exec(text.slice(0, index))?.[1];
+    return word === undefined || !DOT_ABBREVIATIONS.has(word);
+  }
+  return false;
+}
+
+/** Separa itens por vírgula, ponto e vírgula, nova linha, bullet, travessão ou ponto de lista. */
+function splitCountItems(text: string): string[] {
+  const items: string[] = [];
+  let current = "";
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index] ?? "";
+    if (/[,;\n\r\u2022\-–—]/.test(char) || (char === "." && isItemSeparatorDot(text, index))) {
+      items.push(current);
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+  items.push(current);
+  return items;
+}
+
+/** Conta itens distintos separados por vírgula, ponto, nova linha ou bullet. */
+function countDistinctItems(value: unknown): number {
+  const text = normalizeText(value);
+  if (!text) return 0;
+  const items = splitCountItems(text)
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+  return new Set(items).size;
+}
+
+/**
+ * Conversão de Sinal de texto que conta itens (`otherAreasDetail`,
+ * `processSteps`, `systemsUsed`). Vazio → padrão 3; 1 item → 4; 2+ → 5.
+ */
+function convertCountSignal(value: unknown): SignalConversion {
+  const text = normalizeText(value);
+  if (!text) return DEFAULT_CONVERSION;
+  const count = countDistinctItems(text);
+  if (count === 0) return { score: 3, isDefault: false };
+  return { score: clampNote(3 + Math.min(count, 2)), isDefault: false };
+}
+
+export function convertMainRisks(value: unknown): SignalConversion {
+  return convertTextGroups(value, RISK_GROUPS);
+}
+
+export function convertRegulatoryRisks(value: unknown): SignalConversion {
+  return convertTextGroups(value, REGULATORY_GROUPS);
+}
+
+export function convertClientImpact(value: unknown): SignalConversion {
+  return convertTextGroups(value, CLIENT_GROUPS);
+}
+
+export function convertJustification(value: unknown): SignalConversion {
+  return convertTextGroups(value, STRATEGIC_GROUPS);
+}
+
+const COMPLEXITY_SCORES: Record<string, SuggestionNote> = {
+  baixa: 1,
+  media: 3,
+  alta: 4,
+  critica: 5,
+};
+
+/**
+ * O rascunho é texto livre (até 4.000 caracteres), não um enum: vale o rótulo
+ * de complexidade citado como palavra inteira ("alta complexidade", "muito
+ * alta"). Se vários rótulos aparecerem, vale o maior; nenhum rótulo em texto
+ * não vazio vira Nota 3 com evidência (`isDefault: false`).
+ */
+export function convertPreliminaryComplexity(value: unknown): SignalConversion {
+  const text = normalizeText(value);
+  if (!text) return DEFAULT_CONVERSION;
+  const scores = text
+    .split(/[^a-z0-9]+/)
+    .map((token) => COMPLEXITY_SCORES[token])
+    .filter((score): score is SuggestionNote => score !== undefined);
+  if (scores.length === 0) return { score: DEFAULT_SCORE, isDefault: false };
+  return { score: clampNote(Math.max(...scores)), isDefault: false };
+}
+
+export function convertOtherAreasDetail(value: unknown): SignalConversion {
+  return convertCountSignal(value);
+}
+
+export function convertProcessSteps(value: unknown): SignalConversion {
+  return convertCountSignal(value);
+}
+
+export function convertSystemsUsed(value: unknown): SignalConversion {
+  return convertCountSignal(value);
 }
 
 /**
  * Tabela v1: cada Critério tem um Sinal principal (peso 10) e um secundário
- * (peso 5). Os Sinais de texto ainda não são avaliados em B1 (#323).
+ * (peso 5). Os Sinais de texto são avaliados no B2 (issue #323) por listas
+ * fechadas de palavras e contagem de itens.
  */
-const CRITERIA_RULES: Record<string, readonly [SignalRule, SignalRule]> = {
+const CRITERIA_RULES: Record<string, readonly SignalRule[]> = {
   impacto_operacional: [
     {
       field: "operationalImpact",
@@ -317,7 +486,11 @@ const CRITERIA_RULES: Record<string, readonly [SignalRule, SignalRule]> = {
       weight: 10,
       evaluate: (signals) => convertManualControls(signals.hasManualControls),
     },
-    neutralSignal("mainRisks", 5),
+    {
+      field: "mainRisks",
+      weight: 5,
+      evaluate: (signals) => convertMainRisks(signals.mainRisks),
+    },
   ],
   urgencia: [
     {
@@ -356,7 +529,11 @@ const CRITERIA_RULES: Record<string, readonly [SignalRule, SignalRule]> = {
     },
   ],
   impacto_cliente: [
-    neutralSignal("clientImpact", 10),
+    {
+      field: "clientImpact",
+      weight: 10,
+      evaluate: (signals) => convertClientImpact(signals.clientImpact),
+    },
     {
       field: "operationalImpact",
       weight: 5,
@@ -369,7 +546,11 @@ const CRITERIA_RULES: Record<string, readonly [SignalRule, SignalRule]> = {
       weight: 10,
       evaluate: (signals, today) => convertDeadline(signals.desiredDeadline, today),
     },
-    neutralSignal("mainRisks", 5),
+    {
+      field: "mainRisks",
+      weight: 5,
+      evaluate: (signals) => convertRegulatoryRisks(signals.mainRisks),
+    },
   ],
   areas_impactadas: [
     {
@@ -377,10 +558,18 @@ const CRITERIA_RULES: Record<string, readonly [SignalRule, SignalRule]> = {
       weight: 10,
       evaluate: (signals) => convertDependsOnOtherAreas(signals.dependsOnOtherAreas),
     },
-    neutralSignal("otherAreasDetail", 5),
+    {
+      field: "otherAreasDetail",
+      weight: 5,
+      evaluate: (signals) => convertOtherAreasDetail(signals.otherAreasDetail),
+    },
   ],
   alinhamento_estrategico: [
-    neutralSignal("justification", 10),
+    {
+      field: "justification",
+      weight: 10,
+      evaluate: (signals) => convertJustification(signals.justification),
+    },
     {
       field: "requestType",
       weight: 5,
@@ -388,8 +577,21 @@ const CRITERIA_RULES: Record<string, readonly [SignalRule, SignalRule]> = {
     },
   ],
   complexidade_estimada: [
-    neutralSignal("preliminaryComplexity", 10),
-    neutralSignal("processSteps", 5),
+    {
+      field: "preliminaryComplexity",
+      weight: 10,
+      evaluate: (signals) => convertPreliminaryComplexity(signals.preliminaryComplexity),
+    },
+    {
+      field: "processSteps",
+      weight: 5,
+      evaluate: (signals) => convertProcessSteps(signals.processSteps),
+    },
+    {
+      field: "systemsUsed",
+      weight: 5,
+      evaluate: (signals) => convertSystemsUsed(signals.systemsUsed),
+    },
   ],
 };
 
@@ -414,12 +616,16 @@ export function hasSuggestionRule(criterionId: string): boolean {
   return Object.hasOwn(CRITERIA_RULES, criterionId);
 }
 
+function isSuggestionNote(value: number): value is SuggestionNote {
+  return Number.isInteger(value) && value >= MIN_NOTE && value <= MAX_NOTE;
+}
+
 function clampNote(note: number): SuggestionNote {
   const clamped = Math.min(MAX_NOTE, Math.max(MIN_NOTE, note));
-  if (clamped < MIN_NOTE || clamped > MAX_NOTE) {
+  if (!isSuggestionNote(clamped)) {
     throw new Error(`Nota fora do intervalo 1–5: ${clamped}`);
   }
-  return clamped as SuggestionNote;
+  return clamped;
 }
 
 function combineSources(sources: PrioritizationSuggestionSource[]): {
@@ -465,14 +671,10 @@ export function buildPrioritySuggestion(
 
     const sources: PrioritizationSuggestionSource[] = rules.map((rule) => {
       const conversion = rule.evaluate(signals, today);
-      const score = conversion.score as SuggestionNote;
-      if (score < MIN_NOTE || score > MAX_NOTE) {
-        throw new Error(`Nota de sinal fora do intervalo 1–5: ${score}`);
-      }
       return {
         field: rule.field,
         weight: rule.weight,
-        score,
+        score: conversion.score,
         isDefault: conversion.isDefault,
       };
     });
