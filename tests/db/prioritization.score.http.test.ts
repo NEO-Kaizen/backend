@@ -56,6 +56,7 @@ it("aceita justificativa de 1.000 caracteres e grava no note do prioritization.e
   });
   expect(events).toHaveLength(1);
   expect(events[0]?.note).toBe(justification);
+  expect(events[0]?.note).toHaveLength(1_000);
 
   // `audit_history.note` é TEXT (migration 202609100009), sem teto de tamanho:
   // é o suporte físico para o limite de 1.000 sem migration.
