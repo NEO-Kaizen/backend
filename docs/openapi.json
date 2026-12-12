@@ -3623,7 +3623,7 @@
             "description": "Nota 1..5 por `criterion_id`. O peso vem de `criteria.weight`, nunca do payload; chaves extras são descartadas.",
             "example": { "impacto_operacional": 4, "urgencia": 5, "complexidade_estimada": 2 }
           },
-          "justification": { "type": "string", "maxLength": 500 }
+          "justification": { "type": "string", "maxLength": 1000 }
         }
       },
       "EvaluatePrioritizationResponse": {

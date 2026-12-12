@@ -1,27 +1,18 @@
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { makeRequestPayload } from "../helpers/factories.ts";
+import { createPrioritizationFixture, loginAs } from "../helpers/prioritizationFixture.ts";
 import {
   expectErrorEnvelope,
   startTestServer,
   TestClient,
   type TestServer,
 } from "../helpers/http.ts";
-import {
-  closeTestDb,
-  DEFAULT_TEST_PASSWORD,
-  insertProfessional,
-  insertUser,
-  resetTestDb,
-  testDb,
-} from "../helpers/testDb.ts";
+import { closeTestDb, insertUser, resetTestDb, testDb } from "../helpers/testDb.ts";
 import { toSaoPauloDateOnly } from "../../src/shared/utils/date.ts";
 
 vi.mock("../../src/database/conection.ts", async () => {
   const { testDb } = await import("../helpers/testDb.ts");
   return { default: testDb };
 });
-
-const { registerRequest } = await import("../../src/modules/requests/requests.service.ts");
 
 const PRIVACY_MARKER = "PII-MARCADOR-NAO-VAZAR";
 
@@ -38,68 +29,46 @@ afterAll(async () => {
 
 const suggestionPath = (protocol: string) => `/prioritization/${protocol}/suggestion`;
 
-async function login(email: string): Promise<TestClient> {
-  const client = new TestClient(server.baseUrl);
-  const response = await client.post("/auth/login", {
-    email,
-    password: DEFAULT_TEST_PASSWORD,
-  });
-  expect(response.status).toBe(200);
-  return client;
-}
-
 function daysFromNow(days: number): string {
   return toSaoPauloDateOnly(new Date(Date.now() + days * 86_400_000)) ?? "";
 }
 
 /** Solicitação com Sinais estruturados conhecidos, sob Custódia do analista. */
-async function fixture() {
-  const requester = await insertUser({
-    profileName: "solicitante",
-    email: "titular@example.invalid",
+async function createCustodiedRequest() {
+  return createPrioritizationFixture(server.baseUrl, (payload) => {
+    payload.demand = {
+      ...payload.demand,
+      requestType: "Automação",
+      description: `${PRIVACY_MARKER} descrição da necessidade`,
+      justification: `${PRIVACY_MARKER} justificativa da demanda`,
+    };
+    payload.operational = {
+      ...payload.operational,
+      operationalImpact: "Crítico",
+      perceivedCriticality: "Alta",
+      hasManualControls: false,
+      desiredDeadline: daysFromNow(20),
+      executionFrequency: "Semanal",
+      volumetry: "500",
+      peopleInvolved: 3,
+      monthlyEffortHours: 40,
+      averageExecutionTime: "2h",
+      mainRisks: `${PRIVACY_MARKER} riscos`,
+      clientImpact: `${PRIVACY_MARKER} impacto no cliente`,
+    };
+    payload.complementary = {
+      ...payload.complementary,
+      dependsOnOtherAreas: "Depende de TI",
+    };
+
+    return payload;
   });
-  const analyst = await insertUser({
-    profileName: "analista",
-    email: "analista@example.invalid",
-  });
-  const professionalId = await insertProfessional(analyst.user_id);
-
-  const payload = makeRequestPayload();
-  payload.demand = {
-    ...payload.demand,
-    requestType: "Automação",
-    description: `${PRIVACY_MARKER} descrição da necessidade`,
-    justification: `${PRIVACY_MARKER} justificativa da demanda`,
-  };
-  payload.operational = {
-    ...payload.operational,
-    operationalImpact: "Crítico",
-    perceivedCriticality: "Alta",
-    hasManualControls: false,
-    desiredDeadline: daysFromNow(20),
-    executionFrequency: "Semanal",
-    volumetry: "500",
-    peopleInvolved: 3,
-    monthlyEffortHours: 40,
-    averageExecutionTime: "2h",
-    mainRisks: `${PRIVACY_MARKER} riscos`,
-    clientImpact: `${PRIVACY_MARKER} impacto no cliente`,
-  };
-  payload.complementary = {
-    ...payload.complementary,
-    dependsOnOtherAreas: "Depende de TI",
-  };
-
-  const { protocol } = await registerRequest(payload, [], requester.user_id);
-  await testDb("requests").where({ protocol }).update({ professional_id: professionalId });
-
-  return { protocol, client: await login(analyst.email) };
 }
 
 it("devolve a Sugestão de prioridade com Sinais estruturados e sem efeitos colaterais", async () => {
-  const f = await fixture();
+  const custodiedRequest = await createCustodiedRequest();
 
-  const response = await f.client.post(suggestionPath(f.protocol), {
+  const response = await custodiedRequest.client.post(suggestionPath(custodiedRequest.protocol), {
     triageDraft: { preliminaryComplexity: `${PRIVACY_MARKER} complexidade preliminar` },
   });
 
@@ -109,7 +78,7 @@ it("devolve a Sugestão de prioridade com Sinais estruturados e sem efeitos cola
   expect(response.text).not.toContain("Maria Solicitante");
 
   expect(response.body).toMatchObject({
-    protocol: f.protocol,
+    protocol: custodiedRequest.protocol,
     suggestion: {
       notes: {
         impacto_operacional: 5,
@@ -183,25 +152,30 @@ it("devolve a Sugestão de prioridade com Sinais estruturados e sem efeitos cola
     ],
   });
 
-  expect(await testDb("prioritization_evaluations").where({ protocol: f.protocol })).toHaveLength(
-    0,
-  );
-  const request = await testDb("requests").where({ protocol: f.protocol }).first("priority_id");
+  expect(
+    await testDb("prioritization_evaluations").where({ protocol: custodiedRequest.protocol }),
+  ).toHaveLength(0);
+  const request = await testDb("requests")
+    .where({ protocol: custodiedRequest.protocol })
+    .first("priority_id");
   expect(request?.priority_id).toBeNull();
   expect(
     await testDb("audit_history").where({
       entity_type: "prioritization",
-      entity_id: f.protocol,
+      entity_id: custodiedRequest.protocol,
     }),
   ).toHaveLength(0);
 });
 
 it("recalcula o score com os pesos vigentes e classifica pelas faixas cadastradas", async () => {
-  const f = await fixture();
+  const custodiedRequest = await createCustodiedRequest();
   await testDb("criteria").whereNot({ criterion_id: "impacto_operacional" }).update({ weight: 1 });
 
   try {
-    const weighted = await f.client.post(suggestionPath(f.protocol), {});
+    const weighted = await custodiedRequest.client.post(
+      suggestionPath(custodiedRequest.protocol),
+      {},
+    );
     expect(weighted.status).toBe(200);
     expect(weighted.body).toMatchObject({
       suggestion: { score: 44.2, classification: "Crítica" },
@@ -210,7 +184,10 @@ it("recalcula o score com os pesos vigentes e classifica pelas faixas cadastrada
     await testDb("criteria").update({ weight: 10 });
     await testDb("priorities").where({ level: "Baixa" }).update({ max_score: 50 });
 
-    const reclassified = await f.client.post(suggestionPath(f.protocol), {});
+    const reclassified = await custodiedRequest.client.post(
+      suggestionPath(custodiedRequest.protocol),
+      {},
+    );
     expect(reclassified.status).toBe(200);
     expect(reclassified.body).toMatchObject({
       suggestion: { score: 39, classification: "Baixa" },
@@ -229,77 +206,83 @@ it.each([
   ],
   ["campo desconhecido no rascunho", { triageDraft: { perceivedRisks: "x" } }],
 ])("recusa %s com 400", async (_label, body) => {
-  const f = await fixture();
+  const custodiedRequest = await createCustodiedRequest();
 
-  const response = await f.client.post(suggestionPath(f.protocol), body);
+  const response = await custodiedRequest.client.post(
+    suggestionPath(custodiedRequest.protocol),
+    body,
+  );
 
   expect(response.status).toBe(400);
   expectErrorEnvelope(response, { statusCode: 400 });
-  expect(await testDb("prioritization_evaluations").where({ protocol: f.protocol })).toHaveLength(
-    0,
-  );
+  expect(
+    await testDb("prioritization_evaluations").where({ protocol: custodiedRequest.protocol }),
+  ).toHaveLength(0);
 });
 
 it("recusa sem sessão com 401", async () => {
-  const f = await fixture();
+  const custodiedRequest = await createCustodiedRequest();
   const anonymous = new TestClient(server.baseUrl);
 
-  const response = await anonymous.post(suggestionPath(f.protocol), {});
+  const response = await anonymous.post(suggestionPath(custodiedRequest.protocol), {});
 
   expect(response.status).toBe(401);
   expectErrorEnvelope(response, { statusCode: 401 });
 });
 
 it("recusa analista sem Custódia da solicitação com 403", async () => {
-  const f = await fixture();
+  const custodiedRequest = await createCustodiedRequest();
   const otherAnalyst = await insertUser({
     profileName: "analista",
     email: "outro-analista@example.invalid",
   });
-  const otherClient = await login(otherAnalyst.email);
+  const otherClient = await loginAs(server.baseUrl, otherAnalyst.email);
 
-  const response = await otherClient.post(suggestionPath(f.protocol), {});
+  const response = await otherClient.post(suggestionPath(custodiedRequest.protocol), {});
 
   expect(response.status).toBe(403);
   expectErrorEnvelope(response, { statusCode: 403 });
-  expect(await testDb("prioritization_evaluations").where({ protocol: f.protocol })).toHaveLength(
-    0,
-  );
+  expect(
+    await testDb("prioritization_evaluations").where({ protocol: custodiedRequest.protocol }),
+  ).toHaveLength(0);
 });
 
 it("recusa autenticado sem permissão prioritization:write com 403", async () => {
-  const f = await fixture();
+  const custodiedRequest = await createCustodiedRequest();
   // Visualizador tem sessão mas não possui a chave `prioritization:write`.
   const visualizador = await insertUser({
     profileName: "visualizador",
     email: "visualizador@example.invalid",
   });
-  const visualizadorClient = await login(visualizador.email);
+  const visualizadorClient = await loginAs(server.baseUrl, visualizador.email);
 
-  const response = await visualizadorClient.post(suggestionPath(f.protocol), {});
+  const response = await visualizadorClient.post(suggestionPath(custodiedRequest.protocol), {});
 
   expect(response.status).toBe(403);
   expectErrorEnvelope(response, { statusCode: 403 });
-  expect(await testDb("prioritization_evaluations").where({ protocol: f.protocol })).toHaveLength(
-    0,
-  );
+  expect(
+    await testDb("prioritization_evaluations").where({ protocol: custodiedRequest.protocol }),
+  ).toHaveLength(0);
 });
 
 it("responde 404 para protocolo inexistente", async () => {
-  const f = await fixture();
+  const custodiedRequest = await createCustodiedRequest();
 
-  const response = await f.client.post(suggestionPath("MAAT-XXXX-YYYY"), {});
+  const response = await custodiedRequest.client.post(suggestionPath("MAAT-XXXX-YYYY"), {});
 
   expect(response.status).toBe(404);
   expectErrorEnvelope(response, { statusCode: 404 });
 });
 
 it("responde 500 quando a configuração de Critérios está divergente", async () => {
-  const f = await fixture();
+  const custodiedRequest = await createCustodiedRequest();
   await testDb("criteria").where({ criterion_id: "urgencia" }).update({ active: false });
 
   try {
-    const response = await f.client.post(suggestionPath(f.protocol), {});
+    const response = await custodiedRequest.client.post(
+      suggestionPath(custodiedRequest.protocol),
+      {},
+    );
 
     expect(response.status).toBe(500);
     expectErrorEnvelope(response, { statusCode: 500, message: /10 critérios ativos/ });
@@ -309,9 +292,9 @@ it("responde 500 quando a configuração de Critérios está divergente", async 
 });
 
 it("avalia os Sinais de texto do banco e usa o preliminaryComplexity do rascunho", async () => {
-  const f = await fixture();
+  const custodiedRequest = await createCustodiedRequest();
 
-  const withDraft = await f.client.post(suggestionPath(f.protocol), {
+  const withDraft = await custodiedRequest.client.post(suggestionPath(custodiedRequest.protocol), {
     triageDraft: { preliminaryComplexity: "alta" },
   });
 
@@ -331,7 +314,10 @@ it("avalia os Sinais de texto do banco e usa o preliminaryComplexity do rascunho
   });
   expect(withDraft.text).not.toContain(PRIVACY_MARKER);
 
-  const withoutDraft = await f.client.post(suggestionPath(f.protocol), {});
+  const withoutDraft = await custodiedRequest.client.post(
+    suggestionPath(custodiedRequest.protocol),
+    {},
+  );
   expect(withoutDraft.status).toBe(200);
   // sem preliminaryComplexity, complexidade_estimada fica só com processSteps (5)
   expect(withoutDraft.body).toMatchObject({

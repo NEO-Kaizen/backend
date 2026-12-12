@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EVALUATION_JUSTIFICATION_MAX_LENGTH } from "../../shared/types/prioritization.ts";
 import { optionalString } from "../../shared/validation/fieldSchemas.ts";
 
 /** Nota inteira de 1 a 5 (RN-007 / issue-51). */
@@ -26,7 +27,7 @@ export const evaluateScoreSchema = z.object({
     message: "Informe ao menos uma nota.",
     path: ["notes"],
   }),
-  justification: optionalString(500),
+  justification: optionalString(EVALUATION_JUSTIFICATION_MAX_LENGTH),
 });
 
 /**

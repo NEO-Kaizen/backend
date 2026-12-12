@@ -6,9 +6,9 @@
 
 - Arquivos-fonte analisados: **270**.
 - Tipos nomeados: **552** — 387 interfaces, 161 aliases `type`, 4 classes e 0 enums.
-- Declarações sem anotação explícita: **3742** — 2645 variáveis, 555 parâmetros e 542 retornos de funções/métodos.
+- Declarações sem anotação explícita: **3743** — 2646 variáveis, 555 parâmetros e 542 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **56**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
-- Arquivos com pelo menos uma declaração sem anotação: **217**; arquivos sem ocorrências são omitidos das seções 2 e 3.
+- Arquivos com pelo menos uma declaração sem anotação: **218**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
 ## Como interpretar
@@ -5806,7 +5806,7 @@ export interface StatusRow {
 
 ### [src/shared/types/prioritization.ts](../src/shared/types/prioritization.ts)
 
-#### L2 — interface CriterionRow
+#### L8 — interface CriterionRow
 
 ```ts
 export interface CriterionRow {
@@ -5818,13 +5818,13 @@ export interface CriterionRow {
 }
 ```
 
-#### L17 — alias Classification
+#### L23 — alias Classification
 
 ```ts
 export type Classification = RequestPriority;
 ```
 
-#### L20 — interface PriorityRangeRow
+#### L26 — interface PriorityRangeRow
 
 ```ts
 export interface PriorityRangeRow {
@@ -5835,7 +5835,7 @@ export interface PriorityRangeRow {
 }
 ```
 
-#### L32 — interface PrioritySuggestionSignals
+#### L38 — interface PrioritySuggestionSignals
 
 ```ts
 export interface PrioritySuggestionSignals {
@@ -5862,7 +5862,7 @@ export interface PrioritySuggestionSignals {
 }
 ```
 
-#### L56 — interface EvaluationRow
+#### L62 — interface EvaluationRow
 
 ```ts
 export interface EvaluationRow {
@@ -6812,15 +6812,15 @@ interface GroupedIssues {
 
 ### [src/docs/schemas/prioritization.ts](../src/docs/schemas/prioritization.ts)
 
-- L1 — variável: `PrioritizationCriterion`
-- L11 — variável: `PrioritizationCriteriaList`
-- L22 — variável: `EvaluatePrioritizationRequest`
-- L39 — variável: `EvaluatePrioritizationResponse`
-- L54 — variável: `SuggestPrioritizationRequest`
-- L73 — variável: `PrioritizationSuggestionSource`
-- L88 — variável: `PrioritizationSuggestedCriterion`
-- L110 — variável: `PrioritySuggestion`
-- L149 — variável: `SuggestPrioritizationResponse`
+- L3 — variável: `PrioritizationCriterion`
+- L13 — variável: `PrioritizationCriteriaList`
+- L24 — variável: `EvaluatePrioritizationRequest`
+- L41 — variável: `EvaluatePrioritizationResponse`
+- L56 — variável: `SuggestPrioritizationRequest`
+- L75 — variável: `PrioritizationSuggestionSource`
+- L90 — variável: `PrioritizationSuggestedCriterion`
+- L112 — variável: `PrioritySuggestion`
+- L151 — variável: `SuggestPrioritizationResponse`
 
 ### [src/docs/schemas/profile.ts](../src/docs/schemas/profile.ts)
 
@@ -8968,12 +8968,12 @@ interface GroupedIssues {
 
 ### [src/modules/prioritization/prioritization.schema.ts](../src/modules/prioritization/prioritization.schema.ts)
 
-- L5 — variável: `noteSchema`
-- L12 — variável: `criterionKeySchema`
-- L24 — variável: `evaluateScoreSchema`
-- L25 — parâmetro: `notes`
-- L25 — retorno da função: `<anônima>()`
-- L39 — variável: `suggestPrioritySchema`
+- L6 — variável: `noteSchema`
+- L13 — variável: `criterionKeySchema`
+- L25 — variável: `evaluateScoreSchema`
+- L26 — parâmetro: `notes`
+- L26 — retorno da função: `<anônima>()`
+- L40 — variável: `suggestPrioritySchema`
 
 ### [src/modules/prioritization/prioritization.service.ts](../src/modules/prioritization/prioritization.service.ts)
 
@@ -10786,6 +10786,10 @@ interface GroupedIssues {
 - L56 — variável: `THEME_TOKEN_KEYS`
 - L123 — variável: `STATUS_MODES`
 - L158 — variável: `PRIORITIZATION_CRITERIA`
+
+### [src/shared/types/prioritization.ts](../src/shared/types/prioritization.ts)
+
+- L5 — variável: `EVALUATION_JUSTIFICATION_MAX_LENGTH`
 
 ### [src/shared/types/queue.types.ts](../src/shared/types/queue.types.ts)
 
