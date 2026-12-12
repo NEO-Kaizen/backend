@@ -139,10 +139,7 @@ const schedulePreferencesSchema = z
     "Horários duplicados não são permitidos.",
   )
   .superRefine((preferences, context) => {
-    const nowInBusinessTimeZone = dateTimeMinutesInTimeZone(
-      new Date(),
-      BUSINESS_TIME_ZONE,
-    );
+    const nowInBusinessTimeZone = dateTimeMinutesInTimeZone(new Date(), BUSINESS_TIME_ZONE);
 
     preferences.forEach((preference, index) => {
       if (

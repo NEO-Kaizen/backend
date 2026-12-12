@@ -197,9 +197,8 @@ describe("E2E — POST /requests (multipart: validação do payload)", () => {
     payload.schedulePreferences = ["2026-12-10T11:29"];
     const client = new TestClient(server.baseUrl);
 
-    const response = await withFakeDate(
-      new Date("2026-12-10T14:30:00.000Z"),
-      () => client.request("POST", "/requests", { rawBody: formWithPayload(payload) }),
+    const response = await withFakeDate(new Date("2026-12-10T14:30:00.000Z"), () =>
+      client.request("POST", "/requests", { rawBody: formWithPayload(payload) }),
     );
 
     expectErrorEnvelope(response, {
@@ -215,9 +214,8 @@ describe("E2E — POST /requests (multipart: validação do payload)", () => {
     payload.schedulePreferences = ["2026-12-10T11:30"];
     const client = new TestClient(server.baseUrl);
 
-    const response = await withFakeDate(
-      new Date("2026-12-10T14:30:00.000Z"),
-      () => client.request("POST", "/requests", { rawBody: formWithPayload(payload) }),
+    const response = await withFakeDate(new Date("2026-12-10T14:30:00.000Z"), () =>
+      client.request("POST", "/requests", { rawBody: formWithPayload(payload) }),
     );
 
     expectErrorEnvelope(response, {
@@ -236,9 +234,8 @@ describe("E2E — POST /requests (multipart: validação do payload)", () => {
     );
     const client = new TestClient(server.baseUrl);
 
-    const response = await withFakeDate(
-      new Date("2026-12-10T14:30:00.000Z"),
-      () => client.request("POST", "/requests", { rawBody: formWithPayload(payload) }),
+    const response = await withFakeDate(new Date("2026-12-10T14:30:00.000Z"), () =>
+      client.request("POST", "/requests", { rawBody: formWithPayload(payload) }),
     );
 
     expect(response.status).toBe(201);
