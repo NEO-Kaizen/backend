@@ -49,18 +49,14 @@ regras determinísticas (`rules-v1`).
 
 Cada Critério combina um Sinal principal (peso 10) e um secundário (peso 5).
 
-| Critério                  | Sinal principal (10)                          | Sinal secundário (5)                   |
-| ------------------------- | --------------------------------------------- | -------------------------------------- |
-| `impacto_operacional`     | `operationalImpact`                           | `perceivedCriticality`                 |
-| `risco_operacional`       | `hasManualControls`                           | `mainRisks` (texto)                    |
-| `urgencia`                | `desiredDeadline`                             | `executionFrequency`                   |
-| `volumetria`              | `approximateVolume`                           | `peopleInvolved`                       |
-| `esforco_manual`          | `estimatedMonthlyEffort`                      | `averageDuration`                      |
-| `impacto_cliente`         | `clientImpact` (texto)                        | `operationalImpact`                    |
-| `prazo_regulatorio`       | `desiredDeadline`                             | `mainRisks` (texto)                    |
-| `areas_impactadas`        | `dependsOnOtherAreas`                         | `otherAreasDetail` (texto)             |
-| `alinhamento_estrategico` | `justification` (texto)                       | `requestType`                          |
-| `complexidade_estimada`   | `preliminaryComplexity` (rascunho da Triagem) | `processSteps` / `systemsUsed` (texto) |
+| Critério                  | Sinal principal (10)                          | Sinal secundário (5)                     |
+| ------------------------- | --------------------------------------------- | ---------------------------------------- |
+| `impacto_operacional`     | `operationalImpact`                           | `perceivedCriticality`                   |
+| `risco_operacional`       | `hasManualControls`                           | `mainRisks` (texto, grupos de risco)     |
+| `prazo_regulatorio`       | `desiredDeadline`                             | `mainRisks` (texto, grupos regulatórios) |
+| `areas_impactadas`        | `dependsOnOtherAreas`                         | `otherAreasDetail` (texto)               |
+| `alinhamento_estrategico` | `justification` (texto)                       | `requestType`                            |
+| `complexidade_estimada`   | `preliminaryComplexity` (rascunho da Triagem) | `processSteps` / `systemsUsed` (texto)   |
 
 Na entrega B2 (issue #323) os **Sinais de texto** são avaliados por listas
 fechadas de palavras e contagem de itens:
@@ -118,20 +114,22 @@ são ignorados). Texto vazio → Nota 3 com `isDefault: true`; texto não vazio
 parte da Nota 3 e sobe 1 ponto por grupo distinto, limitado a 5, com
 `isDefault: false`.
 
-| Sinal                   | Lista fechada de grupos (exemplos)                                           | Regra                                         |
-| ----------------------- | ---------------------------------------------------------------------------- | --------------------------------------------- |
-| `mainRisks`             | operacional, compliance/regulatório, segurança, financeiro, jurídico         | 0 grupos → 3; 1 → 4; 2+ → 5 (texto não vazio) |
-| `clientImpact`          | cliente interno, cliente externo, reputação, receita, SLA/atendimento        | idêntica à acima                              |
-| `justification`         | inovação, transformação digital, competitividade, expansão, redução de custo | idêntica à acima                              |
-| `preliminaryComplexity` | baixa, média, alta/crítica                                                   | idêntica à acima (vem do corpo `triageDraft`) |
-| `otherAreasDetail`      | áreas listadas (separadas por vírgula/ponto/nova linha)                      | vazio → 3 padrão; 1 item → 4; 2+ → 5          |
-| `processSteps`          | etapas do processo                                                           | idêntica à acima                              |
-| `systemsUsed`           | sistemas listados                                                            | idêntica à acima                              |
+| Sinal                     | Lista fechada de grupos (exemplos)                                           | Regra                                           |
+| ------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------- |
+| `mainRisks` (risco)       | operacional, segurança, financeiro, jurídico                                 | 0 grupos → 3; 1 → 4; 2+ → 5 (texto não vazio)   |
+| `mainRisks` (regulatório) | lgpd, compliance, regulatório, auditoria, norma                              | idêntica à acima (usado em `prazo_regulatorio`) |
+| `clientImpact`            | cliente interno, cliente externo, reputação, receita, SLA/atendimento        | idêntica à acima                                |
+| `justification`           | inovação, transformação digital, competitividade, expansão, redução de custo | idêntica à acima                                |
+| `preliminaryComplexity`   | baixa → 1; média → 3; alta → 4; crítica → 5                                  | mapeamento direto (vem do corpo `triageDraft`)  |
+| `otherAreasDetail`        | áreas listadas (separadas por vírgula/ponto/nova linha)                      | vazio → 3 padrão; 1 item → 4; 2+ → 5            |
+| `processSteps`            | etapas do processo                                                           | idêntica à acima                                |
+| `systemsUsed`             | sistemas listados                                                            | idêntica à acima                                |
 
 **Decisões de v1 registradas nesta entrega:**
 
-- `mainRisks` / `clientImpact` / `justification`: apenas grupos reconhecidos contam; texto sem grupo reconhecido fica na Nota 3 com `isDefault: false` (há evidência de texto, sem grupo classificado).
-- `preliminaryComplexity`: vem do rascunho da Triagem no corpo da requisição (`triageDraft.preliminaryComplexity`, limite de 4.000 caracteres), não da coluna do banco.
+- `mainRisks` (risco) / `clientImpact` / `justification`: apenas grupos reconhecidos contam; texto sem grupo reconhecido fica na Nota 3 com `isDefault: false` (há evidência de texto, sem grupo classificado).
+- `mainRisks` (regulatório): usado apenas em `prazo_regulatorio` com lista separada de grupos regulatórios (lgpd, compliance, regulatório, auditoria, norma).
+- `preliminaryComplexity`: vem do rascunho da Triagem no corpo da requisição (`triageDraft.preliminaryComplexity`, limite de 4.000 caracteres), não da coluna do banco. Mapeamento direto: baixa → 1, média → 3, alta → 4, crítica → 5.
 - `otherAreasDetail` / `processSteps` / `systemsUsed`: contagem de itens distintos, não correspondência de palavras.
 
 - `dependsOnOtherAreas`: a spec #321 não define valores para este sinal; `true=5; false=1` é a decisão v1 (depender de outras áreas amplia o impacto; não depender reduz), registrada aqui para rastreabilidade.
@@ -144,11 +142,11 @@ vazio, o Critério fica com Nota 3 padrão e `isDefault: true`.
 
 ## Justificativa fixa
 
-A sugestão devolve uma justificativa fixa de 637 caracteres, gerada da mesma
+A sugestão devolve uma justificativa fixa de 655 caracteres, gerada da mesma
 tabela de regras e somente leitura:
 
 ```text
-impacto_operacional = operationalImpact (10) + perceivedCriticality (5); risco_operacional = hasManualControls (10) + mainRisks (5); urgencia = desiredDeadline (10) + executionFrequency (5); volumetria = approximateVolume (10) + peopleInvolved (5); esforco_manual = estimatedMonthlyEffort (10) + averageDuration (5); impacto_cliente = clientImpact (10) + operationalImpact (5); prazo_regulatorio = desiredDeadline (10) + mainRisks (5); areas_impactadas = dependsOnOtherAreas (10) + otherAreasDetail (5); alinhamento_estrategico = justification (10) + requestType (5); complexidade_estimada = preliminaryComplexity (10) + processSteps (5)
+impacto_operacional = operationalImpact (10) + perceivedCriticality (5); risco_operacional = hasManualControls (10) + mainRisks (5); urgencia = desiredDeadline (10) + executionFrequency (5); volumetria = approximateVolume (10) + peopleInvolved (5); esforco_manual = estimatedMonthlyEffort (10) + averageDuration (5); impacto_cliente = clientImpact (10) + operationalImpact (5); prazo_regulatorio = desiredDeadline (10) + mainRisks (5); areas_impactadas = dependsOnOtherAreas (10) + otherAreasDetail (5); alinhamento_estrategico = justification (10) + requestType (5); complexidade_estimada = preliminaryComplexity (10) + processSteps (5) + systemsUsed (5)
 ```
 
 Ao aceitar a sugestão, esse texto pré-preenche a justificativa da Calculadora.

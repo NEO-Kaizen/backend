@@ -20,6 +20,7 @@ import {
   convertClientImpact,
   convertJustification,
   convertPreliminaryComplexity,
+  convertRegulatoryRisks,
   convertOtherAreasDetail,
   convertProcessSteps,
   convertSystemsUsed,
@@ -208,6 +209,14 @@ describe("prioritization.rules — conversões dos Sinais de texto", () => {
     expect(convertMainRisks("texto sem grupo reconhecido")).toEqual({ score: 3, isDefault: false });
   });
 
+  it("risco regulatório: apenas grupos regulatórios contam", () => {
+    expect(convertRegulatoryRisks(null)).toEqual(DEFAULT);
+    expect(convertRegulatoryRisks("")).toEqual(DEFAULT);
+    expect(convertRegulatoryRisks("lgpd e compliance")).toEqual({ score: 5, isDefault: false });
+    expect(convertRegulatoryRisks("erro de integração")).toEqual({ score: 3, isDefault: false });
+    expect(convertRegulatoryRisks("auditoria interna")).toEqual({ score: 4, isDefault: false });
+  });
+
   it("cliente: texto vazio vira padrão; texto com grupos sobe até 5", () => {
     expect(convertClientImpact(null)).toEqual(DEFAULT);
     expect(convertClientImpact("reputação da marca em jogo")).toEqual({
@@ -230,13 +239,27 @@ describe("prioritization.rules — conversões dos Sinais de texto", () => {
       score: 3,
       isDefault: false,
     });
+    expect(convertJustification("competitividade no mercado")).toEqual({
+      score: 4,
+      isDefault: false,
+    });
+    expect(convertJustification("liderança e otimização de custos")).toEqual({
+      score: 5,
+      isDefault: false,
+    });
   });
 
-  it("complexidade preliminar: ausente vira padrão; texto sobe por grupo", () => {
+  it("complexidade preliminar: ausente vira padrão; texto mapeia por nível", () => {
     expect(convertPreliminaryComplexity(null)).toEqual(DEFAULT);
     expect(convertPreliminaryComplexity("")).toEqual(DEFAULT);
+    expect(convertPreliminaryComplexity("baixa")).toEqual({ score: 1, isDefault: false });
+    expect(convertPreliminaryComplexity("media")).toEqual({ score: 3, isDefault: false });
     expect(convertPreliminaryComplexity("alta")).toEqual({ score: 4, isDefault: false });
-    expect(convertPreliminaryComplexity("baixa e alta")).toEqual({ score: 5, isDefault: false });
+    expect(convertPreliminaryComplexity("critica")).toEqual({ score: 5, isDefault: false });
+    expect(convertPreliminaryComplexity("texto desconhecido")).toEqual({
+      score: 3,
+      isDefault: false,
+    });
   });
 
   it("áreas/etapas/sistemas contam itens distintos", () => {
@@ -248,6 +271,7 @@ describe("prioritization.rules — conversões dos Sinais de texto", () => {
     expect(convertSystemsUsed("Excel, SAP")).toEqual({ score: 5, isDefault: false });
     expect(convertSystemsUsed("texto sem itens claros")).toEqual({ score: 4, isDefault: false });
     expect(convertSystemsUsed(",,,")).toEqual({ score: 3, isDefault: false });
+    expect(convertSystemsUsed("Excel.SAP")).toEqual({ score: 5, isDefault: false });
   });
 });
 
@@ -264,7 +288,7 @@ describe("prioritization.rules — montagem da Sugestão de prioridade", () => {
     averageDuration: "2h",
     dependsOnOtherAreas: true,
     requestType: "Automação",
-    /** Sinais de texto: nulos no B1/mantidos neutros neste conjunto de sinal. */
+    /** Sinais de texto: nulos (sem evidência) neste conjunto de sinal. */
     mainRisks: null,
     clientImpact: null,
     justification: null,
@@ -308,6 +332,7 @@ describe("prioritization.rules — montagem da Sugestão de prioridade", () => {
     expect(complexidade?.sources).toEqual([
       { field: "preliminaryComplexity", weight: 10, score: 3, isDefault: true },
       { field: "processSteps", weight: 5, score: 3, isDefault: true },
+      { field: "systemsUsed", weight: 5, score: 3, isDefault: true },
     ]);
 
     const risco = suggestion.criteria.find((row) => row.id === "risco_operacional");
@@ -329,13 +354,16 @@ describe("prioritization.rules — montagem da Sugestão de prioridade", () => {
     expect(suggestion.notes.impacto_cliente).toBe(5);
   });
 
-  it("devolve a justificativa fixa de 637 caracteres", () => {
+  it("devolve a justificativa fixa com cabe no limite de 1.000 caracteres", () => {
     expect(buildJustification()).toBe(JUSTIFICATION);
-    expect(JUSTIFICATION).toHaveLength(637);
+    expect(JUSTIFICATION).toHaveLength(655);
+    expect(JUSTIFICATION.length).toBeLessThanOrEqual(1_000);
     expect(
       buildPrioritySuggestion(signals, makeCriteria(undefined, CRITERION_IDS), TODAY).justification,
     ).toBe(JUSTIFICATION);
     expect(JUSTIFICATION).toContain("impacto_operacional = operationalImpact (10)");
-    expect(JUSTIFICATION).toContain("complexidade_estimada = preliminaryComplexity (10)");
+    expect(JUSTIFICATION).toContain(
+      "complexidade_estimada = preliminaryComplexity (10) + processSteps (5) + systemsUsed (5)",
+    );
   });
 });

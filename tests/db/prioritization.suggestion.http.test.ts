@@ -118,12 +118,12 @@ it("devolve a Sugestão de prioridade com Sinais estruturados e sem efeitos cola
         volumetria: 3,
         esforco_manual: 2,
         impacto_cliente: 4,
-        prazo_regulatorio: 4,
+        prazo_regulatorio: 3,
         areas_impactadas: 5,
         alinhamento_estrategico: 3,
         complexidade_estimada: 4,
       },
-      score: 38,
+      score: 37,
       maxScore: 50,
       classification: "Alta",
       rulesVersion: "rules-v1",
@@ -147,7 +147,7 @@ it("devolve a Sugestão de prioridade com Sinais estruturados e sem efeitos cola
     }
   ).suggestion;
 
-  expect(suggestion.justification).toHaveLength(637);
+  expect(suggestion.justification).toHaveLength(655);
   expect(suggestion.criteria.map((criterion) => criterion.id)).toEqual([
     "impacto_operacional",
     "risco_operacional",
@@ -177,6 +177,7 @@ it("devolve a Sugestão de prioridade com Sinais estruturados e sem efeitos cola
     sources: [
       { field: "preliminaryComplexity", weight: 10, score: 3, isDefault: false },
       { field: "processSteps", weight: 5, score: 5, isDefault: false },
+      { field: "systemsUsed", weight: 5, score: 5, isDefault: false },
     ],
   });
 
@@ -201,7 +202,7 @@ it("recalcula o score com os pesos vigentes e classifica pelas faixas cadastrada
     const weighted = await f.client.post(suggestionPath(f.protocol), {});
     expect(weighted.status).toBe(200);
     expect(weighted.body).toMatchObject({
-      suggestion: { score: 44.2, classification: "Crítica" },
+      suggestion: { score: 43.7, classification: "Crítica" },
     });
 
     await testDb("criteria").update({ weight: 10 });
@@ -210,7 +211,7 @@ it("recalcula o score com os pesos vigentes e classifica pelas faixas cadastrada
     const reclassified = await f.client.post(suggestionPath(f.protocol), {});
     expect(reclassified.status).toBe(200);
     expect(reclassified.body).toMatchObject({
-      suggestion: { score: 39, classification: "Baixa" },
+      suggestion: { score: 38, classification: "Baixa" },
     });
   } finally {
     await testDb("criteria").update({ weight: 10 });
@@ -267,13 +268,13 @@ it("recusa analista sem Custódia da solicitação com 403", async () => {
 it("recusa autenticado sem permissão prioritization:write com 403", async () => {
   const f = await fixture();
   // Visualizador tem sessão mas não possui a chave `prioritization:write`.
-  const gestor = await insertUser({
+  const visualizador = await insertUser({
     profileName: "visualizador",
-    email: "gestor@example.invalid",
+    email: "visualizador@example.invalid",
   });
-  const gestorClient = await login(gestor.email);
+  const visualizadorClient = await login(visualizador.email);
 
-  const response = await gestorClient.post(suggestionPath(f.protocol), {});
+  const response = await visualizadorClient.post(suggestionPath(f.protocol), {});
 
   expect(response.status).toBe(403);
   expectErrorEnvelope(response, { statusCode: 403 });
@@ -316,13 +317,13 @@ it("avalia os Sinais de texto do banco e usa o preliminaryComplexity do rascunho
   // Sinais de texto do banco são avaliados (não são mais neutros):
   // mainRisks tem texto sem grupo reconhecido → 3, participa da média com hasManualControls(5) → 4
   // clientImpact tem "cliente" → 4, com operationalImpact(4) → 4
-  // preliminaryComplexity "alta" (4) + processSteps do banco (5) → 4
+  // preliminaryComplexity "alta" (4) + processSteps (5) + systemsUsed (5) → 5
   expect(withDraft.body).toMatchObject({
     suggestion: {
       notes: {
         risco_operacional: 4,
         impacto_cliente: 4,
-        complexidade_estimada: 4,
+        complexidade_estimada: 5,
       },
     },
   });
