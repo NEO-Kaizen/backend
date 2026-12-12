@@ -122,4 +122,20 @@ describe("PATCH /requests/:protocol — controller", () => {
 
     expect(updateService.updateRequesterRequest).not.toHaveBeenCalled();
   });
+
+  it("retorna mensagem amigável para formato inválido de preferência de horário", async () => {
+    const payload = makeRequestPayload();
+    payload.schedulePreferences = ["31/12/2099 10:00"];
+
+    await expect(
+      patchRequesterRequest(request(payload, "application/json"), response()),
+    ).rejects.toMatchObject({
+      statusCode: 422,
+      fields: {
+        "schedulePreferences.0": "Data e hora inválidas. Use o formato DD/MM/AAAA HH:MM",
+      },
+    });
+
+    expect(updateService.updateRequesterRequest).not.toHaveBeenCalled();
+  });
 });

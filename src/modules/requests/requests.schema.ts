@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ValidationError } from "../../shared/errors/ValidationError.ts";
 import { optionalString, requiredString } from "../../shared/validation/fieldSchemas.ts";
 import { buildZodFieldErrors } from "../../shared/validation/zodErrors.ts";
+import { BUSINESS_TIME_ZONE } from "../../shared/datetime/businessDay.ts";
 import { toSaoPauloDateOnly } from "../../shared/utils/date.ts";
 import type {
   ComplementaryBlock,
@@ -97,13 +98,37 @@ const isRealCalendarDateTime = (value: string): boolean => {
   return day >= 1 && day <= lastDay;
 };
 
+const schedulePreferenceDateTimePattern =
+  /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d$/;
+
+function dateTimeMinutesInTimeZone(date: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const getPart = (type: string): string => {
+    const value = parts.find((part) => part.type === type)?.value;
+    if (!value) {
+      throw new Error(`Missing ${type} while formatting date and time.`);
+    }
+    return value;
+  };
+
+  return `${getPart("year")}-${getPart("month")}-${getPart("day")}T${getPart("hour")}:${getPart("minute")}`;
+}
+
 const schedulePreferencesSchema = z
   .array(
     z
       .string()
       .regex(
-        /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d$/,
-        "Horário inválido — use o formato AAAA-MM-DDTHH:MM.",
+        schedulePreferenceDateTimePattern,
+        "Data e hora inválidas. Use o formato DD/MM/AAAA HH:MM",
       )
       .refine(isRealCalendarDateTime, "Horário inexistente no calendário."),
   )
@@ -113,6 +138,26 @@ const schedulePreferencesSchema = z
     (preferences) => new Set(preferences).size === preferences.length,
     "Horários duplicados não são permitidos.",
   )
+  .superRefine((preferences, context) => {
+    const nowInBusinessTimeZone = dateTimeMinutesInTimeZone(
+      new Date(),
+      BUSINESS_TIME_ZONE,
+    );
+
+    preferences.forEach((preference, index) => {
+      if (
+        schedulePreferenceDateTimePattern.test(preference) &&
+        isRealCalendarDateTime(preference) &&
+        preference <= nowInBusinessTimeZone
+      ) {
+        context.addIssue({
+          code: "custom",
+          message: "O horário de preferência deve ser posterior ao atual.",
+          path: [index],
+        });
+      }
+    });
+  })
   .optional();
 
 export const createRequestPayloadSchema = z.object(
