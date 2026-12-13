@@ -1,8 +1,28 @@
 import { describe, expect, it } from "vitest";
 import {
+  isIndexableProjection,
+  type PublicProjectionRow,
+} from "../../src/modules/duplicates/duplicates.repository.ts";
+import {
   resolveSuppressionReason,
   type SuppressionSignals,
 } from "../../src/modules/duplicates/projection.ts";
+
+function projection(
+  overrides: Partial<
+    Pick<PublicProjectionRow, "publication_status" | "is_publicly_listable" | "redaction_version">
+  > = {},
+) {
+  return {
+    publication_status: "published",
+    is_publicly_listable: true,
+    redaction_version: "v1-regex",
+    ...overrides,
+  } satisfies Pick<
+    PublicProjectionRow,
+    "publication_status" | "is_publicly_listable" | "redaction_version"
+  >;
+}
 
 function signals(overrides: Partial<SuppressionSignals> = {}): SuppressionSignals {
   return {
@@ -108,5 +128,32 @@ describe("precedência de supressão da projeção pública", () => {
 
   it("trata ausência de handles_restricted_info como não restrita", () => {
     expect(resolveSuppressionReason(signals({ handlesRestrictedInfo: null }))).toBeNull();
+  });
+});
+
+describe("indexabilidade da projeção pública", () => {
+  it("aceita somente texto aprovado de aberta e de concluída", () => {
+    expect(isIndexableProjection(projection({ redaction_version: "v1-open-regex" }))).toBe(true);
+    expect(isIndexableProjection(projection({ redaction_version: "v1-regex" }))).toBe(true);
+  });
+
+  it("recusa os templates de fallback", () => {
+    expect(isIndexableProjection(projection({ redaction_version: "v1-open-template" }))).toBe(
+      false,
+    );
+    expect(isIndexableProjection(projection({ redaction_version: "v1-template" }))).toBe(false);
+  });
+
+  it("recusa projeção suprimida ou fora da allowlist", () => {
+    expect(
+      isIndexableProjection(
+        projection({ publication_status: "suppressed", redaction_version: "v1-open-regex" }),
+      ),
+    ).toBe(false);
+    expect(
+      isIndexableProjection(
+        projection({ is_publicly_listable: false, redaction_version: "v1-regex" }),
+      ),
+    ).toBe(false);
   });
 });

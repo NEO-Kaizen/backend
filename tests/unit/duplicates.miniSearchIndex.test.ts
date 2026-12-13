@@ -14,6 +14,21 @@ function document(publicId: string, title: string): SimilarityDocument {
   };
 }
 
+/**
+ * Prefixo compartilhado entre `long` e `lost` para forçar a divisão de aresta da
+ * árvore do MiniSearch durante a substituição em lote (upstream #316).
+ */
+function vacuumDocument(publicId: string, suffix: "long" | "lost"): SimilarityDocument {
+  return {
+    publicId,
+    title: `${publicId}${suffix}`,
+    summary: "Documento sintético para o teste de manutenção do índice.",
+    category: "Automação",
+    status: "Em andamento",
+    period: "2026-Q4",
+  };
+}
+
 describe("adaptador MiniSearch do índice de duplicidade", () => {
   it("adiciona documento novo e encontra pela busca", () => {
     const index = new MiniSearchIndex();
@@ -66,5 +81,112 @@ describe("adaptador MiniSearch do índice de duplicidade", () => {
     index.rebuild(documents);
 
     expect(index.search("conciliacao", 100)).toHaveLength(DUPLICATE_SEARCH_LIMIT);
+  });
+
+  it("descarta hit que casou apenas Categoria ou período", () => {
+    const index = new MiniSearchIndex();
+    index.rebuild([
+      {
+        publicId: "categoria-apenas",
+        title: "Rotina administrativa",
+        summary: "Atividade operacional sem relação com a consulta.",
+        category: "Automação",
+        status: "Em andamento",
+        period: "2026-Q4",
+      },
+    ]);
+
+    expect(index.search("automacao", DUPLICATE_SEARCH_LIMIT)).toEqual([]);
+    expect(index.search("2026", DUPLICATE_SEARCH_LIMIT)).toEqual([]);
+  });
+
+  it("não aceita o nome da Categoria repetido no título como conteúdo", () => {
+    const index = new MiniSearchIndex();
+    index.rebuild([
+      {
+        publicId: "c07",
+        title: "Estudo de viabilidade para unificar o checklist",
+        summary: "Avaliar a unificação dos checklists de abertura de loja.",
+        category: "Estudo de viabilidade",
+        status: "Concluída",
+        period: "2026-Q4",
+      },
+    ]);
+
+    // Só os termos da Categoria casam; o termo raro não existe no conteúdo.
+    expect(index.search("zzqxestudoraro estudo viabilidade", DUPLICATE_SEARCH_LIMIT)).toEqual([]);
+  });
+
+  it("filtra o match de conteúdo antes de cortar no limite", () => {
+    const index = new MiniSearchIndex();
+    index.rebuild([
+      {
+        publicId: "categoria-primeiro",
+        title: "Rotina administrativa",
+        summary: "Atividade operacional.",
+        category: "Conciliação",
+        status: "Em andamento",
+        period: "2026-Q4",
+      },
+      {
+        publicId: "titulo-segundo",
+        title: "Conciliação bancária",
+        summary: "Conferência de extratos.",
+        category: "Automação",
+        status: "Concluída",
+        period: "2026-Q4",
+      },
+    ]);
+
+    expect(index.search("conciliacao", 1)).toMatchObject([{ publicId: "titulo-segundo" }]);
+  });
+
+  it("não deixa rejeição do auto-vacuum quando documentos são substituídos em sequência", async () => {
+    const index = new MiniSearchIndex();
+    const prefixes: string[] = [];
+
+    for (const first of "abcdefghij") {
+      for (const second of "abcdefghij") {
+        for (const third of "abcdefghijklmnopqrstuvwxyz0123") {
+          prefixes.push(`${first}${second}${third}`);
+        }
+      }
+    }
+
+    const batch = prefixes.slice(0, 1200);
+
+    index.rebuild(batch.map((prefix) => vacuumDocument(prefix, "long")));
+    for (const prefix of batch) {
+      index.upsert(vacuumDocument(prefix, "lost"));
+    }
+
+    index.maintain();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(index.search("aaalost", DUPLICATE_SEARCH_LIMIT)).toMatchObject([{ publicId: "aaa" }]);
+    expect(index.search("aaalong", DUPLICATE_SEARCH_LIMIT)).toEqual([]);
+  });
+
+  it("mantém plural e sinônimo funcionando no processamento do motor", () => {
+    const index = new MiniSearchIndex();
+    index.rebuild([
+      {
+        ...document("relatorios", "Relatórios mensais de vendas"),
+        summary: "Consolidação de vendas por regional.",
+        category: "Indicador",
+      },
+      {
+        ...document("painel", "Painel comercial"),
+        summary: "Indicadores de vendas por regional.",
+        category: "Dashboard ou relatório",
+      },
+    ]);
+
+    expect(index.search("relatorios", DUPLICATE_SEARCH_LIMIT)).toMatchObject([
+      { publicId: "relatorios" },
+    ]);
+    expect(index.search("dashboard", DUPLICATE_SEARCH_LIMIT)).toMatchObject([
+      { publicId: "painel" },
+    ]);
   });
 });

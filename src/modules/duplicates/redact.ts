@@ -1,17 +1,20 @@
 import {
   buildCompletedRequestTemplate,
+  buildOpenRequestTemplate,
   COMPLETED_REQUEST_REDACTION_VERSION,
-  COMPLETED_REQUEST_TEMPLATE_VERSION,
+  OPEN_REQUEST_REDACTION_VERSION,
+  type PublicRequestTemplate,
 } from "./template.ts";
 
 /**
- * Gate de PII do texto de Solicitações concluídas no corpus de duplicidade
- * (issue #210; regras em `docs/rules/duplicate-detection.md`).
+ * Gate de PII do texto de Solicitações no corpus de duplicidade (issues #210 e
+ * #277; regras em `docs/rules/duplicate-detection.md`).
  *
- * É um gate, não mascaramento parcial: se qualquer padrão casar no título ou no
- * resumo, os dois campos caem para o template de concluída e o texto bruto
- * nunca é publicado. Nomes sem contexto podem passar; por isso a flag nasce
- * desligada e o canário de RN04 é obrigatório.
+ * O mesmo gate cobre abertas e concluídas: é um gate, não mascaramento parcial.
+ * Se qualquer padrão casar no título ou no resumo, os dois campos caem para o
+ * template de fallback e o texto bruto nunca é publicado. Nomes sem contexto
+ * podem passar; por isso a flag nasce desligada e o canário de RN04 é
+ * obrigatório.
  *
  * O gate é conservador por desenho: CPF/CNPJ são detectados pelo formato, sem
  * validar dígito verificador. Um número inválido digitado por engano continua
@@ -61,13 +64,13 @@ export function containsPersonalData(text: string): boolean {
   return PII_PATTERNS.some((pattern) => pattern.test(text));
 }
 
-export interface CompletedProjectionText {
+export interface RedactedProjectionText {
   title: string;
   summary: string;
   redactionVersion: string;
 }
 
-export interface CompletedProjectionTextInput {
+export interface RedactedProjectionTextInput {
   title: string;
   description: string;
   problem: string;
@@ -76,13 +79,16 @@ export interface CompletedProjectionTextInput {
 }
 
 /**
- * Monta o texto público de uma Solicitação concluída. O resumo é a descrição
- * seguida do problema; se o gate de PII casar em qualquer um dos campos ou se
- * título/resumo ficarem vazios após `trim()`, usa o template de concluída.
+ * Monta o texto público de uma Solicitação com o gate de PII compartilhado
+ * entre abertas e concluídas. O resumo é a descrição seguida do problema; se o
+ * gate casar em qualquer um dos campos ou se título/resumo ficarem vazios após
+ * `trim()`, usa o título/resumo e a versão do template de fallback recebido.
  */
-export function buildCompletedProjectionText(
-  input: CompletedProjectionTextInput,
-): CompletedProjectionText {
+export function buildRedactedProjectionText(
+  input: Pick<RedactedProjectionTextInput, "title" | "description" | "problem">,
+  fallback: PublicRequestTemplate,
+  approvedRedactionVersion: string,
+): RedactedProjectionText {
   const title = input.title.trim();
   const summary = [input.description.trim(), input.problem.trim()]
     .filter((part) => part.length > 0)
@@ -94,21 +100,40 @@ export function buildCompletedProjectionText(
     containsPersonalData(title) ||
     containsPersonalData(summary)
   ) {
-    const template = buildCompletedRequestTemplate({
-      category: input.category,
-      createdAt: input.createdAt,
-    });
-
     return {
-      title: template.title,
-      summary: template.summary,
-      redactionVersion: COMPLETED_REQUEST_TEMPLATE_VERSION,
+      title: fallback.title,
+      summary: fallback.summary,
+      redactionVersion: fallback.redactionVersion,
     };
   }
 
   return {
     title,
     summary,
-    redactionVersion: COMPLETED_REQUEST_REDACTION_VERSION,
+    redactionVersion: approvedRedactionVersion,
   };
+}
+
+/** Texto público de uma Solicitação concluída (`v1-regex` / `v1-template`). */
+export function buildCompletedProjectionText(
+  input: RedactedProjectionTextInput,
+): RedactedProjectionText {
+  const fallback = buildCompletedRequestTemplate({
+    category: input.category,
+    createdAt: input.createdAt,
+  });
+
+  return buildRedactedProjectionText(input, fallback, COMPLETED_REQUEST_REDACTION_VERSION);
+}
+
+/** Texto público de uma Solicitação aberta (`v1-open-regex` / `v1-open-template`). */
+export function buildOpenProjectionText(
+  input: RedactedProjectionTextInput,
+): RedactedProjectionText {
+  const fallback = buildOpenRequestTemplate({
+    category: input.category,
+    createdAt: input.createdAt,
+  });
+
+  return buildRedactedProjectionText(input, fallback, OPEN_REQUEST_REDACTION_VERSION);
 }

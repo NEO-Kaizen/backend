@@ -8,6 +8,7 @@ import {
   hasResponsibleCustody,
   isRequesterOwner,
   permissionActorFromRequest,
+  requesterOwnershipFromRow,
 } from "../../shared/access/requestAccess.ts";
 import type { EffectivePermission } from "../../shared/catalog/permissionCatalog.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
@@ -23,7 +24,8 @@ import type {
 import type { InternalRequestRow } from "../../shared/types/requests.ts";
 import { findInternalRequestByProtocol } from "../requests/requests.repository.ts";
 import type { RequestStatus } from "../../shared/types/requests.ts";
-import { normalizeEmail, normalizeName } from "../../shared/utils/normalizeIdentity.ts";
+import { assertPublicIdentity, PUBLIC_IDENTITY_ERROR } from "../../shared/access/publicIdentity.ts";
+import { attachmentDownloadUrl } from "../../shared/utils/attachmentUrl.ts";
 import { getCachedSolicitationMode } from "../portalConfig/portalConfig.cache.ts";
 import { removeFiles, saveFiles } from "../../shared/storage/fileStorage.ts";
 import type { AuthenticatedUser } from "../../shared/types/user.ts";
@@ -133,12 +135,14 @@ async function buildPendingItems(
   const result: PendingItem[] = [];
   for (const base of bases) {
     const atts = attachmentsByItem.get(base.id) ?? [];
-    const attachments = atts.map((a) => ({
-      fileName: a["file_name"] as string,
-      mimeType: a["content_type"] as string,
-      sizeBytes: Number(a["size_bytes"]),
-      downloadUrl: null as string | null,
-      canDownload: false,
+    const attachments = atts.map((attachment) => ({
+      id: attachment.attachment_id,
+      fileName: attachment.file_name,
+      mimeType: attachment.content_type,
+      sizeBytes: attachment.size_bytes,
+      origin: "pending_item" as const,
+      downloadUrl: attachmentDownloadUrl(protocol, attachment.attachment_id),
+      canDownload: true,
     }));
 
     let currentValue = base.field?.currentValue ?? null;
@@ -302,31 +306,6 @@ export type PendingCaller = {
   requesterIdentity?: { name: string; email: string } | null;
 };
 
-const TRACKING_INVALID_IDENTITY = "Valide seus dados para acompanhar esta solicitação.";
-
-function isRequesterOf(request: repo.RequestRef, actor: PermissionActor): boolean {
-  return isRequesterOwner(actor, {
-    requesterUserId: request.requester_user_id,
-    requesterEmail: request.requester_email,
-  });
-}
-
-function assertPublicIdentity(
-  request: repo.RequestRef,
-  identity: { name: string; email: string } | null,
-): void {
-  if (!identity) {
-    throw new AppError(TRACKING_INVALID_IDENTITY, 401);
-  }
-
-  const nameOk = normalizeName(request.requester_name) === normalizeName(identity.name);
-  const emailOk = normalizeEmail(request.requester_email) === normalizeEmail(identity.email);
-
-  if (!nameOk || !emailOk) {
-    throw new AppError(TRACKING_INVALID_IDENTITY, 401);
-  }
-}
-
 /**
  * Leitura da Pendência: a porta interna exige `pending_item:read` sob Custódia;
  * a porta do Solicitante aceita `pending_item:respond` em `own` sobre a própria
@@ -351,7 +330,8 @@ async function requireReadableRequest(
       request.responsible_user_id,
     );
     const canRespondOwn =
-      custodyFor(actor, "pending_item:respond") === "own" && isRequesterOf(request, actor);
+      custodyFor(actor, "pending_item:respond") === "own" &&
+      isRequesterOwner(actor, requesterOwnershipFromRow(request));
 
     if (!canReadAssigned && !canRespondOwn) {
       return denyRequestAccess(request.protocol, actor.id, ip, "pending_item:read sem custódia", [
@@ -363,9 +343,9 @@ async function requireReadableRequest(
   }
 
   if (!request) {
-    throw new AppError(TRACKING_INVALID_IDENTITY, 401);
+    throw new AppError(PUBLIC_IDENTITY_ERROR, 401);
   }
-  assertPublicIdentity(request, caller.requesterIdentity ?? null);
+  assertPublicIdentity(caller.requesterIdentity ?? null, request);
   return request;
 }
 
@@ -386,16 +366,16 @@ async function requireOwnedRequest(
     if (!request) {
       return denyRequestAccess(protocol, actor.id, ip, `${detail} sem solicitação`);
     }
-    if (!isRequesterOf(request, actor)) {
+    if (!isRequesterOwner(actor, requesterOwnershipFromRow(request))) {
       return denyRequestAccess(request.protocol, actor.id, ip, detail, ["pending_item:respond"]);
     }
     return { request, actorEmail: actor.email };
   }
 
   if (!request) {
-    throw new AppError(TRACKING_INVALID_IDENTITY, 401);
+    throw new AppError(PUBLIC_IDENTITY_ERROR, 401);
   }
-  assertPublicIdentity(request, caller.requesterIdentity ?? null);
+  assertPublicIdentity(caller.requesterIdentity ?? null, request);
   return { request, actorEmail: undefined };
 }
 
@@ -415,14 +395,12 @@ export async function listPendingItems(
   // Lote vigente = primeiro com item open (requested/responded); senão o mais
   // recente (rows em ordem cronológica asc). `requestAttachment` é uniforme no
   // lote (D-P8) — basta achar `true` em qualquer linha do lote alvo.
-  const openRow = rows.find(
-    (row) => row["status"] === "requested" || row["status"] === "responded",
-  );
+  const openRow = rows.find((row) => row.status === "requested" || row.status === "responded");
   const targetRow = openRow ?? rows[rows.length - 1];
-  const batchId = (targetRow?.["batch_id"] as string | undefined) ?? null;
+  const batchId = targetRow?.batch_id ?? null;
   const requestAttachment =
     batchId !== null &&
-    rows.some((row) => row["batch_id"] === batchId && row["request_attachment"] === true);
+    rows.some((row) => row.batch_id === batchId && row.request_attachment === true);
 
   return { batchId, requestAttachment, items };
 }
@@ -441,14 +419,14 @@ export async function respondPendingItem(
     "pending_item:respond sem posse",
   );
   const row = await repo.findPendingItemById(pendingItemId);
-  if (!row || (row["request_id"] as string) !== request.request_id) {
+  if (!row || row.request_id !== request.request_id) {
     throw new AppError("Solicitação não encontrada", 404);
   }
 
-  if ((row["status"] as string) !== "requested") {
+  if (row.status !== "requested") {
     throw new AppError("Esta pendência já foi respondida.", 409);
   }
-  const type = row["type"] as "field_edit" | "observation";
+  const type = row.type;
 
   let patch: Record<string, unknown>;
   if (type === "field_edit") {
@@ -484,7 +462,7 @@ export async function respondPendingItem(
       requestId: request.request_id,
       protocol,
       pendingItemId,
-      batchId: row["batch_id"] as string,
+      batchId: row.batch_id,
       patch: patch as repo.PendingItemResponsePatch,
       actorId: caller.user?.id !== undefined ? Number(caller.user.id) : null,
       actorEmail,
@@ -530,11 +508,13 @@ export async function addAttachment(
   ip: string | undefined,
   caller: PendingCaller,
 ): Promise<{
+  id: string;
   fileName: string;
   mimeType: string;
   sizeBytes: number;
-  downloadUrl: string | null;
-  canDownload: boolean;
+  origin: "pending_item";
+  downloadUrl: string;
+  canDownload: true;
 }> {
   const { request } = await requireOwnedRequest(
     protocol,
@@ -543,7 +523,7 @@ export async function addAttachment(
     "pending_item:respond sem posse",
   );
   const row = await repo.findPendingItemById(pendingItemId);
-  if (!row || (row["request_id"] as string) !== request.request_id) {
+  if (!row || row.request_id !== request.request_id) {
     throw new AppError("Solicitação não encontrada", 404);
   }
 
@@ -561,8 +541,9 @@ export async function addAttachment(
   const [saved] = await saveFiles([file]);
   if (!saved) throw new AppError("Falha ao salvar anexo", 500);
 
+  let attachmentId: string;
   try {
-    await repo.addPendingItemAttachmentTx({
+    attachmentId = await repo.addPendingItemAttachmentTx({
       requestId: request.request_id,
       pendingItemId,
       saved,
@@ -574,11 +555,13 @@ export async function addAttachment(
   }
 
   return {
+    id: attachmentId,
     fileName: saved.fileName,
     mimeType: saved.mimeType,
     sizeBytes: saved.sizeBytes,
-    downloadUrl: null,
-    canDownload: false,
+    origin: "pending_item",
+    downloadUrl: attachmentDownloadUrl(protocol, attachmentId),
+    canDownload: true,
   };
 }
 
@@ -645,8 +628,8 @@ function validateCorrectedValueForField(fieldKey: string, value: unknown): void 
   }
 }
 
-function parseCorrectedValue(raw: string | null): unknown {
-  if (raw === null) return null;
+function parseCorrectedValue(raw: repo.PendingItemRow["corrected_value"]): unknown {
+  if (raw === null || typeof raw !== "string") return raw;
   try {
     return JSON.parse(raw);
   } catch {
@@ -674,12 +657,12 @@ export async function reviewPendingItems(
   const batchRows = await repo.findPendingItemsByBatchId(batchId, request.request_id);
   if (batchRows.length === 0) throw new AppError("Lote não encontrado", 404);
 
-  const byId = new Map(batchRows.map((row) => [row["pending_item_id"] as string, row]));
+  const byId = new Map(batchRows.map((row) => [row.pending_item_id, row]));
 
   for (const decision of body.items) {
     const row = byId.get(decision.id);
     if (!row) throw new AppError(`Item ${decision.id} não pertence ao lote`, 404);
-    const status = row["status"] as string;
+    const status = row.status;
     // idempotência: reenvio mesmo id+decision não duplica audit nem altera estado
     if (decision.decision === "validate" && status === "validated") continue;
     if (decision.decision === "reopen" && status === "requested") continue;
@@ -695,11 +678,12 @@ export async function reviewPendingItems(
     if (decision.decision === "reopen") {
       return { id: decision.id, decision: "reopen", comment: decision.comment };
     }
-    const row = byId.get(decision.id) as Record<string, unknown>;
-    const fieldKey = (row["field_key"] as string | null) ?? null;
+    const row = byId.get(decision.id);
+    if (!row) throw new AppError(`Item ${decision.id} não pertence ao lote`, 404);
+    const fieldKey = row.field_key;
     let value: unknown = null;
     if (fieldKey) {
-      value = parseCorrectedValue(row["corrected_value"] as string | null);
+      value = parseCorrectedValue(row.corrected_value);
       validateCorrectedValueForField(fieldKey, value);
     }
     return { id: decision.id, decision: "validate", note: decision.note ?? null, fieldKey, value };
@@ -742,13 +726,12 @@ export async function verifyPublicAccess(
   const mode = await getCachedSolicitationMode();
   if (mode !== "PUBLIC") throw new AppError("Verificação indisponível no modo atual", 403);
   if (providedProtocol.trim() !== protocol) {
-    throw new AppError("Valide seus dados para acompanhar esta solicitação.", 401);
+    throw new AppError(PUBLIC_IDENTITY_ERROR, 401);
   }
   const found = await repo.findRequestByProtocol(protocol);
-  if (!found) throw new AppError("Valide seus dados para acompanhar esta solicitação.", 401);
-  const nameOk = normalizeName(found.requester_name) === normalizeName(name);
-  const emailOk = normalizeEmail(found.requester_email) === normalizeEmail(email);
-  if (!nameOk || !emailOk) {
-    throw new AppError("Valide seus dados para acompanhar esta solicitação.", 401);
+  if (!found) {
+    throw new AppError(PUBLIC_IDENTITY_ERROR, 401);
   }
+
+  assertPublicIdentity({ name, email }, found);
 }

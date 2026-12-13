@@ -19,7 +19,7 @@ import {
   testDb,
   updateRequestStatusForTest,
 } from "../helpers/testDb.ts";
-import { SYSTEM_RESUME_NOTE } from "../../src/modules/sla/sla.repository.ts";
+import { SYSTEM_RESUME_NOTE } from "../../src/modules/sla/slaPause.repository.ts";
 
 vi.mock("../../src/database/conection.ts", async () => {
   const { testDb } = await import("../helpers/testDb.ts");

@@ -1,7 +1,7 @@
 import { AppError } from "../../shared/errors/AppError.ts";
 import type { Knex } from "knex";
 import { publishRequestProjection } from "../duplicates/projection.ts";
-import { closeOpenPause } from "../sla/sla.repository.ts";
+import { closeOpenPause } from "../sla/slaPause.repository.ts";
 import { buildConcludedAtUpdate } from "./concludedAt.ts";
 
 export interface StatusTransitionTarget {

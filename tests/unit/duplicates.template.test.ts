@@ -3,6 +3,7 @@ import {
   buildOpenRequestTemplate,
   OPEN_REQUEST_PUBLIC_STATUS,
   OPEN_REQUEST_REDACTION_VERSION,
+  OPEN_REQUEST_TEMPLATE_VERSION,
   toSaoPauloQuarter,
 } from "../../src/modules/duplicates/template.ts";
 
@@ -19,8 +20,13 @@ describe("template de Solicitação aberta", () => {
       category: "Automação",
       status: OPEN_REQUEST_PUBLIC_STATUS,
       period: "2026-Q4",
-      redactionVersion: OPEN_REQUEST_REDACTION_VERSION,
+      redactionVersion: OPEN_REQUEST_TEMPLATE_VERSION,
     });
+  });
+
+  it("distingue o fallback de template da versão de texto aprovado", () => {
+    expect(OPEN_REQUEST_TEMPLATE_VERSION).toBe("v1-open-template");
+    expect(OPEN_REQUEST_REDACTION_VERSION).toBe("v1-open-regex");
   });
 
   it("calcula o trimestre no fuso America/Sao_Paulo, não em UTC", () => {

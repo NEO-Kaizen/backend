@@ -4,11 +4,11 @@
 
 ## Resumo
 
-- Arquivos-fonte analisados: **250**.
-- Tipos nomeados: **489** — 348 interfaces, 137 aliases `type`, 4 classes e 0 enums.
-- Declarações sem anotação explícita: **3072** — 2218 variáveis, 425 parâmetros e 429 retornos de funções/métodos.
-- Declarações com tipo efetivo `any` detectado pelo checker: **55**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
-- Arquivos com pelo menos uma declaração sem anotação: **197**; arquivos sem ocorrências são omitidos das seções 2 e 3.
+- Arquivos-fonte analisados: **297**.
+- Tipos nomeados: **610** — 430 interfaces, 176 aliases `type`, 4 classes e 0 enums.
+- Declarações sem anotação explícita: **4127** — 2946 variáveis, 602 parâmetros e 579 retornos de funções/métodos.
+- Declarações com tipo efetivo `any` detectado pelo checker: **62**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
+- Arquivos com pelo menos uma declaração sem anotação: **238**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
 ## Como interpretar
@@ -20,9 +20,21 @@
 
 ## 1. Tipos nomeados e suas definições
 
+### [src/bootstrap.ts](../src/bootstrap.ts)
+
+#### L15 — interface AppServer
+
+```ts
+export interface AppServer {
+  readonly httpServer: HttpServer;
+  readonly conversationWebSocket: ConversationWebSocketServer;
+  close(): Promise<void>;
+}
+```
+
 ### [src/configs.ts](../src/configs.ts)
 
-#### L32 — interface SessionIdleConfig
+#### L35 — interface SessionIdleConfig
 
 ```ts
 export interface SessionIdleConfig {
@@ -43,9 +55,95 @@ interface SwaggerInterceptorRequest {
 }
 ```
 
+### [src/modules/attachments/attachments.controller.ts](../src/modules/attachments/attachments.controller.ts)
+
+#### L53 — alias DownloadResolver
+
+```ts
+type DownloadResolver = (
+  protocol: string,
+  attachmentId: string,
+  caller: AttachmentCaller,
+  ipAddress: string | undefined,
+) => Promise<AttachmentDownload>;
+```
+
+### [src/modules/attachments/attachments.repository.ts](../src/modules/attachments/attachments.repository.ts)
+
+#### L18 — alias RequestAccessRow
+
+```ts
+export type RequestAccessRow = z.infer<typeof requestAccessRowSchema>;
+```
+
+#### L28 — alias AttachmentRow
+
+```ts
+export type AttachmentRow = z.infer<typeof attachmentRowSchema>;
+```
+
+#### L40 — alias ConversationAttachmentRow
+
+```ts
+export type ConversationAttachmentRow = z.infer<typeof conversationAttachmentRowSchema>;
+```
+
+#### L51 — alias ConversationAttachmentSummaryRow
+
+```ts
+export type ConversationAttachmentSummaryRow = z.infer<
+  typeof conversationAttachmentSummaryRowSchema
+>;
+```
+
+#### L291 — interface StoredAttachmentRow
+
+```ts
+export interface StoredAttachmentRow {
+  attachment_id: string;
+  file_name: string;
+  file_path: string;
+  content_type: string;
+  size_bytes: string; // bigint do pg
+  uploaded_at: Date | string;
+}
+```
+
+### [src/modules/attachments/attachments.service.ts](../src/modules/attachments/attachments.service.ts)
+
+#### L33 — interface AttachmentCaller
+
+```ts
+export interface AttachmentCaller {
+  user?: AuthenticatedUser;
+  permissions?: readonly EffectivePermission[];
+  requesterIdentity?: { name: string; email: string } | null;
+}
+```
+
+#### L39 — interface AttachmentDownload
+
+```ts
+export interface AttachmentDownload {
+  filePath: string;
+  fileName: string;
+  mimeType: string;
+}
+```
+
+#### L216 — interface AccessibleRequest
+
+```ts
+interface AccessibleRequest {
+  request: InternalRequestRow;
+  /** O ator é o Solicitante da linha (Posse via `request:track`). */
+  isOwner: boolean;
+}
+```
+
 ### [src/modules/auditHistory/auditHistory.repository.ts](../src/modules/auditHistory/auditHistory.repository.ts)
 
-#### L6 — interface AuditAccessScope
+#### L7 — interface AuditAccessScope
 
 ```ts
 export interface AuditAccessScope {
@@ -53,7 +151,7 @@ export interface AuditAccessScope {
 }
 ```
 
-#### L10 — interface AuditSummaryRow
+#### L11 — interface AuditSummaryRow
 
 ```ts
 interface AuditSummaryRow {
@@ -64,11 +162,12 @@ interface AuditSummaryRow {
   actor_name: string | null;
   actor_profile_id: number | null;
   actor_profile_name: string | null;
+  change_origin: string | null;
   occurred_at: Date;
 }
 ```
 
-#### L21 — interface AuditCountRow
+#### L23 — interface AuditCountRow
 
 ```ts
 interface AuditCountRow {
@@ -76,7 +175,7 @@ interface AuditCountRow {
 }
 ```
 
-#### L25 — interface StatusRow
+#### L27 — interface StatusRow
 
 ```ts
 export interface StatusRow {
@@ -87,7 +186,7 @@ export interface StatusRow {
 }
 ```
 
-#### L32 — interface AuditHistoryDetailRow
+#### L34 — interface AuditHistoryDetailRow
 
 ```ts
 interface AuditHistoryDetailRow {
@@ -99,6 +198,7 @@ interface AuditHistoryDetailRow {
   actor_name: string | null;
   actor_profile_id: number | null;
   actor_profile_name: string | null;
+  request_protocol: string | null;
   previous_value: string | null;
   new_value: string | null;
   note: string | null;
@@ -201,6 +301,17 @@ interface SessionSubject {
 }
 ```
 
+### [src/modules/auth/auth.permissions.ts](../src/modules/auth/auth.permissions.ts)
+
+#### L9 — interface PermissionSubject
+
+```ts
+export interface PermissionSubject {
+  readonly id: number;
+  readonly profileId?: number;
+}
+```
+
 ### [src/modules/auth/auth.repository.ts](../src/modules/auth/auth.repository.ts)
 
 #### L52 — interface AuthState
@@ -256,12 +367,265 @@ export interface SessionUserWithPermissions extends SessionUserResult {
 
 ### [src/modules/auth/auth.session.ts](../src/modules/auth/auth.session.ts)
 
-#### L18 — interface SessionActivityEntry
+#### L25 — interface SessionPrincipal
+
+```ts
+export interface SessionPrincipal {
+  readonly id: number;
+  readonly name: string;
+  readonly email: string;
+  readonly profileId: number;
+  readonly profileName: string;
+  readonly scope: TokenScope;
+  /** Identificador estável da sessão, chave do rastreamento de inatividade. */
+  readonly sid: string;
+}
+```
+
+#### L75 — interface SessionActivityEntry
 
 ```ts
 interface SessionActivityEntry {
   /** Época (ms) da última requisição que contou como atividade. */
   readonly lastActivityAt: number;
+}
+```
+
+### [src/modules/conversations/conversations.events.ts](../src/modules/conversations/conversations.events.ts)
+
+#### L12 — alias ConversationEvent
+
+```ts
+export type ConversationEvent =
+  | {
+      readonly type: "message.created" | "message.updated" | "message.deleted";
+      readonly protocol: string;
+      readonly message: ConversationMessageDTO;
+    }
+  | {
+      readonly type: "response.unlocked" | "response.locked";
+      readonly protocol: string;
+      readonly state: ConversationStateDTO;
+      readonly message: ConversationMessageDTO | null;
+    }
+  | {
+      readonly type: "message.delivered" | "message.read";
+      readonly protocol: string;
+      readonly messageIds: readonly string[];
+      readonly userId: string;
+      readonly at: string;
+    };
+```
+
+### [src/modules/conversations/conversations.references.ts](../src/modules/conversations/conversations.references.ts)
+
+#### L23 — interface ReferenceCatalogSource
+
+```ts
+export interface ReferenceCatalogSource {
+  protocol: string;
+  request: InternalRequestRow;
+  attachments: readonly RequestAttachmentRow[];
+  pendencies: readonly PendingItemRow[];
+}
+```
+
+### [src/modules/conversations/conversations.repository.ts](../src/modules/conversations/conversations.repository.ts)
+
+#### L14 — interface ConversationContextRow
+
+```ts
+export interface ConversationContextRow {
+  conversation_id: string;
+  request_id: string;
+  protocol: string;
+  title: string;
+  requester_user_id: number | null;
+  requester_name: string | null;
+  requester_email: string | null;
+  responsible_user_id: number | null;
+  mapping_assignee_user_id: number | null;
+  status_name: string | null;
+  status_is_terminal: boolean;
+  response_locked: boolean;
+}
+```
+
+#### L30 — interface ConversationMessageRow
+
+```ts
+export interface ConversationMessageRow {
+  message_id: string;
+  conversation_id: string;
+  content: string;
+  created_at: Date | string;
+  edited_at: Date | string | null;
+  deleted_at: Date | string | null;
+  deleted_by_user_id: number | null;
+  deleted_by_name: string | null;
+  deleted_by_avatar_url: string | null;
+  deleted_by_kind: ConversationAuthorKind | null;
+  author_user_id: number | null;
+  author_name: string;
+  author_avatar_url: string | null;
+  author_kind: ConversationAuthorKind;
+  /** A janela do autor é avaliada no relógio do banco, na própria consulta. */
+  edit_window_open: boolean;
+}
+```
+
+#### L49 — alias ConversationDbSource
+
+```ts
+export type ConversationDbSource = Knex | Knex.Transaction;
+```
+
+#### L52 — interface ConversationReadStateRow
+
+```ts
+export interface ConversationReadStateRow {
+  last_read_message_id: string;
+  read_at: Date | string;
+}
+```
+
+#### L58 — interface ConversationReceiptRow
+
+```ts
+export interface ConversationReceiptRow {
+  message_id: string;
+  delivered_at: Date | string | null;
+  read_at: Date | string | null;
+}
+```
+
+#### L64 — interface ConversationUnreadRow
+
+```ts
+export interface ConversationUnreadRow {
+  count: number;
+  last_unread_at: Date | string | null;
+}
+```
+
+#### L70 — interface ConversationMessageReferenceRow
+
+```ts
+export interface ConversationMessageReferenceRow {
+  message_id: string;
+  reference_type: "field" | "attachment" | "pendency";
+  target_id: string;
+}
+```
+
+#### L382 — interface ConversationReceiptTransitions
+
+```ts
+export interface ConversationReceiptTransitions {
+  readonly deliveredMessageIds: string[];
+  readonly readMessageIds: string[];
+}
+```
+
+### [src/modules/conversations/conversations.schema.ts](../src/modules/conversations/conversations.schema.ts)
+
+#### L226 — alias ConversationSocketClientMessage
+
+```ts
+export type ConversationSocketClientMessage = z.infer<typeof conversationSocketClientMessageSchema>;
+```
+
+#### L228 — alias MarkConversationReadInput
+
+```ts
+export type MarkConversationReadInput = z.infer<typeof markConversationReadSchema>;
+```
+
+#### L230 — alias ListConversationQuery
+
+```ts
+export type ListConversationQuery = z.infer<typeof listConversationQuerySchema>;
+```
+
+### [src/modules/conversations/conversations.service.ts](../src/modules/conversations/conversations.service.ts)
+
+#### L111 — interface ConversationParticipant
+
+```ts
+interface ConversationParticipant {
+  readonly role: "requester" | "responsible";
+  readonly counterpartKind: "requester" | "responsible";
+}
+```
+
+#### L913 — interface ConversationMessageAuthor
+
+```ts
+interface ConversationMessageAuthor {
+  readonly authorUserId: number | null;
+  readonly authorKind: "requester" | "responsible";
+  readonly email: string;
+  readonly auditUserId: number | null;
+  readonly changeOrigin: "requester" | "admin" | "internal";
+  /** Revalida estado/custódia depois do lock da solicitação. */
+  readonly revalidate: (context: repository.ConversationContextRow) => void;
+}
+```
+
+#### L1274 — alias MessageDeletionMode
+
+```ts
+type MessageDeletionMode = "delete" | "moderate";
+```
+
+### [src/modules/conversations/conversations.websocket.ts](../src/modules/conversations/conversations.websocket.ts)
+
+#### L23 — interface SocketClientState
+
+```ts
+interface SocketClientState {
+  actor: NamedPermissionActor;
+  readonly token: string;
+  readonly ipAddress: string | undefined;
+  readonly subscriptions: Set<string>;
+  /** Serializa a revalidação e a entrega para preservar a ordem dos eventos. */
+  deliveryChain: Promise<void>;
+  isAlive: boolean;
+}
+```
+
+#### L33 — interface ConversationWebSocketServer
+
+```ts
+export interface ConversationWebSocketServer {
+  /** Caminho HTTP que aceita o upgrade. */
+  readonly path: string;
+  /** Derruba as conexões e para de aceitar upgrades. */
+  close(): Promise<void>;
+}
+```
+
+### [src/modules/DTOs/attachments/AttachmentDownload.dto.ts](../src/modules/DTOs/attachments/AttachmentDownload.dto.ts)
+
+#### L4 — interface AttachmentFileDownload
+
+```ts
+export interface AttachmentFileDownload {
+  /** Caminho absoluto em disco — uso interno, nunca exposto na resposta. */
+  absolutePath: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  disposition: ContentDispositionType;
+}
+```
+
+#### L14 — interface AttachmentsArchiveDownload
+
+```ts
+export interface AttachmentsArchiveDownload {
+  fileName: string;
+  content: Buffer;
 }
 ```
 
@@ -274,14 +638,16 @@ export interface AuditHistoryQuery {
   page?: number;
   limit?: number;
   entityType?: AuditEntityType;
+  protocol?: string;
 }
 ```
 
-#### L11 — interface AuditActor
+#### L12 — interface AuditActor
 
 ```ts
 export interface AuditActor {
-  kind: "system" | "user";
+  /** `requester` identifica a ação anônima (sem conta) do Solicitante. */
+  kind: "system" | "user" | "requester";
   userId: number | null;
   displayName: string | null;
   /**
@@ -292,7 +658,7 @@ export interface AuditActor {
 }
 ```
 
-#### L22 — interface AuditHistorySummary
+#### L24 — interface AuditHistorySummary
 
 ```ts
 export interface AuditHistorySummary {
@@ -306,7 +672,7 @@ export interface AuditHistorySummary {
 }
 ```
 
-#### L32 — interface AuditHistoryDetail
+#### L34 — interface AuditHistoryDetail
 
 ```ts
 export interface AuditHistoryDetail {
@@ -333,7 +699,7 @@ export interface AuditHistoryDetail {
 }
 ```
 
-#### L55 — interface AuditHistoryListResponse
+#### L57 — interface AuditHistoryListResponse
 
 ```ts
 export interface AuditHistoryListResponse {
@@ -344,7 +710,7 @@ export interface AuditHistoryListResponse {
 }
 ```
 
-#### L62 — alias StatusTimeResponse
+#### L64 — alias StatusTimeResponse
 
 ```ts
 export type StatusTimeResponse = {
@@ -439,6 +805,146 @@ export interface SessionInfoDTO {
   warningBeforeSeconds: number;
   expiresAt: string;
   serverTime: string;
+}
+```
+
+### [src/modules/DTOs/conversations/Conversation.dto.ts](../src/modules/DTOs/conversations/Conversation.dto.ts)
+
+#### L1 — alias ConversationAuthorKind
+
+```ts
+export type ConversationAuthorKind = "responsible" | "requester" | "system";
+```
+
+#### L4 — interface ConversationAuthorDTO
+
+```ts
+export interface ConversationAuthorDTO {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  kind: ConversationAuthorKind;
+}
+```
+
+#### L11 — alias ConversationReferenceType
+
+```ts
+export type ConversationReferenceType = "field" | "attachment" | "pendency";
+```
+
+#### L18 — interface ConversationReferenceDTO
+
+```ts
+export interface ConversationReferenceDTO {
+  type: ConversationReferenceType;
+  targetId: string;
+  name: string;
+  value: string | null;
+  available: boolean;
+  downloadUrl: string | null;
+}
+```
+
+#### L28 — interface ConversationReferenceInput
+
+```ts
+export interface ConversationReferenceInput {
+  type: ConversationReferenceType;
+  targetId: string;
+}
+```
+
+#### L34 — interface ConversationAttachmentDTO
+
+```ts
+export interface ConversationAttachmentDTO {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  origin: "conversation";
+  canDownload: true;
+  downloadUrl: string;
+}
+```
+
+#### L45 — interface ConversationMessageDTO
+
+```ts
+export interface ConversationMessageDTO {
+  id: string;
+  content: string | null;
+  author: ConversationAuthorDTO;
+  createdAt: string;
+  editedAt: string | null;
+  deletedAt: string | null;
+  deletedBy: ConversationAuthorDTO | null;
+  attachments: ConversationAttachmentDTO[];
+  references: ConversationReferenceDTO[];
+}
+```
+
+#### L58 — interface ConversationUnreadDTO
+
+```ts
+export interface ConversationUnreadDTO {
+  count: number;
+  hasUnread: boolean;
+  lastUnreadAt: string | null;
+}
+```
+
+#### L65 — interface ConversationReceiptDTO
+
+```ts
+export interface ConversationReceiptDTO {
+  messageId: string;
+  deliveredAt: string | null;
+  readAt: string | null;
+}
+```
+
+#### L72 — interface ConversationStateDTO
+
+```ts
+export interface ConversationStateDTO {
+  responseLocked: boolean;
+  awaitingResponsible: boolean;
+  isTerminal: boolean;
+}
+```
+
+#### L79 — interface ConversationResponseDTO
+
+```ts
+export interface ConversationResponseDTO {
+  protocol: string;
+  state: ConversationStateDTO;
+  items: ConversationMessageDTO[];
+  referenceCatalog: ConversationReferenceDTO[];
+  unread: ConversationUnreadDTO;
+  receipts: ConversationReceiptDTO[];
+  nextCursor: string | null;
+  /** Cursor da Mensagem mais nova; use em `GET ...?after=` no polling. */
+  pollCursor: string | null;
+}
+```
+
+#### L92 — interface ConversationReadResponseDTO
+
+```ts
+export interface ConversationReadResponseDTO {
+  unread: ConversationUnreadDTO;
+}
+```
+
+#### L97 — interface ConversationStateResponseDTO
+
+```ts
+export interface ConversationStateResponseDTO {
+  protocol: string;
+  state: ConversationStateDTO;
 }
 ```
 
@@ -844,7 +1350,7 @@ export interface PermissionCatalogEntryDTO {
 
 ```ts
 export interface PermissionCatalogResponse {
-  /** As 38 chaves na ordem de referência da matriz. */
+  /** As 43 chaves na ordem de referência da matriz. */
   permissions: PermissionCatalogEntryDTO[];
   /** Predicados de Atribuibilidade por etapa (flag + chaves de trabalho). */
   assignabilityPredicates: {
@@ -912,7 +1418,19 @@ export interface ChangeProfileStatusResponse {
 export type MappingModality = "REMOTE" | "IN_PERSON";
 ```
 
-#### L16 — interface MappingParticipant
+#### L12 — alias MappingAppointmentStatus
+
+```ts
+export type MappingAppointmentStatus = "SCHEDULED" | "CONFIRMED" | "CANCELLED" | "RESCHEDULED";
+```
+
+#### L15 — alias MappingAppointmentEventAction
+
+```ts
+export type MappingAppointmentEventAction = "CREATED" | "CONFIRMED" | "CANCELLED" | "RESCHEDULED";
+```
+
+#### L22 — interface MappingParticipant
 
 ```ts
 export interface MappingParticipant {
@@ -922,7 +1440,7 @@ export interface MappingParticipant {
 }
 ```
 
-#### L27 — interface MappingParticipantInput
+#### L33 — interface MappingParticipantInput
 
 ```ts
 export interface MappingParticipantInput {
@@ -932,7 +1450,7 @@ export interface MappingParticipantInput {
 }
 ```
 
-#### L34 — interface MappingValues
+#### L40 — interface MappingValues
 
 ```ts
 export interface MappingValues {
@@ -945,7 +1463,7 @@ export interface MappingValues {
 }
 ```
 
-#### L44 — interface ResolvedParticipant
+#### L50 — interface ResolvedParticipant
 
 ```ts
 export interface ResolvedParticipant {
@@ -955,7 +1473,7 @@ export interface ResolvedParticipant {
 }
 ```
 
-#### L60 — interface MappingAssignee
+#### L66 — interface MappingAssignee
 
 ```ts
 export interface MappingAssignee {
@@ -967,7 +1485,7 @@ export interface MappingAssignee {
 }
 ```
 
-#### L72 — interface MappingResponseDTO
+#### L78 — interface MappingResponseDTO
 
 ```ts
 export interface MappingResponseDTO {
@@ -984,10 +1502,108 @@ export interface MappingResponseDTO {
   justification?: string | null;
   lastTechnicalMessage?: string | null;
   mappingAssignee: MappingAssignee | null;
+  appointmentStatus: MappingAppointmentStatus | null;
+  confirmedAt: string | null;
+  cancelledAt: string | null;
+  cancellationReason: string | null;
+  rescheduledFromId: string | null;
+  rescheduledAt: string | null;
+  rescheduleReason: string | null;
 }
 ```
 
-#### L102 — interface MappingPayloadDTO
+#### L106 — interface MappingAppointment
+
+```ts
+export interface MappingAppointment {
+  id: string;
+  status: MappingAppointmentStatus;
+  scheduledFor: string;
+  durationMinutes: number;
+  modality: MappingModality;
+  meetingLink: string | null;
+  location: string | null;
+  participants: MappingParticipant[];
+  notes: string | null;
+  mappingAssignee: MappingAssignee | null;
+  confirmedAt: string | null;
+  cancelledAt: string | null;
+  cancellationReason: string | null;
+  rescheduledFromId: string | null;
+  rescheduledAt: string | null;
+  rescheduleReason: string | null;
+  createdAt: string;
+  updatedAt: string | null;
+}
+```
+
+#### L128 — interface MappingAppointmentHistoryEntry
+
+```ts
+export interface MappingAppointmentHistoryEntry {
+  id: string;
+  appointmentId: string;
+  action: MappingAppointmentEventAction;
+  scheduledFor: string | null;
+  reason: string | null;
+  actor: {
+    id: string | null;
+    name: string | null;
+  } | null;
+  occurredAt: string;
+}
+```
+
+#### L142 — interface MappingAppointmentsResponseDTO
+
+```ts
+export interface MappingAppointmentsResponseDTO {
+  protocol: string;
+  appointments: MappingAppointment[];
+  history: MappingAppointmentHistoryEntry[];
+}
+```
+
+#### L149 — interface CreateMappingAppointmentPayload
+
+```ts
+export interface CreateMappingAppointmentPayload {
+  scheduledFor: string;
+  durationMinutes: number;
+  modality: MappingModality;
+  meetingLink?: string | null;
+  location?: string | null;
+  participants?: MappingParticipantInput[];
+  notes?: string | null;
+  mappingAssigneeId?: string | null;
+}
+```
+
+#### L161 — interface CancelMappingAppointmentPayload
+
+```ts
+export interface CancelMappingAppointmentPayload {
+  reason: string;
+}
+```
+
+#### L169 — interface RescheduleMappingAppointmentPayload
+
+```ts
+export interface RescheduleMappingAppointmentPayload {
+  scheduledFor: string;
+  durationMinutes?: number;
+  modality?: MappingModality;
+  meetingLink?: string | null;
+  location?: string | null;
+  participants?: MappingParticipantInput[];
+  notes?: string | null;
+  mappingAssigneeId?: string | null;
+  reason?: string;
+}
+```
+
+#### L195 — interface MappingPayloadDTO
 
 ```ts
 export interface MappingPayloadDTO {
@@ -1008,7 +1624,7 @@ export interface MappingPayloadDTO {
 }
 ```
 
-#### L119 — alias MappingActor
+#### L212 — alias MappingActor
 
 ```ts
 export type MappingActor = PermissionActor;
@@ -1374,16 +1990,23 @@ export interface ListRequestsQuery {
   status?: string;
   page: number;
   pageSize: number;
+  /**
+   * Inclui a foto do solicitante. Só com sessão autenticada: na consulta
+   * anônima por e-mail a foto não é exposta (evita associar rosto a e-mail).
+   */
+  includeRequesterAvatar?: boolean;
 }
 ```
 
-#### L49 — alias ListRequestsInput
+#### L54 — alias ListRequestsInput
 
 ```ts
-export type ListRequestsInput = Omit<ListRequestsQuery, "email"> & { email?: string };
+export type ListRequestsInput = Omit<ListRequestsQuery, "email" | "includeRequesterAvatar"> & {
+  email?: string;
+};
 ```
 
-#### L56 — interface UpdateStatusResponse
+#### L63 — interface UpdateStatusResponse
 
 ```ts
 export interface UpdateStatusResponse {
@@ -1512,12 +2135,13 @@ export interface RequesterAttachment {
   fileName: string;
   mimeType: string;
   sizeBytes: number;
+  origin: "request" | "pending_item";
   downloadUrl: string;
   canDownload: boolean;
 }
 ```
 
-#### L57 — interface PublicRequestDetails
+#### L58 — interface PublicRequestDetails
 
 ```ts
 export interface PublicRequestDetails {
@@ -1530,15 +2154,17 @@ export interface PublicRequestDetails {
   requester: RequesterBlock;
   demand: DemandBlock;
   impacts: PublicOperationalImpacts;
+  attachments: RequesterAttachment[];
 }
 ```
 
-#### L69 — interface RequesterRequestDetails
+#### L71 — interface RequesterRequestDetails
 
 ```ts
 export interface RequesterRequestDetails extends Omit<PublicRequestDetails, "impacts"> {
   canCancel: boolean;
   cancelCycleRef?: string;
+  canEdit: boolean;
   canReopen: boolean;
   closureRef?: string;
   operational: RequesterOperational;
@@ -1549,7 +2175,7 @@ export interface RequesterRequestDetails extends Omit<PublicRequestDetails, "imp
 }
 ```
 
-#### L81 — alias TrackingDetailsResponse
+#### L84 — alias TrackingDetailsResponse
 
 ```ts
 export type TrackingDetailsResponse =
@@ -1642,6 +2268,119 @@ export interface PauseSlaPayload {
 ```ts
 export interface ResumeSlaPayload {
   resumeNote?: string;
+}
+```
+
+### [src/modules/DTOs/sla/SlaPolicy.dto.ts](../src/modules/DTOs/sla/SlaPolicy.dto.ts)
+
+#### L9 — interface SlaStagePolicyDTO
+
+```ts
+export interface SlaStagePolicyDTO {
+  readonly stageKey: SlaStageKey;
+  readonly slaEnabled: boolean;
+}
+```
+
+#### L14 — interface SlaTargetDTO
+
+```ts
+export interface SlaTargetDTO {
+  readonly stageKey: SlaTargetStageKey;
+  readonly context: SlaAssignmentContext | null;
+  readonly priorityId: number;
+  readonly targetMinutes: number;
+}
+```
+
+#### L21 — interface SlaDevelopmentParamsDTO
+
+```ts
+export interface SlaDevelopmentParamsDTO {
+  readonly defaultHours: number;
+  readonly minHours: number;
+  readonly maxHours: number;
+}
+```
+
+#### L27 — interface SlaCalendarIntervalDTO
+
+```ts
+export interface SlaCalendarIntervalDTO {
+  readonly weekday: number;
+  readonly startTime: string;
+  readonly endTime: string;
+}
+```
+
+#### L33 — interface SlaHolidayDTO
+
+```ts
+export interface SlaHolidayDTO {
+  readonly date: string;
+  readonly scope: SlaHolidayScope;
+  readonly scopeValue: string | null;
+  readonly description: string;
+}
+```
+
+#### L40 — interface SlaCalendarDTO
+
+```ts
+export interface SlaCalendarDTO {
+  readonly timezone: string;
+  readonly intervals: SlaCalendarIntervalDTO[];
+  readonly holidays: SlaHolidayDTO[];
+}
+```
+
+#### L46 — interface SlaConsumptionTriggerDTO
+
+```ts
+export interface SlaConsumptionTriggerDTO {
+  readonly stageKey: SlaStageKey;
+  readonly thresholdPercent: number;
+}
+```
+
+#### L51 — interface SlaPolicyVersionSummaryDTO
+
+```ts
+export interface SlaPolicyVersionSummaryDTO {
+  readonly versionId: number;
+  readonly versionNumber: number;
+  readonly state: SlaPolicyState;
+  readonly justification: string;
+  readonly createdBy: string;
+  readonly createdAt: string;
+  readonly activatedBy: string | null;
+  readonly activatedAt: string | null;
+  readonly effectiveFrom: string | null;
+  readonly cutoverAt: string | null;
+}
+```
+
+#### L64 — interface SlaPolicyVersionDTO
+
+```ts
+export interface SlaPolicyVersionDTO extends SlaPolicyVersionSummaryDTO {
+  readonly stages: SlaStagePolicyDTO[];
+  readonly targets: SlaTargetDTO[];
+  readonly development: SlaDevelopmentParamsDTO;
+  readonly calendar: SlaCalendarDTO;
+  readonly consumptionTriggers: SlaConsumptionTriggerDTO[];
+}
+```
+
+#### L72 — interface SlaPolicyActiveResponseDTO
+
+```ts
+export interface SlaPolicyActiveResponseDTO extends SlaPolicyVersionDTO {
+  readonly state: "active";
+  readonly activatedBy: string;
+  readonly activatedAt: string;
+  readonly effectiveFrom: string;
+  readonly cutoverAt: string;
 }
 ```
 
@@ -1909,7 +2648,7 @@ interface ConcludedCandidate {
 
 ### [src/modules/duplicates/calibration.ts](../src/modules/duplicates/calibration.ts)
 
-#### L20 — interface CalibrationObservation
+#### L25 — interface CalibrationObservation
 
 ```ts
 export interface CalibrationObservation {
@@ -1920,10 +2659,10 @@ export interface CalibrationObservation {
 }
 ```
 
-#### L27 — interface CalibrationMetrics
+#### L32 — interface CalibrationHighMetrics
 
 ```ts
-export interface CalibrationMetrics {
+export interface CalibrationHighMetrics {
   readonly precision: number;
   readonly recall: number;
   readonly f1: number;
@@ -1937,18 +2676,30 @@ export interface CalibrationMetrics {
 }
 ```
 
-#### L40 — interface CalibrationCandidate
+#### L46 — interface CalibrationNoneMetrics
+
+```ts
+export interface CalibrationNoneMetrics {
+  readonly predicted: number;
+  /** Consultas com relação rotulada que caíram em `none`. */
+  readonly falseNegatives: number;
+  /** Consultas sem relação rotulada que caíram em `none`. */
+  readonly trueNegatives: number;
+}
+```
+
+#### L54 — interface CalibrationCandidate
 
 ```ts
 export interface CalibrationCandidate {
   readonly config: DuplicateConfidenceConfig;
-  readonly high: CalibrationMetrics;
-  readonly any: CalibrationMetrics;
+  readonly high: CalibrationHighMetrics;
+  readonly none: CalibrationNoneMetrics;
   readonly score: number;
 }
 ```
 
-#### L47 — interface CalibrationGrid
+#### L61 — interface CalibrationGrid
 
 ```ts
 export interface CalibrationGrid {
@@ -1957,17 +2708,17 @@ export interface CalibrationGrid {
 }
 ```
 
-#### L52 — interface CalibrationOptions
+#### L66 — interface CalibrationOptions
 
 ```ts
 export interface CalibrationOptions {
-  /** Versão gravada na configuração adotada, ex.: `calibrated-v1`. */
+  /** Versão gravada na configuração adotada, ex.: `calibrated-v3`. */
   readonly version: string;
   readonly grid?: CalibrationGrid;
 }
 ```
 
-#### L58 — interface CalibrationResult
+#### L72 — interface CalibrationResult
 
 ```ts
 export interface CalibrationResult {
@@ -2027,19 +2778,20 @@ export interface AuditEventForReplay {
 
 ### [src/modules/duplicates/confidence.ts](../src/modules/duplicates/confidence.ts)
 
-#### L14 — interface DuplicateConfidenceConfig
+#### L18 — interface DuplicateConfidenceConfig
 
 ```ts
 export interface DuplicateConfidenceConfig {
   readonly version: string;
   readonly floor: number;
+  /** Margem de proximidade dos itens em relação ao topo (não é gate de faixa). */
   readonly margin: number;
 }
 ```
 
 ### [src/modules/duplicates/duplicates.repository.ts](../src/modules/duplicates/duplicates.repository.ts)
 
-#### L29 — interface PublicProjectionRow
+#### L36 — interface PublicProjectionRow
 
 ```ts
 export interface PublicProjectionRow {
@@ -2059,7 +2811,7 @@ export interface PublicProjectionRow {
 }
 ```
 
-#### L46 — interface ProjectionSourceRow
+#### L53 — interface ProjectionSourceRow
 
 ```ts
 export interface ProjectionSourceRow {
@@ -2086,24 +2838,64 @@ export interface ProjectionSourceRow {
 }
 ```
 
-#### L69 — interface ExistingProjection
+#### L76 — interface ExistingProjection
 
 ```ts
 export interface ExistingProjection {
   public_id: string;
+  public_title: string;
+  public_summary: string;
+  public_category: string;
+  public_status: string;
+  public_period: string;
   publication_status: PublicationStatus;
+  is_publicly_listable: boolean;
+  redaction_version: string;
+  suppression_reason: SuppressionReason | null;
   published_at: Date | null;
   suppressed_at: Date | null;
   version: number;
 }
 ```
 
-#### L379 — interface GetDuplicateCompletedWindowOptions
+#### L467 — interface GetDuplicateCompletedWindowOptions
 
 ```ts
 export interface GetDuplicateCompletedWindowOptions {
   trx?: Knex.Transaction;
   onFallback: DuplicateCompletedWindowFallbackWarner;
+}
+```
+
+### [src/modules/duplicates/duplicates.republish.ts](../src/modules/duplicates/duplicates.republish.ts)
+
+#### L34 — interface ProjectionRepublishBatch
+
+```ts
+export interface ProjectionRepublishBatch {
+  rows: ProjectionRow[];
+  existing: Map<string, ExistingProjection>;
+}
+```
+
+### [src/modules/duplicates/duplicates.republishPublished.ts](../src/modules/duplicates/duplicates.republishPublished.ts)
+
+#### L36 — interface RepublishPublishedReport
+
+```ts
+export interface RepublishPublishedReport {
+  dryRun: boolean;
+  scanned: number;
+  /** Linhas publicadas com texto aprovado (`v1-open-regex`/`v1-regex`). */
+  publishedText: number;
+  /** Linhas publicadas que caíram no template (PII ou texto vazio). */
+  template: number;
+  /** Linhas que a releitura avaliou como suprimidas (restrição, janela etc.). */
+  suppressed: number;
+  changed: number;
+  written: number;
+  byRedactionVersion: Record<string, number>;
+  bySuppressionReason: Record<string, number>;
 }
 ```
 
@@ -2157,7 +2949,7 @@ export interface IndexPoller {
 
 ### [src/modules/duplicates/miniSearchIndex.ts](../src/modules/duplicates/miniSearchIndex.ts)
 
-#### L26 — interface IndexedDocument
+#### L39 — interface IndexedDocument
 
 ```ts
 interface IndexedDocument extends SimilarityDocument {
@@ -2165,7 +2957,7 @@ interface IndexedDocument extends SimilarityDocument {
 }
 ```
 
-#### L47 — class MiniSearchIndex
+#### L85 — class MiniSearchIndex
 
 ```ts
 export class MiniSearchIndex implements SimilarityIndex {
@@ -2179,6 +2971,7 @@ export class MiniSearchIndex implements SimilarityIndex {
       tokenize: tokenizePt,
       processTerm,
       searchOptions: SEARCH_OPTIONS,
+      autoVacuum: false,
     });
   }
 
@@ -2190,6 +2983,7 @@ export class MiniSearchIndex implements SimilarityIndex {
 
     return this.engine
       .search(query, SEARCH_OPTIONS)
+      .filter(matchesContent)
       .slice(0, cappedLimit)
       .flatMap((result) => {
         const publicId = typeof result.id === "string" ? result.id : "";
@@ -2226,6 +3020,17 @@ export class MiniSearchIndex implements SimilarityIndex {
     }
   }
 
+  maintain(): void {
+    if (this.engine.dirtCount < MAINTENANCE_MIN_DIRT_COUNT) return;
+    if (this.engine.dirtFactor < MAINTENANCE_MIN_DIRT_FACTOR) return;
+
+    // Uma única batch: o trabalho termina de forma síncrona, antes do próximo
+    // await, então nenhum add/replace concorrente invalida o iterador.
+    void this.engine.vacuum({ batchSize: Number.MAX_SAFE_INTEGER }).catch(() => {
+      console.warn("[duplicates] index vacuum failed");
+    });
+  }
+
   rebuild(documents: readonly SimilarityDocument[]): void {
     this.engine.removeAll();
     this.engine.addAll(documents.map(toIndexedDocument));
@@ -2235,7 +3040,7 @@ export class MiniSearchIndex implements SimilarityIndex {
 
 ### [src/modules/duplicates/projection.ts](../src/modules/duplicates/projection.ts)
 
-#### L36 — interface ProjectionValues
+#### L37 — interface ProjectionValues
 
 ```ts
 interface ProjectionValues {
@@ -2256,7 +3061,7 @@ interface ProjectionValues {
 }
 ```
 
-#### L54 — interface ProjectionRow
+#### L55 — interface ProjectionRow
 
 ```ts
 export interface ProjectionRow extends ProjectionValues {
@@ -2266,7 +3071,7 @@ export interface ProjectionRow extends ProjectionValues {
 }
 ```
 
-#### L61 — interface SuppressionSignals
+#### L62 — interface SuppressionSignals
 
 ```ts
 export interface SuppressionSignals {
@@ -2284,20 +3089,20 @@ export interface SuppressionSignals {
 
 ### [src/modules/duplicates/redact.ts](../src/modules/duplicates/redact.ts)
 
-#### L64 — interface CompletedProjectionText
+#### L67 — interface RedactedProjectionText
 
 ```ts
-export interface CompletedProjectionText {
+export interface RedactedProjectionText {
   title: string;
   summary: string;
   redactionVersion: string;
 }
 ```
 
-#### L70 — interface CompletedProjectionTextInput
+#### L73 — interface RedactedProjectionTextInput
 
 ```ts
-export interface CompletedProjectionTextInput {
+export interface RedactedProjectionTextInput {
   title: string;
   description: string;
   problem: string;
@@ -2308,7 +3113,7 @@ export interface CompletedProjectionTextInput {
 
 ### [src/modules/duplicates/similarityIndex.ts](../src/modules/duplicates/similarityIndex.ts)
 
-#### L11 — interface SimilarityIndex
+#### L17 — interface SimilarityIndex
 
 ```ts
 export interface SimilarityIndex {
@@ -2316,25 +3121,31 @@ export interface SimilarityIndex {
   upsert(document: SimilarityDocument): void;
   remove(publicId: string): void;
   rebuild(documents: readonly SimilarityDocument[]): void;
+  /**
+   * Recolhe referências obsoletas deixadas por `upsert`/`remove`. Roda após o
+   * lote do poll e deve ser síncrono: o auto-vacuum assíncrono do MiniSearch
+   * 7.2.0 lança quando o índice muda entre lotes (upstream #316).
+   */
+  maintain(): void;
 }
 ```
 
 ### [src/modules/duplicates/template.ts](../src/modules/duplicates/template.ts)
 
-#### L29 — alias CompletedTemplateField
+#### L33 — alias CompletedTemplateField
 
 ```ts
 export type CompletedTemplateField = keyof typeof COMPLETED_TEMPLATE_COLUMNS;
 ```
 
-#### L36 — alias CompletedTemplatePart
+#### L40 — alias CompletedTemplatePart
 
 ```ts
 export type CompletedTemplatePart =
   { readonly literal: string } | { readonly field: CompletedTemplateField };
 ```
 
-#### L53 — interface PublicRequestTemplate
+#### L57 — interface PublicRequestTemplate
 
 ```ts
 export interface PublicRequestTemplate {
@@ -2414,7 +3225,7 @@ interface ActorSource {
 
 ### [src/modules/notifications/notifications.repository.ts](../src/modules/notifications/notifications.repository.ts)
 
-#### L4 — interface NotificationRow
+#### L6 — interface NotificationRow
 
 ```ts
 export interface NotificationRow {
@@ -2426,7 +3237,7 @@ export interface NotificationRow {
 }
 ```
 
-#### L12 — interface NotificationCursor
+#### L14 — interface NotificationCursor
 
 ```ts
 export interface NotificationCursor {
@@ -2434,7 +3245,7 @@ export interface NotificationCursor {
 }
 ```
 
-#### L134 — interface MarkReadRow
+#### L136 — interface MarkReadRow
 
 ```ts
 export interface MarkReadRow {
@@ -2459,7 +3270,7 @@ export type ListNotificationsQuery = z.infer<typeof listNotificationsQuerySchema
 
 ### [src/modules/pendingItems/pendingItems.repository.ts](../src/modules/pendingItems/pendingItems.repository.ts)
 
-#### L14 — interface RequestRef
+#### L15 — interface RequestRef
 
 ```ts
 export interface RequestRef {
@@ -2476,19 +3287,19 @@ export interface RequestRef {
 }
 ```
 
-#### L58 — alias PendingItemRow
+#### L59 — alias PendingItemRow
 
 ```ts
 export type PendingItemRow = z.infer<typeof pendingItemRowSchema>;
 ```
 
-#### L70 — alias PendingAttachmentRow
+#### L72 — alias PendingAttachmentRow
 
 ```ts
 export type PendingAttachmentRow = z.infer<typeof pendingAttachmentRowSchema>;
 ```
 
-#### L414 — alias PendingItemInsert
+#### L416 — alias PendingItemInsert
 
 ```ts
 export type PendingItemInsert = {
@@ -2505,7 +3316,7 @@ export type PendingItemInsert = {
 };
 ```
 
-#### L427 — alias RespondFacts
+#### L429 — alias RespondFacts
 
 ```ts
 export type RespondFacts = {
@@ -2515,7 +3326,7 @@ export type RespondFacts = {
 };
 ```
 
-#### L433 — alias ReviewDecisionInput
+#### L435 — alias ReviewDecisionInput
 
 ```ts
 export type ReviewDecisionInput =
@@ -2529,13 +3340,13 @@ export type ReviewDecisionInput =
   | { id: string; decision: "reopen"; comment: string };
 ```
 
-#### L443 — alias ReviewFacts
+#### L445 — alias ReviewFacts
 
 ```ts
 export type ReviewFacts = { hasReopen: boolean };
 ```
 
-#### L445 — alias SavedPendingAttachment
+#### L447 — alias SavedPendingAttachment
 
 ```ts
 export type SavedPendingAttachment = {
@@ -2546,13 +3357,13 @@ export type SavedPendingAttachment = {
 };
 ```
 
-#### L599 — alias PendingItemResponsePatch
+#### L601 — alias PendingItemResponsePatch
 
 ```ts
 export type PendingItemResponsePatch = { corrected_value: string } | { response_text: string };
 ```
 
-#### L601 — interface PendingItemResponseInput
+#### L603 — interface PendingItemResponseInput
 
 ```ts
 export interface PendingItemResponseInput {
@@ -2569,7 +3380,7 @@ export interface PendingItemResponseInput {
 }
 ```
 
-#### L614 — interface PendingItemResponseResult
+#### L616 — interface PendingItemResponseResult
 
 ```ts
 export interface PendingItemResponseResult {
@@ -2607,7 +3418,7 @@ export type ReviewInput = z.infer<typeof reviewSchema>;
 
 ### [src/modules/pendingItems/pendingItems.service.ts](../src/modules/pendingItems/pendingItems.service.ts)
 
-#### L299 — alias PendingCaller
+#### L303 — alias PendingCaller
 
 ```ts
 export type PendingCaller = {
@@ -2736,7 +3547,7 @@ interface ProfileWithCountRow extends Omit<ProfileWithUserCountRow, "user_count"
 
 ### [src/modules/profiles/profiles.service.ts](../src/modules/profiles/profiles.service.ts)
 
-#### L39 — interface ProfileActor
+#### L36 — interface ProfileActor
 
 ```ts
 export interface ProfileActor {
@@ -2747,7 +3558,7 @@ export interface ProfileActor {
 
 ### [src/modules/queue/mapping.repository.ts](../src/modules/queue/mapping.repository.ts)
 
-#### L19 — interface MappingRow
+#### L24 — interface MappingRow
 
 ```ts
 export interface MappingRow {
@@ -2765,12 +3576,34 @@ export interface MappingRow {
   notes: string | null;
   is_concluded: boolean;
   concluded_at: Date | string | null;
+  appointment_status: MappingAppointmentStatus | null;
+  confirmed_at: Date | string | null;
+  cancelled_at: Date | string | null;
+  cancellation_reason: string | null;
+  rescheduled_from_id: string | null;
+  rescheduled_at: Date | string | null;
+  reschedule_reason: string | null;
   created_at: Date | string;
   updated_at: Date | string | null;
 }
 ```
 
-#### L43 — interface MappingParticipantRow
+#### L51 — interface MappingAppointmentEventRow
+
+```ts
+export interface MappingAppointmentEventRow {
+  event_id: string;
+  mapping_id: string;
+  action: MappingAppointmentEventAction;
+  scheduled_for: Date | string | null;
+  reason: string | null;
+  actor_user_id: number | null;
+  actor_name: string | null;
+  created_at: Date | string;
+}
+```
+
+#### L67 — interface MappingParticipantRow
 
 ```ts
 export interface MappingParticipantRow {
@@ -2780,7 +3613,7 @@ export interface MappingParticipantRow {
 }
 ```
 
-#### L50 — interface MappingRequestContext
+#### L74 — interface MappingRequestContext
 
 ```ts
 export interface MappingRequestContext {
@@ -2803,7 +3636,7 @@ export interface MappingRequestContext {
 }
 ```
 
-#### L70 — interface MappingAssigneeCandidate
+#### L94 — interface MappingAssigneeCandidate
 
 ```ts
 export interface MappingAssigneeCandidate {
@@ -2819,7 +3652,7 @@ export interface MappingAssigneeCandidate {
 }
 ```
 
-#### L130 — interface MappingTargetRow
+#### L155 — interface MappingTargetRow
 
 ```ts
 export interface MappingTargetRow {
@@ -2830,12 +3663,80 @@ export interface MappingTargetRow {
 }
 ```
 
+#### L638 — interface MappingAppointmentUpdate
+
+```ts
+export interface MappingAppointmentUpdate {
+  status?: MappingAppointmentStatus;
+  confirmedAt?: Date | string | null;
+  cancelledAt?: Date | string | null;
+  cancellationReason?: string | null;
+  rescheduledAt?: Date | string | null;
+  rescheduleReason?: string | null;
+  rescheduledFromId?: string | null;
+}
+```
+
 ### [src/modules/queue/mapping.schemas.ts](../src/modules/queue/mapping.schemas.ts)
 
-#### L123 — alias MappingPayload
+#### L137 — alias MappingPayload
 
 ```ts
 export type MappingPayload = z.infer<typeof mappingPayloadSchema>;
+```
+
+#### L168 — alias CreateMappingAppointmentPayloadInput
+
+```ts
+export type CreateMappingAppointmentPayloadInput = z.infer<
+  typeof createMappingAppointmentPayloadSchema
+>;
+```
+
+#### L171 — alias CancelMappingAppointmentPayloadInput
+
+```ts
+export type CancelMappingAppointmentPayloadInput = z.infer<
+  typeof cancelMappingAppointmentPayloadSchema
+>;
+```
+
+#### L174 — alias RescheduleMappingAppointmentPayloadInput
+
+```ts
+export type RescheduleMappingAppointmentPayloadInput = z.infer<
+  typeof rescheduleMappingAppointmentPayloadSchema
+>;
+```
+
+### [src/modules/queue/mapping.service.ts](../src/modules/queue/mapping.service.ts)
+
+#### L56 — interface UpsertMappingOptions
+
+```ts
+export interface UpsertMappingOptions {
+  /**
+   * Criação dedicada de agendamento (POST): exige que não exista agendamento
+   * vigente e impede que uma conclusão concorrente vire reagendamento
+   * implícito. No `PUT` legado, a conclusão para o Status 6 continua criando o
+   * agendamento e, se já existir um vigente, o anterior é reagendado.
+   */
+  createAppointment?: boolean;
+}
+```
+
+#### L411 — interface AppointmentResponseFields
+
+```ts
+interface AppointmentResponseFields {
+  status: MappingAppointmentStatus | null;
+  confirmedAt: string | null;
+  cancelledAt: string | null;
+  cancellationReason: string | null;
+  rescheduledFromId: string | null;
+  rescheduledAt: string | null;
+  rescheduleReason: string | null;
+}
 ```
 
 ### [src/modules/queue/queue.filters.ts](../src/modules/queue/queue.filters.ts)
@@ -3044,6 +3945,90 @@ interface ReopenRequestResult {
 }
 ```
 
+### [src/modules/requests/requests-requester-update.repository.ts](../src/modules/requests/requests-requester-update.repository.ts)
+
+#### L13 — interface RequesterUpdateContext
+
+```ts
+export interface RequesterUpdateContext {
+  request_id: string;
+  protocol: string;
+  requester_id: string;
+  requester_user_id: number | null;
+  status_id: number;
+  has_triage: boolean;
+
+  title: string;
+  request_type: string;
+  category: string;
+  process_name: string;
+  need_description: string;
+  problem_opportunity: string;
+  expected_result: string;
+  justification: string;
+
+  process_description: string;
+  process_steps: string;
+  systems_used: string;
+  execution_frequency: string;
+  approximate_volume: string;
+  people_involved: number;
+  average_duration: string;
+  estimated_monthly_effort: string | number;
+  has_manual_controls: boolean;
+  manual_controls_detail: string | null;
+  main_risks: string;
+  client_impact: string;
+  operational_impact: OperationalImpact;
+  desired_deadline: Date | string;
+  perceived_criticality: RequestPriority;
+
+  has_process_documentation: boolean | null;
+  process_documentation_detail: string | null;
+  has_similar_solution: boolean | null;
+  similar_solution_detail: string | null;
+  depends_on_other_areas: boolean | null;
+  other_areas_detail: string | null;
+  handles_restricted_info: boolean | null;
+  restricted_info_detail: string | null;
+  additional_notes: string | null;
+
+  requester_area: string | null;
+  requester_department: string | null;
+  requester_manager: string | null;
+  requester_additional_contact: string | null;
+}
+```
+
+### [src/modules/requests/requests-requester-update.service.ts](../src/modules/requests/requests-requester-update.service.ts)
+
+#### L24 — interface RequesterUpdateAck
+
+```ts
+export interface RequesterUpdateAck {
+  protocol: string;
+  updated: boolean;
+}
+```
+
+#### L29 — alias Leaf
+
+```ts
+type Leaf = string | number | boolean;
+```
+
+#### L30 — alias Change
+
+```ts
+type Change = { previous: Leaf | null; next: Leaf | null };
+```
+
+#### L31 — alias Changes
+
+```ts
+type Changes = Record<string, Change>;
+```
+
 ### [src/modules/requests/requests.repository.ts](../src/modules/requests/requests.repository.ts)
 
 #### L47 — interface LockedRequestClosure
@@ -3079,7 +4064,7 @@ interface YesNoDetailColumns {
 }
 ```
 
-#### L236 — interface RequestInsertReturning
+#### L239 — interface RequestInsertReturning
 
 ```ts
 interface RequestInsertReturning {
@@ -3089,7 +4074,7 @@ interface RequestInsertReturning {
 }
 ```
 
-#### L428 — interface RequestSummaryRow
+#### L431 — interface RequestSummaryRow
 
 ```ts
 interface RequestSummaryRow {
@@ -3098,12 +4083,14 @@ interface RequestSummaryRow {
   priority: RequestPriority | null;
   status: RequestStatus;
   assignee: string | null;
+  mapping_assignee: string | null;
   requester_name: string;
+  requester_avatar_url: string | null;
   created_at: Date;
 }
 ```
 
-#### L508 — interface RequestWithOwner
+#### L528 — interface RequestWithOwner
 
 ```ts
 export interface RequestWithOwner {
@@ -3113,18 +4100,19 @@ export interface RequestWithOwner {
 }
 ```
 
-#### L583 — interface RequestAttachmentRow
+#### L603 — interface RequestAttachmentRow
 
 ```ts
 export interface RequestAttachmentRow {
   attachment_id: string;
+  pending_item_id: string | null;
   file_name: string;
   content_type: string;
   size_bytes: string; // bigint do pg
 }
 ```
 
-#### L591 — interface SchedulePreferenceRow
+#### L612 — interface SchedulePreferenceRow
 
 ```ts
 export interface SchedulePreferenceRow {
@@ -3132,7 +4120,7 @@ export interface SchedulePreferenceRow {
 }
 ```
 
-#### L944 — interface CancellationContext
+#### L971 — interface CancellationContext
 
 ```ts
 interface CancellationContext {
@@ -3145,7 +4133,7 @@ interface CancellationContext {
 }
 ```
 
-#### L990 — interface RequestStatusContext
+#### L1017 — interface RequestStatusContext
 
 ```ts
 export interface RequestStatusContext {
@@ -3167,7 +4155,7 @@ export interface RequestStatusContext {
 }
 ```
 
-#### L1009 — interface RequestStatusTarget
+#### L1036 — interface RequestStatusTarget
 
 ```ts
 export interface RequestStatusTarget {
@@ -3184,33 +4172,42 @@ export interface RequestStatusTarget {
 }
 ```
 
+#### L1180 — interface RequestBlocksUpdateOptions
+
+```ts
+export interface RequestBlocksUpdateOptions {
+  categoryId?: number;
+  touchLastExternalUpdate?: boolean;
+}
+```
+
 ### [src/modules/requests/requests.schema.ts](../src/modules/requests/requests.schema.ts)
 
-#### L157 — alias UpdateRequestPayload
+#### L168 — alias UpdateRequestPayload
 
 ```ts
 export type UpdateRequestPayload = z.infer<typeof updateRequestPayloadSchema>;
 ```
 
-#### L188 — alias AssignRequestPayload
+#### L215 — alias AssignRequestPayload
 
 ```ts
 export type AssignRequestPayload = z.infer<typeof assignRequestSchema>;
 ```
 
-#### L212 — alias AssignAnalystPayload
+#### L239 — alias AssignAnalystPayload
 
 ```ts
 export type AssignAnalystPayload = z.infer<typeof assignAnalystSchema>;
 ```
 
-#### L228 — alias CancelRequestPayload
+#### L255 — alias CancelRequestPayload
 
 ```ts
 export type CancelRequestPayload = z.infer<typeof cancelRequestSchema>;
 ```
 
-#### L241 — alias UpdateStatusPayload
+#### L268 — alias UpdateStatusPayload
 
 ```ts
 export type UpdateStatusPayload = z.infer<typeof updateStatusSchema>;
@@ -3218,7 +4215,7 @@ export type UpdateStatusPayload = z.infer<typeof updateStatusSchema>;
 
 ### [src/modules/requests/requests.service.ts](../src/modules/requests/requests.service.ts)
 
-#### L95 — interface AuthenticatedIdentity
+#### L99 — interface AuthenticatedIdentity
 
 ```ts
 interface AuthenticatedIdentity {
@@ -3227,13 +4224,13 @@ interface AuthenticatedIdentity {
 }
 ```
 
-#### L100 — alias RequestActor
+#### L104 — alias RequestActor
 
 ```ts
 type RequestActor = PermissionActor;
 ```
 
-#### L102 — interface RequestMutationAcknowledgement
+#### L106 — interface RequestMutationAcknowledgement
 
 ```ts
 interface RequestMutationAcknowledgement {
@@ -3242,7 +4239,7 @@ interface RequestMutationAcknowledgement {
 }
 ```
 
-#### L527 — interface TrackingCaller
+#### L528 — interface TrackingCaller
 
 ```ts
 export interface TrackingCaller {
@@ -3251,7 +4248,7 @@ export interface TrackingCaller {
 }
 ```
 
-#### L771 — interface TrackingAccess
+#### L781 — interface TrackingAccess
 
 ```ts
 interface TrackingAccess {
@@ -3260,7 +4257,7 @@ interface TrackingAccess {
 }
 ```
 
-#### L873 — interface InternalRequestRow
+#### L882 — interface InternalRequestRow
 
 ```ts
 interface InternalRequestRow {
@@ -3471,7 +4468,189 @@ interface CommitTriageDecisionInput {
 }
 ```
 
+### [src/modules/sla/sla.audit.ts](../src/modules/sla/sla.audit.ts)
+
+#### L18 — alias SlaVersionBlocks
+
+```ts
+type SlaVersionBlocks = Pick<SlaPolicyVersionDTO, "versionId" | "calendar" | "consumptionTriggers">;
+```
+
+#### L20 — interface SlaVersionAuditContext
+
+```ts
+interface SlaVersionAuditContext {
+  readonly previous: SlaVersionBlocks | null;
+  readonly next: SlaVersionBlocks;
+  readonly actorId: number;
+  readonly justification: string;
+}
+```
+
+#### L27 — interface SlaCalendarAuditValue
+
+```ts
+interface SlaCalendarAuditValue {
+  readonly timezone: string;
+  readonly intervals: SlaCalendarDTO["intervals"];
+}
+```
+
+#### L32 — interface AuditBlockChange
+
+```ts
+interface AuditBlockChange<E extends AuditEntityType, A extends ComposedAuditAction<E>> {
+  readonly entityType: E;
+  readonly actionType: A;
+  readonly previous: unknown;
+  readonly next: unknown;
+}
+```
+
+### [src/modules/sla/sla.holiday.ts](../src/modules/sla/sla.holiday.ts)
+
+#### L2 — interface SlaHolidayIdentity
+
+```ts
+export interface SlaHolidayIdentity {
+  readonly date: string;
+  readonly scope: string;
+  readonly scopeValue: string | null;
+}
+```
+
 ### [src/modules/sla/sla.repository.ts](../src/modules/sla/sla.repository.ts)
+
+#### L14 — interface SlaVersionRow
+
+```ts
+export interface SlaVersionRow {
+  readonly policy_version_id: number;
+  readonly version_number: number;
+  readonly state: SlaPolicyState;
+  readonly justification: string;
+  readonly created_by: string;
+  readonly created_at: Date | string;
+  readonly activated_by: string | null;
+  readonly activated_at: Date | string | null;
+  readonly effective_from: string | null;
+  readonly cutover_at: Date | string | null;
+}
+```
+
+#### L27 — interface SlaStagePolicyRow
+
+```ts
+export interface SlaStagePolicyRow {
+  readonly stage_key: SlaStageKey;
+  readonly sla_enabled: boolean;
+}
+```
+
+#### L32 — interface SlaTargetRow
+
+```ts
+export interface SlaTargetRow {
+  readonly stage_key: SlaTargetStageKey;
+  readonly context: SlaAssignmentContext | null;
+  readonly priority_id: number;
+  readonly target_minutes: number;
+}
+```
+
+#### L39 — interface SlaDevelopmentParamsRow
+
+```ts
+export interface SlaDevelopmentParamsRow {
+  readonly default_hours: number;
+  readonly min_hours: number;
+  readonly max_hours: number;
+}
+```
+
+#### L45 — interface SlaCalendarRow
+
+```ts
+export interface SlaCalendarRow {
+  readonly timezone: string;
+}
+```
+
+#### L49 — interface SlaCalendarIntervalRow
+
+```ts
+export interface SlaCalendarIntervalRow {
+  readonly weekday: number;
+  readonly start_time: string;
+  readonly end_time: string;
+}
+```
+
+#### L55 — interface SlaHolidayRow
+
+```ts
+export interface SlaHolidayRow {
+  readonly holiday_date: string;
+  readonly scope: SlaHolidayScope;
+  readonly scope_value: string | null;
+  readonly description: string;
+}
+```
+
+#### L62 — interface SlaConsumptionTriggerRow
+
+```ts
+export interface SlaConsumptionTriggerRow {
+  readonly stage_key: SlaStageKey;
+  readonly threshold_percent: number;
+}
+```
+
+#### L67 — interface SlaPolicySnapshot
+
+```ts
+export interface SlaPolicySnapshot {
+  readonly version: SlaVersionRow;
+  readonly stages: SlaStagePolicyRow[];
+  readonly targets: SlaTargetRow[];
+  readonly development: SlaDevelopmentParamsRow;
+  readonly calendar: SlaCalendarRow;
+  readonly intervals: SlaCalendarIntervalRow[];
+  readonly holidays: SlaHolidayRow[];
+  readonly consumptionTriggers: SlaConsumptionTriggerRow[];
+}
+```
+
+### [src/modules/sla/sla.schema.ts](../src/modules/sla/sla.schema.ts)
+
+#### L88 — alias CreateSlaPolicyVersionInput
+
+```ts
+export type CreateSlaPolicyVersionInput = z.infer<typeof createSlaPolicyVersionSchema>;
+```
+
+#### L89 — alias ListSlaPolicyVersionsQuery
+
+```ts
+export type ListSlaPolicyVersionsQuery = z.infer<typeof listSlaPolicyVersionsQuerySchema>;
+```
+
+### [src/modules/sla/sla.validation.ts](../src/modules/sla/sla.validation.ts)
+
+#### L28 — interface SlaPolicyVersionWrite
+
+```ts
+export interface SlaPolicyVersionWrite {
+  readonly justification: string;
+  readonly stages: SlaStagePolicyDTO[];
+  readonly targets: SlaTargetDTO[];
+  readonly development: SlaDevelopmentParamsDTO;
+  readonly calendar: SlaCalendarDTO;
+  readonly consumptionTriggers: SlaConsumptionTriggerDTO[];
+}
+```
+
+### [src/modules/sla/slaPause.repository.ts](../src/modules/sla/slaPause.repository.ts)
 
 #### L29 — alias SlaRequestRow
 
@@ -3777,6 +4956,17 @@ export interface NamedPermissionActor extends PermissionActor {
 }
 ```
 
+### [src/shared/access/publicIdentity.ts](../src/shared/access/publicIdentity.ts)
+
+#### L10 — interface PublicRequesterIdentity
+
+```ts
+export interface PublicRequesterIdentity {
+  name: string;
+  email: string;
+}
+```
+
 ### [src/shared/access/requestAccess.ts](../src/shared/access/requestAccess.ts)
 
 #### L17 — interface PermissionActor
@@ -3795,6 +4985,28 @@ export interface PermissionActor {
 export interface RequestActorSource {
   readonly user?: { readonly id: string; readonly email: string };
   readonly permissions?: readonly EffectivePermission[];
+}
+```
+
+#### L93 — interface RequesterOwnership
+
+```ts
+export interface RequesterOwnership {
+  readonly requesterUserId: number | null | undefined;
+  readonly requesterEmail: string | null | undefined;
+}
+```
+
+### [src/shared/attachments/attachmentRules.ts](../src/shared/attachments/attachmentRules.ts)
+
+#### L59 — interface ConversationAttachmentCandidate
+
+```ts
+export interface ConversationAttachmentCandidate {
+  originalname: string;
+  mimetype: string;
+  size: number;
+  buffer: Buffer;
 }
 ```
 
@@ -3825,26 +5037,26 @@ export interface AccessDeniedAttempt {
 
 ### [src/shared/audit/auditCatalog.ts](../src/shared/audit/auditCatalog.ts)
 
-#### L78 — alias AuditEntityType
+#### L116 — alias AuditEntityType
 
 ```ts
 export type AuditEntityType = keyof typeof auditCatalog;
 ```
 
-#### L86 — alias ChangeOrigin
+#### L124 — alias ChangeOrigin
 
 ```ts
 export type ChangeOrigin =
   "user" | "admin" | "system" | "requester" | "manual" | "internal" | "self";
 ```
 
-#### L90 — alias AuditActionOf
+#### L128 — alias AuditActionOf
 
 ```ts
 export type AuditActionOf<E extends AuditEntityType> = (typeof auditCatalog)[E]["actions"][number];
 ```
 
-#### L93 — alias ComposedAuditAction
+#### L131 — alias ComposedAuditAction
 
 ```ts
 export type ComposedAuditAction<E extends AuditEntityType> = `${E}.${AuditActionOf<E>}`;
@@ -3872,6 +5084,11 @@ export interface AuditEntryBase {
   /** Origem da alteração — restrita aos valores gravados pelo sistema. */
   changeOrigin?: ChangeOrigin | null;
   /**
+   * Protocolo da solicitação vinculada ao evento. Obrigatório na prática para
+   * entidades da Conversa, que não carregam o protocolo no `entityId`.
+   */
+  requestProtocol?: string | null;
+  /**
    * Chaves de Permissão avaliadas na recusa (`*.access_denied`): ausentes no
    * gate ou presentes sem o vínculo suficiente (Custódia ou Posse) na linha.
    * Vazio nas demais ações: a chave que **autorizou** não é registrada.
@@ -3880,7 +5097,7 @@ export interface AuditEntryBase {
 }
 ```
 
-#### L53 — alias AuditEntry
+#### L58 — alias AuditEntry
 
 ```ts
 export type AuditEntry<
@@ -3889,7 +5106,7 @@ export type AuditEntry<
 > = AuditEntryBase & { entityType: E; actionType: A };
 ```
 
-#### L58 — interface ActorProfileRow
+#### L63 — interface ActorProfileRow
 
 ```ts
 interface ActorProfileRow {
@@ -4035,19 +5252,19 @@ export interface PermissionDefinition {
 }
 ```
 
-#### L275 — alias PermissionKey
+#### L307 — alias PermissionKey
 
 ```ts
 export type PermissionKey = (typeof PERMISSION_CATALOG)[number]["key"];
 ```
 
-#### L277 — alias CatalogEntry
+#### L309 — alias CatalogEntry
 
 ```ts
 export type CatalogEntry = (typeof PERMISSION_CATALOG)[number];
 ```
 
-#### L318 — interface PermissionGrantSource
+#### L350 — interface PermissionGrantSource
 
 ```ts
 export interface PermissionGrantSource {
@@ -4056,7 +5273,7 @@ export interface PermissionGrantSource {
 }
 ```
 
-#### L324 — interface EffectivePermission
+#### L356 — interface EffectivePermission
 
 ```ts
 export interface EffectivePermission {
@@ -4112,7 +5329,7 @@ export class ValidationError extends AppError {
 
 ### [src/shared/middleware/auth.ts](../src/shared/middleware/auth.ts)
 
-#### L11 — interface AuthMiddlewareOptions
+#### L13 — interface AuthMiddlewareOptions
 
 ```ts
 interface AuthMiddlewareOptions {
@@ -4124,7 +5341,7 @@ interface AuthMiddlewareOptions {
 }
 ```
 
-#### L19 — alias AuthMiddleware
+#### L21 — alias AuthMiddleware
 
 ```ts
 type AuthMiddleware = (req: Request, res: Response, next: NextFunction) => Promise<void>;
@@ -4140,6 +5357,88 @@ type RateLimitOptions = {
   limit: number;
   keyGenerator?: (key: string) => string;
 };
+```
+
+### [src/shared/notifications/conversationNotification.ts](../src/shared/notifications/conversationNotification.ts)
+
+#### L11 — interface ConversationNotificationActor
+
+```ts
+export interface ConversationNotificationActor {
+  /** Nulo no envio do Solicitante anônimo, sem conta. */
+  readonly id: number | null;
+  readonly name: string;
+  readonly kind: "requester" | "responsible";
+}
+```
+
+#### L18 — interface ConversationNotificationBase
+
+```ts
+interface ConversationNotificationBase {
+  /** `audit_id` do evento de negócio; junto do prefixo forma a `eventKey`. */
+  readonly auditId: string;
+  readonly requestId: string;
+  readonly requestPointer: RequestPointer;
+  readonly actor: ConversationNotificationActor;
+  /** Destinatários resolvidos pelo service; o emissor remove o ator. */
+  readonly recipientUserIds: readonly number[];
+}
+```
+
+#### L28 — interface ConversationMessageNotificationInput
+
+```ts
+export interface ConversationMessageNotificationInput extends ConversationNotificationBase {
+  readonly eventType:
+    "conversation_message_from_responsible" | "conversation_message_from_requester";
+}
+```
+
+#### L33 — interface ConversationResponseNotificationInput
+
+```ts
+export interface ConversationResponseNotificationInput extends ConversationNotificationBase {
+  readonly unlocked: boolean;
+}
+```
+
+#### L37 — interface ConversationPayloadActor
+
+```ts
+interface ConversationPayloadActor {
+  id: string;
+  name: string;
+  kind: "requester" | "responsible";
+}
+```
+
+#### L43 — alias MessageEventBase
+
+```ts
+type MessageEventBase = Omit<NotificationEventBase, "actorUserId"> & {
+  actorUserId: number | null;
+};
+```
+
+#### L47 — alias EventBuilder
+
+```ts
+type EventBuilder = (
+  base: NotificationEventBase,
+  requestPointer: RequestPointer,
+  actor: ConversationPayloadActor,
+) => NotificationEvent;
+```
+
+#### L53 — alias MessageEventBuilder
+
+```ts
+type MessageEventBuilder = (
+  base: MessageEventBase,
+  requestPointer: RequestPointer,
+  actor: ConversationPayloadActor,
+) => NotificationEvent;
 ```
 
 ### [src/shared/notifications/emitNotification.ts](../src/shared/notifications/emitNotification.ts)
@@ -4241,19 +5540,19 @@ export interface NotificationCommittedPayload {
 export type RequestPointer = z.infer<typeof requestPointerPayloadSchema>;
 ```
 
-#### L85 — alias StatusChangedNotificationPayload
+#### L116 — alias StatusChangedNotificationPayload
 
 ```ts
 export type StatusChangedNotificationPayload = z.infer<typeof statusChangedPayloadSchema>;
 ```
 
-#### L86 — alias MappingScheduledNotificationPayload
+#### L117 — alias MappingScheduledNotificationPayload
 
 ```ts
 export type MappingScheduledNotificationPayload = z.infer<typeof mappingScheduledPayloadSchema>;
 ```
 
-#### L87 — alias PendingItemRespondedNotificationPayload
+#### L118 — alias PendingItemRespondedNotificationPayload
 
 ```ts
 export type PendingItemRespondedNotificationPayload = z.infer<
@@ -4261,7 +5560,7 @@ export type PendingItemRespondedNotificationPayload = z.infer<
 >;
 ```
 
-#### L90 — alias PendingItemRespondedUnassignedNotificationPayload
+#### L121 — alias PendingItemRespondedUnassignedNotificationPayload
 
 ```ts
 export type PendingItemRespondedUnassignedNotificationPayload = z.infer<
@@ -4269,7 +5568,7 @@ export type PendingItemRespondedUnassignedNotificationPayload = z.infer<
 >;
 ```
 
-#### L93 — alias ResponsibleAssignedNotificationPayload
+#### L124 — alias ResponsibleAssignedNotificationPayload
 
 ```ts
 export type ResponsibleAssignedNotificationPayload = z.infer<
@@ -4277,37 +5576,67 @@ export type ResponsibleAssignedNotificationPayload = z.infer<
 >;
 ```
 
-#### L96 — alias NotificationPayload
+#### L127 — alias ConversationUnlockedNotificationPayload
+
+```ts
+export type ConversationUnlockedNotificationPayload = z.infer<
+  typeof conversationUnlockedPayloadSchema
+>;
+```
+
+#### L130 — alias ConversationLockedNotificationPayload
+
+```ts
+export type ConversationLockedNotificationPayload = z.infer<typeof conversationLockedPayloadSchema>;
+```
+
+#### L131 — alias ConversationMessageFromResponsibleNotificationPayload
+
+```ts
+export type ConversationMessageFromResponsibleNotificationPayload = z.infer<
+  typeof conversationMessageFromResponsiblePayloadSchema
+>;
+```
+
+#### L134 — alias ConversationMessageFromRequesterNotificationPayload
+
+```ts
+export type ConversationMessageFromRequesterNotificationPayload = z.infer<
+  typeof conversationMessageFromRequesterPayloadSchema
+>;
+```
+
+#### L137 — alias NotificationPayload
 
 ```ts
 export type NotificationPayload = z.infer<typeof notificationPayloadSchema>;
 ```
 
-#### L121 — alias NotificationEventBase
+#### L162 — alias NotificationEventBase
 
 ```ts
 export type NotificationEventBase = z.infer<typeof notificationEventBaseSchema>;
 ```
 
-#### L208 — alias StatusChangedNotificationEvent
+#### L291 — alias StatusChangedNotificationEvent
 
 ```ts
 export type StatusChangedNotificationEvent = z.infer<typeof statusChangedEventSchema>;
 ```
 
-#### L209 — alias MappingScheduledNotificationEvent
+#### L292 — alias MappingScheduledNotificationEvent
 
 ```ts
 export type MappingScheduledNotificationEvent = z.infer<typeof mappingScheduledEventSchema>;
 ```
 
-#### L210 — alias PendingItemRespondedNotificationEvent
+#### L293 — alias PendingItemRespondedNotificationEvent
 
 ```ts
 export type PendingItemRespondedNotificationEvent = z.infer<typeof pendingItemRespondedEventSchema>;
 ```
 
-#### L211 — alias PendingItemRespondedUnassignedNotificationEvent
+#### L294 — alias PendingItemRespondedUnassignedNotificationEvent
 
 ```ts
 export type PendingItemRespondedUnassignedNotificationEvent = z.infer<
@@ -4315,37 +5644,44 @@ export type PendingItemRespondedUnassignedNotificationEvent = z.infer<
 >;
 ```
 
-#### L214 — alias ResponsibleAssignedNotificationEvent
+#### L297 — alias ResponsibleAssignedNotificationEvent
 
 ```ts
 export type ResponsibleAssignedNotificationEvent = z.infer<typeof responsibleAssignedEventSchema>;
 ```
 
-#### L215 — alias NotificationEvent
+#### L298 — alias NotificationEvent
 
 ```ts
 export type NotificationEvent = z.infer<typeof notificationEventSchema>;
 ```
 
-#### L216 — alias NotificationEventType
+#### L299 — alias NotificationEventType
 
 ```ts
 export type NotificationEventType = NotificationEvent["type"];
 ```
 
-#### L225 — alias PendingItemEventType
+#### L308 — alias PendingItemEventType
 
 ```ts
 export type PendingItemEventType = (typeof PENDING_ITEM_EVENT_TYPES)[number];
 ```
 
-#### L227 — alias PendingItemNotificationEvent
+#### L310 — alias PendingItemNotificationEvent
 
 ```ts
 export type PendingItemNotificationEvent = Extract<
   NotificationEvent,
   { type: PendingItemEventType }
 >;
+```
+
+#### L323 — alias ConversationNotificationEventType
+
+```ts
+export type ConversationNotificationEventType =
+  (typeof NOTIFICATION_CONVERSATION_EVENT_TYPES)[number];
 ```
 
 ### [src/shared/notifications/pendingItemNotification.ts](../src/shared/notifications/pendingItemNotification.ts)
@@ -4498,15 +5834,38 @@ export interface StatusChangedNotificationInput extends Omit<
 
 ### [src/shared/storage/fileStorage.ts](../src/shared/storage/fileStorage.ts)
 
-#### L6 — interface SavedAttachment
+#### L8 — interface SavedAttachment
 
 ```ts
 export interface SavedAttachment {
   fileName: string; // nome original do arquivo
   mimeType: string; // MIME detectado no upload
   sizeBytes: number; // tamanho em bytes
+  contentHash: string | null; // SHA-256 hexadecimal quando solicitado
   storageKey: string; // chave relativa persistida no banco (basename)
   storagePath: string; // caminho absoluto em disco — uso interno, nunca exposto na API
+}
+```
+
+#### L23 — interface SaveFilesOptions
+
+```ts
+export interface SaveFilesOptions {
+  /** Calcula o SHA-256 apenas para os fluxos que persistem `content_hash`. */
+  readonly hashContent?: boolean;
+}
+```
+
+### [src/shared/storage/zipArchive.ts](../src/shared/storage/zipArchive.ts)
+
+#### L16 — interface ZipEntry
+
+```ts
+export interface ZipEntry {
+  /** Nome da entrada dentro do ZIP (UTF-8, sem diretórios). */
+  name: string;
+  content: Buffer;
+  modifiedAt: Date;
 }
 ```
 
@@ -4515,7 +5874,7 @@ export interface SavedAttachment {
 #### L2 — alias DuplicateConfidence
 
 ```ts
-export type DuplicateConfidence = "high" | "medium" | "none";
+export type DuplicateConfidence = "high" | "none";
 ```
 
 #### L5 — alias PublicationStatus
@@ -4538,7 +5897,7 @@ export type SuppressionReason =
   | "ineligible_status";
 ```
 
-#### L28 — interface DuplicateAlertItem
+#### L42 — interface DuplicateAlertItem
 
 ```ts
 export interface DuplicateAlertItem {
@@ -4551,7 +5910,7 @@ export interface DuplicateAlertItem {
 }
 ```
 
-#### L38 — interface DuplicateCheckResponse
+#### L52 — interface DuplicateCheckResponse
 
 ```ts
 export interface DuplicateCheckResponse {
@@ -4560,7 +5919,7 @@ export interface DuplicateCheckResponse {
 }
 ```
 
-#### L44 — interface SimilarityDocument
+#### L58 — interface SimilarityDocument
 
 ```ts
 export interface SimilarityDocument {
@@ -4573,7 +5932,7 @@ export interface SimilarityDocument {
 }
 ```
 
-#### L54 — interface SimilarityHit
+#### L68 — interface SimilarityHit
 
 ```ts
 export interface SimilarityHit extends SimilarityDocument {
@@ -4731,6 +6090,13 @@ export interface MappingHistoryRow {
   target_status_id: number | null;
   justification: string | null;
   last_technical_message: string | null;
+  appointment_status: "SCHEDULED" | "CONFIRMED" | "CANCELLED" | "RESCHEDULED" | null;
+  confirmed_at: Date | string | null;
+  cancelled_at: Date | string | null;
+  cancellation_reason: string | null;
+  rescheduled_from_id: string | null;
+  rescheduled_at: Date | string | null;
+  reschedule_reason: string | null;
   occurred_at: Date;
   participants: MappingHistoryParticipant[];
   mappingAssignee: MappingHistoryAssignee | null;
@@ -4782,20 +6148,29 @@ export interface PendingFieldRef {
 }
 ```
 
-#### L21 — interface InternalAttachment
+#### L21 — alias AttachmentOrigin
+
+```ts
+export type AttachmentOrigin = "request" | "pending_item";
+```
+
+#### L23 — interface InternalAttachment
 
 ```ts
 export interface InternalAttachment {
+  id: string;
   fileName: string;
   mimeType: string;
   sizeBytes: number;
+  /** Origem do anexo na solicitação. */
+  origin: AttachmentOrigin;
   /** `null` quando o download não é disponibilizado ao chamador. */
   downloadUrl: string | null;
   canDownload: boolean;
 }
 ```
 
-#### L30 — interface UnreadState
+#### L35 — interface UnreadState
 
 ```ts
 export interface UnreadState {
@@ -4805,7 +6180,7 @@ export interface UnreadState {
 }
 ```
 
-#### L36 — interface CorrectionAlert
+#### L41 — interface CorrectionAlert
 
 ```ts
 export interface CorrectionAlert {
@@ -4814,7 +6189,7 @@ export interface CorrectionAlert {
 }
 ```
 
-#### L41 — interface PendingSummary
+#### L46 — interface PendingSummary
 
 ```ts
 export interface PendingSummary {
@@ -5186,11 +6561,21 @@ export interface RequestSummary {
   priority: RequestPriority | null;
   status: RequestStatus;
   assignee: string | null;
+  /**
+   * Designado do mapeamento: custódia em `requests.mapping_professional_id`
+   * (não o executor `mappings.professional_id` — `docs/rules/assignment.md`).
+   */
+  mappingAssignee: string | null;
   requesterName: string;
+  /**
+   * Foto de perfil (`users.avatar_url`) da conta vinculada ao solicitante.
+   * `null` sem conta vinculada, sem foto ou na consulta anônima por e-mail.
+   */
+  requesterAvatarUrl: string | null;
 }
 ```
 
-#### L14 — interface QueueMetricsResponse
+#### L24 — interface QueueMetricsResponse
 
 ```ts
 export interface QueueMetricsResponse {
@@ -5201,25 +6586,25 @@ export interface QueueMetricsResponse {
 }
 ```
 
-#### L21 — alias QueuePriorityFilter
+#### L31 — alias QueuePriorityFilter
 
 ```ts
 export type QueuePriorityFilter = RequestPriority | "nenhum";
 ```
 
-#### L25 — alias QueueSortBy
+#### L35 — alias QueueSortBy
 
 ```ts
 export type QueueSortBy = (typeof QUEUE_SORT_BY)[number];
 ```
 
-#### L29 — alias QueueSortOrder
+#### L39 — alias QueueSortOrder
 
 ```ts
 export type QueueSortOrder = (typeof QUEUE_SORT_ORDER)[number];
 ```
 
-#### L32 — interface QueueFilterQuery
+#### L42 — interface QueueFilterQuery
 
 ```ts
 export interface QueueFilterQuery {
@@ -5237,7 +6622,7 @@ export interface QueueFilterQuery {
 }
 ```
 
-#### L47 — interface QueueSortQuery
+#### L57 — interface QueueSortQuery
 
 ```ts
 export interface QueueSortQuery {
@@ -5246,13 +6631,13 @@ export interface QueueSortQuery {
 }
 ```
 
-#### L53 — alias QueueExportQuery
+#### L63 — alias QueueExportQuery
 
 ```ts
 export type QueueExportQuery = QueueFilterQuery & QueueSortQuery;
 ```
 
-#### L56 — interface QueueQuery
+#### L66 — interface QueueQuery
 
 ```ts
 export interface QueueQuery extends QueueFilterQuery, QueueSortQuery {
@@ -5261,7 +6646,7 @@ export interface QueueQuery extends QueueFilterQuery, QueueSortQuery {
 }
 ```
 
-#### L61 — interface QueueAssignee
+#### L71 — interface QueueAssignee
 
 ```ts
 export interface QueueAssignee {
@@ -5270,7 +6655,7 @@ export interface QueueAssignee {
 }
 ```
 
-#### L66 — interface QueueItem
+#### L76 — interface QueueItem
 
 ```ts
 export interface QueueItem extends RequestSummary {
@@ -5279,7 +6664,7 @@ export interface QueueItem extends RequestSummary {
 }
 ```
 
-#### L71 — interface QueueResponse
+#### L81 — interface QueueResponse
 
 ```ts
 export interface QueueResponse extends PaginatedResponse<QueueItem> {
@@ -5548,6 +6933,38 @@ export interface InternalRequestRow {
 }
 ```
 
+### [src/shared/types/sla.ts](../src/shared/types/sla.ts)
+
+#### L16 — alias SlaStageKey
+
+```ts
+export type SlaStageKey = (typeof SLA_STAGES)[number];
+```
+
+#### L30 — alias SlaTargetStageKey
+
+```ts
+export type SlaTargetStageKey = (typeof SLA_TARGET_STAGES)[number];
+```
+
+#### L35 — alias SlaAssignmentContext
+
+```ts
+export type SlaAssignmentContext = (typeof SLA_ASSIGNMENT_CONTEXTS)[number];
+```
+
+#### L39 — alias SlaPolicyState
+
+```ts
+export type SlaPolicyState = (typeof SLA_POLICY_STATES)[number];
+```
+
+#### L43 — alias SlaHolidayScope
+
+```ts
+export type SlaHolidayScope = (typeof SLA_HOLIDAY_SCOPES)[number];
+```
+
 ### [src/shared/types/status.ts](../src/shared/types/status.ts)
 
 #### L20 — alias StatusId
@@ -5754,6 +7171,14 @@ export interface UserMetricsResponse {
 }
 ```
 
+### [src/shared/utils/contentDisposition.ts](../src/shared/utils/contentDisposition.ts)
+
+#### L1 — alias ContentDispositionType
+
+```ts
+export type ContentDispositionType = "inline" | "attachment";
+```
+
 ### [src/shared/utils/describeFailure.ts](../src/shared/utils/describeFailure.ts)
 
 #### L31 — interface FailureDetails
@@ -5806,21 +7231,40 @@ interface GroupedIssues {
 ### [src/app.ts](../src/app.ts)
 
 - L10 — variável: `app`
+- L26 — variável: `uploadRoot`
+
+### [src/bootstrap.ts](../src/bootstrap.ts)
+
+- L22 — variável: `httpServer`
+- L23 — variável: `conversationWebSocket`
+- L24 — variável: `closed`
+- L39 — parâmetro: `reject`
+- L39 — parâmetro: `resolve`
+- L39 — retorno da função: `<anônima>()`
+- L40 — parâmetro: `error`
+- L40 — retorno da função: `<anônima>()`
+- L48 — variável: `appServer`
+- L50 — parâmetro: `reject`
+- L50 — parâmetro: `resolve`
+- L50 — retorno da função: `<anônima>()`
+- L51 — variável: `onError`
+- L53 — retorno da função: `<anônima>()`
 
 ### [src/configs.ts](../src/configs.ts)
 
-- L1 — variável: `NODE_ENV`
-- L4 — variável: `key`
-- L19 — variável: `raw`
-- L23 — variável: `value`
-- L43 — variável: `idleTimeoutSeconds`
-- L44 — variável: `warningBeforeSeconds`
-- L55 — variável: `sessionIdle`
-- L57 — variável: `Config`
-- L62 — parâmetro: `s`
-- L62 — retorno da função: `<anônima>()`
-- L90 — variável: `num`
-- L91 — variável: `unit`
+- L3 — variável: `NODE_ENV`
+- L4 — variável: `UPLOAD_DIR`
+- L7 — variável: `key`
+- L22 — variável: `raw`
+- L26 — variável: `value`
+- L46 — variável: `idleTimeoutSeconds`
+- L47 — variável: `warningBeforeSeconds`
+- L58 — variável: `sessionIdle`
+- L60 — variável: `Config`
+- L65 — parâmetro: `s`
+- L65 — retorno da função: `<anônima>()`
+- L101 — variável: `num`
+- L102 — variável: `unit`
 
 ### [src/database/conection.ts](../src/database/conection.ts)
 
@@ -5829,13 +7273,14 @@ interface GroupedIssues {
 ### [src/docs/components/parameters.ts](../src/docs/components/parameters.ts)
 
 - L3 — variável: `protocolParam`
-- L11 — variável: `requesterIdentityHeaderParam`
-- L21 — variável: `searchParam`
-- L34 — variável: `createdFromParam`
-- L44 — variável: `createdToParam`
-- L53 — variável: `departmentParam`
-- L62 — variável: `sortByParam`
-- L75 — variável: `sortOrderParam`
+- L11 — variável: `appointmentIdParam`
+- L19 — variável: `requesterIdentityHeaderParam`
+- L29 — variável: `searchParam`
+- L42 — variável: `createdFromParam`
+- L52 — variável: `createdToParam`
+- L61 — variável: `departmentParam`
+- L70 — variável: `sortByParam`
+- L83 — variável: `sortOrderParam`
 
 ### [src/docs/components/responses.ts](../src/docs/components/responses.ts)
 
@@ -5853,13 +7298,25 @@ interface GroupedIssues {
 
 - L1 — variável: `openapiBase`
 
+### [src/docs/paths/attachments.ts](../src/docs/paths/attachments.ts)
+
+- L4 — variável: `ACCESS_RULES`
+- L13 — variável: `fileHeaders`
+- L23 — variável: `commonErrors`
+
 ### [src/docs/paths/auditHistory.ts](../src/docs/paths/auditHistory.ts)
 
 - L5 — variável: `auditEntityTypes`
 
+### [src/docs/paths/conversation.ts](../src/docs/paths/conversation.ts)
+
+- L4 — variável: `binaryAttachment`
+- L6 — variável: `messageIdParam`
+- L14 — variável: `conversationAttachmentIdParam`
+
 ### [src/docs/paths/index.ts](../src/docs/paths/index.ts)
 
-- L15 — variável: `paths`
+- L18 — variável: `paths`
 
 ### [src/docs/paths/pendingItems.ts](../src/docs/paths/pendingItems.ts)
 
@@ -5882,32 +7339,38 @@ interface GroupedIssues {
 - L50 — variável: `CONFLICT_ERROR_CODES`
 - L52 — variável: `STATUS_ERROR_CODES`
 
+### [src/docs/paths/requests.ts](../src/docs/paths/requests.ts)
+
+- L4 — variável: `binaryAttachment`
+
+### [src/docs/paths/slaPolicy.ts](../src/docs/paths/slaPolicy.ts)
+
+- L80 — parâmetro: `code`
+- L80 — retorno da função: `<anônima>()`
+- L98 — parâmetro: `code`
+- L98 — retorno da função: `<anônima>()`
+
 ### [src/docs/paths/users.ts](../src/docs/paths/users.ts)
 
 - L3 — variável: `idParam`
 
 ### [src/docs/schemas/audit.ts](../src/docs/schemas/audit.ts)
 
-- L3 — variável: `auditEntityTypes`
-- L4 — parâmetro: `[entity, definition]`
+- L3 — parâmetro: `[entity, definition]`
+- L3 — retorno da função: `<anônima>()`
+- L3 — variável: `auditActionTypes`
+- L4 — parâmetro: `action`
 - L4 — retorno da função: `<anônima>()`
-- L4 — variável: `auditActionTypes`
-- L5 — parâmetro: `action`
-- L5 — retorno da função: `<anônima>()`
-- L8 — variável: `AuditActor`
-- L18 — variável: `AuditHistorySummary`
-- L35 — variável: `AuditHistoryListResponse`
-- L49 — variável: `AuditHistoryDetail`
-- L98 — variável: `StatusTimeInterval`
-- L148 — variável: `StatusTimeByStatus`
-- L177 — variável: `StatusTimeResponse`
+- L7 — variável: `StatusTimeInterval`
+- L57 — variável: `StatusTimeByStatus`
+- L86 — variável: `StatusTimeResponse`
 
 ### [src/docs/schemas/auditHistory.ts](../src/docs/schemas/auditHistory.ts)
 
 - L7 — variável: `AuditActor`
-- L23 — variável: `AuditHistorySummary`
-- L45 — variável: `AuditHistoryDetail`
-- L99 — variável: `AuditHistoryListResponse`
+- L30 — variável: `AuditHistorySummary`
+- L52 — variável: `AuditHistoryDetail`
+- L106 — variável: `AuditHistoryListResponse`
 
 ### [src/docs/schemas/auth.ts](../src/docs/schemas/auth.ts)
 
@@ -5927,19 +7390,37 @@ interface GroupedIssues {
 - L22 — variável: `ValidationErrorResponse`
 - L47 — variável: `AuthenticationErrorResponse`
 
+### [src/docs/schemas/conversation.ts](../src/docs/schemas/conversation.ts)
+
+- L1 — variável: `ConversationAuthor`
+- L24 — variável: `ConversationAttachment`
+- L45 — variável: `ConversationReference`
+- L97 — variável: `ConversationReferenceRequest`
+- L123 — variável: `ConversationMessage`
+- L190 — variável: `ConversationState`
+- L212 — variável: `ConversationUnread`
+- L231 — variável: `ConversationReceipt`
+- L255 — variável: `ConversationResponse`
+- L311 — variável: `MarkConversationReadRequest`
+- L328 — variável: `ConversationReadResponse`
+- L336 — variável: `ConversationStateResponse`
+- L345 — variável: `UpdateConversationResponseRequest`
+- L360 — variável: `CreateConversationMessageRequest`
+- L388 — variável: `UpdateConversationMessageRequest`
+
 ### [src/docs/schemas/duplicates.ts](../src/docs/schemas/duplicates.ts)
 
-- L12 — variável: `DuplicateCheckDemand`
-- L17 — variável: `DuplicateCheckRequest`
-- L26 — variável: `DuplicateAlertItem`
-- L65 — variável: `DuplicateCheckResponse`
-- L85 — variável: `duplicateDetectionSettingsProperties`
-- L98 — variável: `DuplicateDetectionSettings`
-- L105 — variável: `DuplicateDetectionPatchBody`
+- L13 — variável: `DuplicateCheckDemand`
+- L18 — variável: `DuplicateCheckRequest`
+- L27 — variável: `DuplicateAlertItem`
+- L67 — variável: `DuplicateCheckResponse`
+- L86 — variável: `duplicateDetectionSettingsProperties`
+- L99 — variável: `DuplicateDetectionSettings`
+- L106 — variável: `DuplicateDetectionPatchBody`
 
 ### [src/docs/schemas/index.ts](../src/docs/schemas/index.ts)
 
-- L214 — variável: `schemas`
+- L255 — variável: `schemas`
 
 ### [src/docs/schemas/internalNotes.ts](../src/docs/schemas/internalNotes.ts)
 
@@ -5958,28 +7439,29 @@ interface GroupedIssues {
 - L54 — variável: `NotificationResponsibleAssignedPayload`
 - L72 — variável: `NotificationMappingScheduledPayload`
 - L89 — variável: `NotificationPendingItemLifecyclePayload`
-- L106 — variável: `NotificationPayload`
-- L120 — variável: `NotificationItem`
-- L145 — variável: `NotificationListResponse`
-- L162 — variável: `NotificationUnreadCountResponse`
-- L170 — variável: `NotificationMarkReadResponse`
-- L183 — variável: `NotificationMarkAllReadResponse`
+- L106 — variável: `NotificationConversationPayload`
+- L144 — variável: `NotificationPayload`
+- L159 — variável: `NotificationItem`
+- L184 — variável: `NotificationListResponse`
+- L201 — variável: `NotificationUnreadCountResponse`
+- L209 — variável: `NotificationMarkReadResponse`
+- L222 — variável: `NotificationMarkAllReadResponse`
 
 ### [src/docs/schemas/pendingItems.ts](../src/docs/schemas/pendingItems.ts)
 
 - L1 — variável: `PendingFieldRef`
 - L19 — variável: `PendingAttachment`
-- L31 — variável: `PendingItem`
-- L90 — variável: `ListPendingItemsResponse`
-- L103 — variável: `CreatePendingItemsBody`
-- L133 — variável: `CreatePendingItemsResponse`
-- L143 — variável: `ReviewPendingItemsBody`
-- L169 — variável: `ReviewDecisionValidate`
-- L179 — variável: `ReviewDecisionReopen`
-- L189 — variável: `ReviewPendingItemsResponse`
-- L198 — variável: `RespondPendingItemBody`
-- L221 — variável: `PublicVerifyBody`
-- L235 — variável: `PublicVerifyResponse`
+- L41 — variável: `PendingItem`
+- L100 — variável: `ListPendingItemsResponse`
+- L113 — variável: `CreatePendingItemsBody`
+- L143 — variável: `CreatePendingItemsResponse`
+- L153 — variável: `ReviewPendingItemsBody`
+- L179 — variável: `ReviewDecisionValidate`
+- L189 — variável: `ReviewDecisionReopen`
+- L199 — variável: `ReviewPendingItemsResponse`
+- L208 — variável: `RespondPendingItemBody`
+- L231 — variável: `PublicVerifyBody`
+- L245 — variável: `PublicVerifyResponse`
 
 ### [src/docs/schemas/portal.ts](../src/docs/schemas/portal.ts)
 
@@ -6031,13 +7513,19 @@ interface GroupedIssues {
 - L1 — variável: `QueueMetrics`
 - L12 — variável: `QueueAssignee`
 - L21 — variável: `QueueItem`
-- L57 — variável: `QueueResponse`
-- L81 — variável: `MappingParticipant`
-- L95 — variável: `MappingParticipantInput`
-- L109 — variável: `MappingAssignee`
-- L125 — variável: `MappingResponse`
-- L171 — variável: `MappingHistoryResponse`
-- L192 — variável: `MappingPayload`
+- L73 — variável: `QueueResponse`
+- L97 — variável: `MappingParticipant`
+- L111 — variável: `MappingParticipantInput`
+- L125 — variável: `MappingAssignee`
+- L141 — variável: `MappingResponse`
+- L212 — variável: `MappingHistoryResponse`
+- L233 — variável: `MappingPayload`
+- L286 — variável: `MappingAppointment`
+- L340 — variável: `MappingAppointmentHistoryEntry`
+- L365 — variável: `MappingAppointmentsResponse`
+- L383 — variável: `CreateMappingAppointmentPayload`
+- L410 — variável: `CancelMappingAppointmentPayload`
+- L423 — variável: `RescheduleMappingAppointmentPayload`
 
 ### [src/docs/schemas/reports.ts](../src/docs/schemas/reports.ts)
 
@@ -6065,36 +7553,37 @@ interface GroupedIssues {
 - L135 — variável: `CreateRequestPayload`
 - L152 — variável: `CreateRequestResponse`
 - L162 — variável: `RequestSummary`
-- L189 — variável: `PaginatedRequestSummary`
-- L201 — variável: `PublicMeeting`
-- L210 — variável: `PublicRequestDetail`
-- L261 — variável: `Assignee`
-- L275 — variável: `PrioritizationBlock`
-- L293 — variável: `PendingSummary`
-- L304 — variável: `UnreadState`
-- L314 — variável: `CorrectionAlert`
-- L323 — variável: `InternalAttachment`
-- L335 — variável: `InternalRequestDetail`
-- L408 — variável: `UpdateRequesterBlock`
-- L419 — variável: `UpdateInternalRequestPayload`
-- L432 — variável: `PublicOperationalImpacts`
-- L453 — variável: `RequesterOperational`
-- L486 — variável: `RequesterAttachment`
-- L499 — variável: `PublicRequestDetails`
-- L529 — variável: `ReopenRequestPayload`
-- L549 — variável: `ReopenRequestResponse`
-- L559 — variável: `CancelRequestPayload`
-- L581 — variável: `CancelRequestResponse`
-- L587 — variável: `RequesterRequestDetails`
-- L672 — variável: `PublicTrackingResponse`
-- L681 — variável: `AuthenticatedTrackingResponse`
-- L690 — variável: `TrackingResponse`
-- L698 — variável: `AssigneeSummary`
-- L710 — variável: `AssignRequestPayload`
-- L724 — variável: `AssignRequestResponse`
-- L743 — variável: `AssignAnalystPayload`
-- L766 — variável: `UpdateStatusPayload`
-- L794 — variável: `UpdateStatusResponse`
+- L203 — variável: `PaginatedRequestSummary`
+- L215 — variável: `PublicMeeting`
+- L224 — variável: `PublicRequestDetail`
+- L275 — variável: `Assignee`
+- L289 — variável: `PrioritizationBlock`
+- L307 — variável: `PendingSummary`
+- L318 — variável: `UnreadState`
+- L328 — variável: `CorrectionAlert`
+- L337 — variável: `InternalAttachment`
+- L358 — variável: `InternalRequestDetail`
+- L431 — variável: `UpdateRequesterBlock`
+- L442 — variável: `UpdateInternalRequestPayload`
+- L455 — variável: `PublicOperationalImpacts`
+- L476 — variável: `RequesterOperational`
+- L509 — variável: `RequesterAttachment`
+- L530 — variável: `PublicRequestDetails`
+- L566 — variável: `ReopenRequestPayload`
+- L586 — variável: `ReopenRequestResponse`
+- L596 — variável: `CancelRequestPayload`
+- L618 — variável: `CancelRequestResponse`
+- L625 — variável: `RequesterUpdateResponse`
+- L638 — variável: `RequesterRequestDetails`
+- L728 — variável: `PublicTrackingResponse`
+- L737 — variável: `AuthenticatedTrackingResponse`
+- L746 — variável: `TrackingResponse`
+- L754 — variável: `AssigneeSummary`
+- L766 — variável: `AssignRequestPayload`
+- L780 — variável: `AssignRequestResponse`
+- L799 — variável: `AssignAnalystPayload`
+- L822 — variável: `UpdateStatusPayload`
+- L850 — variável: `UpdateStatusResponse`
 
 ### [src/docs/schemas/requestsInternal.ts](../src/docs/schemas/requestsInternal.ts)
 
@@ -6114,6 +7603,23 @@ interface GroupedIssues {
 - L90 — variável: `SlaPauseStateResponse`
 - L122 — variável: `PauseSlaPayload`
 - L140 — variável: `ResumeSlaPayload`
+
+### [src/docs/schemas/slaPolicy.ts](../src/docs/schemas/slaPolicy.ts)
+
+- L3 — variável: `SlaStagePolicy`
+- L22 — variável: `SlaTarget`
+- L54 — variável: `SlaDevelopmentParams`
+- L64 — variável: `SlaCalendarInterval`
+- L82 — variável: `SlaHoliday`
+- L107 — variável: `SlaCalendar`
+- L132 — variável: `SlaConsumptionTrigger`
+- L153 — variável: `SlaPolicyActiveResponse`
+- L194 — variável: `versionMetadata`
+- L207 — variável: `versionBlocks`
+- L218 — variável: `SlaPolicyVersionSummary`
+- L235 — variável: `SlaPolicyVersion`
+- L257 — variável: `CreateSlaPolicyVersionRequest`
+- L280 — variável: `SlaPolicyVersionListResponse`
 
 ### [src/docs/schemas/triage.ts](../src/docs/schemas/triage.ts)
 
@@ -6149,124 +7655,272 @@ interface GroupedIssues {
 - L61 — parâmetro: `res`
 - L61 — retorno da função: `<anônima>()`
 
+### [src/modules/attachments/attachments.controller.ts](../src/modules/attachments/attachments.controller.ts)
+
+- L20 — variável: `PRIVATE_FILE_HEADERS`
+- L39 — parâmetro: `reject`
+- L39 — parâmetro: `resolve`
+- L39 — retorno da função: `<anônima>()`
+- L40 — parâmetro: `error`
+- L40 — retorno da função: `<anônima>()`
+- L70 — variável: `parsed`
+- L81 — variável: `{ protocol, attachmentId }`
+- L83 — variável: `download`
+- L85 — retorno da função: `<anônima>()`
+- L104 — variável: `parsed`
+- L108 — variável: `query`
+- L112 — variável: `file`
+- L132 — variável: `getAttachmentsArchive`
+- L133 — variável: `params`
+- L137 — variável: `archive`
+
+### [src/modules/attachments/attachments.repository.ts](../src/modules/attachments/attachments.repository.ts)
+
+- L9 — variável: `requestAccessRowSchema`
+- L10 — parâmetro: `value`
+- L10 — retorno da função: `<anônima>()`
+- L20 — variável: `attachmentRowSchema`
+- L30 — variável: `conversationAttachmentRowSchema`
+- L36 — parâmetro: `value`
+- L36 — retorno da função: `<anônima>()`
+- L42 — variável: `conversationAttachmentSummaryRowSchema`
+- L47 — parâmetro: `value`
+- L47 — retorno da função: `<anônima>()`
+- L56 — variável: `parsed`
+- L71 — variável: `row`
+- L102 — variável: `row`
+- L126 — variável: `row`
+- L172 — parâmetro: `row`
+- L172 — retorno da função: `<anônima>()`
+- L186 — parâmetro: `attachment`
+- L186 — retorno da função: `<anônima>()`
+- L186 — variável: `rows`
+- L209 — parâmetro: `row`
+- L209 — retorno da função: `<anônima>()`
+- L222 — variável: `updated`
+- L250 — variável: `row`
+- L258 — parâmetro: `builder`
+- L258 — retorno da função: `<anônima>()`
+- L259 — parâmetro: `conversationBuilder`
+- L259 — retorno da função: `<anônima>()`
+- L279 — variável: `activeAttachments`
+- L300 — variável: `STORED_ATTACHMENT_COLUMNS`
+- L346 — parâmetro: `trx`
+- L346 — retorno da função: `<anônima>()`
+
+### [src/modules/attachments/attachments.router.ts](../src/modules/attachments/attachments.router.ts)
+
+- L10 — variável: `attachmentsRouter`
+- L12 — variável: `attachmentGate`
+
+### [src/modules/attachments/attachments.schema.ts](../src/modules/attachments/attachments.schema.ts)
+
+- L3 — variável: `attachmentParamsSchema`
+- L10 — variável: `archiveParamsSchema`
+- L12 — variável: `attachmentQuerySchema`
+
+### [src/modules/attachments/attachments.service.ts](../src/modules/attachments/attachments.service.ts)
+
+- L56 — variável: `actor`
+- L57 — variável: `canReadAssigned`
+- L61 — variável: `canTrackOwn`
+- L75 — variável: `filePath`
+- L78 — variável: `stat`
+- L102 — variável: `normalizedProtocol`
+- L105 — variável: `actor`
+- L106 — variável: `request`
+- L119 — variável: `attachment`
+- L125 — variável: `mode`
+- L130 — variável: `request`
+- L137 — variável: `attachment`
+- L155 — variável: `normalizedProtocol`
+- L158 — variável: `actor`
+- L159 — variável: `context`
+- L180 — variável: `attachment`
+- L189 — variável: `mode`
+- L194 — variável: `request`
+- L201 — variável: `attachment`
+- L209 — variável: `ATTACHMENT_NOT_FOUND_MESSAGE`
+- L210 — variável: `FILE_UNAVAILABLE_CODE`
+- L211 — variável: `FILE_UNAVAILABLE_MESSAGE`
+- L213 — variável: `NO_ATTACHMENTS_CODE`
+- L214 — variável: `DENIAL_DETAIL`
+- L237 — variável: `request`
+- L243 — variável: `isOwner`
+- L287 — variável: `stat`
+- L289 — variável: `err`
+- L298 — variável: `err`
+- L315 — variável: `{ request, isOwner }`
+- L317 — variável: `attachment`
+- L322 — variável: `absolutePath`
+- L357 — variável: `{ request, isOwner }`
+- L359 — variável: `attachments`
+- L364 — parâmetro: `attachment`
+- L364 — retorno da função: `<anônima>()`
+- L364 — variável: `absolutePaths`
+- L367 — parâmetro: `absolutePath`
+- L367 — retorno da função: `<anônima>()`
+- L373 — variável: `contents`
+- L374 — parâmetro: `absolutePath`
+- L374 — retorno da função: `<anônima>()`
+- L376 — parâmetro: `attachment`
+- L376 — retorno da função: `<anônima>()`
+- L376 — variável: `entryNames`
+- L378 — variável: `content`
+- L379 — parâmetro: `attachment`
+- L379 — parâmetro: `index`
+- L379 — retorno da função: `<anônima>()`
+
 ### [src/modules/auditHistory/auditHistory.controller.ts](../src/modules/auditHistory/auditHistory.controller.ts)
 
-- L14 — variável: `parsed`
-- L29 — variável: `id`
-- L35 — variável: `detail`
-- L47 — variável: `parsedParams`
-- L51 — variável: `protocol`
-- L53 — variável: `logs`
-- L66 — variável: `parsedParams`
-- L70 — variável: `protocol`
-- L72 — variável: `result`
+- L20 — variável: `parsed`
+- L35 — variável: `id`
+- L41 — variável: `detail`
+- L49 — variável: `parsed`
+- L55 — variável: `download`
+- L73 — variável: `parsedParams`
+- L77 — variável: `protocol`
+- L79 — variável: `logs`
+- L92 — variável: `parsedParams`
+- L96 — variável: `protocol`
+- L98 — variável: `result`
 
 ### [src/modules/auditHistory/auditHistory.repository.ts](../src/modules/auditHistory/auditHistory.repository.ts)
 
-- L55 — retorno da função: `responsibleProtocols()`
-- L63 — retorno da função: `responsibleMappingIds()`
-- L72 — retorno da função: `responsiblePendingItemIds()`
-- L89 — variável: `userId`
-- L91 — parâmetro: `where`
-- L91 — retorno da função: `<anônima>()`
-- L93 — parâmetro: `requestScope`
-- L93 — retorno da função: `<anônima>()`
-- L98 — parâmetro: `mappingScope`
-- L98 — retorno da função: `<anônima>()`
-- L103 — parâmetro: `pendingScope`
-- L103 — retorno da função: `<anônima>()`
-- L104 — parâmetro: `pendingTarget`
-- L104 — retorno da função: `<anônima>()`
-- L117 — variável: `query`
-- L136 — variável: `countQuery`
-- L142 — variável: `totalRow`
-- L143 — variável: `total`
-- L145 — variável: `page`
-- L146 — variável: `limit`
-- L147 — variável: `offset`
-- L148 — variável: `items`
-- L198 — variável: `row`
-- L206 — variável: `byProtocol`
-- L211 — variável: `byItem`
-- L258 — parâmetro: `rows`
-- L258 — retorno da função: `<anônima>()`
-- L264 — parâmetro: `rows`
-- L264 — retorno da função: `<anônima>()`
+- L58 — retorno da função: `responsibleProtocols()`
+- L70 — retorno da função: `conversationResponsibleProtocols()`
+- L84 — retorno da função: `responsibleMappingIds()`
+- L93 — retorno da função: `responsiblePendingItemIds()`
+- L110 — variável: `userId`
+- L112 — parâmetro: `where`
+- L112 — retorno da função: `<anônima>()`
+- L114 — parâmetro: `requestScope`
+- L114 — retorno da função: `<anônima>()`
+- L119 — parâmetro: `mappingScope`
+- L119 — retorno da função: `<anônima>()`
+- L124 — parâmetro: `pendingScope`
+- L124 — retorno da função: `<anônima>()`
+- L125 — parâmetro: `pendingTarget`
+- L125 — retorno da função: `<anônima>()`
+- L131 — parâmetro: `conversationScope`
+- L131 — retorno da função: `<anônima>()`
+- L140 — retorno da função: `mappingIdsForProtocol()`
+- L148 — retorno da função: `pendingItemIdsForProtocol()`
+- L161 — parâmetro: `where`
+- L161 — retorno da função: `<anônima>()`
+- L164 — parâmetro: `requestScope`
+- L164 — retorno da função: `<anônima>()`
+- L169 — parâmetro: `mappingScope`
+- L169 — retorno da função: `<anônima>()`
+- L174 — parâmetro: `pendingScope`
+- L174 — retorno da função: `<anônima>()`
+- L175 — parâmetro: `pendingTarget`
+- L175 — retorno da função: `<anônima>()`
+- L188 — variável: `query`
+- L211 — variável: `countQuery`
+- L220 — variável: `totalRow`
+- L221 — variável: `total`
+- L223 — variável: `page`
+- L224 — variável: `limit`
+- L225 — variável: `offset`
+- L226 — variável: `items`
+- L277 — variável: `row`
+- L285 — variável: `byProtocol`
+- L290 — variável: `byItem`
+- L298 — variável: `row`
+- L306 — variável: `row`
+- L332 — variável: `row`
+- L375 — parâmetro: `where`
+- L375 — retorno da função: `<anônima>()`
+- L376 — parâmetro: `requestScope`
+- L376 — retorno da função: `<anônima>()`
+- L382 — parâmetro: `rows`
+- L382 — retorno da função: `<anônima>()`
+- L388 — parâmetro: `rows`
+- L388 — retorno da função: `<anônima>()`
 
 ### [src/modules/auditHistory/auditHistory.router.ts](../src/modules/auditHistory/auditHistory.router.ts)
 
-- L11 — variável: `noStore`
-- L20 — variável: `auditHistoryRoutes`
-- L47 — variável: `auditLogsRouter`
+- L12 — variável: `noStore`
+- L21 — variável: `auditHistoryRoutes`
+- L55 — variável: `auditLogsRouter`
 
 ### [src/modules/auditHistory/auditHistory.schema.ts](../src/modules/auditHistory/auditHistory.schema.ts)
 
 - L5 — variável: `optionalPositiveInt`
 - L9 — variável: `auditEntityNames`
 - L11 — variável: `auditHistoryQuerySchema`
-- L18 — parâmetro: `query`
-- L18 — retorno da função: `<anônima>()`
-- L22 — parâmetro: `query`
-- L22 — retorno da função: `<anônima>()`
-- L26 — parâmetro: `query`
-- L26 — retorno da função: `<anônima>()`
-- L30 — parâmetro: `query`
-- L30 — retorno da função: `<anônima>()`
-- L36 — variável: `auditProtocolParamsSchema`
+- L19 — parâmetro: `query`
+- L19 — retorno da função: `<anônima>()`
+- L23 — parâmetro: `query`
+- L23 — retorno da função: `<anônima>()`
+- L27 — parâmetro: `query`
+- L27 — retorno da função: `<anônima>()`
+- L31 — parâmetro: `query`
+- L31 — retorno da função: `<anônima>()`
+- L38 — variável: `auditProtocolParamsSchema`
+- L44 — variável: `auditAttachmentParamsSchema`
 
 ### [src/modules/auditHistory/auditHistory.service.ts](../src/modules/auditHistory/auditHistory.service.ts)
 
-- L44 — variável: `custody`
-- L60 — variável: `{ items, total }`
-- L62 — parâmetro: `row`
-- L62 — retorno da função: `<anônima>()`
-- L86 — variável: `previousMeetingSchema`
-- L94 — variável: `occurredAt`
-- L96 — variável: `userId`
-- L97 — variável: `previousMeeting`
-- L133 — variável: `row`
-- L144 — variável: `scope`
-- L146 — variável: `protocol`
-- L147 — variável: `request`
-- L148 — variável: `isVisible`
-- L176 — variável: `parsedStatusName`
-- L179 — variável: `statusId`
-- L199 — variável: `[statuses, auditRows]`
-- L203 — parâmetro: `status`
-- L203 — retorno da função: `<anônima>()`
-- L203 — variável: `statusIdByName`
-- L204 — parâmetro: `status`
-- L204 — retorno da função: `<anônima>()`
-- L204 — variável: `statusNameById`
-- L205 — variável: `pausedStatusIds`
-- L206 — parâmetro: `status`
-- L206 — retorno da função: `<anônima>()`
-- L207 — parâmetro: `status`
-- L207 — retorno da função: `<anônima>()`
-- L208 — variável: `terminalStatusIds`
-- L209 — parâmetro: `status`
-- L209 — retorno da função: `<anônima>()`
-- L210 — parâmetro: `status`
-- L210 — retorno da função: `<anônima>()`
-- L212 — variável: `chronologicalRows`
-- L215 — variável: `row`
-- L218 — variável: `statusTransition`
-- L232 — variável: `occurredAt`
-- L249 — variável: `openedAt`
-- L255 — parâmetro: `row`
-- L255 — retorno da função: `<anônima>()`
-- L255 — variável: `earliestAuditRow`
-- L258 — variável: `previousStatus`
-- L264 — variável: `currentStatus`
-- L268 — variável: `initialStatus`
-- L290 — variável: `error`
-- L346 — variável: `request`
-- L348 — variável: `calculatedAt`
-- L349 — variável: `summary`
-- L371 — variável: `request`
-- L373 — variável: `rows`
-- L374 — parâmetro: `row`
-- L374 — retorno da função: `<anônima>()`
+- L56 — variável: `custody`
+- L72 — variável: `{ items, total }`
+- L74 — parâmetro: `row`
+- L74 — retorno da função: `<anônima>()`
+- L98 — variável: `previousMeetingSchema`
+- L106 — variável: `occurredAt`
+- L108 — variável: `userId`
+- L109 — variável: `previousMeeting`
+- L146 — variável: `scope`
+- L149 — variável: `protocol`
+- L152 — variável: `request`
+- L153 — variável: `isVisible`
+- L181 — variável: `row`
+- L202 — variável: `ids`
+- L216 — variável: `attachment`
+- L241 — variável: `row`
+- L258 — variável: `linkedAttachmentIds`
+- L266 — variável: `attachment`
+- L269 — variável: `filePath`
+- L271 — variável: `stat`
+- L290 — variável: `parsedStatusName`
+- L293 — variável: `statusId`
+- L313 — variável: `[statuses, auditRows]`
+- L317 — parâmetro: `status`
+- L317 — retorno da função: `<anônima>()`
+- L317 — variável: `statusIdByName`
+- L318 — parâmetro: `status`
+- L318 — retorno da função: `<anônima>()`
+- L318 — variável: `statusNameById`
+- L319 — variável: `pausedStatusIds`
+- L320 — parâmetro: `status`
+- L320 — retorno da função: `<anônima>()`
+- L321 — parâmetro: `status`
+- L321 — retorno da função: `<anônima>()`
+- L322 — variável: `terminalStatusIds`
+- L323 — parâmetro: `status`
+- L323 — retorno da função: `<anônima>()`
+- L324 — parâmetro: `status`
+- L324 — retorno da função: `<anônima>()`
+- L326 — variável: `chronologicalRows`
+- L329 — variável: `row`
+- L332 — variável: `statusTransition`
+- L346 — variável: `occurredAt`
+- L363 — variável: `openedAt`
+- L369 — parâmetro: `row`
+- L369 — retorno da função: `<anônima>()`
+- L369 — variável: `earliestAuditRow`
+- L372 — variável: `previousStatus`
+- L378 — variável: `currentStatus`
+- L382 — variável: `initialStatus`
+- L404 — variável: `error`
+- L460 — variável: `request`
+- L462 — variável: `calculatedAt`
+- L463 — variável: `summary`
+- L485 — variável: `request`
+- L487 — variável: `rows`
+- L488 — parâmetro: `row`
+- L488 — retorno da função: `<anônima>()`
 
 ### [src/modules/auditHistory/statusTime.ts](../src/modules/auditHistory/statusTime.ts)
 
@@ -6365,17 +8019,376 @@ interface GroupedIssues {
 
 ### [src/modules/auth/auth.session.ts](../src/modules/auth/auth.session.ts)
 
-- L4 — variável: `IDLE_TIMEOUT_MS`
-- L12 — variável: `JWT_LIFETIME_MS`
-- L16 — variável: `TOMBSTONE_RETENTION_MS`
-- L31 — variável: `activityBySession`
-- L47 — variável: `[sessionId, entry]`
-- L55 — parâmetro: `now`
-- L62 — variável: `entry`
-- L63 — variável: `lastActivityAt`
-- L72 — parâmetro: `now`
-- L85 — parâmetro: `now`
-- L86 — variável: `lastActivityAt`
+- L7 — variável: `IDLE_TIMEOUT_MS`
+- L15 — variável: `JWT_LIFETIME_MS`
+- L19 — variável: `TOMBSTONE_RETENTION_MS`
+- L21 — variável: `INVALID_TOKEN_MESSAGE`
+- L22 — variável: `PENDING_PASSWORD_CHANGE_MESSAGE`
+- L49 — variável: `payload`
+- L50 — variável: `userState`
+- L88 — variável: `activityBySession`
+- L104 — variável: `[sessionId, entry]`
+- L112 — parâmetro: `now`
+- L119 — variável: `entry`
+- L120 — variável: `lastActivityAt`
+- L129 — parâmetro: `now`
+- L142 — parâmetro: `now`
+- L143 — variável: `lastActivityAt`
+
+### [src/modules/conversations/conversations.controller.ts](../src/modules/conversations/conversations.controller.ts)
+
+- L19 — variável: `parsed`
+- L27 — variável: `parsed`
+- L35 — variável: `protocol`
+- L36 — variável: `query`
+- L41 — variável: `result`
+- L48 — retorno da função: `<anônima>()`
+- L56 — variável: `protocol`
+- L57 — variável: `body`
+- L62 — variável: `result`
+- L73 — variável: `protocol`
+- L74 — variável: `files`
+- L75 — variável: `bodyInput`
+- L88 — variável: `body`
+- L93 — variável: `message`
+- L102 — retorno da função: `<anônima>()`
+- L117 — variável: `protocol`
+- L118 — variável: `body`
+- L123 — variável: `result`
+- L134 — variável: `{ protocol, messageId }`
+- L135 — variável: `body`
+- L140 — variável: `message`
+- L155 — variável: `{ protocol, messageId }`
+- L157 — variável: `message`
+
+### [src/modules/conversations/conversations.events.ts](../src/modules/conversations/conversations.events.ts)
+
+- L32 — variável: `CONVERSATION_EVENT`
+- L33 — variável: `emitter`
+- L39 — retorno da função: `<anônima>()`
+- L45 — variável: `listener`
+- L48 — variável: `error`
+
+### [src/modules/conversations/conversations.references.ts](../src/modules/conversations/conversations.references.ts)
+
+- L15 — variável: `MAX_REFERENCE_VALUE_LENGTH`
+- L16 — variável: `UNAVAILABLE_REFERENCE_NAME`
+- L38 — variável: `text`
+- L65 — variável: `{ protocol, request, attachments, pendencies }`
+- L72 — variável: `meeting`
+- L77 — variável: `fieldKey`
+- L78 — variável: `snapshot`
+- L82 — parâmetro: `attachment`
+- L82 — retorno da função: `<anônima>()`
+- L91 — parâmetro: `pendency`
+- L91 — retorno da função: `<anônima>()`
+- L107 — variável: `seen`
+- L110 — variável: `reference`
+- L111 — variável: `key`
+- L130 — parâmetro: `entry`
+- L130 — retorno da função: `<anônima>()`
+- L130 — variável: `available`
+- L131 — variável: `hasInvalid`
+- L132 — parâmetro: `reference`
+- L132 — retorno da função: `<anônima>()`
+- L152 — parâmetro: `entry`
+- L152 — retorno da função: `<anônima>()`
+- L152 — variável: `byKey`
+- L155 — parâmetro: `reference`
+- L155 — retorno da função: `<anônima>()`
+
+### [src/modules/conversations/conversations.repository.ts](../src/modules/conversations/conversations.repository.ts)
+
+- L80 — variável: `row`
+- L110 — retorno da função: `messageWithAuthor()`
+- L125 — variável: `MESSAGE_COLUMNS`
+- L146 — retorno da função: `messageColumns()`
+- L164 — variável: `query`
+- L197 — variável: `row`
+- L209 — variável: `row`
+- L254 — variável: `[inserted]`
+- L263 — variável: `messageId`
+- L268 — variável: `message`
+- L288 — variável: `message`
+- L311 — variável: `message`
+- L324 — variável: `row`
+- L340 — variável: `row`
+- L360 — variável: `query`
+- L372 — variável: `row`
+- L415 — variável: `messageFilter`
+- L421 — retorno da função: `<anônima>()`
+- L430 — variável: `markReceipt`
+- L431 — variável: `selectReadAt`
+- L432 — variável: `updateClause`
+- L445 — variável: `result`
+- L463 — parâmetro: `row`
+- L463 — retorno da função: `<anônima>()`
+- L466 — variável: `deliveredMessageIds`
+- L467 — variável: `readMessageIds`
+- L538 — parâmetro: `reference`
+- L538 — retorno da função: `<anônima>()`
+
+### [src/modules/conversations/conversations.router.ts](../src/modules/conversations/conversations.router.ts)
+
+- L20 — variável: `conversationsRoutes`
+
+### [src/modules/conversations/conversations.schema.ts](../src/modules/conversations/conversations.schema.ts)
+
+- L3 — variável: `protocolParamsSchema`
+- L7 — variável: `conversationMessageParamsSchema`
+- L12 — variável: `cursorPayloadSchema`
+- L32 — variável: `payload`
+- L38 — variável: `idNum`
+- L53 — variável: `listConversationQuerySchema`
+- L64 — parâmetro: `ctx`
+- L64 — parâmetro: `query`
+- L64 — retorno da função: `<anônima>()`
+- L79 — variável: `messageContentSchema`
+- L84 — variável: `requiredMessageContentSchema`
+- L89 — variável: `MAX_CONVERSATION_REFERENCES_PER_MESSAGE`
+- L91 — variável: `conversationReferenceSchema`
+- L102 — variável: `conversationReferencesArraySchema`
+- L113 — variável: `conversationReferencesSchema`
+- L116 — parâmetro: `ctx`
+- L116 — parâmetro: `value`
+- L129 — variável: `references`
+- L141 — variável: `createConversationMessageSchema`
+- L153 — variável: `removeAttachmentIdsSchema`
+- L156 — parâmetro: `ctx`
+- L156 — parâmetro: `value`
+- L168 — variável: `ids`
+- L177 — variável: `updateConversationMessageSchema`
+- L185 — variável: `updateConversationResponseSchema`
+- L191 — variável: `markConversationReadSchema`
+- L197 — parâmetro: `value`
+- L197 — retorno da função: `<anônima>()`
+- L205 — variável: `conversationSocketClientMessageSchema`
+
+### [src/modules/conversations/conversations.service.ts](../src/modules/conversations/conversations.service.ts)
+
+- L71 — variável: `AWAITING_RESPONSIBLE_MESSAGE`
+- L73 — variável: `TERMINAL_CONVERSATION_MESSAGE`
+- L75 — variável: `RESPONSE_LOCKED_MESSAGE`
+- L77 — variável: `MESSAGE_EDIT_WINDOW_EXPIRED`
+- L79 — variável: `MESSAGE_DELETED`
+- L80 — variável: `MESSAGE_NOT_FOUND`
+- L82 — variável: `CONVERSATION_FILE_OPTIONS`
+- L100 — variável: `id`
+- L172 — variável: `count`
+- L199 — variável: `responsibleUserId`
+- L206 — variável: `requesterUserId`
+- L220 — variável: `readState`
+- L246 — variável: `recipientUserId`
+- L249 — variável: `rows`
+- L279 — parâmetro: `trx`
+- L291 — variável: `readState`
+- L311 — variável: `checkpointAt`
+- L344 — variável: `responsavelId`
+- L356 — variável: `responsavelId`
+- L405 — variável: `awaiting`
+- L462 — variável: `context`
+- L510 — variável: `createdAt`
+- L515 — variável: `deletedAt`
+- L516 — variável: `messageId`
+- L517 — variável: `storedReferences`
+- L518 — parâmetro: `reference`
+- L518 — retorno da função: `<anônima>()`
+- L519 — parâmetro: `reference`
+- L549 — parâmetro: `attachment`
+- L549 — retorno da função: `<anônima>()`
+- L550 — parâmetro: `attachment`
+- L550 — retorno da função: `<anônima>()`
+- L581 — variável: `request`
+- L582 — variável: `attachments`
+- L583 — variável: `pendencies`
+- L607 — variável: `at`
+- L656 — variável: `polling`
+- L657 — variável: `rows`
+- L670 — variável: `hasMore`
+- L671 — variável: `pageRows`
+- L672 — parâmetro: `row`
+- L672 — retorno da função: `<anônima>()`
+- L672 — variável: `pageMessageIds`
+- L673 — variável: `participant`
+- L676 — variável: `newestPageMessage`
+- L678 — variável: `checkpoint`
+- L698 — variável: `[attachments, referenceRows, receipts, parallelCatalog]`
+- L699 — parâmetro: `row`
+- L699 — retorno da função: `<anônima>()`
+- L709 — variável: `referenceCatalog`
+- L713 — variável: `orderedRows`
+- L714 — parâmetro: `row`
+- L714 — retorno da função: `<anônima>()`
+- L714 — variável: `items`
+- L722 — variável: `oldest`
+- L723 — variável: `newestMessageId`
+- L752 — variável: `context`
+- L767 — variável: `mode`
+- L772 — variável: `context`
+- L790 — variável: `{ context }`
+- L805 — variável: `context`
+- L806 — variável: `participant`
+- L818 — variável: `result`
+- L820 — parâmetro: `trx`
+- L831 — variável: `transitions`
+- L841 — variável: `readState`
+- L848 — variável: `checkpointAt`
+- L876 — variável: `[attachments, references]`
+- L888 — parâmetro: `attachment`
+- L888 — retorno da função: `<anônima>()`
+- L896 — parâmetro: `reference`
+- L896 — retorno da função: `<anônima>()`
+- L936 — variável: `committed`
+- L939 — variável: `created`
+- L941 — parâmetro: `trx`
+- L946 — variável: `locked`
+- L951 — variável: `reloaded`
+- L962 — variável: `message`
+- L988 — variável: `auditId`
+- L1001 — variável: `recipientUserIds`
+- L1006 — variável: `notifications`
+- L1029 — variável: `messageIds`
+- L1030 — variável: `[attachments, referenceRows, referenceCatalog]`
+- L1035 — variável: `dto`
+- L1038 — variável: `error`
+- L1052 — variável: `text`
+- L1053 — variável: `referenceInput`
+- L1061 — variável: `context`
+- L1067 — variável: `writeVinculo`
+- L1068 — variável: `replier`
+- L1090 — variável: `saved`
+- L1092 — variável: `authorKind`
+- L1106 — parâmetro: `reloaded`
+- L1106 — retorno da função: `<anônima>()`
+- L1144 — variável: `text`
+- L1145 — variável: `referenceInput`
+- L1153 — variável: `{ context, identity: provedIdentity }`
+- L1160 — variável: `saved`
+- L1186 — variável: `message`
+- L1260 — variável: `blocked`
+- L1287 — variável: `isAuthor`
+- L1288 — variável: `isModerator`
+- L1306 — variável: `blocked`
+- L1333 — variável: `contentProvided`
+- L1334 — variável: `referenceInput`
+- L1352 — variável: `context`
+- L1358 — variável: `message`
+- L1365 — variável: `saved`
+- L1367 — variável: `committed`
+- L1370 — variável: `updated`
+- L1371 — parâmetro: `trx`
+- L1372 — variável: `locked`
+- L1377 — variável: `reloaded`
+- L1384 — variável: `current`
+- L1387 — variável: `currentAttachments`
+- L1388 — parâmetro: `attachment`
+- L1388 — retorno da função: `<anônima>()`
+- L1388 — variável: `activeIds`
+- L1389 — variável: `uniqueRemoveIds`
+- L1391 — parâmetro: `attachmentId`
+- L1391 — retorno da função: `<anônima>()`
+- L1399 — variável: `finalAttachmentCount`
+- L1409 — variável: `keptIds`
+- L1411 — parâmetro: `attachment`
+- L1411 — retorno da função: `<anônima>()`
+- L1412 — parâmetro: `attachment`
+- L1412 — retorno da função: `<anônima>()`
+- L1414 — variável: `keptBytes`
+- L1415 — parâmetro: `attachment`
+- L1415 — retorno da função: `<anônima>()`
+- L1416 — parâmetro: `attachment`
+- L1416 — parâmetro: `total`
+- L1416 — retorno da função: `<anônima>()`
+- L1417 — parâmetro: `attachment`
+- L1417 — parâmetro: `total`
+- L1417 — retorno da função: `<anônima>()`
+- L1417 — variável: `savedBytes`
+- L1427 — variável: `text`
+- L1439 — variável: `previousSnapshot`
+- L1461 — variável: `edited`
+- L1485 — variável: `messageIds`
+- L1486 — variável: `[attachments, referenceRows, referenceCatalog]`
+- L1491 — variável: `dto`
+- L1494 — variável: `error`
+- L1506 — variável: `context`
+- L1512 — variável: `message`
+- L1515 — parâmetro: `trx`
+- L1515 — variável: `deleted`
+- L1516 — variável: `locked`
+- L1521 — variável: `reloaded`
+- L1526 — variável: `current`
+- L1527 — variável: `currentMode`
+- L1529 — variável: `previousSnapshot`
+- L1531 — variável: `tombstone`
+- L1565 — variável: `dto`
+- L1572 — parâmetro: `responseLocked`
+- L1587 — variável: `context`
+- L1612 — variável: `result`
+- L1614 — parâmetro: `trx`
+- L1620 — variável: `locked`
+- L1625 — variável: `reloaded`
+- L1634 — variável: `previousLocked`
+- L1648 — variável: `marker`
+- L1655 — variável: `auditId`
+- L1668 — variável: `requesterUserId`
+- L1669 — variável: `notifications`
+
+### [src/modules/conversations/conversations.websocket.ts](../src/modules/conversations/conversations.websocket.ts)
+
+- L16 — variável: `CONVERSATION_WS_PATH`
+- L19 — variável: `MAX_CLIENT_PAYLOAD_BYTES`
+- L20 — variável: `HEARTBEAT_INTERVAL_MS`
+- L21 — variável: `WS_CLOSE_SESSION_REVOKED`
+- L43 — variável: `part`
+- L44 — variável: `separator`
+- L47 — variável: `key`
+- L97 — variável: `wss`
+- L101 — variável: `clients`
+- L104 — variável: `principal`
+- L110 — variável: `permissions`
+- L137 — variável: `actor`
+- L139 — variável: `error`
+- L171 — variável: `enqueueDelivery`
+- L182 — variável: `context`
+- L192 — retorno da função: `<anônima>()`
+- L197 — variável: `broadcastEvent`
+- L198 — variável: `payload`
+- L200 — variável: `[socket, state]`
+- L208 — variável: `unsubscribeEvents`
+- L210 — variável: `broadcastTyping`
+- L215 — variável: `payload`
+- L221 — variável: `[socket, state]`
+- L231 — variável: `handleClientMessage`
+- L248 — variável: `parsed`
+- L259 — variável: `context`
+- L283 — variável: `kind`
+- L289 — variável: `handleUpgrade`
+- L291 — variável: `pathname`
+- L297 — variável: `origin`
+- L304 — variável: `token`
+- L310 — variável: `principal`
+- L316 — variável: `permissions`
+- L328 — variável: `ipAddress`
+- L333 — parâmetro: `webSocket`
+- L333 — retorno da função: `<anônima>()`
+- L344 — retorno da função: `<anônima>()`
+- L348 — parâmetro: `isBinary`
+- L348 — parâmetro: `raw`
+- L348 — retorno da função: `<anônima>()`
+- L358 — retorno da função: `<anônima>()`
+- L367 — retorno da função: `<anônima>()`
+- L368 — retorno da função: `<anônima>()`
+- L370 — variável: `error`
+- L371 — variável: `statusCode`
+- L379 — retorno da função: `<anônima>()`
+- L379 — variável: `heartbeat`
+- L380 — variável: `socket`
+- L381 — variável: `state`
+- L396 — variável: `closed`
+- L407 — variável: `socket`
+- L411 — parâmetro: `resolve`
+- L411 — retorno da função: `<anônima>()`
+- L412 — retorno da função: `<anônima>()`
 
 ### [src/modules/DTOs/users/UpdateProfileRequest.dto.ts](../src/modules/DTOs/users/UpdateProfileRequest.dto.ts)
 
@@ -6438,57 +8451,69 @@ interface GroupedIssues {
 
 ### [src/modules/duplicates/calibration.ts](../src/modules/duplicates/calibration.ts)
 
-- L67 — variável: `HIGH_WEIGHT`
-- L68 — variável: `ANY_WEIGHT`
-- L70 — variável: `CALIBRATION_FLOOR_MIN`
-- L71 — variável: `CALIBRATION_FLOOR_MAX`
-- L72 — variável: `CALIBRATION_FLOOR_STEP`
-- L73 — variável: `CALIBRATION_MARGIN_MIN`
-- L74 — variável: `CALIBRATION_MARGIN_MAX`
-- L75 — variável: `CALIBRATION_MARGIN_STEP`
-- L77 — variável: `CALIBRATION_FLOOR_COUNT`
-- L80 — variável: `CALIBRATION_MARGIN_COUNT`
-- L89 — variável: `DEFAULT_CALIBRATION_GRID`
-- L90 — parâmetro: `_`
-- L90 — parâmetro: `index`
-- L90 — retorno da função: `<anônima>()`
-- L93 — parâmetro: `_`
-- L93 — parâmetro: `index`
-- L93 — retorno da função: `<anônima>()`
-- L107 — variável: `sum`
-- L131 — variável: `predicted`
-- L132 — variável: `truePositives`
-- L133 — variável: `falsePositives`
-- L134 — variável: `actualPositive`
-- L135 — variável: `selectedItems`
-- L136 — variável: `relevantSelectedItems`
-- L138 — variável: `observation`
-- L139 — variável: `relevant`
-- L140 — variável: `confidence`
-- L141 — parâmetro: `hit`
-- L141 — retorno da função: `<anônima>()`
-- L144 — variável: `inBand`
-- L151 — variável: `selected`
-- L152 — parâmetro: `hit`
-- L152 — retorno da função: `<anônima>()`
-- L152 — variável: `relevantSelected`
-- L166 — variável: `precision`
-- L167 — variável: `recall`
-- L188 — variável: `high`
-- L189 — variável: `any`
-- L204 — variável: `floor`
-- L210 — variável: `margin`
-- L225 — variável: `grid`
-- L230 — variável: `floor`
-- L231 — variável: `margin`
-- L242 — parâmetro: `left`
-- L242 — parâmetro: `right`
-- L242 — retorno da função: `<anônima>()`
-- L253 — variável: `best`
-- L263 — parâmetro: `observation`
-- L263 — retorno da função: `<anônima>()`
-- L265 — parâmetro: `observation`
-- L265 — retorno da função: `<anônima>()`
+- L81 — variável: `CALIBRATION_FLOOR_MIN`
+- L82 — variável: `CALIBRATION_FLOOR_MAX`
+- L83 — variável: `CALIBRATION_FLOOR_STEP`
+- L84 — variável: `CALIBRATION_MARGIN_MIN`
+- L85 — variável: `CALIBRATION_MARGIN_MAX`
+- L86 — variável: `CALIBRATION_MARGIN_STEP`
+- L88 — variável: `CALIBRATION_FLOOR_COUNT`
+- L91 — variável: `CALIBRATION_MARGIN_COUNT`
+- L102 — variável: `DEFAULT_CALIBRATION_GRID`
+- L103 — parâmetro: `_`
+- L103 — parâmetro: `index`
+- L103 — retorno da função: `<anônima>()`
+- L106 — parâmetro: `_`
+- L106 — parâmetro: `index`
+- L106 — retorno da função: `<anônima>()`
+- L120 — variável: `sum`
+- L139 — retorno da função: `observationConfidence()`
+- L144 — parâmetro: `hit`
+- L144 — retorno da função: `<anônima>()`
+- L153 — variável: `predicted`
+- L154 — variável: `truePositives`
+- L155 — variável: `falsePositives`
+- L156 — variável: `actualPositive`
+- L157 — variável: `selectedItems`
+- L158 — variável: `relevantSelectedItems`
+- L160 — variável: `observation`
+- L161 — variável: `relevant`
+- L162 — variável: `confidence`
+- L169 — variável: `selected`
+- L170 — parâmetro: `hit`
+- L170 — retorno da função: `<anônima>()`
+- L170 — variável: `relevantSelected`
+- L184 — variável: `precision`
+- L185 — variável: `recall`
+- L205 — variável: `predicted`
+- L206 — variável: `falseNegatives`
+- L207 — variável: `trueNegatives`
+- L209 — variável: `observation`
+- L210 — variável: `confidence`
+- L231 — variável: `high`
+- L232 — variável: `none`
+- L247 — variável: `floor`
+- L253 — variável: `margin`
+- L268 — variável: `grid`
+- L273 — variável: `floor`
+- L274 — variável: `margin`
+- L285 — parâmetro: `observation`
+- L285 — retorno da função: `<anônima>()`
+- L285 — variável: `observedTopScores`
+- L286 — variável: `top`
+- L296 — variável: `floorSeparationByFloor`
+- L297 — variável: `floor`
+- L298 — variável: `separation`
+- L301 — variável: `score`
+- L308 — variável: `floorSeparation`
+- L310 — parâmetro: `left`
+- L310 — parâmetro: `right`
+- L310 — retorno da função: `<anônima>()`
+- L319 — variável: `best`
+- L329 — parâmetro: `observation`
+- L329 — retorno da função: `<anônima>()`
+- L331 — parâmetro: `observation`
+- L331 — retorno da função: `<anônima>()`
 
 ### [src/modules/duplicates/completedWindow.ts](../src/modules/duplicates/completedWindow.ts)
 
@@ -6519,13 +8544,14 @@ interface GroupedIssues {
 
 ### [src/modules/duplicates/confidence.ts](../src/modules/duplicates/confidence.ts)
 
-- L26 — variável: `DUPLICATE_CONFIDENCE_CONFIG`
-- L36 — variável: `DUPLICATE_CONFIDENCE_ITEM_LIMITS`
-- L60 — variável: `top`
-- L64 — variável: `normalizedTop`
-- L67 — variável: `second`
-- L68 — variável: `normalizedSecond`
-- L69 — variável: `marginSatisfied`
+- L31 — variável: `DUPLICATE_CONFIDENCE_CONFIG`
+- L38 — variável: `DUPLICATE_ALERT_ITEM_LIMIT`
+- L62 — variável: `top`
+- L81 — variável: `top`
+- L85 — variável: `minimumScore`
+- L88 — parâmetro: `hit`
+- L88 — parâmetro: `index`
+- L88 — retorno da função: `<anônima>()`
 
 ### [src/modules/duplicates/duplicates.controller.ts](../src/modules/duplicates/duplicates.controller.ts)
 
@@ -6544,47 +8570,70 @@ interface GroupedIssues {
 
 ### [src/modules/duplicates/duplicates.repository.ts](../src/modules/duplicates/duplicates.repository.ts)
 
-- L77 — variável: `PROJECTION_COLUMNS`
-- L94 — variável: `PUBLISHED_PROJECTION_FILTER`
-- L118 — variável: `{ request_id, public_id, public_title, public_summary, public_category, public_status, public_period, publication_status, is_publicly_listable, redaction_version, version, public_concluded_at, updated_at, }`
-- L177 — variável: `{ request_id, created_at, title, need_description, problem_opportunity, concluded_at, is_within_window, handles_restricted_info, category_name, category_is_publicly_listable, status_id, status_is_active, status_is_terminal, status_is_restricted, status_is_duplicate_corpus_eligible, }`
-- L235 — variável: `{ public_id, publication_status, published_at, suppressed_at, version }`
-- L299 — variável: `rows`
-- L323 — parâmetro: `row`
-- L323 — retorno da função: `<anônima>()`
-- L324 — variável: `{ request_id }`
-- L337 — variável: `rows`
-- L353 — variável: `source`
-- L393 — variável: `source`
-- L398 — variável: `window`
-- L417 — variável: `source`
-- L418 — variável: `window`
-- L425 — parâmetro: `builder`
-- L425 — retorno da função: `<anônima>()`
-- L447 — variável: `part`
-- L472 — variável: `source`
-- L500 — variável: `source`
-- L511 — parâmetro: `row`
-- L511 — retorno da função: `<anônima>()`
-- L512 — variável: `{ request_id }`
-- L529 — variável: `source`
-- L540 — parâmetro: `row`
-- L540 — retorno da função: `<anônima>()`
-- L541 — variável: `{ request_id }`
-- L563 — parâmetro: `builder`
-- L563 — retorno da função: `<anônima>()`
+- L92 — variável: `PROJECTION_COLUMNS`
+- L109 — variável: `PUBLISHED_PROJECTION_FILTER`
+- L162 — variável: `{ request_id, public_id, public_title, public_summary, public_category, public_status, public_period, publication_status, is_publicly_listable, redaction_version, version, public_concluded_at, updated_at, }`
+- L221 — variável: `{ request_id, created_at, title, need_description, problem_opportunity, concluded_at, is_within_window, handles_restricted_info, category_name, category_is_publicly_listable, status_id, status_is_active, status_is_terminal, status_is_restricted, status_is_duplicate_corpus_eligible, }`
+- L279 — variável: `{ public_id, public_title, public_summary, public_category, public_status, public_period, publication_status, is_publicly_listable, redaction_version, suppression_reason, published_at, suppressed_at, version, }`
+- L379 — variável: `rows`
+- L411 — parâmetro: `row`
+- L411 — retorno da função: `<anônima>()`
+- L412 — variável: `{ request_id }`
+- L425 — variável: `rows`
+- L441 — variável: `source`
+- L481 — variável: `source`
+- L486 — variável: `window`
+- L506 — variável: `source`
+- L507 — variável: `window`
+- L515 — parâmetro: `builder`
+- L515 — retorno da função: `<anônima>()`
+- L537 — variável: `part`
+- L562 — variável: `source`
+- L590 — variável: `source`
+- L601 — parâmetro: `row`
+- L601 — retorno da função: `<anônima>()`
+- L602 — variável: `{ request_id }`
+- L619 — variável: `source`
+- L630 — parâmetro: `row`
+- L630 — retorno da função: `<anônima>()`
+- L631 — variável: `{ request_id }`
+- L653 — parâmetro: `builder`
+- L653 — retorno da função: `<anônima>()`
+- L670 — variável: `source`
 
 ### [src/modules/duplicates/duplicates.republish.ts](../src/modules/duplicates/duplicates.republish.ts)
 
-- L25 — variável: `REPUBLISH_BATCH_SIZE`
-- L34 — variável: `requestIds`
-- L37 — variável: `completedWindow`
-- L42 — variável: `start`
-- L43 — variável: `batch`
-- L44 — variável: `[sources, existing]`
-- L49 — parâmetro: `source`
-- L49 — retorno da função: `<anônima>()`
-- L49 — variável: `rows`
+- L32 — variável: `REPUBLISH_BATCH_SIZE`
+- L45 — variável: `[sources, existing]`
+- L51 — parâmetro: `source`
+- L51 — retorno da função: `<anônima>()`
+- L72 — variável: `requestIds`
+- L75 — variável: `completedWindow`
+- L80 — variável: `start`
+- L81 — variável: `batch`
+- L82 — variável: `{ rows }`
+
+### [src/modules/duplicates/duplicates.republishPublished.ts](../src/modules/duplicates/duplicates.republishPublished.ts)
+
+- L29 — variável: `REPUBLISH_PUBLISHED_BATCH_SIZE`
+- L31 — variável: `TEXT_REDACTION_VERSIONS`
+- L57 — parâmetro: `[left]`
+- L57 — parâmetro: `[right]`
+- L57 — retorno da função: `<anônima>()`
+- L93 — variável: `dryRun`
+- L94 — variável: `batchSize`
+- L107 — variável: `requestIds`
+- L110 — variável: `start`
+- L111 — variável: `batch`
+- L113 — parâmetro: `trx`
+- L113 — retorno da função: `<anônima>()`
+- L116 — variável: `completedWindow`
+- L120 — variável: `{ rows, existing }`
+- L122 — parâmetro: `row`
+- L122 — retorno da função: `<anônima>()`
+- L122 — variável: `changedRows`
+- L123 — variável: `previous`
+- L127 — variável: `row`
 
 ### [src/modules/duplicates/duplicates.schema.ts](../src/modules/duplicates/duplicates.schema.ts)
 
@@ -6596,11 +8645,11 @@ interface GroupedIssues {
 - L51 — retorno da função: `<anônima>()`
 - L51 — variável: `confidence`
 - L73 — variável: `query`
-- L95 — variável: `query`
-- L101 — variável: `ownPublicId`
-- L107 — variável: `hits`
-- L108 — parâmetro: `hit`
-- L108 — retorno da função: `<anônima>()`
+- L94 — variável: `query`
+- L100 — variável: `ownPublicId`
+- L106 — variável: `hits`
+- L107 — parâmetro: `hit`
+- L107 — retorno da função: `<anônima>()`
 
 ### [src/modules/duplicates/indexLifecycle.ts](../src/modules/duplicates/indexLifecycle.ts)
 
@@ -6620,7 +8669,7 @@ interface GroupedIssues {
 - L110 — retorno da função: `<anônima>()`
 - L113 — retorno da função: `<anônima>()`
 - L117 — retorno da função: `<anônima>()`
-- L120 — retorno da função: `<anônima>()`
+- L121 — retorno da função: `<anônima>()`
 
 ### [src/modules/duplicates/indexPoller.ts](../src/modules/duplicates/indexPoller.ts)
 
@@ -6643,14 +8692,23 @@ interface GroupedIssues {
 
 ### [src/modules/duplicates/miniSearchIndex.ts](../src/modules/duplicates/miniSearchIndex.ts)
 
-- L16 — variável: `INDEXED_FIELDS`
-- L17 — variável: `STORED_FIELDS`
-- L19 — variável: `SEARCH_OPTIONS`
-- L64 — variável: `cappedLimit`
-- L70 — parâmetro: `result`
-- L70 — retorno da função: `<anônima>()`
-- L71 — variável: `publicId`
-- L89 — variável: `indexedDocument`
+- L21 — variável: `INDEXED_FIELDS`
+- L27 — variável: `MAINTENANCE_MIN_DIRT_COUNT`
+- L28 — variável: `MAINTENANCE_MIN_DIRT_FACTOR`
+- L29 — variável: `CONTENT_FIELDS`
+- L30 — variável: `STORED_FIELDS`
+- L32 — variável: `SEARCH_OPTIONS`
+- L77 — variável: `categoryTerms`
+- L80 — parâmetro: `[term, fields]`
+- L80 — retorno da função: `<anônima>()`
+- L81 — parâmetro: `field`
+- L81 — retorno da função: `<anônima>()`
+- L103 — variável: `cappedLimit`
+- L110 — parâmetro: `result`
+- L110 — retorno da função: `<anônima>()`
+- L111 — variável: `publicId`
+- L129 — variável: `indexedDocument`
+- L151 — retorno da função: `<anônima>()`
 
 ### [src/modules/duplicates/normalize.ts](../src/modules/duplicates/normalize.ts)
 
@@ -6669,63 +8727,69 @@ interface GroupedIssues {
 
 ### [src/modules/duplicates/projection.ts](../src/modules/duplicates/projection.ts)
 
-- L117 — variável: `isCompleted`
-- L126 — variável: `fallback`
-- L135 — variável: `redacted`
-- L164 — variável: `suppressionReason`
-- L165 — variável: `template`
-- L166 — variável: `isPubliclyListable`
-- L173 — variável: `now`
-- L174 — variável: `publishedAt`
-- L178 — variável: `suppressedAt`
-- L223 — variável: `resolvedWindow`
-- L226 — variável: `source`
-- L231 — variável: `existing`
-- L232 — variável: `row`
+- L118 — variável: `isCompleted`
+- L121 — variável: `fallback`
+- L130 — variável: `redacted`
+- L148 — variável: `fallback`
+- L157 — variável: `redacted`
+- L186 — variável: `suppressionReason`
+- L187 — variável: `template`
+- L188 — variável: `isPubliclyListable`
+- L195 — variável: `now`
+- L196 — variável: `publishedAt`
+- L200 — variável: `suppressedAt`
+- L245 — variável: `resolvedWindow`
+- L248 — variável: `source`
+- L253 — variável: `existing`
+- L254 — variável: `row`
 
 ### [src/modules/duplicates/query.ts](../src/modules/duplicates/query.ts)
 
-- L13 — variável: `DUPLICATE_QUERY_TERM_LIMIT`
-- L26 — variável: `rawTerm`
-- L27 — variável: `processed`
-- L30 — variável: `candidates`
-- L31 — variável: `candidate`
-- L46 — variável: `seen`
-- L48 — variável: `field`
+- L18 — variável: `DUPLICATE_QUERY_TERM_LIMIT`
+- L31 — variável: `rawTerm`
+- L32 — variável: `processed`
+- L35 — variável: `candidates`
+- L36 — parâmetro: `candidate`
+- L36 — retorno da função: `<anônima>()`
+- L38 — variável: `candidate`
+- L54 — variável: `seen`
+- L56 — variável: `field`
 
 ### [src/modules/duplicates/redact.ts](../src/modules/duplicates/redact.ts)
 
-- L61 — parâmetro: `pattern`
-- L61 — retorno da função: `<anônima>()`
-- L86 — variável: `title`
-- L87 — variável: `summary`
-- L88 — parâmetro: `part`
-- L88 — retorno da função: `<anônima>()`
-- L97 — variável: `template`
+- L64 — parâmetro: `pattern`
+- L64 — retorno da função: `<anônima>()`
+- L92 — variável: `title`
+- L93 — variável: `summary`
+- L94 — parâmetro: `part`
+- L94 — retorno da função: `<anônima>()`
+- L121 — variável: `fallback`
+- L133 — variável: `fallback`
 
 ### [src/modules/duplicates/similarityIndex.ts](../src/modules/duplicates/similarityIndex.ts)
 
-- L9 — variável: `DUPLICATE_SEARCH_LIMIT`
+- L15 — variável: `DUPLICATE_SEARCH_LIMIT`
 
 ### [src/modules/duplicates/template.ts](../src/modules/duplicates/template.ts)
 
-- L11 — variável: `OPEN_REQUEST_PUBLIC_STATUS`
-- L12 — variável: `OPEN_REQUEST_REDACTION_VERSION`
-- L13 — variável: `COMPLETED_REQUEST_PUBLIC_STATUS`
-- L15 — variável: `COMPLETED_REQUEST_REDACTION_VERSION`
-- L17 — variável: `COMPLETED_REQUEST_TEMPLATE_VERSION`
-- L24 — variável: `COMPLETED_TEMPLATE_COLUMNS`
-- L39 — variável: `COMPLETED_TITLE_TEMPLATE`
-- L45 — variável: `COMPLETED_SUMMARY_TEMPLATE`
-- L66 — parâmetro: `part`
-- L66 — retorno da função: `<anônima>()`
-- L74 — variável: `dateOnly`
-- L80 — variável: `[yearPart, monthPart]`
-- L81 — variável: `year`
-- L82 — variável: `month`
-- L95 — variável: `period`
-- L116 — variável: `period`
-- L117 — variável: `values`
+- L12 — variável: `OPEN_REQUEST_PUBLIC_STATUS`
+- L14 — variável: `OPEN_REQUEST_REDACTION_VERSION`
+- L16 — variável: `OPEN_REQUEST_TEMPLATE_VERSION`
+- L17 — variável: `COMPLETED_REQUEST_PUBLIC_STATUS`
+- L19 — variável: `COMPLETED_REQUEST_REDACTION_VERSION`
+- L21 — variável: `COMPLETED_REQUEST_TEMPLATE_VERSION`
+- L28 — variável: `COMPLETED_TEMPLATE_COLUMNS`
+- L43 — variável: `COMPLETED_TITLE_TEMPLATE`
+- L49 — variável: `COMPLETED_SUMMARY_TEMPLATE`
+- L70 — parâmetro: `part`
+- L70 — retorno da função: `<anônima>()`
+- L78 — variável: `dateOnly`
+- L84 — variável: `[yearPart, monthPart]`
+- L85 — variável: `year`
+- L86 — variável: `month`
+- L103 — variável: `period`
+- L124 — variável: `period`
+- L125 — variável: `values`
 
 ### [src/modules/internalNotes/internalNotes.controller.ts](../src/modules/internalNotes/internalNotes.controller.ts)
 
@@ -6769,31 +8833,31 @@ interface GroupedIssues {
 - L231 — variável: `latestAudit`
 - L240 — variável: `rows`
 - L242 — retorno da função: `<anônima>()`
-- L268 — parâmetro: `row`
-- L268 — retorno da função: `<anônima>()`
-- L268 — variável: `mappingIds`
-- L269 — variável: `professionalIds`
-- L270 — parâmetro: `id`
-- L270 — parâmetro: `row`
-- L270 — retorno da função: `<anônima>()`
-- L273 — variável: `[participantRows, assigneeRows]`
-- L300 — variável: `participantsByMapping`
-- L301 — variável: `participant`
-- L302 — variável: `list`
-- L311 — parâmetro: `assignee`
-- L311 — retorno da função: `<anônima>()`
-- L311 — variável: `assigneeById`
-- L313 — parâmetro: `row`
-- L313 — retorno da função: `<anônima>()`
-- L330 — parâmetro: `row`
-- L330 — retorno da função: `<anônima>()`
-- L338 — variável: `rows`
-- L342 — parâmetro: `row`
-- L342 — retorno da função: `<anônima>()`
-- L359 — parâmetro: `row`
-- L359 — retorno da função: `<anônima>()`
-- L376 — variável: `rows`
-- L386 — variável: `row`
+- L275 — parâmetro: `row`
+- L275 — retorno da função: `<anônima>()`
+- L275 — variável: `mappingIds`
+- L276 — variável: `professionalIds`
+- L277 — parâmetro: `id`
+- L277 — parâmetro: `row`
+- L277 — retorno da função: `<anônima>()`
+- L280 — variável: `[participantRows, assigneeRows]`
+- L307 — variável: `participantsByMapping`
+- L308 — variável: `participant`
+- L309 — variável: `list`
+- L318 — parâmetro: `assignee`
+- L318 — retorno da função: `<anônima>()`
+- L318 — variável: `assigneeById`
+- L320 — parâmetro: `row`
+- L320 — retorno da função: `<anônima>()`
+- L337 — parâmetro: `row`
+- L337 — retorno da função: `<anônima>()`
+- L345 — variável: `rows`
+- L349 — parâmetro: `row`
+- L349 — retorno da função: `<anônima>()`
+- L366 — parâmetro: `row`
+- L366 — retorno da função: `<anônima>()`
+- L383 — variável: `rows`
+- L393 — variável: `row`
 
 ### [src/modules/internalNotes/internalNotes.router.ts](../src/modules/internalNotes/internalNotes.router.ts)
 
@@ -6838,28 +8902,28 @@ interface GroupedIssues {
 - L226 — variável: `date`
 - L270 — parâmetro: `participant`
 - L270 — retorno da função: `<anônima>()`
-- L294 — variável: `userIds`
-- L295 — variável: `professionalIds`
-- L296 — variável: `statusIds`
-- L298 — variável: `row`
-- L300 — variável: `userId`
-- L305 — variável: `statusId`
-- L314 — variável: `[userNames, professionalNames, statusNames]`
-- L320 — parâmetro: `row`
-- L320 — retorno da função: `<anônima>()`
-- L343 — variável: `requestId`
-- L344 — variável: `cursor`
-- L345 — variável: `pageLimit`
-- L347 — variável: `readState`
-- L349 — variável: `[noteRows, eventRows, unseenCount, triageRows, mappingRows]`
-- L357 — variável: `events`
-- L358 — variável: `notes`
-- L359 — variável: `{ items, nextCursor }`
-- L376 — variável: `requestId`
-- L377 — variável: `internalNoteId`
-- L382 — variável: `note`
-- L396 — variável: `requestId`
-- L397 — variável: `note`
+- L301 — variável: `userIds`
+- L302 — variável: `professionalIds`
+- L303 — variável: `statusIds`
+- L305 — variável: `row`
+- L307 — variável: `userId`
+- L312 — variável: `statusId`
+- L321 — variável: `[userNames, professionalNames, statusNames]`
+- L327 — parâmetro: `row`
+- L327 — retorno da função: `<anônima>()`
+- L350 — variável: `requestId`
+- L351 — variável: `cursor`
+- L352 — variável: `pageLimit`
+- L354 — variável: `readState`
+- L356 — variável: `[noteRows, eventRows, unseenCount, triageRows, mappingRows]`
+- L364 — variável: `events`
+- L365 — variável: `notes`
+- L366 — variável: `{ items, nextCursor }`
+- L383 — variável: `requestId`
+- L384 — variável: `internalNoteId`
+- L389 — variável: `note`
+- L403 — variável: `requestId`
+- L404 — variável: `note`
 
 ### [src/modules/notifications/notifications.controller.ts](../src/modules/notifications/notifications.controller.ts)
 
@@ -6896,16 +8960,17 @@ interface GroupedIssues {
 
 ### [src/modules/notifications/notifications.repository.ts](../src/modules/notifications/notifications.repository.ts)
 
-- L16 — variável: `NOTIFICATION_COLUMNS`
-- L34 — variável: `row`
-- L50 — variável: `query`
-- L63 — variável: `anchorCreatedAt`
-- L106 — variável: `anchorCreatedAt`
-- L125 — variável: `row`
-- L143 — variável: `updated`
-- L152 — variável: `row`
-- L156 — variável: `existing`
-- L167 — variável: `updated`
+- L18 — variável: `NOTIFICATION_COLUMNS`
+- L36 — variável: `row`
+- L52 — variável: `query`
+- L65 — variável: `anchorCreatedAt`
+- L108 — variável: `anchorCreatedAt`
+- L127 — variável: `row`
+- L145 — variável: `updated`
+- L154 — variável: `row`
+- L158 — variável: `existing`
+- L182 — variável: `updated`
+- L195 — variável: `updated`
 
 ### [src/modules/notifications/notifications.router.ts](../src/modules/notifications/notifications.router.ts)
 
@@ -6941,148 +9006,147 @@ interface GroupedIssues {
 
 ### [src/modules/pendingItems/pendingItems.controller.ts](../src/modules/pendingItems/pendingItems.controller.ts)
 
-- L9 — variável: `{ checkRateLimit }`
-- L28 — variável: `p`
-- L35 — variável: `protocol`
-- L36 — variável: `parsed`
-- L38 — variável: `result`
-- L48 — variável: `protocol`
-- L49 — variável: `result`
-- L54 — variável: `protocol`
-- L55 — variável: `pendingItemId`
-- L58 — variável: `item`
-- L69 — variável: `protocol`
-- L70 — variável: `pendingItemId`
-- L73 — variável: `file`
-- L75 — variável: `result`
-- L86 — variável: `protocol`
-- L87 — variável: `parsed`
-- L89 — variável: `result`
-- L99 — variável: `protocol`
-- L100 — variável: `body`
-- L105 — variável: `key`
-- L109 — variável: `parsed`
+- L25 — variável: `p`
+- L32 — variável: `protocol`
+- L33 — variável: `parsed`
+- L35 — variável: `result`
+- L45 — variável: `protocol`
+- L46 — variável: `result`
+- L51 — variável: `protocol`
+- L52 — variável: `pendingItemId`
+- L55 — variável: `item`
+- L66 — variável: `protocol`
+- L67 — variável: `pendingItemId`
+- L70 — variável: `file`
+- L72 — variável: `result`
+- L83 — variável: `protocol`
+- L84 — variável: `parsed`
+- L86 — variável: `result`
+- L96 — variável: `protocol`
+- L97 — variável: `body`
+- L105 — variável: `parsed`
 
 ### [src/modules/pendingItems/pendingItems.repository.ts](../src/modules/pendingItems/pendingItems.repository.ts)
 
-- L28 — variável: `pendingFieldValueSchema`
-- L31 — variável: `dbBigIntStringSchema`
-- L33 — parâmetro: `value`
-- L33 — retorno da função: `<anônima>()`
-- L35 — variável: `dbTimestampSchema`
-- L38 — variável: `pendingItemRowSchema`
-- L61 — variável: `pendingAttachmentRowSchema`
-- L67 — parâmetro: `value`
-- L67 — retorno da função: `<anônima>()`
-- L73 — variável: `parsed`
-- L96 — variável: `conn`
-- L97 — variável: `row`
-- L130 — variável: `conn`
-- L131 — variável: `row`
-- L160 — retorno da função: `currentPendingRows()`
-- L167 — parâmetro: `query`
-- L167 — retorno da função: `<anônima>()`
-- L175 — retorno da função: `lockActiveRequest()`
-- L176 — variável: `request`
-- L178 — variável: `status`
-- L194 — variável: `custodian`
-- L224 — variável: `row`
-- L237 — variável: `conn`
-- L238 — variável: `row`
-- L248 — variável: `conn`
-- L249 — variável: `rows`
-- L259 — variável: `conn`
-- L260 — variável: `row`
-- L271 — variável: `grouped`
-- L274 — variável: `conn`
-- L275 — variável: `rows`
-- L280 — variável: `row`
-- L281 — variável: `attachment`
-- L282 — variável: `list`
-- L294 — variável: `conn`
-- L295 — variável: `row`
-- L308 — variável: `conn`
-- L309 — variável: `rows`
-- L314 — parâmetro: `r`
-- L314 — retorno da função: `<anônima>()`
-- L314 — variável: `map`
-- L315 — variável: `requested`
-- L316 — variável: `responded`
-- L317 — variável: `validated`
-- L330 — variável: `conn`
-- L332 — variável: `rows`
-- L341 — variável: `byBatch`
-- L342 — variável: `row`
-- L343 — variável: `entry`
-- L344 — variável: `count`
-- L351 — variável: `candidates`
-- L352 — parâmetro: `[, s]`
-- L352 — retorno da função: `<anônima>()`
-- L356 — variável: `requiresAttachment`
-- L360 — parâmetro: `[batchId]`
-- L360 — retorno da função: `<anônima>()`
-- L364 — parâmetro: `r`
-- L364 — retorno da função: `<anônima>()`
-- L364 — variável: `requiresSet`
-- L366 — variável: `attachmentCounts`
-- L368 — variável: `counts`
-- L378 — variável: `c`
-- L381 — variável: `[batchId, summary]`
-- L392 — variável: `conn`
-- L393 — variável: `row`
-- L399 — variável: `count`
-- L401 — variável: `lastUnreadAt`
-- L406 — variável: `row`
-- L505 — variável: `conn`
-- L506 — variável: `rows`
-- L526 — variável: `current`
-- L539 — parâmetro: `row`
-- L539 — retorno da função: `<anônima>()`
-- L539 — variável: `toInsert`
-- L555 — variável: `pendingStatusId`
-- L590 — variável: `rows`
-- L628 — variável: `current`
-- L629 — variável: `row`
-- L630 — variável: `currentItem`
-- L643 — variável: `auditId`
-- L654 — variável: `requestedCount`
-- L658 — variável: `requestedRemaining`
-- L660 — variável: `requiresAttachment`
-- L663 — variável: `attachmentSatisfied`
-- L667 — variável: `nextStatusName`
-- L674 — variável: `statusId`
-- L688 — variável: `updated`
-- L701 — parâmetro: `trx`
-- L701 — retorno da função: `<anônima>()`
-- L744 — variável: `current`
-- L746 — variável: `currentBatch`
-- L751 — parâmetro: `{ id }`
-- L751 — retorno da função: `<anônima>()`
-- L754 — variável: `currentStatuses`
-- L755 — parâmetro: `{ pending_item_id, status }`
-- L755 — retorno da função: `<anônima>()`
-- L757 — parâmetro: `{ id }`
-- L757 — retorno da função: `<anônima>()`
-- L763 — variável: `hasReopen`
-- L764 — variável: `appliedField`
-- L766 — variável: `actionAuditIds`
-- L767 — variável: `rememberFirstAudit`
-- L771 — variável: `dec`
-- L772 — variável: `currentStatus`
-- L785 — variável: `validateAuditId`
-- L811 — variável: `reopenAuditId`
-- L832 — variável: `nextStatusName`
-- L834 — variável: `statusId`
-- L846 — variável: `rows`
-- L849 — parâmetro: `d`
-- L849 — retorno da função: `<anônima>()`
-- L872 — variável: `col`
-- L874 — variável: `v`
-- L878 — variável: `requesterRow`
-- L900 — variável: `col`
-- L903 — variável: `category`
-- L946 — variável: `col`
-- L973 — variável: `entry`
+- L29 — variável: `pendingFieldValueSchema`
+- L32 — variável: `dbBigIntStringSchema`
+- L34 — parâmetro: `value`
+- L34 — retorno da função: `<anônima>()`
+- L36 — variável: `dbTimestampSchema`
+- L39 — variável: `pendingItemRowSchema`
+- L62 — variável: `pendingAttachmentRowSchema`
+- L69 — parâmetro: `value`
+- L69 — retorno da função: `<anônima>()`
+- L75 — variável: `parsed`
+- L98 — variável: `conn`
+- L99 — variável: `row`
+- L132 — variável: `conn`
+- L133 — variável: `row`
+- L162 — retorno da função: `currentPendingRows()`
+- L169 — parâmetro: `query`
+- L169 — retorno da função: `<anônima>()`
+- L177 — retorno da função: `lockActiveRequest()`
+- L178 — variável: `request`
+- L180 — variável: `status`
+- L196 — variável: `custodian`
+- L226 — variável: `row`
+- L239 — variável: `conn`
+- L240 — variável: `row`
+- L250 — variável: `conn`
+- L251 — variável: `rows`
+- L261 — variável: `conn`
+- L262 — variável: `row`
+- L273 — variável: `grouped`
+- L276 — variável: `conn`
+- L277 — variável: `rows`
+- L282 — variável: `row`
+- L283 — variável: `attachment`
+- L284 — variável: `list`
+- L296 — variável: `conn`
+- L297 — variável: `row`
+- L310 — variável: `conn`
+- L311 — variável: `rows`
+- L316 — parâmetro: `r`
+- L316 — retorno da função: `<anônima>()`
+- L316 — variável: `map`
+- L317 — variável: `requested`
+- L318 — variável: `responded`
+- L319 — variável: `validated`
+- L332 — variável: `conn`
+- L334 — variável: `rows`
+- L343 — variável: `byBatch`
+- L344 — variável: `row`
+- L345 — variável: `entry`
+- L346 — variável: `count`
+- L353 — variável: `candidates`
+- L354 — parâmetro: `[, s]`
+- L354 — retorno da função: `<anônima>()`
+- L358 — variável: `requiresAttachment`
+- L362 — parâmetro: `[batchId]`
+- L362 — retorno da função: `<anônima>()`
+- L366 — parâmetro: `r`
+- L366 — retorno da função: `<anônima>()`
+- L366 — variável: `requiresSet`
+- L368 — variável: `attachmentCounts`
+- L370 — variável: `counts`
+- L380 — variável: `c`
+- L383 — variável: `[batchId, summary]`
+- L394 — variável: `conn`
+- L395 — variável: `row`
+- L401 — variável: `count`
+- L403 — variável: `lastUnreadAt`
+- L408 — variável: `row`
+- L507 — variável: `conn`
+- L508 — variável: `rows`
+- L528 — variável: `current`
+- L541 — parâmetro: `row`
+- L541 — retorno da função: `<anônima>()`
+- L541 — variável: `toInsert`
+- L557 — variável: `pendingStatusId`
+- L592 — variável: `rows`
+- L630 — variável: `current`
+- L631 — variável: `row`
+- L632 — variável: `currentItem`
+- L645 — variável: `auditId`
+- L656 — variável: `requestedCount`
+- L660 — variável: `requestedRemaining`
+- L662 — variável: `requiresAttachment`
+- L665 — variável: `attachmentSatisfied`
+- L669 — variável: `nextStatusName`
+- L676 — variável: `statusId`
+- L690 — variável: `updated`
+- L703 — variável: `attachmentId`
+- L705 — parâmetro: `trx`
+- L705 — retorno da função: `<anônima>()`
+- L753 — variável: `current`
+- L755 — variável: `currentBatch`
+- L760 — parâmetro: `{ id }`
+- L760 — retorno da função: `<anônima>()`
+- L763 — variável: `currentStatuses`
+- L764 — parâmetro: `{ pending_item_id, status }`
+- L764 — retorno da função: `<anônima>()`
+- L766 — parâmetro: `{ id }`
+- L766 — retorno da função: `<anônima>()`
+- L772 — variável: `hasReopen`
+- L773 — variável: `appliedField`
+- L775 — variável: `actionAuditIds`
+- L776 — variável: `rememberFirstAudit`
+- L780 — variável: `dec`
+- L781 — variável: `currentStatus`
+- L794 — variável: `validateAuditId`
+- L820 — variável: `reopenAuditId`
+- L841 — variável: `nextStatusName`
+- L843 — variável: `statusId`
+- L855 — variável: `rows`
+- L858 — parâmetro: `d`
+- L858 — retorno da função: `<anônima>()`
+- L881 — variável: `col`
+- L883 — variável: `v`
+- L887 — variável: `requesterRow`
+- L909 — variável: `col`
+- L912 — variável: `category`
+- L955 — variável: `col`
+- L982 — variável: `entry`
 
 ### [src/modules/pendingItems/pendingItems.router.ts](../src/modules/pendingItems/pendingItems.router.ts)
 
@@ -7115,114 +9179,109 @@ interface GroupedIssues {
 
 ### [src/modules/pendingItems/pendingItems.service.ts](../src/modules/pendingItems/pendingItems.service.ts)
 
-- L43 — variável: `TERMINAL_STATUSES`
-- L55 — variável: `request`
-- L74 — variável: `{ result, notifications }`
-- L100 — parâmetro: `userId`
-- L100 — retorno da função: `<anônima>()`
-- L108 — variável: `assigneeUserId`
-- L126 — parâmetro: `row`
-- L126 — retorno da função: `<anônima>()`
-- L126 — variável: `bases`
-- L127 — variável: `base`
-- L131 — parâmetro: `b`
-- L131 — retorno da função: `<anônima>()`
-- L131 — variável: `attachmentsByItem`
-- L134 — variável: `base`
-- L135 — variável: `atts`
-- L136 — parâmetro: `a`
-- L136 — retorno da função: `<anônima>()`
-- L136 — variável: `attachments`
-- L144 — variável: `currentValue`
-- L147 — variável: `parsed`
-- L156 — variável: `corrected`
-- L159 — variável: `parsed`
-- L179 — variável: `request`
-- L195 — variável: `observation`
-- L196 — variável: `items`
-- L197 — variável: `hasObservation`
-- L198 — variável: `hasItems`
-- L208 — variável: `raw`
-- L214 — variável: `item`
-- L215 — variável: `fieldKey`
-- L237 — variável: `batchId`
-- L238 — variável: `requestAttachment`
-- L255 — variável: `item`
-- L256 — variável: `fieldKey`
-- L257 — variável: `snapshot`
-- L274 — parâmetro: `trx`
-- L274 — retorno da função: `<anônima>()`
-- L274 — variável: `createdRows`
-- L275 — variável: `{ rows: insertedRows, auditId }`
-- L286 — variável: `notifications`
-- L295 — variável: `mapped`
-- L305 — variável: `TRACKING_INVALID_IDENTITY`
-- L322 — variável: `nameOk`
-- L323 — variável: `emailOk`
-- L340 — variável: `request`
-- L343 — variável: `actor`
-- L348 — variável: `canReadAssigned`
-- L353 — variável: `canRespondOwn`
-- L382 — variável: `request`
-- L385 — variável: `actor`
-- L407 — variável: `request`
-- L408 — variável: `rows`
-- L409 — variável: `items`
-- L418 — variável: `openRow`
-- L419 — parâmetro: `row`
-- L419 — retorno da função: `<anônima>()`
-- L421 — variável: `targetRow`
-- L422 — variável: `batchId`
-- L423 — variável: `requestAttachment`
-- L425 — parâmetro: `row`
-- L425 — retorno da função: `<anônima>()`
-- L437 — variável: `{ request, actorEmail }`
-- L443 — variável: `row`
-- L451 — variável: `type`
-- L469 — variável: `response`
-- L482 — parâmetro: `trx`
-- L482 — retorno da função: `<anônima>()`
-- L482 — variável: `updated`
-- L483 — variável: `result`
-- L493 — parâmetro: `facts`
-- L493 — retorno da função: `<anônima>()`
-- L501 — variável: `actorUserId`
-- L502 — variável: `audience`
-- L508 — variável: `committedNotifications`
-- L522 — variável: `list`
-- L539 — variável: `{ request }`
-- L545 — variável: `row`
-- L561 — variável: `[saved]`
-- L571 — variável: `err`
-- L611 — variável: `date`
-- L633 — variável: `nullableComplement`
-- L663 — variável: `request`
-- L673 — variável: `batchId`
-- L674 — variável: `batchRows`
-- L677 — parâmetro: `row`
+- L45 — variável: `TERMINAL_STATUSES`
+- L57 — variável: `request`
+- L76 — variável: `{ result, notifications }`
+- L102 — parâmetro: `userId`
+- L102 — retorno da função: `<anônima>()`
+- L110 — variável: `assigneeUserId`
+- L128 — parâmetro: `row`
+- L128 — retorno da função: `<anônima>()`
+- L128 — variável: `bases`
+- L129 — variável: `base`
+- L133 — parâmetro: `b`
+- L133 — retorno da função: `<anônima>()`
+- L133 — variável: `attachmentsByItem`
+- L136 — variável: `base`
+- L137 — variável: `atts`
+- L138 — parâmetro: `attachment`
+- L138 — retorno da função: `<anônima>()`
+- L138 — variável: `attachments`
+- L148 — variável: `currentValue`
+- L151 — variável: `parsed`
+- L160 — variável: `corrected`
+- L163 — variável: `parsed`
+- L183 — variável: `request`
+- L199 — variável: `observation`
+- L200 — variável: `items`
+- L201 — variável: `hasObservation`
+- L202 — variável: `hasItems`
+- L212 — variável: `raw`
+- L218 — variável: `item`
+- L219 — variável: `fieldKey`
+- L241 — variável: `batchId`
+- L242 — variável: `requestAttachment`
+- L259 — variável: `item`
+- L260 — variável: `fieldKey`
+- L261 — variável: `snapshot`
+- L278 — parâmetro: `trx`
+- L278 — retorno da função: `<anônima>()`
+- L278 — variável: `createdRows`
+- L279 — variável: `{ rows: insertedRows, auditId }`
+- L290 — variável: `notifications`
+- L299 — variável: `mapped`
+- L319 — variável: `request`
+- L322 — variável: `actor`
+- L327 — variável: `canReadAssigned`
+- L332 — variável: `canRespondOwn`
+- L362 — variável: `request`
+- L365 — variável: `actor`
+- L387 — variável: `request`
+- L388 — variável: `rows`
+- L389 — variável: `items`
+- L398 — parâmetro: `row`
+- L398 — retorno da função: `<anônima>()`
+- L398 — variável: `openRow`
+- L399 — variável: `targetRow`
+- L400 — variável: `batchId`
+- L401 — variável: `requestAttachment`
+- L403 — parâmetro: `row`
+- L403 — retorno da função: `<anônima>()`
+- L415 — variável: `{ request, actorEmail }`
+- L421 — variável: `row`
+- L429 — variável: `type`
+- L447 — variável: `response`
+- L460 — parâmetro: `trx`
+- L460 — retorno da função: `<anônima>()`
+- L460 — variável: `updated`
+- L461 — variável: `result`
+- L471 — parâmetro: `facts`
+- L471 — retorno da função: `<anônima>()`
+- L479 — variável: `actorUserId`
+- L480 — variável: `audience`
+- L486 — variável: `committedNotifications`
+- L500 — variável: `list`
+- L519 — variável: `{ request }`
+- L525 — variável: `row`
+- L541 — variável: `[saved]`
+- L552 — variável: `err`
+- L594 — variável: `date`
+- L616 — variável: `nullableComplement`
+- L646 — variável: `request`
+- L656 — variável: `batchId`
+- L657 — variável: `batchRows`
+- L660 — parâmetro: `row`
+- L660 — retorno da função: `<anônima>()`
+- L660 — variável: `byId`
+- L662 — variável: `decision`
+- L663 — variável: `row`
+- L665 — variável: `status`
+- L677 — parâmetro: `decision`
 - L677 — retorno da função: `<anônima>()`
-- L677 — variável: `byId`
-- L679 — variável: `decision`
-- L680 — variável: `row`
-- L682 — variável: `status`
-- L694 — parâmetro: `decision`
-- L694 — retorno da função: `<anônima>()`
-- L698 — variável: `row`
-- L699 — variável: `fieldKey`
-- L708 — parâmetro: `trx`
-- L708 — retorno da função: `<anônima>()`
-- L708 — variável: `decidedRows`
-- L709 — variável: `{ rows: reviewedRows, actionAuditIds }`
-- L719 — parâmetro: `facts`
-- L719 — retorno da função: `<anônima>()`
-- L723 — variável: `notifications`
-- L726 — parâmetro: `[action, auditId]`
-- L726 — retorno da função: `<anônima>()`
-- L732 — variável: `mapped`
-- L742 — variável: `mode`
-- L747 — variável: `found`
-- L749 — variável: `nameOk`
-- L750 — variável: `emailOk`
+- L681 — variável: `row`
+- L683 — variável: `fieldKey`
+- L692 — parâmetro: `trx`
+- L692 — retorno da função: `<anônima>()`
+- L692 — variável: `decidedRows`
+- L693 — variável: `{ rows: reviewedRows, actionAuditIds }`
+- L703 — parâmetro: `facts`
+- L703 — retorno da função: `<anônima>()`
+- L707 — variável: `notifications`
+- L710 — parâmetro: `[action, auditId]`
+- L710 — retorno da função: `<anônima>()`
+- L716 — variável: `mapped`
+- L726 — variável: `mode`
+- L731 — variável: `found`
 
 ### [src/modules/portalConfig/portalConfig.cache.ts](../src/modules/portalConfig/portalConfig.cache.ts)
 
@@ -7687,180 +9746,301 @@ interface GroupedIssues {
 
 ### [src/modules/profiles/profiles.service.ts](../src/modules/profiles/profiles.service.ts)
 
-- L45 — variável: `id`
-- L60 — variável: `PROFILE_NAME_CONSTRAINTS`
-- L68 — parâmetro: `conflictMessage`
-- L72 — variável: `error`
-- L73 — variável: `hasNameConflict`
-- L118 — variável: `existing`
-- L142 — variável: `loss`
-- L161 — variável: `loss`
-- L166 — variável: `protocols`
-- L181 — variável: `rows`
-- L182 — parâmetro: `row`
-- L182 — retorno da função: `<anônima>()`
-- L182 — variável: `grants`
-- L183 — variável: `grantsByProfile`
-- L185 — variável: `grant`
-- L186 — variável: `list`
-- L191 — parâmetro: `row`
-- L191 — retorno da função: `<anônima>()`
-- L198 — variável: `id`
-- L199 — variável: `row`
-- L211 — parâmetro: `entry`
-- L211 — retorno da função: `<anônima>()`
-- L230 — variável: `permissions`
-- L231 — variável: `flags`
-- L241 — retorno da função: `<anônima>()`
-- L241 — variável: `created`
-- L242 — parâmetro: `trx`
-- L242 — retorno da função: `<anônima>()`
-- L243 — variável: `row`
-- L273 — variável: `id`
-- L274 — variável: `current`
-- L280 — variável: `currentPermissions`
-- L291 — variável: `nextPermissions`
-- L295 — variável: `nextFlags`
-- L302 — parâmetro: `permission`
-- L302 — retorno da função: `<anônima>()`
-- L323 — variável: `currentState`
-- L324 — variável: `nextState`
-- L343 — retorno da função: `<anônima>()`
-- L344 — parâmetro: `trx`
-- L344 — retorno da função: `<anônima>()`
-- L389 — variável: `id`
-- L390 — variável: `current`
-- L417 — variável: `currentPermissions`
-- L420 — retorno da função: `<anônima>()`
-- L421 — parâmetro: `trx`
-- L421 — retorno da função: `<anônima>()`
-- L457 — variável: `id`
-- L458 — variável: `source`
-- L464 — variável: `sourcePermissions`
-- L465 — variável: `flags`
-- L475 — variável: `description`
-- L477 — retorno da função: `<anônima>()`
-- L477 — variável: `created`
-- L478 — parâmetro: `trx`
-- L478 — retorno da função: `<anônima>()`
-- L479 — variável: `row`
+- L42 — variável: `id`
+- L57 — variável: `PROFILE_NAME_CONSTRAINTS`
+- L65 — parâmetro: `conflictMessage`
+- L69 — variável: `error`
+- L70 — variável: `hasNameConflict`
+- L114 — variável: `existing`
+- L138 — variável: `loss`
+- L157 — variável: `loss`
+- L162 — variável: `protocols`
+- L177 — variável: `rows`
+- L178 — parâmetro: `row`
+- L178 — retorno da função: `<anônima>()`
+- L178 — variável: `grants`
+- L179 — variável: `grantsByProfile`
+- L181 — variável: `grant`
+- L182 — variável: `list`
+- L187 — parâmetro: `row`
+- L187 — retorno da função: `<anônima>()`
+- L194 — variável: `id`
+- L195 — variável: `row`
+- L207 — parâmetro: `entry`
+- L207 — retorno da função: `<anônima>()`
+- L226 — variável: `permissions`
+- L227 — variável: `flags`
+- L237 — retorno da função: `<anônima>()`
+- L237 — variável: `created`
+- L238 — parâmetro: `trx`
+- L238 — retorno da função: `<anônima>()`
+- L239 — variável: `row`
+- L269 — variável: `id`
+- L270 — variável: `current`
+- L276 — variável: `currentPermissions`
+- L287 — variável: `nextPermissions`
+- L291 — variável: `nextFlags`
+- L298 — parâmetro: `permission`
+- L298 — retorno da função: `<anônima>()`
+- L319 — variável: `currentState`
+- L320 — variável: `nextState`
+- L339 — retorno da função: `<anônima>()`
+- L340 — parâmetro: `trx`
+- L340 — retorno da função: `<anônima>()`
+- L385 — variável: `id`
+- L386 — variável: `current`
+- L413 — variável: `currentPermissions`
+- L416 — retorno da função: `<anônima>()`
+- L417 — parâmetro: `trx`
+- L417 — retorno da função: `<anônima>()`
+- L453 — variável: `id`
+- L454 — variável: `source`
+- L460 — variável: `sourcePermissions`
+- L461 — variável: `flags`
+- L471 — variável: `description`
+- L473 — retorno da função: `<anônima>()`
+- L473 — variável: `created`
+- L474 — parâmetro: `trx`
+- L474 — retorno da função: `<anônima>()`
+- L475 — variável: `row`
 
 ### [src/modules/queue/mapping.controller.ts](../src/modules/queue/mapping.controller.ts)
 
-- L13 — variável: `protocol`
-- L22 — variável: `getMappingController`
-- L23 — variável: `protocol`
-- L30 — variável: `putMappingController`
-- L31 — variável: `protocol`
-- L35 — variável: `actor`
-- L42 — variável: `parsed`
-- L44 — variável: `{ message, fields }`
-- L48 — variável: `response`
+- L27 — variável: `protocol`
+- L36 — variável: `getMappingController`
+- L37 — variável: `protocol`
+- L44 — variável: `putMappingController`
+- L45 — variável: `protocol`
+- L49 — variável: `actor`
+- L56 — variável: `parsed`
+- L58 — variável: `{ message, fields }`
+- L62 — variável: `response`
+- L69 — variável: `appointmentId`
+- L70 — variável: `parsed`
+- L85 — variável: `listMappingAppointmentsController`
+- L89 — variável: `protocol`
+- L96 — variável: `createMappingAppointmentController`
+- L100 — variável: `protocol`
+- L101 — variável: `actor`
+- L105 — variável: `parsed`
+- L107 — variável: `{ message, fields }`
+- L116 — variável: `confirmMappingAppointmentController`
+- L120 — variável: `protocol`
+- L121 — variável: `appointmentId`
+- L122 — variável: `actor`
+- L129 — variável: `cancelMappingAppointmentController`
+- L133 — variável: `protocol`
+- L134 — variável: `appointmentId`
+- L135 — variável: `actor`
+- L139 — variável: `parsed`
+- L141 — variável: `{ message, fields }`
+- L152 — variável: `rescheduleMappingAppointmentController`
+- L156 — variável: `protocol`
+- L157 — variável: `appointmentId`
+- L158 — variável: `actor`
+- L162 — variável: `parsed`
+- L164 — variável: `{ message, fields }`
 
 ### [src/modules/queue/mapping.repository.ts](../src/modules/queue/mapping.repository.ts)
 
-- L93 — variável: `findMappingRequestContext`
-- L97 — variável: `row`
-- L137 — variável: `resolveMappingTarget`
-- L148 — retorno da função: `<anônima>()`
-- L170 — variável: `findMappingAssigneeCandidate`
-- L178 — variável: `row`
-- L197 — retorno da função: `currentMappingRows()`
-- L204 — parâmetro: `query`
-- L204 — retorno da função: `<anônima>()`
-- L224 — variável: `findCurrentMapping`
-- L228 — variável: `row`
-- L237 — variável: `findLatestOpenMapping`
-- L241 — variável: `row`
-- L251 — variável: `findMappingById`
-- L256 — variável: `row`
-- L270 — variável: `findMappingParticipants`
-- L292 — variável: `resolveParticipantUsers`
-- L300 — variável: `rows`
-- L311 — parâmetro: `id`
-- L311 — retorno da função: `<anônima>()`
-- L311 — variável: `invalid`
-- L312 — parâmetro: `r`
-- L312 — retorno da função: `<anônima>()`
-- L312 — variável: `row`
-- L321 — parâmetro: `row`
-- L321 — retorno da função: `<anônima>()`
-- L328 — variável: `insertMapping`
-- L340 — variável: `[row]`
-- L361 — variável: `updateMapping`
-- L399 — variável: `clearRequestMappingAssignee`
-- L412 — variável: `replaceMappingParticipants`
-- L424 — parâmetro: `participant`
-- L424 — retorno da função: `<anônima>()`
+- L117 — variável: `findMappingRequestContext`
+- L121 — variável: `row`
+- L162 — variável: `resolveMappingTarget`
+- L173 — retorno da função: `<anônima>()`
+- L195 — variável: `findMappingAssigneeCandidate`
+- L203 — variável: `row`
+- L222 — retorno da função: `currentMappingRows()`
+- L229 — parâmetro: `query`
+- L229 — retorno da função: `<anônima>()`
+- L249 — variável: `findCurrentMapping`
+- L253 — variável: `row`
+- L262 — variável: `findLatestOpenMapping`
+- L266 — variável: `row`
+- L276 — variável: `findMappingById`
+- L281 — variável: `row`
+- L292 — variável: `findLatestActiveAppointment`
+- L297 — variável: `query`
+- L306 — variável: `row`
+- L311 — variável: `findAppointmentById`
+- L317 — variável: `query`
+- L333 — variável: `listAppointments`
+- L344 — variável: `listAppointmentHistory`
+- L377 — variável: `findMappingParticipants`
+- L397 — variável: `findMappingParticipantsByMappingIds`
+- L401 — variável: `result`
+- L406 — variável: `rows`
+- L418 — variável: `row`
+- L419 — variável: `list`
+- L431 — variável: `findMappingAssigneesByProfessionalIds`
+- L435 — variável: `uniqueIds`
+- L440 — variável: `rows`
+- L456 — parâmetro: `row`
+- L456 — retorno da função: `<anônima>()`
+- L465 — variável: `resolveParticipantUsers`
+- L473 — variável: `rows`
+- L484 — parâmetro: `id`
+- L484 — retorno da função: `<anônima>()`
+- L484 — variável: `invalid`
+- L485 — parâmetro: `r`
+- L485 — retorno da função: `<anônima>()`
+- L485 — variável: `row`
+- L494 — parâmetro: `row`
+- L494 — retorno da função: `<anônima>()`
+- L501 — variável: `insertMapping`
+- L515 — variável: `[row]`
+- L545 — variável: `updateMapping`
+- L582 — variável: `updateRequestMappingMeeting`
+- L603 — variável: `clearRequestMappingAssignee`
+- L616 — variável: `replaceMappingParticipants`
+- L628 — parâmetro: `participant`
+- L628 — retorno da função: `<anônima>()`
+- L653 — variável: `updateMappingAppointment`
+- L680 — variável: `insertMappingAppointmentEvent`
 
 ### [src/modules/queue/mapping.schemas.ts](../src/modules/queue/mapping.schemas.ts)
 
-- L20 — variável: `participantIdSchema`
-- L30 — parâmetro: `value`
-- L30 — retorno da função: `<anônima>()`
-- L33 — parâmetro: `value`
-- L33 — retorno da função: `<anônima>()`
-- L35 — variável: `mappingParticipantSchema`
-- L41 — variável: `noDuplicateParticipants`
-- L42 — variável: `seen`
-- L44 — variável: `participant`
-- L48 — variável: `key`
-- L62 — variável: `mappingPayloadSchema`
+- L30 — variável: `participantIdSchema`
+- L40 — parâmetro: `value`
+- L40 — retorno da função: `<anônima>()`
+- L43 — parâmetro: `value`
+- L43 — retorno da função: `<anônima>()`
+- L45 — variável: `mappingParticipantSchema`
+- L51 — variável: `noDuplicateParticipants`
+- L52 — variável: `seen`
+- L54 — variável: `participant`
+- L58 — variável: `key`
+- L72 — variável: `mappingAssigneeIdSchema`
+- L78 — variável: `scheduledForSchema`
+- L83 — variável: `durationMinutesSchema`
+- L89 — variável: `modalitySchema`
+- L93 — variável: `meetingLinkSchema`
+- L94 — variável: `locationSchema`
+- L95 — variável: `notesSchema`
+- L97 — variável: `participantsSchema`
+- L105 — variável: `mappingPayloadSchema`
+- L139 — variável: `createMappingAppointmentPayloadSchema`
+- L150 — variável: `cancelMappingAppointmentPayloadSchema`
+- L154 — variável: `rescheduleMappingAppointmentPayloadSchema`
 
 ### [src/modules/queue/mapping.service.ts](../src/modules/queue/mapping.service.ts)
 
-- L122 — variável: `date`
-- L185 — parâmetro: `participant`
-- L185 — retorno da função: `<anônima>()`
-- L217 — parâmetro: `participant`
-- L217 — retorno da função: `<anônima>()`
-- L248 — variável: `textField`
-- L249 — variável: `next`
-- L250 — variável: `normalized`
-- L297 — parâmetro: `participant`
-- L297 — retorno da função: `<anônima>()`
-- L297 — variável: `userIds`
-- L301 — variável: `usersById`
-- L303 — parâmetro: `participant`
-- L303 — variável: `resolved`
-- L308 — variável: `user`
-- L315 — variável: `seenEmails`
-- L316 — variável: `seenUserIds`
-- L317 — variável: `participant`
-- L318 — variável: `emailKey`
-- L346 — variável: `getMappingService`
-- L351 — variável: `context`
-- L368 — variável: `mapping`
-- L373 — variável: `[participants, assigneeCandidate]`
-- L386 — variável: `upsertMappingService`
-- L392 — variável: `result`
-- L398 — parâmetro: `trx`
-- L398 — retorno da função: `<anônima>()`
-- L401 — variável: `context`
-- L452 — variável: `mapping`
-- L463 — variável: `previousProfessionalId`
-- L470 — variável: `explicitDesignation`
-- L471 — variável: `isNullOnCreate`
-- L472 — variável: `designationAction`
-- L476 — variável: `contentAction`
-- L513 — variável: `candidate`
-- L546 — variável: `currentValues`
-- L547 — variável: `values`
-- L549 — variável: `concluding`
-- L559 — variável: `target`
-- L590 — variável: `missing`
-- L600 — variável: `resolvedParticipants`
-- L607 — variável: `designationChanged`
-- L642 — variável: `changeOrigin`
-- L646 — variável: `previousAuditValues`
-- L653 — variável: `nextAuditValues`
-- L665 — variável: `mappingAuditId`
-- L751 — parâmetro: `participant`
-- L751 — retorno da função: `<anônima>()`
-- L758 — variável: `assigneeCandidate`
-- L768 — variável: `scheduledAt`
-- L769 — variável: `committedNotifications`
-- L783 — variável: `response`
+- L205 — parâmetro: `trx`
+- L205 — retorno da função: `<anônima>()`
+- L205 — variável: `result`
+- L207 — variável: `context`
+- L212 — variável: `denied`
+- L273 — parâmetro: `participant`
+- L273 — retorno da função: `<anônima>()`
+- L311 — retorno da função: `<anônima>()`
+- L311 — variável: `textField`
+- L331 — variável: `date`
+- L394 — parâmetro: `participant`
+- L394 — retorno da função: `<anônima>()`
+- L456 — parâmetro: `participant`
+- L456 — retorno da função: `<anônima>()`
+- L501 — variável: `textField`
+- L502 — variável: `next`
+- L503 — variável: `normalized`
+- L550 — parâmetro: `participant`
+- L550 — retorno da função: `<anônima>()`
+- L550 — variável: `userIds`
+- L554 — variável: `usersById`
+- L556 — parâmetro: `participant`
+- L556 — variável: `resolved`
+- L561 — variável: `user`
+- L568 — variável: `seenEmails`
+- L569 — variável: `seenUserIds`
+- L570 — variável: `participant`
+- L571 — variável: `emailKey`
+- L599 — variável: `getMappingService`
+- L604 — variável: `context`
+- L621 — variável: `mapping`
+- L626 — variável: `[participants, assigneeCandidate]`
+- L639 — variável: `upsertMappingService`
+- L646 — variável: `result`
+- L652 — parâmetro: `trx`
+- L652 — retorno da função: `<anônima>()`
+- L655 — variável: `context`
+- L660 — variável: `denied`
+- L667 — variável: `activeAppointment`
+- L676 — variável: `mapping`
+- L687 — variável: `previousProfessionalId`
+- L694 — variável: `explicitDesignation`
+- L695 — variável: `isNullOnCreate`
+- L696 — variável: `designationAction`
+- L700 — variável: `contentAction`
+- L737 — variável: `candidate`
+- L770 — variável: `currentValues`
+- L771 — variável: `values`
+- L773 — variável: `concluding`
+- L783 — variável: `target`
+- L814 — variável: `missing`
+- L834 — variável: `resolvedParticipants`
+- L841 — variável: `designationChanged`
+- L880 — variável: `appointment`
+- L882 — variável: `now`
+- L926 — variável: `changeOrigin`
+- L930 — variável: `previousAuditValues`
+- L937 — variável: `nextAuditValues`
+- L949 — variável: `mappingAuditId`
+- L974 — variável: `scheduling`
+- L1041 — parâmetro: `participant`
+- L1041 — retorno da função: `<anônima>()`
+- L1048 — variável: `assigneeCandidate`
+- L1058 — variável: `scheduledAt`
+- L1059 — variável: `committedNotifications`
+- L1073 — variável: `response`
+- L1100 — variável: `createMappingAppointmentService`
+- L1120 — variável: `listMappingAppointmentsService`
+- L1125 — variável: `context`
+- L1142 — variável: `[appointments, history]`
+- L1147 — parâmetro: `appointment`
+- L1147 — retorno da função: `<anônima>()`
+- L1147 — variável: `professionals`
+- L1150 — variável: `[participantsByMapping, assignees]`
+- L1153 — parâmetro: `appointment`
+- L1153 — retorno da função: `<anônima>()`
+- L1160 — parâmetro: `appointment`
+- L1160 — retorno da função: `<anônima>()`
+- L1182 — variável: `[participants, assigneeCandidate]`
+- L1195 — variável: `confirmMappingAppointmentService`
+- L1205 — parâmetro: `context`
+- L1205 — parâmetro: `trx`
+- L1205 — retorno da função: `<anônima>()`
+- L1206 — variável: `appointment`
+- L1230 — variável: `now`
+- L1254 — variável: `updated`
+- L1264 — variável: `cancelMappingAppointmentService`
+- L1275 — parâmetro: `context`
+- L1275 — parâmetro: `trx`
+- L1275 — retorno da função: `<anônima>()`
+- L1276 — variável: `appointment`
+- L1297 — variável: `reason`
+- L1298 — variável: `now`
+- L1333 — variável: `updated`
+- L1344 — variável: `rescheduleMappingAppointmentService`
+- L1351 — variável: `result`
+- L1354 — parâmetro: `context`
+- L1354 — parâmetro: `trx`
+- L1354 — retorno da função: `<anônima>()`
+- L1355 — variável: `appointment`
+- L1376 — variável: `currentValues`
+- L1377 — variável: `values`
+- L1379 — variável: `missing`
+- L1386 — variável: `professionalId`
+- L1387 — variável: `designationChanged`
+- L1409 — variável: `candidate`
+- L1430 — variável: `participants`
+- L1434 — parâmetro: `participant`
+- L1441 — variável: `now`
+- L1442 — variável: `reason`
+- L1443 — variável: `changeOrigin`
+- L1459 — variável: `newMappingId`
+- L1470 — variável: `previousAuditValues`
+- L1476 — variável: `nextAuditValues`
+- L1498 — variável: `mappingAuditId`
+- L1536 — variável: `scheduledAt`
+- L1537 — variável: `committed`
 
 ### [src/modules/queue/queue.controller.ts](../src/modules/queue/queue.controller.ts)
 
@@ -7905,24 +10085,24 @@ interface GroupedIssues {
 - L68 — variável: `findQueueRequests`
 - L71 — variável: `{ limit, offset }`
 - L73 — variável: `baseQuery`
-- L86 — variável: `countQuery`
-- L88 — variável: `itemsQuery`
-- L104 — variável: `[countResult, items]`
-- L105 — variável: `total`
-- L116 — variável: `fetchAllDepartments`
-- L117 — variável: `rows`
-- L125 — variável: `seen`
-- L127 — parâmetro: `row`
-- L127 — retorno da função: `<anônima>()`
-- L128 — parâmetro: `department`
-- L128 — retorno da função: `<anônima>()`
-- L129 — variável: `key`
-- L136 — variável: `fetchAllAssignees`
-- L137 — variável: `profileIds`
+- L97 — variável: `countQuery`
+- L99 — variável: `itemsQuery`
+- L117 — variável: `[countResult, items]`
+- L118 — variável: `total`
+- L129 — variável: `fetchAllDepartments`
+- L130 — variável: `rows`
+- L138 — variável: `seen`
+- L140 — parâmetro: `row`
+- L140 — retorno da função: `<anônima>()`
+- L141 — parâmetro: `department`
+- L141 — retorno da função: `<anônima>()`
+- L142 — variável: `key`
+- L149 — variável: `fetchAllAssignees`
+- L150 — variável: `profileIds`
 
 ### [src/modules/queue/queue.router.ts](../src/modules/queue/queue.router.ts)
 
-- L7 — variável: `queueRoutes`
+- L15 — variável: `queueRoutes`
 
 ### [src/modules/queue/queue.schemas.ts](../src/modules/queue/queue.schemas.ts)
 
@@ -8159,6 +10339,38 @@ interface GroupedIssues {
 - L64 — variável: `previousStatusId`
 - L84 — variável: `previousMeeting`
 
+### [src/modules/requests/requests-requester-update.controller.ts](../src/modules/requests/requests-requester-update.controller.ts)
+
+- L14 — variável: `patchRequesterRequest`
+- L15 — variável: `protocol`
+- L20 — variável: `parsed`
+- L22 — variável: `{ message, fields }`
+- L33 — variável: `actor`
+- L42 — variável: `response`
+
+### [src/modules/requests/requests-requester-update.repository.ts](../src/modules/requests/requests-requester-update.repository.ts)
+
+- L63 — variável: `triages`
+- L79 — variável: `row`
+
+### [src/modules/requests/requests-requester-update.service.ts](../src/modules/requests/requests-requester-update.service.ts)
+
+- L53 — parâmetro: `value`
+- L53 — retorno da função: `<anônima>()`
+- L130 — variável: `before`
+- L131 — variável: `after`
+- L138 — variável: `before`
+- L139 — variável: `after`
+- L140 — variável: `keys`
+- L141 — variável: `key`
+- L149 — variável: `[path, change]`
+- L172 — parâmetro: `trx`
+- L172 — retorno da função: `<anônima>()`
+- L173 — variável: `locked`
+- L176 — variável: `request`
+- L188 — variável: `categoryId`
+- L210 — variável: `values`
+
 ### [src/modules/requests/requests.controller.ts](../src/modules/requests/requests.controller.ts)
 
 - L31 — variável: `userId`
@@ -8220,262 +10432,264 @@ interface GroupedIssues {
 - L91 — variável: `{ request_id, meeting_scheduled_for, meeting_link }`
 - L94 — variável: `mapping`
 - L102 — variável: `reopenedAt`
-- L159 — variável: `email`
-- L206 — variável: `row`
-- L220 — variável: `requesterId`
-- L243 — variável: `result`
-- L247 — variável: `row`
-- L264 — variável: `email`
-- L265 — variável: `requestId`
-- L267 — variável: `manualControls`
-- L268 — variável: `processDocumentation`
-- L269 — variável: `similarSolution`
-- L270 — variável: `otherAreas`
-- L271 — variável: `restrictedInfo`
-- L273 — variável: `insertedRows`
-- L332 — variável: `row`
-- L351 — parâmetro: `scheduledFor`
-- L351 — retorno da função: `<anônima>()`
-- L370 — parâmetro: `attachment`
-- L370 — retorno da função: `<anônima>()`
-- L387 — parâmetro: `trx`
-- L387 — retorno da função: `<anônima>()`
-- L388 — variável: `categoryId`
-- L394 — variável: `statusId`
-- L395 — variável: `requesterId`
-- L396 — variável: `saved`
-- L405 — variável: `email`
-- L423 — variável: `row`
-- L438 — variável: `PUBLIC_STATUS_SUMMARY_SQL`
-- L441 — retorno da função: `baseSummaryQuery()`
-- L458 — parâmetro: `builder`
-- L458 — retorno da função: `<anônima>()`
-- L468 — variável: `countRows`
-- L474 — variável: `total`
-- L476 — variável: `rows`
-- L491 — parâmetro: `row`
-- L491 — retorno da função: `<anônima>()`
-- L517 — variável: `response`
-- L550 — variável: `meetingScheduledFor`
-- L552 — variável: `meeting`
-- L556 — variável: `openedAt`
-- L598 — variável: `hasMapping`
-- L600 — variável: `query`
-- L628 — variável: `baseSelect`
-- L699 — variável: `mappingSelect`
-- L743 — variável: `row`
-- L746 — parâmetro: `query`
-- L746 — retorno da função: `<anônima>()`
-- L771 — variável: `profileIds`
-- L797 — variável: `numericId`
-- L849 — variável: `hasMapping`
-- L871 — variável: `query`
-- L883 — variável: `row`
-- L931 — variável: `statusId`
-- L932 — variável: `expectedStatusId`
-- L965 — variável: `triages`
-- L1026 — variável: `hasMappingColumn`
-- L1045 — variável: `query`
-- L1057 — variável: `row`
-- L1086 — retorno da função: `<anônima>()`
-- L1153 — variável: `manualControls`
-- L1154 — variável: `processDocumentation`
-- L1155 — variável: `similarSolution`
-- L1156 — variável: `otherAreas`
-- L1157 — variável: `restrictedInfo`
+- L162 — variável: `email`
+- L209 — variável: `row`
+- L223 — variável: `requesterId`
+- L246 — variável: `result`
+- L250 — variável: `row`
+- L267 — variável: `email`
+- L268 — variável: `requestId`
+- L270 — variável: `manualControls`
+- L271 — variável: `processDocumentation`
+- L272 — variável: `similarSolution`
+- L273 — variável: `otherAreas`
+- L274 — variável: `restrictedInfo`
+- L276 — variável: `insertedRows`
+- L335 — variável: `row`
+- L354 — parâmetro: `scheduledFor`
+- L354 — retorno da função: `<anônima>()`
+- L373 — parâmetro: `attachment`
+- L373 — retorno da função: `<anônima>()`
+- L390 — parâmetro: `trx`
+- L390 — retorno da função: `<anônima>()`
+- L391 — variável: `categoryId`
+- L397 — variável: `statusId`
+- L398 — variável: `requesterId`
+- L399 — variável: `saved`
+- L408 — variável: `email`
+- L426 — variável: `row`
+- L443 — variável: `PUBLIC_STATUS_SUMMARY_SQL`
+- L446 — retorno da função: `baseSummaryQuery()`
+- L474 — parâmetro: `builder`
+- L474 — retorno da função: `<anônima>()`
+- L484 — variável: `countRows`
+- L490 — variável: `total`
+- L492 — variável: `rows`
+- L509 — parâmetro: `row`
+- L509 — retorno da função: `<anônima>()`
+- L537 — variável: `response`
+- L570 — variável: `meetingScheduledFor`
+- L572 — variável: `meeting`
+- L576 — variável: `openedAt`
+- L620 — variável: `hasMapping`
+- L622 — variável: `query`
+- L650 — variável: `baseSelect`
+- L721 — variável: `mappingSelect`
+- L770 — variável: `row`
+- L773 — parâmetro: `query`
+- L773 — retorno da função: `<anônima>()`
+- L798 — variável: `profileIds`
+- L824 — variável: `numericId`
+- L876 — variável: `hasMapping`
+- L898 — variável: `query`
+- L910 — variável: `row`
+- L958 — variável: `statusId`
+- L959 — variável: `expectedStatusId`
+- L992 — variável: `triages`
+- L1053 — variável: `hasMappingColumn`
+- L1072 — variável: `query`
+- L1084 — variável: `row`
+- L1113 — retorno da função: `<anônima>()`
+- L1192 — variável: `manualControls`
+- L1193 — variável: `processDocumentation`
+- L1194 — variável: `similarSolution`
+- L1195 — variável: `otherAreas`
+- L1196 — variável: `restrictedInfo`
 
 ### [src/modules/requests/requests.router.ts](../src/modules/requests/requests.router.ts)
 
-- L31 — variável: `requestsRoutes`
+- L32 — variável: `requestsRoutes`
 
 ### [src/modules/requests/requests.schema.ts](../src/modules/requests/requests.schema.ts)
 
-- L15 — variável: `reopenJustificationSchema`
-- L17 — variável: `reopenRequestSchema`
-- L22 — variável: `yesNoDetailSchema`
-- L32 — variável: `requesterSchema`
-- L41 — variável: `demandSchema`
-- L52 — variável: `operationalSchema`
-- L79 — variável: `complementarySchema`
-- L87 — variável: `isRealCalendarDateTime`
-- L88 — variável: `[datePart, timePart]`
-- L89 — variável: `[year, month, day]`
-- L90 — variável: `[hour = 0, minute = 0]`
-- L93 — variável: `lastDay`
-- L97 — variável: `createRequestPayloadSchema`
-- L116 — parâmetro: `preferences`
-- L116 — retorno da função: `<anônima>()`
-- L133 — variável: `todaySaoPauloYmd`
-- L135 — variável: `desiredDeadlineUpdateSchema`
-- L138 — parâmetro: `value`
-- L138 — retorno da função: `<anônima>()`
-- L142 — variável: `operationalUpdateSchema`
-- L148 — variável: `updateRequesterSchema`
-- L150 — variável: `updateRequestPayloadSchema`
-- L159 — variável: `listRequestsQuerySchema`
-- L180 — variável: `listAuthenticatedRequestsQuerySchema`
-- L182 — variável: `assignRequestSchema`
-- L193 — variável: `analystIdSchema`
-- L195 — variável: `assignAnalystSchema`
-- L200 — parâmetro: `ctx`
-- L200 — parâmetro: `data`
-- L200 — retorno da função: `<anônima>()`
-- L201 — variável: `hasAssignee`
-- L202 — variável: `hasMapping`
-- L221 — variável: `cancelRequestSchema`
-- L230 — variável: `updateStatusSchema`
+- L17 — variável: `reopenJustificationSchema`
+- L19 — variável: `reopenRequestSchema`
+- L24 — variável: `yesNoDetailSchema`
+- L34 — variável: `requesterSchema`
+- L43 — variável: `demandSchema`
+- L54 — variável: `operationalSchema`
+- L81 — variável: `complementarySchema`
+- L89 — variável: `isRealCalendarDateTime`
+- L90 — variável: `[datePart, timePart]`
+- L91 — variável: `[year, month, day]`
+- L92 — variável: `[hour = 0, minute = 0]`
+- L95 — variável: `lastDay`
+- L99 — variável: `createRequestPayloadSchema`
+- L118 — parâmetro: `preferences`
+- L118 — retorno da função: `<anônima>()`
+- L135 — variável: `todaySaoPauloYmd`
+- L137 — variável: `desiredDeadlineUpdateSchema`
+- L140 — parâmetro: `value`
+- L140 — retorno da função: `<anônima>()`
+- L144 — variável: `operationalUpdateSchema`
+- L150 — variável: `updateRequesterSchema`
+- L152 — variável: `updateRequestPayloadSchema`
+- L161 — variável: `requesterUpdatePayloadSchema`
+- L177 — variável: `parsed`
+- L181 — variável: `{ fields, message }`
+- L186 — variável: `listRequestsQuerySchema`
+- L207 — variável: `listAuthenticatedRequestsQuerySchema`
+- L209 — variável: `assignRequestSchema`
+- L220 — variável: `analystIdSchema`
+- L222 — variável: `assignAnalystSchema`
+- L227 — parâmetro: `ctx`
+- L227 — parâmetro: `data`
+- L227 — retorno da função: `<anônima>()`
+- L228 — variável: `hasAssignee`
+- L229 — variável: `hasMapping`
+- L248 — variável: `cancelRequestSchema`
+- L257 — variável: `updateStatusSchema`
 
 ### [src/modules/requests/requests.service.ts](../src/modules/requests/requests.service.ts)
 
-- L135 — variável: `user`
-- L148 — variável: `normalizedProtocol`
-- L150 — variável: `found`
-- L160 — variável: `identity`
-- L161 — variável: `isOwner`
-- L177 — retorno da função: `registerRequest()`
-- L185 — variável: `payload`
-- L191 — variável: `err`
-- L201 — variável: `identity`
-- L218 — variável: `email`
-- L227 — variável: `normalizedEmail`
-- L263 — parâmetro: `value`
-- L263 — retorno da função: `<anônima>()`
-- L271 — variável: `request`
-- L283 — parâmetro: `row`
-- L283 — retorno da função: `<anônima>()`
-- L293 — variável: `canReadInternalNotes`
-- L297 — variável: `canReadPendingItems`
-- L303 — variável: `requestId`
-- L304 — variável: `[attachments, schedulePreferences, evaluation]`
-- L313 — variável: `meeting`
-- L323 — retorno da função: `<anônima>()`
-- L323 — variável: `pendingSummary`
-- L333 — variável: `summary`
-- L334 — variável: `correctionAlert`
-- L335 — variável: `unreadRaw`
-- L374 — variável: `openedAt`
-- L375 — variável: `lastUpdate`
-- L377 — variável: `assigneeUserId`
-- L378 — variável: `mappingUserId`
-- L380 — variável: `assignee`
-- L389 — variável: `mappingAssignee`
-- L453 — parâmetro: `row`
-- L453 — retorno da função: `<anônima>()`
-- L457 — parâmetro: `attachment`
-- L457 — retorno da função: `<anônima>()`
-- L496 — variável: `trimmed`
-- L503 — variável: `record`
-- L507 — variável: `{ __triage: _triage, observations: _obs, ...rest }`
-- L532 — variável: `TRACKING_INVALID_IDENTITY`
-- L535 — variável: `scheduledFor`
-- L601 — variável: `openedAt`
-- L619 — variável: `INITIAL_CANCEL_CYCLE`
-- L631 — parâmetro: `trx`
-- L631 — retorno da função: `<anônima>()`
-- L632 — variável: `locked`
-- L634 — variável: `request`
-- L653 — variável: `lastTechnicalMessage`
-- L687 — variável: `requestId`
-- L688 — variável: `[attachments, schedulePreferences]`
-- L693 — variável: `meeting`
-- L694 — variável: `complementary`
-- L697 — variável: `{ impacts, ...base }`
-- L698 — variável: `closureRef`
-- L703 — variável: `canCancel`
-- L728 — parâmetro: `preference`
-- L728 — retorno da função: `<anônima>()`
-- L733 — parâmetro: `attachment`
-- L733 — retorno da função: `<anônima>()`
-- L762 — variável: `normalizedProtocol`
-- L787 — variável: `row`
-- L800 — variável: `mode`
-- L806 — variável: `identity`
-- L813 — variável: `row`
-- L815 — variável: `nameOk`
-- L818 — variável: `emailOk`
-- L840 — variável: `access`
-- L861 — variável: `access`
-- L980 — variável: `request`
-- L986 — parâmetro: `row`
-- L986 — retorno da função: `<anônima>()`
-- L991 — parâmetro: `trx`
-- L991 — retorno da função: `<anônima>()`
-- L1010 — variável: `updatedRequest`
-- L1032 — variável: `RN010_ELIGIBLE_SCREENING`
-- L1069 — variável: `candidate`
-- L1070 — variável: `assignable`
-- L1084 — variável: `candidate`
-- L1085 — variável: `assignable`
-- L1102 — variável: `error`
-- L1126 — variável: `request`
-- L1132 — parâmetro: `row`
-- L1132 — retorno da função: `<anônima>()`
-- L1142 — variável: `assignee`
-- L1145 — retorno da função: `<anônima>()`
-- L1149 — variável: `previousId`
-- L1150 — variável: `nextId`
-- L1152 — variável: `auditNext`
-- L1153 — variável: `auditPrev`
-- L1156 — variável: `action`
-- L1158 — variável: `shouldAdvanceStatus`
-- L1166 — variável: `previousMapping`
-- L1167 — variável: `auditPrevMapping`
-- L1173 — parâmetro: `trx`
-- L1173 — retorno da função: `<anônima>()`
-- L1177 — variável: `auditId`
-- L1261 — variável: `request`
-- L1267 — parâmetro: `row`
-- L1267 — retorno da função: `<anônima>()`
-- L1277 — variável: `hasAssignee`
-- L1278 — variável: `hasMapping`
-- L1283 — variável: `raw`
-- L1285 — variável: `previous`
-- L1286 — variável: `auditPrev`
-- L1289 — parâmetro: `trx`
-- L1289 — retorno da função: `<anônima>()`
-- L1307 — retorno da função: `<anônima>()`
-- L1307 — variável: `resolved`
-- L1310 — variável: `previous`
-- L1311 — variável: `auditPrev`
-- L1314 — variável: `previousMapping`
-- L1315 — variável: `auditPrevMapping`
-- L1318 — variável: `action`
-- L1319 — variável: `shouldAdvance`
-- L1322 — parâmetro: `trx`
-- L1322 — retorno da função: `<anônima>()`
-- L1330 — variável: `auditId`
-- L1393 — variável: `raw`
-- L1395 — variável: `previous`
-- L1396 — variável: `auditPrev`
-- L1399 — parâmetro: `trx`
-- L1399 — retorno da função: `<anônima>()`
-- L1417 — retorno da função: `<anônima>()`
-- L1417 — variável: `resolved`
-- L1420 — variável: `previous`
-- L1421 — variável: `auditPrev`
-- L1424 — variável: `previousAssignee`
-- L1425 — variável: `auditPrevAssignee`
-- L1428 — variável: `action`
-- L1429 — parâmetro: `trx`
-- L1429 — retorno da função: `<anônima>()`
-- L1437 — variável: `auditId`
-- L1485 — variável: `updatedRequest`
-- L1555 — variável: `current`
-- L1589 — variável: `request`
-- L1595 — parâmetro: `row`
-- L1595 — retorno da função: `<anônima>()`
-- L1603 — variável: `target`
-- L1631 — variável: `requiresOverride`
-- L1633 — variável: `hasStatusOverride`
-- L1656 — variável: `changeOrigin`
-- L1658 — parâmetro: `trx`
-- L1658 — retorno da função: `<anônima>()`
-- L1658 — variável: `{ lastUpdate, committed }`
-- L1659 — variável: `locked`
-- L1673 — variável: `current`
-- L1686 — variável: `persistedAt`
-- L1699 — variável: `auditId`
-- L1724 — variável: `committedNotifications`
+- L139 — variável: `user`
+- L152 — variável: `normalizedProtocol`
+- L154 — variável: `found`
+- L164 — variável: `identity`
+- L165 — variável: `isOwner`
+- L181 — retorno da função: `registerRequest()`
+- L189 — variável: `payload`
+- L195 — variável: `err`
+- L205 — variável: `identity`
+- L222 — variável: `email`
+- L231 — variável: `normalizedEmail`
+- L268 — parâmetro: `value`
+- L268 — retorno da função: `<anônima>()`
+- L276 — variável: `request`
+- L288 — parâmetro: `row`
+- L288 — retorno da função: `<anônima>()`
+- L298 — variável: `canReadInternalNotes`
+- L302 — variável: `canReadPendingItems`
+- L308 — variável: `requestId`
+- L309 — variável: `[attachments, schedulePreferences, evaluation]`
+- L318 — variável: `meeting`
+- L328 — retorno da função: `<anônima>()`
+- L328 — variável: `pendingSummary`
+- L338 — variável: `summary`
+- L339 — variável: `correctionAlert`
+- L340 — variável: `unreadRaw`
+- L379 — variável: `openedAt`
+- L380 — variável: `lastUpdate`
+- L382 — variável: `assigneeUserId`
+- L383 — variável: `mappingUserId`
+- L385 — variável: `assignee`
+- L394 — variável: `mappingAssignee`
+- L458 — parâmetro: `row`
+- L458 — retorno da função: `<anônima>()`
+- L462 — parâmetro: `attachment`
+- L462 — retorno da função: `<anônima>()`
+- L497 — variável: `trimmed`
+- L504 — variável: `record`
+- L508 — variável: `{ __triage: _triage, observations: _obs, ...rest }`
+- L534 — variável: `scheduledFor`
+- L618 — variável: `openedAt`
+- L619 — variável: `protocol`
+- L634 — parâmetro: `attachment`
+- L634 — retorno da função: `<anônima>()`
+- L638 — variável: `INITIAL_CANCEL_CYCLE`
+- L650 — parâmetro: `trx`
+- L650 — retorno da função: `<anônima>()`
+- L651 — variável: `locked`
+- L653 — variável: `request`
+- L672 — variável: `lastTechnicalMessage`
+- L706 — variável: `requestId`
+- L707 — variável: `[attachments, schedulePreferences]`
+- L712 — variável: `meeting`
+- L713 — variável: `complementary`
+- L716 — variável: `{ impacts, ...base }`
+- L717 — variável: `closureRef`
+- L722 — variável: `canCancel`
+- L748 — parâmetro: `preference`
+- L748 — retorno da função: `<anônima>()`
+- L772 — variável: `normalizedProtocol`
+- L797 — variável: `row`
+- L810 — variável: `mode`
+- L816 — variável: `identity`
+- L823 — variável: `row`
+- L848 — variável: `access`
+- L857 — variável: `attachments`
+- L870 — variável: `access`
+- L989 — variável: `request`
+- L995 — parâmetro: `row`
+- L995 — retorno da função: `<anônima>()`
+- L1000 — parâmetro: `trx`
+- L1000 — retorno da função: `<anônima>()`
+- L1019 — variável: `updatedRequest`
+- L1041 — variável: `RN010_ELIGIBLE_SCREENING`
+- L1078 — variável: `candidate`
+- L1079 — variável: `assignable`
+- L1093 — variável: `candidate`
+- L1094 — variável: `assignable`
+- L1111 — variável: `error`
+- L1135 — variável: `request`
+- L1141 — parâmetro: `row`
+- L1141 — retorno da função: `<anônima>()`
+- L1151 — variável: `assignee`
+- L1154 — retorno da função: `<anônima>()`
+- L1158 — variável: `previousId`
+- L1159 — variável: `nextId`
+- L1161 — variável: `auditNext`
+- L1162 — variável: `auditPrev`
+- L1165 — variável: `action`
+- L1167 — variável: `shouldAdvanceStatus`
+- L1175 — variável: `previousMapping`
+- L1176 — variável: `auditPrevMapping`
+- L1182 — parâmetro: `trx`
+- L1182 — retorno da função: `<anônima>()`
+- L1186 — variável: `auditId`
+- L1270 — variável: `request`
+- L1276 — parâmetro: `row`
+- L1276 — retorno da função: `<anônima>()`
+- L1286 — variável: `hasAssignee`
+- L1287 — variável: `hasMapping`
+- L1292 — variável: `raw`
+- L1294 — variável: `previous`
+- L1295 — variável: `auditPrev`
+- L1298 — parâmetro: `trx`
+- L1298 — retorno da função: `<anônima>()`
+- L1316 — retorno da função: `<anônima>()`
+- L1316 — variável: `resolved`
+- L1319 — variável: `previous`
+- L1320 — variável: `auditPrev`
+- L1323 — variável: `previousMapping`
+- L1324 — variável: `auditPrevMapping`
+- L1327 — variável: `action`
+- L1328 — variável: `shouldAdvance`
+- L1331 — parâmetro: `trx`
+- L1331 — retorno da função: `<anônima>()`
+- L1339 — variável: `auditId`
+- L1402 — variável: `raw`
+- L1404 — variável: `previous`
+- L1405 — variável: `auditPrev`
+- L1408 — parâmetro: `trx`
+- L1408 — retorno da função: `<anônima>()`
+- L1426 — retorno da função: `<anônima>()`
+- L1426 — variável: `resolved`
+- L1429 — variável: `previous`
+- L1430 — variável: `auditPrev`
+- L1433 — variável: `previousAssignee`
+- L1434 — variável: `auditPrevAssignee`
+- L1437 — variável: `action`
+- L1438 — parâmetro: `trx`
+- L1438 — retorno da função: `<anônima>()`
+- L1446 — variável: `auditId`
+- L1494 — variável: `updatedRequest`
+- L1564 — variável: `current`
+- L1598 — variável: `request`
+- L1604 — parâmetro: `row`
+- L1604 — retorno da função: `<anônima>()`
+- L1612 — variável: `target`
+- L1640 — variável: `requiresOverride`
+- L1642 — variável: `hasStatusOverride`
+- L1665 — variável: `changeOrigin`
+- L1667 — parâmetro: `trx`
+- L1667 — retorno da função: `<anônima>()`
+- L1667 — variável: `{ lastUpdate, committed }`
+- L1668 — variável: `locked`
+- L1682 — variável: `current`
+- L1695 — variável: `persistedAt`
+- L1708 — variável: `auditId`
+- L1733 — variável: `committedNotifications`
 
 ### [src/modules/requests/statusTransition.ts](../src/modules/requests/statusTransition.ts)
 
@@ -8539,7 +10753,213 @@ interface GroupedIssues {
 - L263 — variável: `newCategory`
 - L298 — variável: `committedNotifications`
 
+### [src/modules/sla/sla.audit.ts](../src/modules/sla/sla.audit.ts)
+
+- L41 — parâmetro: `left`
+- L41 — parâmetro: `right`
+- L41 — retorno da função: `<anônima>()`
+- L52 — parâmetro: `left`
+- L52 — parâmetro: `right`
+- L52 — retorno da função: `<anônima>()`
+- L64 — parâmetro: `holiday`
+- L64 — retorno da função: `<anônima>()`
+- L71 — retorno da função: `auditFields()`
+- L115 — variável: `previous`
+- L116 — variável: `next`
+- L117 — variável: `keys`
+- L119 — variável: `key`
+- L120 — variável: `before`
+- L121 — variável: `after`
+
+### [src/modules/sla/sla.cache.ts](../src/modules/sla/sla.cache.ts)
+
+- L5 — variável: `ACTIVE_POLICY_KEY`
+
 ### [src/modules/sla/sla.controller.ts](../src/modules/sla/sla.controller.ts)
+
+- L18 — variável: `parsed`
+- L25 — variável: `getActivePolicy`
+- L26 — variável: `response`
+- L30 — variável: `createVersion`
+- L31 — variável: `parsed`
+- L37 — variável: `created`
+- L41 — variável: `listVersions`
+- L42 — variável: `parsed`
+- L51 — variável: `getVersion`
+- L52 — variável: `version`
+- L56 — variável: `activateVersion`
+- L57 — variável: `activated`
+
+### [src/modules/sla/sla.mappers.ts](../src/modules/sla/sla.mappers.ts)
+
+- L16 — variável: `CONTEXT_ORDER`
+- L17 — parâmetro: `context`
+- L17 — parâmetro: `index`
+- L17 — retorno da função: `<anônima>()`
+- L48 — parâmetro: `left`
+- L48 — parâmetro: `right`
+- L48 — retorno da função: `<anônima>()`
+- L49 — variável: `byStage`
+- L52 — variável: `byContext`
+- L77 — variável: `{ version }`
+- L80 — parâmetro: `left`
+- L80 — parâmetro: `right`
+- L80 — retorno da função: `<anônima>()`
+- L81 — parâmetro: `stage`
+- L81 — retorno da função: `<anônima>()`
+- L86 — parâmetro: `target`
+- L86 — retorno da função: `<anônima>()`
+- L106 — parâmetro: `left`
+- L106 — parâmetro: `right`
+- L106 — retorno da função: `<anônima>()`
+- L109 — parâmetro: `interval`
+- L109 — retorno da função: `<anônima>()`
+- L115 — parâmetro: `left`
+- L115 — parâmetro: `right`
+- L115 — retorno da função: `<anônima>()`
+- L116 — parâmetro: `holiday`
+- L116 — retorno da função: `<anônima>()`
+- L125 — parâmetro: `left`
+- L125 — parâmetro: `right`
+- L125 — retorno da função: `<anônima>()`
+- L129 — parâmetro: `trigger`
+- L129 — retorno da função: `<anônima>()`
+
+### [src/modules/sla/sla.repository.ts](../src/modules/sla/sla.repository.ts)
+
+- L117 — variável: `stages`
+- L121 — variável: `targets`
+- L125 — variável: `development`
+- L129 — variável: `calendar`
+- L133 — variável: `intervals`
+- L137 — variável: `holidays`
+- L148 — variável: `consumptionTriggers`
+- L166 — parâmetro: `trx`
+- L166 — retorno da função: `<anônima>()`
+- L167 — variável: `version`
+- L173 — variável: `blocks`
+- L183 — variável: `version`
+- L186 — variável: `blocks`
+- L194 — variável: `version`
+- L203 — parâmetro: `trx`
+- L203 — retorno da função: `<anônima>()`
+- L203 — variável: `snapshot`
+- L211 — variável: `filter`
+- L213 — variável: `totalRow`
+- L214 — variável: `total`
+- L216 — variável: `rows`
+- L233 — variável: `rows`
+- L236 — parâmetro: `row`
+- L236 — retorno da função: `<anônima>()`
+- L240 — variável: `row`
+- L248 — variável: `rows`
+- L257 — variável: `row`
+- L271 — parâmetro: `stage`
+- L271 — retorno da função: `<anônima>()`
+- L280 — parâmetro: `target`
+- L280 — retorno da função: `<anônima>()`
+- L303 — parâmetro: `interval`
+- L303 — retorno da função: `<anônima>()`
+- L313 — parâmetro: `holiday`
+- L313 — retorno da função: `<anônima>()`
+- L326 — parâmetro: `trigger`
+- L326 — retorno da função: `<anônima>()`
+- L343 — variável: `result`
+- L347 — variável: `row`
+- L362 — variável: `rows`
+- L373 — variável: `row`
+
+### [src/modules/sla/sla.router.ts](../src/modules/sla/sla.router.ts)
+
+- L12 — variável: `slaPolicyRoutes`
+
+### [src/modules/sla/sla.schema.ts](../src/modules/sla/sla.schema.ts)
+
+- L4 — variável: `hourMinuteSchema`
+- L6 — variável: `isoDateSchema`
+- L8 — variável: `requiredText`
+- L15 — variável: `createSlaPolicyVersionSchema`
+- L69 — variável: `listSlaPolicyVersionsQuerySchema`
+- L86 — variável: `slaVersionIdParamSchema`
+
+### [src/modules/sla/sla.service.ts](../src/modules/sla/sla.service.ts)
+
+- L33 — variável: `result`
+- L57 — variável: `constraint`
+- L75 — variável: `snapshot`
+- L98 — parâmetro: `trx`
+- L98 — retorno da função: `<anônima>()`
+- L102 — variável: `write`
+- L103 — variável: `previousSnapshot`
+- L104 — variável: `versionRow`
+- L117 — variável: `snapshot`
+- L120 — variável: `response`
+- L139 — variável: `error`
+- L154 — variável: `{ rows, total }`
+- L166 — variável: `snapshot`
+- L181 — parâmetro: `trx`
+- L181 — retorno da função: `<anônima>()`
+- L184 — variável: `version`
+- L203 — variável: `previousSnapshot`
+- L204 — variável: `versionSnapshot`
+- L207 — variável: `clock`
+- L210 — variável: `snapshot`
+- L213 — variável: `response`
+- L231 — variável: `error`
+
+### [src/modules/sla/sla.validation.ts](../src/modules/sla/sla.validation.ts)
+
+- L22 — variável: `MIN_DEVELOPMENT_HOURS`
+- L23 — variável: `MAX_DEVELOPMENT_HOURS`
+- L24 — variável: `MIN_THRESHOLD_PERCENT`
+- L25 — variável: `MAX_THRESHOLD_PERCENT`
+- L37 — parâmetro: `statusCode`
+- L58 — variável: `seen`
+- L60 — variável: `stage`
+- L70 — variável: `stageKey`
+- L76 — parâmetro: `stage`
+- L76 — retorno da função: `<anônima>()`
+- L83 — parâmetro: `stage`
+- L83 — parâmetro: `stage`
+- L83 — retorno da função: `<anônima>()`
+- L83 — retorno da função: `<anônima>()`
+- L91 — parâmetro: `target`
+- L91 — retorno da função: `<anônima>()`
+- L107 — parâmetro: `priorityId`
+- L107 — retorno da função: `<anônima>()`
+- L119 — parâmetro: `target`
+- L119 — retorno da função: `<anônima>()`
+- L119 — variável: `conflicts`
+- L128 — variável: `stageKey`
+- L134 — variável: `context`
+- L135 — variável: `priorityId`
+- L136 — variável: `present`
+- L137 — parâmetro: `target`
+- L137 — retorno da função: `<anônima>()`
+- L152 — variável: `expectedCount`
+- L153 — parâmetro: `stageKey`
+- L153 — retorno da função: `<anônima>()`
+- L165 — variável: `{ minHours, defaultHours, maxHours }`
+- L180 — parâmetro: `interval`
+- L180 — retorno da função: `<anônima>()`
+- L180 — variável: `intervals`
+- L191 — parâmetro: `holiday`
+- L191 — retorno da função: `<anônima>()`
+- L191 — variável: `holidays`
+- L209 — parâmetro: `interval`
+- L209 — retorno da função: `<anônima>()`
+- L209 — variável: `slots`
+- L214 — parâmetro: `holiday`
+- L214 — retorno da função: `<anônima>()`
+- L214 — variável: `holidayKeys`
+- L225 — variável: `seen`
+- L227 — parâmetro: `trigger`
+- L227 — retorno da função: `<anônima>()`
+- L237 — variável: `key`
+- L263 — variável: `stages`
+- L264 — variável: `enabledStages`
+
+### [src/modules/sla/slaPause.controller.ts](../src/modules/sla/slaPause.controller.ts)
 
 - L9 — variável: `parsed`
 - L16 — variável: `getSlaPauseState`
@@ -8551,7 +10971,7 @@ interface GroupedIssues {
 - L41 — variável: `parsed`
 - L46 — variável: `response`
 
-### [src/modules/sla/sla.repository.ts](../src/modules/sla/sla.repository.ts)
+### [src/modules/sla/slaPause.repository.ts](../src/modules/sla/slaPause.repository.ts)
 
 - L9 — variável: `SYSTEM_RESUME_NOTE`
 - L13 — variável: `dbBigIntStringSchema`
@@ -8581,11 +11001,11 @@ interface GroupedIssues {
 - L401 — variável: `request`
 - L407 — variável: `closed`
 
-### [src/modules/sla/sla.router.ts](../src/modules/sla/sla.router.ts)
+### [src/modules/sla/slaPause.router.ts](../src/modules/sla/slaPause.router.ts)
 
 - L7 — variável: `slaRoutes`
 
-### [src/modules/sla/sla.schema.ts](../src/modules/sla/sla.schema.ts)
+### [src/modules/sla/slaPause.schema.ts](../src/modules/sla/slaPause.schema.ts)
 
 - L4 — variável: `slaProtocolParamsSchema`
 - L8 — variável: `pauseSlaSchema`
@@ -8594,7 +11014,7 @@ interface GroupedIssues {
 - L36 — retorno da função: `<anônima>()`
 - L46 — variável: `resumeSlaSchema`
 
-### [src/modules/sla/sla.service.ts](../src/modules/sla/sla.service.ts)
+### [src/modules/sla/slaPause.service.ts](../src/modules/sla/slaPause.service.ts)
 
 - L24 — variável: `MINUTE_IN_MILLISECONDS`
 - L45 — variável: `durationMinutes`
@@ -8848,14 +11268,13 @@ interface GroupedIssues {
 
 ### [src/router.ts](../src/router.ts)
 
-- L19 — variável: `router`
+- L22 — variável: `router`
 
 ### [src/server.ts](../src/server.ts)
 
 - L6 — variável: `PORT`
 - L9 — parâmetro: `e`
 - L9 — retorno da função: `<anônima>()`
-- L11 — retorno da função: `<anônima>()`
 
 ### [src/shared/access/accountAuthority.ts](../src/shared/access/accountAuthority.ts)
 
@@ -8896,7 +11315,7 @@ interface GroupedIssues {
 
 ### [src/shared/access/currentMapping.ts](../src/shared/access/currentMapping.ts)
 
-- L13 — variável: `CURRENT_MAPPING_ASSIGNEE_JOIN`
+- L15 — variável: `CURRENT_MAPPING_ASSIGNEE_JOIN`
 
 ### [src/shared/access/custody.ts](../src/shared/access/custody.ts)
 
@@ -8917,6 +11336,13 @@ interface GroupedIssues {
 
 - L10 — variável: `PORTAL_SECTION_READ_KEY`
 
+### [src/shared/access/publicIdentity.ts](../src/shared/access/publicIdentity.ts)
+
+- L5 — variável: `PUBLIC_IDENTITY_ERROR`
+- L8 — variável: `ANONYMOUS_AUTHOR_ID`
+- L22 — variável: `nameOk`
+- L23 — variável: `emailOk`
+
 ### [src/shared/access/requestAccess.ts](../src/shared/access/requestAccess.ts)
 
 - L35 — variável: `id`
@@ -8928,9 +11354,36 @@ interface GroupedIssues {
 - L86 — retorno da função: `<anônima>()`
 - L87 — parâmetro: `value`
 - L87 — retorno da função: `<anônima>()`
-- L103 — variável: `requesterUserId`
-- L125 — parâmetro: `trx`
-- L125 — retorno da função: `<anônima>()`
+- L117 — variável: `requesterUserId`
+- L139 — parâmetro: `trx`
+- L139 — retorno da função: `<anônima>()`
+
+### [src/shared/attachments/attachmentRules.ts](../src/shared/attachments/attachmentRules.ts)
+
+- L13 — variável: `MEGABYTE`
+- L15 — variável: `MAX_CONVERSATION_DOCUMENT_BYTES`
+- L16 — variável: `MAX_CONVERSATION_IMAGE_BYTES`
+- L17 — variável: `MAX_CONVERSATION_MESSAGE_BYTES`
+- L18 — variável: `MAX_CONVERSATION_ATTACHMENTS_PER_MESSAGE`
+- L19 — variável: `MAX_REQUEST_ATTACHMENTS`
+- L22 — variável: `CONVERSATION_MIME_BY_EXTENSION`
+- L41 — variável: `IMAGE_ATTACHMENT_MIME_TYPES`
+- L48 — variável: `CONVERSATION_ATTACHMENT_FORMATS_MESSAGE`
+- L51 — variável: `OLE2_SIGNATURE`
+- L52 — variável: `ZIP_SIGNATURE`
+- L53 — variável: `PNG_SIGNATURE`
+- L54 — variável: `JPEG_SIGNATURE`
+- L56 — variável: `ZIP_BASED_EXTENSIONS`
+- L57 — variável: `OLE2_EXTENSIONS`
+- L77 — variável: `byte`
+- L98 — variável: `withoutBom`
+- L120 — variável: `header`
+- L139 — variável: `extension`
+- L140 — variável: `allowedMimes`
+- L167 — variável: `totalBytes`
+- L169 — variável: `file`
+- L170 — variável: `extension`
+- L180 — variável: `maxBytes`
 
 ### [src/shared/audit/accessDenied.ts](../src/shared/audit/accessDenied.ts)
 
@@ -8940,17 +11393,17 @@ interface GroupedIssues {
 ### [src/shared/audit/auditCatalog.ts](../src/shared/audit/auditCatalog.ts)
 
 - L13 — variável: `auditCatalog`
-- L106 — parâmetro: `action`
-- L106 — retorno da função: `<anônima>()`
+- L144 — parâmetro: `action`
+- L144 — retorno da função: `<anônima>()`
 
 ### [src/shared/audit/auditLogger.ts](../src/shared/audit/auditLogger.ts)
 
-- L43 — variável: `row`
-- L118 — variável: `isStatusTransition`
-- L120 — variável: `[statusId, previousStatusId]`
-- L130 — variável: `actorProfile`
-- L132 — variável: `rows`
-- L155 — variável: `row`
+- L48 — variável: `row`
+- L123 — variável: `isStatusTransition`
+- L125 — variável: `[statusId, previousStatusId]`
+- L135 — variável: `actorProfile`
+- L137 — variável: `rows`
+- L161 — variável: `row`
 
 ### [src/shared/audit/statusAuditActions.ts](../src/shared/audit/statusAuditActions.ts)
 
@@ -8995,13 +11448,13 @@ interface GroupedIssues {
 - L47 — retorno da função: `<anônima>()`
 - L52 — parâmetro: `entry`
 - L52 — retorno da função: `<anônima>()`
-- L148 — parâmetro: `profile`
-- L148 — retorno da função: `<anônima>()`
-- L148 — variável: `rootProfiles`
-- L154 — variável: `seenNames`
-- L156 — variável: `profile`
-- L162 — variável: `seenKeys`
-- L164 — variável: `grant`
+- L154 — parâmetro: `profile`
+- L154 — retorno da função: `<anônima>()`
+- L154 — variável: `rootProfiles`
+- L160 — variável: `seenNames`
+- L162 — variável: `profile`
+- L168 — variável: `seenKeys`
+- L170 — variável: `grant`
 
 ### [src/shared/catalog/fieldCatalog.ts](../src/shared/catalog/fieldCatalog.ts)
 
@@ -9013,30 +11466,30 @@ interface GroupedIssues {
 
 - L12 — variável: `CUSTODIES`
 - L37 — variável: `PERMISSION_CATALOG`
-- L280 — variável: `ASSIGNABILITY_PREDICATES`
-- L285 — variável: `DEFINITION_BY_KEY`
-- L286 — parâmetro: `entry`
-- L286 — retorno da função: `<anônima>()`
-- L289 — variável: `ORDER_BY_KEY`
-- L290 — parâmetro: `entry`
-- L290 — parâmetro: `index`
-- L290 — retorno da função: `<anônima>()`
-- L294 — variável: `entry`
-- L337 — variável: `seen`
-- L340 — variável: `grant`
-- L341 — variável: `entry`
-- L369 — variável: `permission`
-- L370 — variável: `dependency`
-- L377 — parâmetro: `left`
-- L377 — parâmetro: `right`
-- L377 — retorno da função: `<anônima>()`
-- L379 — parâmetro: `{ key, custody }`
-- L379 — retorno da função: `<anônima>()`
-- L387 — variável: `keys`
-- L389 — variável: `entry`
-- L399 — variável: `acceptsGlobal`
-- L410 — variável: `entry`
-- L411 — variável: `dependency`
+- L312 — variável: `ASSIGNABILITY_PREDICATES`
+- L317 — variável: `DEFINITION_BY_KEY`
+- L318 — parâmetro: `entry`
+- L318 — retorno da função: `<anônima>()`
+- L321 — variável: `ORDER_BY_KEY`
+- L322 — parâmetro: `entry`
+- L322 — parâmetro: `index`
+- L322 — retorno da função: `<anônima>()`
+- L326 — variável: `entry`
+- L369 — variável: `seen`
+- L372 — variável: `grant`
+- L373 — variável: `entry`
+- L401 — variável: `permission`
+- L402 — variável: `dependency`
+- L409 — parâmetro: `left`
+- L409 — parâmetro: `right`
+- L409 — retorno da função: `<anônima>()`
+- L411 — parâmetro: `{ key, custody }`
+- L411 — retorno da função: `<anônima>()`
+- L419 — variável: `keys`
+- L421 — variável: `entry`
+- L431 — variável: `acceptsGlobal`
+- L442 — variável: `entry`
+- L443 — variável: `dependency`
 
 ### [src/shared/datetime/businessDay.ts](../src/shared/datetime/businessDay.ts)
 
@@ -9056,22 +11509,20 @@ interface GroupedIssues {
 
 ### [src/shared/middleware/auth.ts](../src/shared/middleware/auth.ts)
 
-- L9 — variável: `COOKIE_NAME`
-- L42 — variável: `shouldRenewSessionActivity`
-- L59 — variável: `userState`
-- L71 — variável: `scope`
-- L78 — variável: `isPendingChangeAllowedRoute`
-- L90 — variável: `tokenPasswordChangedAt`
-- L91 — variável: `currentPasswordChangedAt`
-- L101 — variável: `sessionInfo`
-- L131 — variável: `error`
-- L137 — variável: `authMiddleware`
-- L140 — variável: `nonRenewingAuthMiddleware`
+- L11 — variável: `COOKIE_NAME`
+- L41 — variável: `shouldRenewSessionActivity`
+- L55 — variável: `path`
+- L56 — variável: `isPendingChangeAllowedRoute`
+- L59 — variável: `principal`
+- L65 — variável: `sessionInfo`
+- L95 — variável: `error`
+- L101 — variável: `authMiddleware`
+- L104 — variável: `nonRenewingAuthMiddleware`
 
 ### [src/shared/middleware/dualAuth.ts](../src/shared/middleware/dualAuth.ts)
 
-- L24 — variável: `hasCookie`
-- L31 — variável: `identity`
+- L25 — variável: `hasCookie`
+- L32 — variável: `identity`
 
 ### [src/shared/middleware/errorHandler.ts](../src/shared/middleware/errorHandler.ts)
 
@@ -9079,50 +11530,82 @@ interface GroupedIssues {
 - L34 — variável: `maybeHttp`
 - L35 — variável: `statusCode`
 
+### [src/shared/middleware/publicIdentityRateLimit.ts](../src/shared/middleware/publicIdentityRateLimit.ts)
+
+- L9 — variável: `limiter`
+- L11 — variável: `PUBLIC_IDENTITY_RATE_LIMIT_ERROR`
+- L36 — variável: `key`
+- L44 — variável: `error`
+
 ### [src/shared/middleware/rateLimit.ts](../src/shared/middleware/rateLimit.ts)
 
 - L7 — retorno da função: `createRateLimiter()`
 - L8 — variável: `{ windowMs, limit, keyGenerator }`
 - L9 — variável: `buckets`
-- L12 — variável: `normalized`
-- L13 — variável: `now`
-- L14 — variável: `arr`
-- L15 — parâmetro: `t`
-- L15 — retorno da função: `<anônima>()`
-- L15 — variável: `recent`
+- L16 — parâmetro: `t`
+- L16 — retorno da função: `<anônima>()`
+- L16 — variável: `recent`
+- L28 — variável: `normalized`
+- L29 — variável: `now`
+- L30 — variável: `recent`
 
 ### [src/shared/middleware/requirePermission.ts](../src/shared/middleware/requirePermission.ts)
 
-- L23 — variável: `profileId`
-- L37 — variável: `protocol`
-- L38 — variável: `note`
-- L51 — variável: `resource`
-- L54 — variável: `routePath`
-- L82 — retorno da função: `requireAnyPermission()`
-- L83 — variável: `requiredKeys`
-- L100 — variável: `permissions`
-- L103 — parâmetro: `permission`
-- L103 — retorno da função: `<anônima>()`
-- L115 — retorno da função: `requirePermission()`
-- L123 — retorno da função: `requirePermissionIfSession()`
-- L124 — variável: `gate`
+- L27 — variável: `protocol`
+- L28 — variável: `note`
+- L41 — variável: `resource`
+- L44 — variável: `routePath`
+- L72 — retorno da função: `requireAnyPermission()`
+- L73 — variável: `requiredKeys`
+- L90 — variável: `permissions`
+- L93 — parâmetro: `permission`
+- L93 — retorno da função: `<anônima>()`
+- L105 — retorno da função: `requirePermission()`
+- L113 — retorno da função: `requirePermissionIfSession()`
+- L114 — variável: `gate`
 
 ### [src/shared/middleware/upload.ts](../src/shared/middleware/upload.ts)
 
-- L6 — variável: `ALLOWED_MIMES`
-- L14 — variável: `ALLOWED_EXTENSIONS`
-- L16 — variável: `MAX_FILE_SIZE_BYTES`
-- L17 — variável: `MAX_ATTACHMENT_COUNT`
-- L18 — variável: `MAX_FIELD_SIZE_BYTES`
-- L20 — variável: `upload`
-- L27 — parâmetro: `_req`
-- L27 — parâmetro: `cb`
-- L27 — parâmetro: `file`
-- L27 — retorno da função: `<anônima>()`
-- L28 — variável: `extension`
-- L43 — variável: `multerFields`
-- L57 — parâmetro: `err`
-- L57 — retorno da função: `<anônima>()`
+- L15 — variável: `ALLOWED_MIMES`
+- L23 — variável: `ALLOWED_EXTENSIONS`
+- L25 — variável: `MAX_FILE_SIZE_BYTES`
+- L26 — variável: `MAX_ATTACHMENT_COUNT`
+- L27 — variável: `MAX_FIELD_SIZE_BYTES`
+- L29 — variável: `upload`
+- L36 — parâmetro: `_req`
+- L36 — parâmetro: `cb`
+- L36 — parâmetro: `file`
+- L36 — retorno da função: `<anônima>()`
+- L37 — variável: `extension`
+- L52 — variável: `multerFields`
+- L66 — parâmetro: `err`
+- L66 — retorno da função: `<anônima>()`
+- L84 — variável: `MAX_CONVERSATION_TEXT_FIELD_BYTES`
+- L93 — variável: `totalBytes`
+- L96 — parâmetro: `_req`
+- L96 — parâmetro: `callback`
+- L96 — parâmetro: `file`
+- L98 — variável: `fileBytes`
+- L99 — variável: `finished`
+- L101 — variável: `fail`
+- L109 — retorno da função: `<anônima>()`
+- L112 — variável: `buffer`
+- L137 — retorno da função: `<anônima>()`
+- L149 — parâmetro: `error`
+- L149 — retorno da função: `<anônima>()`
+- L156 — parâmetro: `_file`
+- L156 — parâmetro: `_req`
+- L156 — parâmetro: `callback`
+- L184 — variável: `upload`
+- L191 — parâmetro: `_req`
+- L191 — parâmetro: `cb`
+- L191 — parâmetro: `file`
+- L191 — retorno da função: `<anônima>()`
+- L206 — variável: `fields`
+- L212 — parâmetro: `err`
+- L212 — retorno da função: `<anônima>()`
+- L218 — variável: `mapped`
+- L233 — variável: `files`
 
 ### [src/shared/middleware/uploadAssets.ts](../src/shared/middleware/uploadAssets.ts)
 
@@ -9163,6 +11646,30 @@ interface GroupedIssues {
 - L70 — retorno da função: `<anônima>()`
 - L77 — variável: `message`
 - L78 — variável: `statusCode`
+
+### [src/shared/notifications/conversationNotification.ts](../src/shared/notifications/conversationNotification.ts)
+
+- L59 — variável: `MESSAGE_EVENT_BUILDERS`
+- L60 — parâmetro: `actor`
+- L60 — parâmetro: `base`
+- L60 — parâmetro: `requestPointer`
+- L60 — retorno da função: `<anônima>()`
+- L69 — parâmetro: `actor`
+- L69 — parâmetro: `base`
+- L69 — parâmetro: `requestPointer`
+- L69 — retorno da função: `<anônima>()`
+- L80 — variável: `RESPONSE_EVENT_BUILDERS`
+- L81 — parâmetro: `actor`
+- L81 — parâmetro: `base`
+- L81 — parâmetro: `requestPointer`
+- L81 — retorno da função: `<anônima>()`
+- L86 — parâmetro: `actor`
+- L86 — parâmetro: `base`
+- L86 — parâmetro: `requestPointer`
+- L86 — retorno da função: `<anônima>()`
+- L139 — variável: `base`
+- L153 — variável: `action`
+- L154 — variável: `base`
 
 ### [src/shared/notifications/emitNotification.ts](../src/shared/notifications/emitNotification.ts)
 
@@ -9208,22 +11715,34 @@ interface GroupedIssues {
 - L51 — variável: `pendingItemRespondedPayloadSchema`
 - L57 — variável: `pendingItemRespondedUnassignedPayloadSchema`
 - L64 — variável: `responsibleAssignedPayloadSchema`
-- L74 — variável: `notificationPayloadSchema`
-- L102 — variável: `notificationEventFields`
-- L110 — variável: `notificationEventBaseSchema`
-- L124 — retorno da função: `notificationEventSchemaFor()`
-- L133 — variável: `statusChangedEventSchema`
-- L141 — variável: `mappingScheduledEventSchema`
-- L146 — variável: `pendingItemCreatedEventSchema`
-- L151 — variável: `pendingItemReopenedEventSchema`
-- L156 — variável: `pendingItemValidatedEventSchema`
-- L165 — variável: `pendingItemEventBaseSchema`
-- L172 — variável: `pendingItemRespondedEventSchema`
-- L179 — variável: `pendingItemRespondedUnassignedEventSchema`
-- L186 — variável: `responsibleAssignedEventSchema`
-- L197 — variável: `notificationEventSchema`
-- L219 — variável: `PENDING_ITEM_EVENT_TYPES`
-- L233 — variável: `NOTIFICATION_EVENT_TYPES`
+- L75 — variável: `conversationActorPayloadSchema`
+- L83 — retorno da função: `conversationPayloadSchema()`
+- L92 — variável: `conversationUnlockedPayloadSchema`
+- L93 — variável: `conversationLockedPayloadSchema`
+- L94 — variável: `conversationMessageFromResponsiblePayloadSchema`
+- L97 — variável: `conversationMessageFromRequesterPayloadSchema`
+- L101 — variável: `notificationPayloadSchema`
+- L143 — variável: `notificationEventFields`
+- L151 — variável: `notificationEventBaseSchema`
+- L165 — retorno da função: `notificationEventSchemaFor()`
+- L174 — variável: `statusChangedEventSchema`
+- L182 — variável: `mappingScheduledEventSchema`
+- L187 — variável: `pendingItemCreatedEventSchema`
+- L192 — variável: `pendingItemReopenedEventSchema`
+- L197 — variável: `pendingItemValidatedEventSchema`
+- L206 — variável: `pendingItemEventBaseSchema`
+- L213 — variável: `pendingItemRespondedEventSchema`
+- L220 — variável: `pendingItemRespondedUnassignedEventSchema`
+- L227 — variável: `responsibleAssignedEventSchema`
+- L238 — variável: `conversationUnlockedEventSchema`
+- L243 — variável: `conversationLockedEventSchema`
+- L252 — retorno da função: `conversationMessageEventSchemaFor()`
+- L266 — variável: `conversationMessageFromResponsibleEventSchema`
+- L271 — variável: `conversationMessageFromRequesterEventSchema`
+- L276 — variável: `notificationEventSchema`
+- L302 — variável: `PENDING_ITEM_EVENT_TYPES`
+- L316 — variável: `NOTIFICATION_CONVERSATION_EVENT_TYPES`
+- L327 — variável: `NOTIFICATION_EVENT_TYPES`
 
 ### [src/shared/notifications/pendingItemNotification.ts](../src/shared/notifications/pendingItemNotification.ts)
 
@@ -9272,15 +11791,72 @@ interface GroupedIssues {
 
 ### [src/shared/storage/fileStorage.ts](../src/shared/storage/fileStorage.ts)
 
-- L22 — variável: `dir`
-- L27 — variável: `i`
-- L28 — variável: `file`
-- L30 — variável: `prefix`
-- L31 — variável: `filename`
-- L32 — variável: `storagePath`
-- L42 — variável: `err`
-- L52 — parâmetro: `attachment`
-- L52 — retorno da função: `<anônima>()`
+- L19 — variável: `digest`
+- L37 — variável: `dir`
+- L42 — variável: `i`
+- L43 — variável: `file`
+- L45 — variável: `prefix`
+- L46 — variável: `filename`
+- L47 — variável: `storagePath`
+- L58 — variável: `err`
+- L67 — variável: `LEGACY_PUBLIC_PREFIX`
+- L81 — variável: `root`
+- L82 — variável: `relativeKey`
+- L85 — variável: `resolved`
+- L91 — parâmetro: `attachment`
+- L91 — retorno da função: `<anônima>()`
+- L104 — variável: `resolved`
+
+### [src/shared/storage/storagePaths.ts](../src/shared/storage/storagePaths.ts)
+
+- L23 — variável: `privateRoot`
+- L24 — variável: `normalizedKey`
+- L25 — variável: `resolved`
+- L26 — variável: `relative`
+
+### [src/shared/storage/zipArchive.ts](../src/shared/storage/zipArchive.ts)
+
+- L23 — variável: `LOCAL_FILE_HEADER_SIGNATURE`
+- L24 — variável: `CENTRAL_DIRECTORY_SIGNATURE`
+- L25 — variável: `END_OF_CENTRAL_DIRECTORY_SIGNATURE`
+- L26 — variável: `ZIP_VERSION`
+- L27 — variável: `UTF8_FILENAME_FLAG`
+- L28 — variável: `STORE_METHOD`
+- L29 — variável: `LOCAL_FILE_HEADER_SIZE`
+- L30 — variável: `CENTRAL_DIRECTORY_HEADER_SIZE`
+- L31 — variável: `END_OF_CENTRAL_DIRECTORY_SIZE`
+- L32 — variável: `MAX_UINT32`
+- L33 — variável: `MAX_ENTRIES`
+- L34 — variável: `DOS_EPOCH_YEAR`
+- L38 — variável: `year`
+- L55 — variável: `offset`
+- L57 — variável: `entry`
+- L58 — variável: `name`
+- L59 — variável: `size`
+- L60 — variável: `checksum`
+- L61 — variável: `{ time, date }`
+- L67 — variável: `local`
+- L80 — variável: `central`
+- L101 — variável: `centralDirectory`
+- L106 — variável: `end`
+- L119 — variável: `UNSAFE_ENTRY_CHARACTERS`
+- L120 — variável: `FIRST_PRINTABLE_CODE`
+- L121 — variável: `DELETE_CODE`
+- L122 — variável: `FALLBACK_ENTRY_NAME`
+- L125 — variável: `code`
+- L130 — parâmetro: `char`
+- L130 — retorno da função: `<anônima>()`
+- L130 — variável: `safe`
+- L140 — variável: `used`
+- L142 — parâmetro: `original`
+- L142 — retorno da função: `<anônima>()`
+- L143 — variável: `safe`
+- L144 — variável: `dot`
+- L145 — variável: `hasExtension`
+- L146 — variável: `stem`
+- L147 — variável: `extension`
+- L149 — variável: `candidate`
+- L150 — variável: `copy`
 
 ### [src/shared/types/criteria.ts](../src/shared/types/criteria.ts)
 
@@ -9296,13 +11872,29 @@ interface GroupedIssues {
 
 ### [src/shared/types/queue.types.ts](../src/shared/types/queue.types.ts)
 
-- L24 — variável: `QUEUE_SORT_BY`
-- L28 — variável: `QUEUE_SORT_ORDER`
+- L34 — variável: `QUEUE_SORT_BY`
+- L38 — variável: `QUEUE_SORT_ORDER`
 
 ### [src/shared/types/requests.ts](../src/shared/types/requests.ts)
 
 - L10 — variável: `REQUEST_PRIORITIES`
 - L21 — variável: `TERMINAL_STATUSES`
+
+### [src/shared/types/sla.ts](../src/shared/types/sla.ts)
+
+- L8 — variável: `SLA_STAGES`
+- L18 — variável: `SLA_STAGE_RANK`
+- L19 — parâmetro: `index`
+- L19 — parâmetro: `stageKey`
+- L19 — retorno da função: `<anônima>()`
+- L28 — variável: `SLA_TARGET_STAGES`
+- L33 — variável: `SLA_ASSIGNMENT_CONTEXTS`
+- L37 — variável: `SLA_POLICY_STATES`
+- L41 — variável: `SLA_HOLIDAY_SCOPES`
+- L46 — variável: `SLA_TIMEZONE`
+- L53 — variável: `SLA_PRIORITY_IDS`
+- L59 — variável: `SLA_VERSION_WRITE_ERROR_CODES`
+- L76 — variável: `SLA_VERSION_CREATE_CONFLICT_CODES`
 
 ### [src/shared/types/status.ts](../src/shared/types/status.ts)
 
@@ -9313,6 +11905,17 @@ interface GroupedIssues {
 
 - L2 — variável: `STATUS_TONES`
 - L6 — variável: `THEME_TOKEN_KEYS`
+
+### [src/shared/utils/contentDisposition.ts](../src/shared/utils/contentDisposition.ts)
+
+- L3 — variável: `NON_ASCII_OR_CONTROL`
+- L4 — variável: `QUOTED_STRING_UNSAFE`
+- L5 — variável: `COMBINING_MARKS`
+- L6 — variável: `RFC5987_RESERVED`
+- L16 — variável: `asciiFallback`
+- L24 — variável: `encoded`
+- L26 — parâmetro: `char`
+- L26 — retorno da função: `<anônima>()`
 
 ### [src/shared/utils/date.ts](../src/shared/utils/date.ts)
 
@@ -9472,17 +12075,22 @@ interface GroupedIssues {
 
 - L126 — variável: `passwordChangedAt`
 
+### [src/modules/conversations/conversations.repository.ts](../src/modules/conversations/conversations.repository.ts)
+
+- L254 — variável: `[inserted]`
+- L324 — variável: `row`
+
 ### [src/modules/pendingItems/pendingItems.repository.ts](../src/modules/pendingItems/pendingItems.repository.ts)
 
-- L97 — variável: `row`
-- L131 — variável: `row`
-- L178 — variável: `status`
-- L194 — variável: `custodian`
-- L238 — variável: `row`
-- L406 — variável: `row`
-- L660 — variável: `requiresAttachment`
-- L878 — variável: `requesterRow`
-- L903 — variável: `category`
+- L99 — variável: `row`
+- L133 — variável: `row`
+- L180 — variável: `status`
+- L196 — variável: `custodian`
+- L240 — variável: `row`
+- L408 — variável: `row`
+- L662 — variável: `requiresAttachment`
+- L887 — variável: `requesterRow`
+- L912 — variável: `category`
 
 ### [src/modules/pendingItems/pendingItems.router.ts](../src/modules/pendingItems/pendingItems.router.ts)
 
@@ -9490,8 +12098,8 @@ interface GroupedIssues {
 
 ### [src/modules/pendingItems/pendingItems.service.ts](../src/modules/pendingItems/pendingItems.service.ts)
 
-- L147 — variável: `parsed`
-- L159 — variável: `parsed`
+- L151 — variável: `parsed`
+- L163 — variável: `parsed`
 
 ### [src/modules/portalConfig/portalConfig.controller.ts](../src/modules/portalConfig/portalConfig.controller.ts)
 
@@ -9511,15 +12119,16 @@ interface GroupedIssues {
 
 ### [src/modules/queue/mapping.repository.ts](../src/modules/queue/mapping.repository.ts)
 
-- L97 — variável: `row`
-- L178 — variável: `row`
-- L228 — variável: `row`
-- L241 — variável: `row`
-- L256 — variável: `row`
-- L312 — parâmetro: `r`
-- L312 — variável: `row`
-- L321 — parâmetro: `row`
-- L340 — variável: `[row]`
+- L121 — variável: `row`
+- L203 — variável: `row`
+- L253 — variável: `row`
+- L266 — variável: `row`
+- L281 — variável: `row`
+- L306 — variável: `row`
+- L485 — parâmetro: `r`
+- L485 — variável: `row`
+- L494 — parâmetro: `row`
+- L515 — variável: `[row]`
 
 ### [src/modules/queue/queue.repository.ts](../src/modules/queue/queue.repository.ts)
 
@@ -9529,25 +12138,37 @@ interface GroupedIssues {
 
 - L72 — variável: `result`
 
+### [src/modules/requests/requests-requester-update.repository.ts](../src/modules/requests/requests-requester-update.repository.ts)
+
+- L79 — variável: `row`
+
+### [src/modules/requests/requests-requester-update.service.ts](../src/modules/requests/requests-requester-update.service.ts)
+
+- L53 — parâmetro: `value`
+
 ### [src/modules/requests/requests.repository.ts](../src/modules/requests/requests.repository.ts)
 
 - L94 — variável: `mapping`
-- L206 — variável: `row`
-- L423 — variável: `row`
-- L517 — variável: `response`
-- L743 — variável: `row`
-- L883 — variável: `row`
-- L1057 — variável: `row`
+- L209 — variável: `row`
+- L426 — variável: `row`
+- L537 — variável: `response`
+- L770 — variável: `row`
+- L910 — variável: `row`
+- L1084 — variável: `row`
 
 ### [src/modules/requests/requests.service.ts](../src/modules/requests/requests.service.ts)
 
-- L263 — parâmetro: `value`
+- L268 — parâmetro: `value`
 
 ### [src/modules/requests/triage/triage.repository.ts](../src/modules/requests/triage/triage.repository.ts)
 
 - L133 — variável: `row`
 
 ### [src/modules/sla/sla.repository.ts](../src/modules/sla/sla.repository.ts)
+
+- L343 — variável: `result`
+
+### [src/modules/sla/slaPause.repository.ts](../src/modules/sla/slaPause.repository.ts)
 
 - L174 — variável: `row`
 - L223 — variável: `locked`
@@ -9574,7 +12195,8 @@ interface GroupedIssues {
 
 ### [src/shared/middleware/upload.ts](../src/shared/middleware/upload.ts)
 
-- L57 — parâmetro: `err`
+- L66 — parâmetro: `err`
+- L212 — parâmetro: `err`
 
 ### [src/shared/middleware/uploadAssets.ts](../src/shared/middleware/uploadAssets.ts)
 

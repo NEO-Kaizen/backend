@@ -1,223 +1,244 @@
+import type { Knex } from "knex";
 import db from "../../database/conection.ts";
-import { AppError } from "../../shared/errors/AppError.ts";
-import {
-  denyRequestAccess,
-  hasAnyResponsibleCustody,
-  type PermissionActor,
-} from "../../shared/access/requestAccess.ts";
-import { hasAdministrativeAuditOrigin } from "../../shared/access/custody.ts";
 import { recordAudit } from "../../shared/audit/auditLogger.ts";
-import type { PermissionKey } from "../../shared/catalog/permissionCatalog.ts";
+import {
+  getViolationConstraint,
+  isCheckViolation,
+  isUniqueViolation,
+} from "../../shared/errors/databaseErrors.ts";
+import { AppError } from "../../shared/errors/AppError.ts";
+import type { PaginatedResponse } from "../../shared/types/pagination.ts";
+import { canonicalJson } from "../../shared/utils/json.ts";
 import type {
-  PauseSlaPayload,
-  ResumeSlaPayload,
-  SlaCurrentPause,
-  SlaPauseHistoryEntry,
-  SlaPauseStateResponse,
-} from "../DTOs/sla/Sla.dto.ts";
-import { summarizePauses } from "./slaPause.ts";
+  SlaPolicyActiveResponseDTO,
+  SlaPolicyVersionDTO,
+  SlaPolicyVersionSummaryDTO,
+} from "../DTOs/sla/SlaPolicy.dto.ts";
+import { auditSlaVersionBlocks } from "./sla.audit.ts";
+import { getCachedActivePolicy, invalidateActivePolicyCache } from "./sla.cache.ts";
+import {
+  toSlaPolicyActiveResponse,
+  toSlaPolicyVersion,
+  toSlaPolicyVersionSummary,
+} from "./sla.mappers.ts";
+import type { SlaPolicySnapshot } from "./sla.repository.ts";
 import * as repository from "./sla.repository.ts";
-import type { SlaPauseRecord, SlaRequestRef } from "./sla.repository.ts";
+import type { CreateSlaPolicyVersionInput, ListSlaPolicyVersionsQuery } from "./sla.schema.ts";
+import { toSlaPolicyVersionWrite } from "./sla.validation.ts";
 
-const READ_PERMISSION: PermissionKey = "request:read";
-const PAUSE_PERMISSION: PermissionKey = "request:sla_pause";
-const MINUTE_IN_MILLISECONDS = 60_000;
-
-function toCurrentPause(pause: SlaPauseRecord): SlaCurrentPause {
-  return {
-    pauseId: pause.pauseId,
-    reason: pause.reason,
-    justification: pause.justification,
-    dependencyDescription: pause.dependencyDescription,
-    supplierName: pause.supplierName,
-    externalProtocol: pause.externalProtocol,
-    statusAtPause: pause.statusAtPause,
-    startedAt: pause.startedAt.toISOString(),
-    createdBy: pause.createdBy,
-  };
+/** A invalidação só roda depois do commit: rollback não pode descartar cache válido. */
+async function runSlaWriteWithCacheInvalidation<T>(
+  operation: (trx: Knex.Transaction) => Promise<T>,
+): Promise<T> {
+  const result = await db.transaction(operation);
+  invalidateActivePolicyCache();
+  return result;
 }
 
-function hasEndedAt(pause: SlaPauseRecord): pause is SlaPauseRecord & { endedAt: Date } {
-  return pause.endedAt !== null;
-}
-
-function toHistoryEntry(pause: SlaPauseRecord & { endedAt: Date }): SlaPauseHistoryEntry {
-  const durationMinutes = Math.max(
-    0,
-    Math.floor((pause.endedAt.getTime() - pause.startedAt.getTime()) / MINUTE_IN_MILLISECONDS),
+function createVersionNotFoundError(): AppError {
+  return new AppError(
+    "Versão da Política de SLA não encontrada.",
+    404,
+    "sla_policy_version_not_found",
   );
-
-  return {
-    ...toCurrentPause(pause),
-    endedAt: pause.endedAt.toISOString(),
-    durationMinutes,
-    endedBy: pause.endedBy,
-    resumeNote: pause.resumeNote,
-  };
 }
 
-function buildState(
-  protocol: string,
-  pauses: readonly SlaPauseRecord[],
-  now: Date,
-): SlaPauseStateResponse {
-  const summary = summarizePauses(now, pauses);
-  const current = pauses.find((pause) => pause.endedAt === null) ?? null;
-
-  return {
-    protocol,
-    isPaused: current !== null,
-    currentPause: current === null ? null : toCurrentPause(current),
-    history: pauses.filter(hasEndedAt).map(toHistoryEntry),
-    totalPausedMinutes: Math.floor(summary.pausedMilliseconds / MINUTE_IN_MILLISECONDS),
-    calculatedAt: now.toISOString(),
-  };
+function requireVersionSnapshot(snapshot: SlaPolicySnapshot | null | undefined): SlaPolicySnapshot {
+  if (!snapshot) {
+    throw new AppError("Versão da Política de SLA incompleta.", 500);
+  }
+  return snapshot;
 }
 
-/**
- * Resolve a solicitação e aplica a Custódia da chave. Linha inexistente e
- * linha fora da custódia devolvem o mesmo `404` (anti-enumeração).
- */
-async function requireSlaRequest(
-  protocol: string,
-  actor: PermissionActor,
-  key: PermissionKey,
-  ipAddress: string | undefined,
-): Promise<SlaRequestRef> {
-  const normalizedProtocol = protocol.trim();
-  const request = await repository.findSlaRequestByProtocol(normalizedProtocol);
+/** Defesa em profundidade: CHECK do banco violado vira erro de domínio, não 500. */
+function checkViolationError(error: unknown): AppError | undefined {
+  if (!isCheckViolation(error)) return undefined;
 
-  if (!request) {
-    return denyRequestAccess(normalizedProtocol, actor.id, ipAddress, `${key} sem solicitação`);
+  const constraint = getViolationConstraint(error) ?? "";
+  if (constraint.startsWith("ck_sla_development")) {
+    return new AppError(
+      "Limites de desenvolvimento inconsistentes.",
+      400,
+      "sla_development_bounds_invalid",
+    );
+  }
+  if (constraint.startsWith("ck_sla_targets")) {
+    return new AppError("Meta ou contexto inválido.", 400, "sla_target_incomplete");
+  }
+  if (constraint.startsWith("ck_sla_alert_rules")) {
+    return new AppError("Limiar de consumo inválido.", 400, "sla_threshold_invalid");
+  }
+  return new AppError("Payload da Política de SLA inválido.", 400, "validation_error");
+}
+
+async function loadActivePolicy(): Promise<SlaPolicyActiveResponseDTO> {
+  const snapshot = await repository.getActivePolicySnapshot();
+
+  if (!snapshot) {
+    throw new AppError(
+      "Nenhuma versão vigente da Política de SLA.",
+      404,
+      "sla_policy_no_active_version",
+    );
   }
 
-  const hasCustody = hasAnyResponsibleCustody(actor, key, [
-    request.responsibleUserId,
-    request.mappingResponsibleUserId,
-  ]);
-
-  if (!hasCustody) {
-    return denyRequestAccess(request.protocol, actor.id, ipAddress, `${key} sem custódia`, [key]);
-  }
-
-  return request;
+  return toSlaPolicyActiveResponse(snapshot);
 }
 
-function changeOriginFor(actor: PermissionActor): "admin" | "internal" {
-  return hasAdministrativeAuditOrigin(actor.permissions) ? "admin" : "internal";
+export async function getActivePolicy(): Promise<SlaPolicyActiveResponseDTO> {
+  return getCachedActivePolicy(loadActivePolicy);
 }
 
-export async function getSlaPauseState(
-  protocol: string,
-  actor: PermissionActor,
-  ipAddress: string | undefined,
-  now: Date = new Date(),
-): Promise<SlaPauseStateResponse> {
-  const request = await requireSlaRequest(protocol, actor, READ_PERMISSION, ipAddress);
-  const pauses = await repository.listPauses(request.requestId);
-  return buildState(request.protocol, pauses, now);
-}
+/** Cria uma versão em rascunho com o payload atômico completo. */
+export async function createVersion(
+  input: CreateSlaPolicyVersionInput,
+  actorId: number,
+): Promise<SlaPolicyVersionDTO> {
+  try {
+    return await db.transaction(async (trx) => {
+      await repository.lockVersionWrites(trx);
 
-export async function pauseSla(
-  protocol: string,
-  payload: PauseSlaPayload,
-  actor: PermissionActor,
-  ipAddress: string | undefined,
-  now: Date = new Date(),
-): Promise<SlaPauseStateResponse> {
-  const request = await requireSlaRequest(protocol, actor, PAUSE_PERMISSION, ipAddress);
+      // A matriz é validada contra as prioridades reais do catálogo, não contra ids fixos.
+      const write = toSlaPolicyVersionWrite(input, await repository.listPriorityIds(trx));
+      const previousSnapshot = await repository.loadActiveVersionSnapshot(trx);
+      const versionRow = await repository.insertVersion(trx, {
+        versionNumber: await repository.getNextVersionNumber(trx),
+        justification: write.justification,
+        createdBy: String(actorId),
+      });
 
-  return db.transaction(async (trx) => {
-    const locked = await repository.lockSlaRequest(trx, request.requestId);
-    if (!locked) {
-      throw new AppError("Solicitação não encontrada", 404, "request_not_found");
-    }
+      await repository.insertVersionBlocks(
+        trx,
+        versionRow.policy_version_id,
+        write,
+        String(actorId),
+      );
 
-    if (locked.isTerminal) {
+      const snapshot = requireVersionSnapshot(
+        await repository.loadVersionSnapshot(trx, versionRow.policy_version_id),
+      );
+      const response = toSlaPolicyVersion(snapshot);
+      await recordAudit(trx, {
+        entityType: "sla_policy",
+        entityId: String(versionRow.policy_version_id),
+        actionType: "sla_policy.create",
+        userId: actorId,
+        newValue: canonicalJson(response),
+        note: write.justification,
+        changeOrigin: "user",
+      });
+      await auditSlaVersionBlocks(trx, {
+        previous: previousSnapshot ? toSlaPolicyVersion(previousSnapshot) : null,
+        next: response,
+        actorId,
+        justification: write.justification,
+      });
+
+      return response;
+    });
+  } catch (error) {
+    if (isUniqueViolation(error)) {
       throw new AppError(
-        "A solicitação está encerrada e não pode ter o SLA pausado.",
+        "Número de versão da Política de SLA já existe.",
         409,
-        "sla_request_closed",
+        "sla_policy_version_conflict",
       );
     }
-
-    const open = await repository.findOpenPause(locked.requestId, trx);
-    if (open) {
-      throw new AppError("A solicitação já está com o SLA pausado.", 409, "sla_already_paused");
-    }
-
-    const created = await repository.insertPause(trx, {
-      requestId: locked.requestId,
-      reason: payload.reason,
-      justification: payload.justification,
-      dependencyDescription: payload.dependencyDescription,
-      supplierName: payload.supplierName ?? null,
-      externalProtocol: payload.externalProtocol ?? null,
-      statusId: locked.statusId,
-      statusName: locked.statusName,
-      createdByUserId: actor.id,
-    });
-
-    await recordAudit(trx, {
-      entityType: "sla_pause",
-      entityId: locked.protocol,
-      actionType: "sla_pause.pause",
-      userId: actor.id,
-      previousValue: null,
-      newValue: repository.pauseAuditSnapshot(created),
-      note: payload.justification,
-      ipAddress: ipAddress ?? null,
-      changeOrigin: changeOriginFor(actor),
-    });
-
-    const pauses = await repository.listPauses(locked.requestId, trx);
-    return buildState(locked.protocol, pauses, now);
-  });
+    throw checkViolationError(error) ?? error;
+  }
 }
 
-export async function resumeSla(
-  protocol: string,
-  payload: ResumeSlaPayload,
-  actor: PermissionActor,
-  ipAddress: string | undefined,
-  now: Date = new Date(),
-): Promise<SlaPauseStateResponse> {
-  const request = await requireSlaRequest(protocol, actor, PAUSE_PERMISSION, ipAddress);
+export async function listVersions(
+  query: ListSlaPolicyVersionsQuery,
+): Promise<PaginatedResponse<SlaPolicyVersionSummaryDTO>> {
+  const { rows, total } = await repository.listVersionRows(query);
 
-  return db.transaction(async (trx) => {
-    const locked = await repository.lockSlaRequest(trx, request.requestId);
-    if (!locked) {
-      throw new AppError("Solicitação não encontrada", 404, "request_not_found");
-    }
+  return {
+    data: rows.map(toSlaPolicyVersionSummary),
+    page: query.page,
+    pageSize: query.pageSize,
+    total,
+    totalPages: total === 0 ? 0 : Math.ceil(total / query.pageSize),
+  };
+}
 
-    const open = await repository.findOpenPause(locked.requestId, trx);
-    if (!open) {
-      throw new AppError("A solicitação não está com o SLA pausado.", 409, "sla_not_paused");
-    }
+export async function getVersion(policyVersionId: number): Promise<SlaPolicyVersionDTO> {
+  const snapshot = await repository.getVersionSnapshot(policyVersionId);
 
-    const closed = await repository.closePause(trx, open.pauseId, {
-      endedAt: now,
-      endedByUserId: actor.id,
-      resumeNote: payload.resumeNote ?? null,
+  if (!snapshot) {
+    throw createVersionNotFoundError();
+  }
+
+  return toSlaPolicyVersion(snapshot);
+}
+
+/** Ativa explicitamente a versão, registra auditoria e invalida o cache após o commit. */
+export async function activateVersion(
+  policyVersionId: number,
+  actorId: number,
+): Promise<SlaPolicyActiveResponseDTO> {
+  try {
+    return await runSlaWriteWithCacheInvalidation(async (trx) => {
+      await repository.lockVersionWrites(trx);
+
+      const version = await repository.findVersionRow(trx, policyVersionId);
+      if (!version) {
+        throw createVersionNotFoundError();
+      }
+      if (version.state === "active") {
+        throw new AppError(
+          "Versão da Política de SLA já está vigente.",
+          409,
+          "sla_policy_version_already_active",
+        );
+      }
+      if (version.state === "superseded") {
+        throw new AppError(
+          "Versão substituída da Política de SLA é imutável.",
+          409,
+          "sla_policy_version_immutable",
+        );
+      }
+
+      const previousSnapshot = await repository.loadActiveVersionSnapshot(trx);
+      const versionSnapshot = requireVersionSnapshot(
+        await repository.loadVersionSnapshot(trx, policyVersionId),
+      );
+      const clock = await repository.getActivationClock(trx, versionSnapshot.calendar.timezone);
+      await repository.activateVersionRow(trx, policyVersionId, actorId, clock);
+
+      const snapshot = requireVersionSnapshot(
+        await repository.loadVersionSnapshot(trx, policyVersionId),
+      );
+      const response = toSlaPolicyActiveResponse(snapshot);
+      await recordAudit(trx, {
+        entityType: "sla_policy",
+        entityId: String(policyVersionId),
+        actionType: "sla_policy.activate",
+        userId: actorId,
+        previousValue: previousSnapshot
+          ? canonicalJson(toSlaPolicyVersion(previousSnapshot))
+          : null,
+        newValue: canonicalJson(response),
+        // A versão é imutável: a justificativa da criação é também o motivo da
+        // ativação, registrada na auditoria de ambos os eventos (issue #294).
+        note: version.justification,
+        changeOrigin: "user",
+      });
+
+      return response;
     });
-
-    if (!closed) {
-      throw new AppError("A solicitação não está com o SLA pausado.", 409, "sla_not_paused");
+  } catch (error) {
+    if (
+      isUniqueViolation(error) &&
+      getViolationConstraint(error) === "uk_sla_policy_versions_active"
+    ) {
+      throw new AppError(
+        "Já existe uma versão vigente da Política de SLA.",
+        409,
+        "sla_policy_version_already_active",
+      );
     }
-
-    await recordAudit(trx, {
-      entityType: "sla_pause",
-      entityId: locked.protocol,
-      actionType: "sla_pause.resume",
-      userId: actor.id,
-      previousValue: repository.pauseAuditSnapshot(open),
-      newValue: repository.pauseAuditSnapshot(closed),
-      note: payload.resumeNote ?? null,
-      ipAddress: ipAddress ?? null,
-      changeOrigin: changeOriginFor(actor),
-    });
-
-    const pauses = await repository.listPauses(locked.requestId, trx);
-    return buildState(locked.protocol, pauses, now);
-  });
+    throw checkViolationError(error) ?? error;
+  }
 }

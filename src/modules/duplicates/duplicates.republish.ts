@@ -1,13 +1,17 @@
 import type { Knex } from "knex";
-import { warnDuplicateCompletedWindowFallback } from "./completedWindow.ts";
+import {
+  warnDuplicateCompletedWindowFallback,
+  type DuplicateCompletedWindow,
+} from "./completedWindow.ts";
 import {
   findExistingProjectionsForUpdate,
   findProjectionSources,
   getDuplicateCompletedWindow,
   listRequestIdsForAllowlists,
   lockDuplicateSettings,
+  type ExistingProjection,
 } from "./duplicates.repository.ts";
-import { buildProjectionRow } from "./projection.ts";
+import { buildProjectionRow, type ProjectionRow } from "./projection.ts";
 
 /**
  * Reavaliação em lote das projeções afetadas pela edição administrativa das
@@ -21,8 +25,42 @@ import { buildProjectionRow } from "./projection.ts";
  * transação do PATCH. Tudo roda dentro da transação do PATCH, reaproveitando
  * `buildProjectionRow`: a precedência de supressão, o gate de PII e a janela
  * continuam tendo uma única implementação.
+ *
+ * Os helpers `buildProjectionRepublishBatch`/`writeProjectionRepublishBatch`
+ * também alimentam a republicação operacional de #309.
  */
 export const REPUBLISH_BATCH_SIZE = 50;
+
+export interface ProjectionRepublishBatch {
+  rows: ProjectionRow[];
+  existing: Map<string, ExistingProjection>;
+}
+
+/** Monta as linhas de um lote a partir de `requests` e da projeção anterior. */
+export async function buildProjectionRepublishBatch(
+  trx: Knex.Transaction,
+  requestIds: readonly string[],
+  completedWindow: DuplicateCompletedWindow,
+): Promise<ProjectionRepublishBatch> {
+  const [sources, existing] = await Promise.all([
+    findProjectionSources(trx, requestIds, completedWindow),
+    findExistingProjectionsForUpdate(trx, requestIds),
+  ]);
+
+  return {
+    rows: sources.map((source) => buildProjectionRow(trx, source, existing.get(source.request_id))),
+    existing,
+  };
+}
+
+export async function writeProjectionRepublishBatch(
+  trx: Knex.Transaction,
+  rows: readonly ProjectionRow[],
+): Promise<void> {
+  if (rows.length === 0) return;
+
+  await trx("request_public_projections").insert(rows).onConflict("request_id").merge();
+}
 
 export async function republishAffectedProjections(
   trx: Knex.Transaction,
@@ -41,16 +79,7 @@ export async function republishAffectedProjections(
 
   for (let start = 0; start < requestIds.length; start += REPUBLISH_BATCH_SIZE) {
     const batch = requestIds.slice(start, start + REPUBLISH_BATCH_SIZE);
-    const [sources, existing] = await Promise.all([
-      findProjectionSources(trx, batch, completedWindow),
-      findExistingProjectionsForUpdate(trx, batch),
-    ]);
-
-    const rows = sources.map((source) =>
-      buildProjectionRow(trx, source, existing.get(source.request_id)),
-    );
-    if (rows.length === 0) continue;
-
-    await trx("request_public_projections").insert(rows).onConflict("request_id").merge();
+    const { rows } = await buildProjectionRepublishBatch(trx, batch, completedWindow);
+    await writeProjectionRepublishBatch(trx, rows);
   }
 }

@@ -8,9 +8,9 @@ import {
   type PermissionGrantSource,
 } from "../../src/shared/catalog/permissionCatalog.ts";
 import type { PermissionActor } from "../../src/shared/access/requestAccess.ts";
-import type { SlaPauseRecord, SlaRequestRef } from "../../src/modules/sla/sla.repository.ts";
-import { SYSTEM_RESUME_NOTE } from "../../src/modules/sla/sla.repository.ts";
-import { pauseSlaSchema } from "../../src/modules/sla/sla.schema.ts";
+import type { SlaPauseRecord, SlaRequestRef } from "../../src/modules/sla/slaPause.repository.ts";
+import { SYSTEM_RESUME_NOTE } from "../../src/modules/sla/slaPause.repository.ts";
+import { pauseSlaSchema } from "../../src/modules/sla/slaPause.schema.ts";
 
 vi.mock("../../src/database/conection.ts", async () => {
   const { createFakeDb } = await import("../helpers/fakeDb.ts");
@@ -23,8 +23,9 @@ vi.mock("../../src/shared/audit/auditLogger.ts", () => ({
   recordAudit: vi.fn(),
 }));
 
-vi.mock("../../src/modules/sla/sla.repository.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/modules/sla/sla.repository.ts")>();
+vi.mock("../../src/modules/sla/slaPause.repository.ts", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../src/modules/sla/slaPause.repository.ts")>();
   return {
     ...actual,
     findSlaRequestByProtocol: vi.fn(),
@@ -36,8 +37,8 @@ vi.mock("../../src/modules/sla/sla.repository.ts", async (importOriginal) => {
   };
 });
 
-const repository = await import("../../src/modules/sla/sla.repository.ts");
-const service = await import("../../src/modules/sla/sla.service.ts");
+const repository = await import("../../src/modules/sla/slaPause.repository.ts");
+const service = await import("../../src/modules/sla/slaPause.service.ts");
 const auditLogger = await import("../../src/shared/audit/auditLogger.ts");
 
 const PROTOCOL = "MAAT-8K3P-9X2M";

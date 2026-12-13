@@ -61,3 +61,52 @@ audiência; a API de duplicidade lê **somente** essa projeção.
   duplicata real de uma demanda ativa pode não ser detectada.
 - Se o portal for exposto ao público, a política de texto para anônimo precisa ser
   revista.
+
+## Emenda — 06/12/2026 (issue #277)
+
+A amostra realista do staging de 2026-12-04 mostrou que o corpus só com templates
+de aberta gerava falso positivo estrutural: qualquer consulta na mesma Categoria
+casava com o template, e a categoria repetida no título da concluída única
+sustentava o caso Q9/C07. A decisão original de manter abertas apenas com
+template foi revista.
+
+- **Abertas publicadas passam a usar texto tarjado** (`v1-open-regex`), com o
+  mesmo gate de PII das concluídas. Abertas e concluídas formam um único corpus
+  e podem ser comparadas entre si. A linha suprimida continua no template
+  (`v1-open-template`).
+- **Nenhum template entra no índice de similaridade.** `v1-open-template` e
+  `v1-template` ficam fora; o índice aceita somente `v1-open-regex` e
+  `v1-regex`. O Acompanhamento da própria aberta continua usando a projeção
+  publicada, mesmo que ela não seja indexável.
+- **A busca exige match de conteúdo**: ao menos um termo precisa casar em
+  título/resumo sem ser o nome literal da Categoria do documento. Categoria e
+  período servem só para ranking/desempate. Isso descarta o falso positivo
+  Q9/C07 e o hit que casou apenas Categoria/período.
+- **A margem de confiança passa a comparar scores brutos**; o piso continua
+  normalizado. A normalização `score / (score + 1)` saturava a razão entre
+  candidatos fortes e impedia a duplicata exata de virar `high` em Categoria
+  populada. A faixa `medium` permaneceu até a #305, que a removeu e transformou
+  a margem em filtro de itens (ver emenda).
+
+A mudança não altera o schema (`request_public_projections` já suporta a
+coluna), o DTO de seis chaves nem o contrato HTTP.
+
+## Emenda — 06/12/2026 (issue #305)
+
+O produto decidiu que o Alerta de duplicidade expõe apenas dois estados:
+possível duplicidade ou nada. A faixa `medium` e o bloco inline "Características
+em comum" saem dos dois endpoints, do contrato e do frontend.
+
+- `DuplicateConfidence = "high" | "none"`.
+- O **piso** decide a faixa; a **margem** deixa de rebaixar o topo e passa a
+  filtrar os itens do modal: topo + candidatos que também passam o piso e ficam
+  a no máximo `margem` de distância do topo, até 3 itens.
+- Pares idênticos e famílias de duplicatas continuam `high`; topo abaixo do
+  piso vira `none`.
+- A calibração `calibrated-v3` foi refeita com objetivo high-only. Piso e
+  margem permanecem `0,982` e `1,30` na amostra atual; o relatório registra a
+  precisão/recall de `high` e as consultas sem relação em `none`.
+- `GET /requests/:protocol/duplicates` usa a mesma regra binária e devolve no
+  máximo 3 itens. A seção do Acompanhamento só aparece com `high`; o frontend
+  deve ocultá-la quando vazia e usar o mesmo padrão de seção recolhível das
+  demais.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildCompletedProjectionText,
+  buildOpenProjectionText,
   containsPersonalData,
 } from "../../src/modules/duplicates/redact.ts";
 
@@ -142,6 +143,66 @@ describe("gate de PII do texto de concluídas", () => {
       title: TEMPLATE_TITLE,
       summary: TEMPLATE_SUMMARY,
       redactionVersion: "v1-template",
+    });
+  });
+});
+
+describe("texto tarjado de Solicitação aberta", () => {
+  const OPEN_TEMPLATE_TITLE = "Solicitação de Automação em andamento";
+  const OPEN_TEMPLATE_SUMMARY =
+    "Solicitação em andamento da categoria Automação, registrada no período 2026-Q4.";
+
+  function buildOpenText(
+    overrides: {
+      title?: string;
+      description?: string;
+      problem?: string;
+    } = {},
+  ) {
+    return buildOpenProjectionText({
+      title: overrides.title ?? "Automatizar conciliação bancária",
+      description: overrides.description ?? "Conferência manual de extratos e lançamentos.",
+      problem: overrides.problem ?? "Retrabalho e risco de divergência no fechamento.",
+      category: CATEGORY,
+      createdAt: CREATED_AT,
+    });
+  }
+
+  it("publica título e resumo quando não há padrão de PII", () => {
+    expect(buildOpenText()).toEqual({
+      title: "Automatizar conciliação bancária",
+      summary:
+        "Conferência manual de extratos e lançamentos.\n\nRetrabalho e risco de divergência no fechamento.",
+      redactionVersion: "v1-open-regex",
+    });
+  });
+
+  it("usa o mesmo gate de PII e cai para o template de aberta", () => {
+    const result = buildOpenText({
+      title: "Ajuda para o CPF 123.456.789-00",
+      description: "Descrição sem dado pessoal.",
+      problem: "Problema sem dado pessoal.",
+    });
+
+    expect(result).toEqual({
+      title: OPEN_TEMPLATE_TITLE,
+      summary: OPEN_TEMPLATE_SUMMARY,
+      redactionVersion: "v1-open-template",
+    });
+    expect(JSON.stringify(result)).not.toContain("123.456.789-00");
+    expect(JSON.stringify(result)).not.toContain("Descrição sem dado pessoal.");
+  });
+
+  it("cai para o template quando título ou resumo ficam vazios", () => {
+    expect(buildOpenText({ title: "   " })).toEqual({
+      title: OPEN_TEMPLATE_TITLE,
+      summary: OPEN_TEMPLATE_SUMMARY,
+      redactionVersion: "v1-open-template",
+    });
+    expect(buildOpenText({ description: " ", problem: "" })).toEqual({
+      title: OPEN_TEMPLATE_TITLE,
+      summary: OPEN_TEMPLATE_SUMMARY,
+      redactionVersion: "v1-open-template",
     });
   });
 });

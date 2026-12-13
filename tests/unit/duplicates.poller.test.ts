@@ -212,7 +212,7 @@ describe("poller do índice de duplicidade", () => {
     });
 
     await poller.runOnce();
-    expect(index.search("automacao", DUPLICATE_SEARCH_LIMIT)).toMatchObject([{ publicId: "a" }]);
+    expect(index.search("solicitacao", DUPLICATE_SEARCH_LIMIT)).toMatchObject([{ publicId: "a" }]);
 
     await poller.runOnce();
     expect(index.search("orcamento", DUPLICATE_SEARCH_LIMIT)).toMatchObject([{ publicId: "b" }]);

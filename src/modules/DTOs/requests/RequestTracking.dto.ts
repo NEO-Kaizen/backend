@@ -50,6 +50,7 @@ export interface RequesterAttachment {
   fileName: string;
   mimeType: string;
   sizeBytes: number;
+  origin: "request" | "pending_item";
   downloadUrl: string;
   canDownload: boolean;
 }
@@ -64,11 +65,13 @@ export interface PublicRequestDetails {
   requester: RequesterBlock;
   demand: DemandBlock;
   impacts: PublicOperationalImpacts;
+  attachments: RequesterAttachment[];
 }
 
 export interface RequesterRequestDetails extends Omit<PublicRequestDetails, "impacts"> {
   canCancel: boolean;
   cancelCycleRef?: string;
+  canEdit: boolean;
   canReopen: boolean;
   closureRef?: string;
   operational: RequesterOperational;

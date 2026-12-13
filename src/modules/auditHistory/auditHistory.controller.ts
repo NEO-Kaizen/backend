@@ -2,10 +2,16 @@ import type { Request, Response } from "express";
 import { permissionActorFromRequest } from "../../shared/access/requestAccess.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { formatZodIssues } from "../../shared/validation/zodErrors.ts";
-import { auditHistoryQuerySchema, auditProtocolParamsSchema } from "./auditHistory.schema.ts";
+import { streamAttachmentDownload } from "../attachments/attachments.controller.ts";
+import {
+  auditAttachmentParamsSchema,
+  auditHistoryQuerySchema,
+  auditProtocolParamsSchema,
+} from "./auditHistory.schema.ts";
 import {
   listAuditHistoryLogs,
   getAuditHistoryDetail,
+  getAuditAttachmentDownload,
   listAuditLogsByProtocol,
   getStatusTimesByProtocol,
 } from "./auditHistory.service.ts";
@@ -34,6 +40,26 @@ export async function getAuditHistoryDetailController(
 
   const detail = await getAuditHistoryDetail(id, permissionActorFromRequest(req), req.ip);
   return res.status(200).json(detail);
+}
+
+export async function getAuditAttachmentDownloadController(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const parsed = auditAttachmentParamsSchema.safeParse(req.params);
+
+  if (!parsed.success) {
+    throw new AppError(formatZodIssues(parsed.error, "params"), 400);
+  }
+
+  const download = await getAuditAttachmentDownload(
+    parsed.data.id,
+    parsed.data.attachmentId,
+    permissionActorFromRequest(req),
+    req.ip,
+  );
+
+  await streamAttachmentDownload(res, download);
 }
 
 export async function getAuditLogsByProtocolController(

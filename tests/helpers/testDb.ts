@@ -139,6 +139,25 @@ export async function updateRequestStatusForTest(
   await testDb.transaction(apply);
 }
 
+const SLA_FACTORY_MIGRATION_URL = new URL(
+  "../../migrations/20261205120200_seed_default_sla_policy.js",
+  import.meta.url,
+).href;
+
+/**
+ * Reexecuta a migration de dados da versão de fábrica da Política de SLA.
+ *
+ * O reset apaga as versões (os filhos caem em cascata) e precisa recriá-las.
+ * A migration é idempotente e também garante as prioridades da matriz.
+ */
+export async function recreateFactorySlaPolicy(): Promise<void> {
+  const migration = (await import(SLA_FACTORY_MIGRATION_URL)) as {
+    up: (knex: Knex) => Promise<void>;
+  };
+
+  await testDb.transaction((trx) => migration.up(trx));
+}
+
 /**
  * Sobe todas as migrations pendentes e os dados de referência que não são
  * criados por migration (criteria e priorities vivem nos seeds). Os seeds
@@ -173,6 +192,14 @@ export async function resetTestDb(): Promise<void> {
   // Garante que um teste que falhou antes do `finally` não deixe o gatilho
   // de falha de auditoria ativo para os testes seguintes.
   await restoreAuditWrites();
+
+  // A versão de fábrica da Política de SLA é recriada do zero antes do
+  // truncate: o reset apaga as versões (filhos em cascata) e reexecuta a
+  // migration de dados idempotente. Ela audita a criação/ativação de bootstrap;
+  // o truncate de `audit_history` logo abaixo remove esses eventos do baseline
+  // dos testes que ainda assumem a trilha vazia.
+  await testDb("sla_policy_versions").del();
+  await recreateFactorySlaPolicy();
 
   await testDb.transaction(async (trx) => {
     await trx.raw("SET LOCAL session_replication_role = replica");
@@ -308,6 +335,16 @@ export async function failAuditWrites(): Promise<void> {
 export async function restoreAuditWrites(): Promise<void> {
   await testDb.raw("DROP TRIGGER IF EXISTS test_fail_audit_write ON audit_history");
   await testDb.raw("DROP FUNCTION IF EXISTS test_fail_audit_write()");
+}
+
+/** Insere um profissional vinculado a um usuário, devolvendo o professional_id. */
+export async function insertProfessional(userId: number, jobTitle = "Analista"): Promise<string> {
+  const [row] = (await testDb("details_professional")
+    .insert({ user_id: userId, job_title: jobTitle })
+    .returning("professional_id")) as Array<{ professional_id: string }>;
+
+  if (!row) throw new Error("Falha ao inserir profissional de teste.");
+  return row.professional_id;
 }
 
 export type TestKnex = Knex;

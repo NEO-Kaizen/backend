@@ -61,15 +61,19 @@ Grau de proximidade entre os textos de duas solicitações, usado como sinal par
 _Evitar_: score, pontuação, match.
 
 **Alerta de duplicidade**:
-Aviso ao solicitante, ao concluir a aba de Demanda, de que existem solicitações com características em comum. Não vincula registros nem altera status; é a detecção do RF16.
+Aviso ao solicitante, ao concluir a aba de Demanda, de possível duplicidade com outra solicitação. Tem dois estados: _possível duplicidade_ (modal bloqueante com até 3 itens) ou nada. Não vincula registros nem altera status; é a detecção do RF16.
 _Evitar_: sugestão, aviso de duplicata, alerta de similaridade.
+
+**Possível duplicidade**:
+Estado do Alerta de duplicidade quando o topo do ranking passa o piso calibrado. A margem limita apenas os itens exibidos no modal; não cria uma faixa intermediária nem rebaixa um par idêntico.
+_Evitar_: características em comum, confiança média, sugestão de duplicidade.
 
 **Janela de conclusão**:
 Período configurável (1 a 36 meses, padrão 3) em que uma solicitação concluída continua no corpus do alerta após a conclusão. Fora da janela, a solicitação é suprimida do corpus; ampliar a janela pode trazê-la de volta, sempre com reavaliação das regras de publicação.
 _Evitar_: validade, retenção.
 
 **Texto tarjado**:
-Título e resumo de uma solicitação concluída publicados no alerta depois do gate de PII. Se houver suspeita de dado pessoal, os dois campos caem para o template e o texto bruto não é publicado.
+Título e resumo de uma solicitação aberta ou concluída publicados no alerta depois do gate de PII. Se houver suspeita de dado pessoal, os dois campos caem para o template de fallback e o texto bruto não é publicado; somente o texto tarjado entra no índice de similaridade.
 _Evitar_: texto mascarado, texto anonimizado, tarjamento parcial.
 
 **Marcação de duplicidade**:
@@ -109,6 +113,10 @@ _Evitar_: estudo, benchmarking, viabilidade.
 **Priorização**:
 Cálculo da prioridade de uma solicitação a partir de critérios ponderados.
 _Evitar_: pontuação (é o resultado da priorização), ranking, ordenação.
+
+**Calculadora de Priorização**:
+Instrumento da Triagem que transforma as Notas de critério na Priorização e na Prioridade correspondente. A Sugestão de prioridade propõe Notas para a Calculadora; não substitui a avaliação do analista.
+_Evitar_: calculadora de score, pontuador, scoring.
 
 **Critério**:
 Quesito ponderado usado no cálculo da priorização, com peso ajustável.
@@ -161,6 +169,18 @@ Conjunto de solicitações elegíveis aguardando capacidade. Não é uma pausa d
 SLA: o relógio da etapa não corre em Backlog por decisão do motor de SLA, não por
 um registro em `sla_pauses`.
 _Evitar_: fila de espera, represamento.
+
+**Nota de critério**:
+Valor inteiro de 1 a 5 atribuído a um Critério na Calculadora de Priorização. A média ponderada das Notas de critério produz a Priorização.
+_Evitar_: score, pontuação, peso.
+
+**Sinal de priorização**:
+Campo ou conjunto de campos da Solicitação usado como evidência para propor a Nota de um Critério na Sugestão de prioridade. Não é um Critério e não entra diretamente na fórmula final da Priorização.
+_Evitar_: campo de priorização, indicador, atributo.
+
+**Sugestão de prioridade**:
+Proposta automática de Notas de critério e da Prioridade resultante, gerada por regras determinísticas a partir dos Sinais de priorização da Solicitação, exibida durante a Triagem. É não vinculativa: só vira Prioridade quando o analista a aceita, revisa e salva na Calculadora de Priorização; não é a Prioridade, o retorno ao Solicitante nem o Veredito da Triagem.
+_Evitar_: prioridade sugerida, prioridade automática, devolutiva, palpite, sugestão de IA.
 
 ## Formulário
 
@@ -287,7 +307,7 @@ Período em que a solicitação aguarda priorização, carteira ou backlog. Ence
 _Evitar_: pausa, suspensão, fila de espera.
 
 **Gatilho de consumo**:
-Limiar de _Consumo_ configurado na _Versão da política_ que origina uma _Notificação_ interna ao responsável. Não é o _Alerta de duplicidade_ nem escalonamento automático.
+Limiar de _Consumo_ configurado na _Versão da política_. Em 70% é indicador visual de atenção; em 90% origina uma _Notificação_ interna ao responsável pelo ciclo; em 100% notifica o responsável e os Administradores e marca o vencimento. Não é o _Alerta de duplicidade_ nem escalonamento automático.
 _Evitar_: alerta de SLA, aviso de prazo, semáforo.
 
 **Prazo desejado**:

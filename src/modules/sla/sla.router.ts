@@ -1,15 +1,40 @@
 import express from "express";
 import { authMiddleware } from "../../shared/middleware/auth.ts";
 import { requirePermission } from "../../shared/middleware/requirePermission.ts";
-import { getSlaPauseState, pauseSla, resumeSla } from "./sla.controller.ts";
+import {
+  activateVersion,
+  createVersion,
+  getActivePolicy,
+  getVersion,
+  listVersions,
+} from "./sla.controller.ts";
 
-// `:protocol` vem do mount `/requests/:protocol/sla` (mergeParams).
-const slaRoutes = express.Router({ mergeParams: true });
+const slaPolicyRoutes = express.Router();
 
-slaRoutes.use(authMiddleware);
+slaPolicyRoutes.get("/", authMiddleware, requirePermission("sla_policy:read"), getActivePolicy);
+slaPolicyRoutes.get(
+  "/versions",
+  authMiddleware,
+  requirePermission("sla_policy:read"),
+  listVersions,
+);
+slaPolicyRoutes.get(
+  "/versions/:versionId",
+  authMiddleware,
+  requirePermission("sla_policy:read"),
+  getVersion,
+);
+slaPolicyRoutes.post(
+  "/versions",
+  authMiddleware,
+  requirePermission("sla_policy:manage"),
+  createVersion,
+);
+slaPolicyRoutes.post(
+  "/versions/:versionId/activate",
+  authMiddleware,
+  requirePermission("sla_policy:manage"),
+  activateVersion,
+);
 
-slaRoutes.get("/", requirePermission("request:read"), getSlaPauseState);
-slaRoutes.post("/pause", requirePermission("request:sla_pause"), pauseSla);
-slaRoutes.post("/resume", requirePermission("request:sla_pause"), resumeSla);
-
-export default slaRoutes;
+export default slaPolicyRoutes;

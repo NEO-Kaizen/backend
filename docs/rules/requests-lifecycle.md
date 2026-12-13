@@ -53,6 +53,31 @@ clientes precisam atualizar o acompanhamento e enviar a referência recebida
 para cancelar. Referências ausentes nesse ciclo ou de um ciclo anterior geram
 conflito e nenhuma auditoria de cancelamento.
 
+## Edição pelo titular antes da triagem
+
+O solicitante autenticado com vínculo direto (`requester_user_id`) pode editar
+a própria solicitação enquanto o Status for `Solicitação enviada` (id 1) e não
+houver avaliação registrada em `triages`. A presença de analista atribuído não
+bloqueia a edição: apenas o Status e a triagem decidem. Solicitações anônimas
+ou legadas sem vínculo com a conta não são editáveis e recebem a mesma resposta
+de "não encontrada" (anti-enumeração).
+
+A gravação segue o padrão do cancelamento (RF07): a linha é bloqueada por
+protocolo e titular e, depois do lock, Status e `triages` são revalidados na
+mesma transação. Se a triagem vencer a disputa, a edição é recusada. Quando o
+payload não altera nenhum campo, não há `UPDATE` nem auditoria.
+
+Os blocos editáveis são os mesmos da edição interna (`requester` sem
+`fullName`/`corporateEmail`, `demand`, `operational`, `complementary`): nome e
+e-mail enviados são ignorados. A categoria (`demand.category`) viaja como nome
+e é resolvida para `category_id` ativo na gravação; nome inexistente ou inativo
+recusa a edição com 400, como no POST. A edição do titular toca também
+`last_external_update_at` — a percepção de "Última atualização" do
+acompanhamento; a edição interna não toca essa coluna. A auditoria
+`request.update` registra, na mesma transação, somente os campos alterados, com
+valor anterior e novo e origem `requester`. A rota é exclusiva do titular; a
+edição interna do Analista e do Administrador não é alterada.
+
 ## Triagem
 
 - Cada triagem é um registro novo; nunca há duas simultâneas. A vigente é a
@@ -81,6 +106,39 @@ conflito e nenhuma auditoria de cancelamento.
 - Ao criar sem executor, o mapeamento herda o responsável de triagem.
 - Concluir sempre atualiza a data de atualização externa, inclusive no destino
   interno 6.
+
+### Agendamento de reunião (RF06 / issue #263)
+
+- A conclusão para **Mapeamento agendado** (id 6) registra um agendamento com
+  ciclo próprio (`SCHEDULED`, `CONFIRMED`, `CANCELLED`, `RESCHEDULED`),
+  independente do Status corrente da solicitação.
+- No máximo um agendamento vigente (`SCHEDULED`/`CONFIRMED`) por solicitação no
+  ciclo atual. As mutações serializam pelo lock da linha de `requests`.
+- Criar agendamento (`POST /mapping/appointments`) reutiliza a conclusão para o
+  Status 6 e recusa com `409` quando já existe agendamento vigente; nesse caso o
+  caminho é o reagendamento. O `PUT /mapping` legado continua aceitando concluir
+  para o Status 6 e, se havia agendamento vigente, trata a nova conclusão como
+  reagendamento implícito.
+- Confirmar é idempotente: um agendamento já `CONFIRMED` devolve o estado atual
+  sem duplicar histórico nem auditoria. Só `SCHEDULED` pode ser confirmado.
+- Cancelar exige motivo e só vale para agendamento vigente. Limpa
+  `requests.meeting_scheduled_for`/`meeting_link` e **não** altera o Status da
+  solicitação.
+- Reagendar marca o agendamento vigente como `RESCHEDULED` e cria um novo
+  agendamento `SCHEDULED` (novo `mapping_id`, `rescheduled_from_id` ligando os
+  dois). Campos ausentes herdam o agendamento anterior; a reunião resultante
+  precisa continuar completa. O novo registro emite `mapping.complete` e a
+  Notificação de Agendamento.
+- O histórico é append-only (`mapping_appointment_events`) e cobre criação,
+  confirmação, cancelamento e reagendamento, com ator, motivo e data/hora.
+  `appointments` é exposto do mais recente para o mais antigo; `history` em ordem
+  cronológica.
+- Escrita exige `mapping:write` + Custódia do mapeamento corrente; designar no
+  agendamento exige também `request:assign`. Leitura exige `mapping:read` +
+  Custódia do Responsável da triagem ou do mapeamento corrente.
+- A reabertura arquiva o ciclo anterior: agendamentos e histórico de antes de
+  `requests.last_reopened_at` permanecem persistidos, mas ficam fora da listagem
+  e das mutações do ciclo atual.
 
 ## Troca direta de status
 

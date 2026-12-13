@@ -168,7 +168,9 @@ export const RequestSummary = {
     "priority",
     "status",
     "assignee",
+    "mappingAssignee",
     "requesterName",
+    "requesterAvatarUrl",
   ],
   properties: {
     protocol: { type: "string", example: "MAAT-8K3P-9X2M" },
@@ -182,7 +184,19 @@ export const RequestSummary = {
     },
     status: { $ref: "#/components/schemas/RequestStatus" },
     assignee: { ...nullableString, example: "Analista Teste" },
+    mappingAssignee: {
+      ...nullableString,
+      description:
+        "Nome do Designado do mapeamento (`requests.mapping_professional_id`). `null` sem designação.",
+      example: "Analista Mapeamento",
+    },
     requesterName: { type: "string", example: "Maria Silva" },
+    requesterAvatarUrl: {
+      ...nullableString,
+      description:
+        "Foto de perfil da conta vinculada ao solicitante. Sempre `null` na consulta anônima por e-mail.",
+      example: "/uploads/avatars/101-foto.jpg",
+    },
   },
 };
 
@@ -322,12 +336,21 @@ export const CorrectionAlert = {
 
 export const InternalAttachment = {
   type: "object",
-  required: ["fileName", "mimeType", "sizeBytes", "downloadUrl", "canDownload"],
+  required: ["id", "fileName", "mimeType", "sizeBytes", "origin", "downloadUrl", "canDownload"],
   properties: {
+    id: { type: "string", format: "uuid" },
     fileName: { type: "string", example: "comprovante.pdf" },
     mimeType: { type: "string", example: "application/pdf" },
     sizeBytes: { type: "integer", example: 1024 },
-    downloadUrl: { ...nullableString, example: "/uploads/requests/abc.pdf" },
+    origin: {
+      type: "string",
+      enum: ["request", "pending_item"],
+      description: "Origem do anexo na solicitação.",
+    },
+    downloadUrl: {
+      ...nullableString,
+      example: "/requests/MAAT-8K3P-9X2M/attachments/9b2c1d8e-7f6a-4c5b-8a90-123456789abc",
+    },
     canDownload: { type: "boolean", example: true },
   },
 };
@@ -485,13 +508,21 @@ export const RequesterOperational = {
 
 export const RequesterAttachment = {
   type: "object",
-  required: ["id", "fileName", "mimeType", "sizeBytes", "downloadUrl", "canDownload"],
+  required: ["id", "fileName", "mimeType", "sizeBytes", "origin", "downloadUrl", "canDownload"],
   properties: {
-    id: { type: "string" },
+    id: { type: "string", format: "uuid" },
     fileName: { type: "string" },
     mimeType: { type: "string" },
     sizeBytes: { type: "integer" },
-    downloadUrl: { type: "string" },
+    origin: {
+      type: "string",
+      enum: ["request", "pending_item"],
+      description: "Origem do anexo no acompanhamento.",
+    },
+    downloadUrl: {
+      type: "string",
+      example: "/requests/MAAT-8K3P-9X2M/attachments/9b2c1d8e-7f6a-4c5b-8a90-123456789abc",
+    },
     canDownload: { type: "boolean" },
   },
 };
@@ -508,6 +539,7 @@ export const PublicRequestDetails = {
     "requester",
     "demand",
     "impacts",
+    "attachments",
   ],
   properties: {
     protocol: { type: "string", example: "MAAT-8K3P-9X2M" },
@@ -523,6 +555,11 @@ export const PublicRequestDetails = {
     requester: { $ref: "#/components/schemas/RequesterBlock" },
     demand: { $ref: "#/components/schemas/DemandBlock" },
     impacts: { $ref: "#/components/schemas/PublicOperationalImpacts" },
+    attachments: {
+      type: "array",
+      description: "Anexos originais da solicitação e das Pendências.",
+      items: { $ref: "#/components/schemas/RequesterAttachment" },
+    },
   },
 };
 
@@ -584,6 +621,20 @@ export const CancelRequestResponse = {
   properties: { status: { type: "string", enum: ["Cancelado"] } },
 };
 
+/** Resposta da edição do titular (RF27, issue #261). */
+export const RequesterUpdateResponse = {
+  type: "object",
+  required: ["protocol", "updated"],
+  properties: {
+    protocol: { type: "string", example: "MAAT-8K3P-9X2M" },
+    updated: {
+      type: "boolean",
+      description:
+        "`false` quando o payload não alterou nenhum campo: nesse caso não houve UPDATE nem auditoria.",
+    },
+  },
+};
+
 export const RequesterRequestDetails = {
   type: "object",
   required: [
@@ -597,6 +648,7 @@ export const RequesterRequestDetails = {
     "demand",
     "operational",
     "canCancel",
+    "canEdit",
     "canReopen",
     "schedulePreferences",
     "mappingDate",
@@ -624,6 +676,10 @@ export const RequesterRequestDetails = {
       type: "string",
       description:
         "Referência opaca do ciclo atual (`initial` ou o UUID da reabertura). Presente somente quando canCancel é verdadeiro.",
+    },
+    canEdit: {
+      type: "boolean",
+      description: "Indica se o titular autenticado pode editar: Solicitação enviada sem triagem.",
     },
     canReopen: {
       type: "boolean",

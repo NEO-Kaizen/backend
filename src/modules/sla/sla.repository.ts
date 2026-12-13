@@ -1,427 +1,378 @@
 import type { Knex } from "knex";
-import { z } from "zod";
 import db from "../../database/conection.ts";
-import { recordAudit } from "../../shared/audit/auditLogger.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
-import type { SlaPauseReason, SlaPauseStatusSnapshot } from "../DTOs/sla/Sla.dto.ts";
+import type {
+  SlaAssignmentContext,
+  SlaHolidayScope,
+  SlaPolicyState,
+  SlaStageKey,
+  SlaTargetStageKey,
+} from "../../shared/types/sla.ts";
+import type { ListSlaPolicyVersionsQuery } from "./sla.schema.ts";
+import type { SlaPolicyVersionWrite } from "./sla.validation.ts";
 
-/** Motivo registrado no encerramento automático por Status terminal. */
-export const SYSTEM_RESUME_NOTE =
-  "Pausa encerrada automaticamente porque a solicitação entrou em um Status terminal.";
-
-/** BIGINT do Postgres chega como string; aceita número para drivers/test doubles. */
-const dbBigIntStringSchema = z
-  .union([z.string().min(1), z.number().int()])
-  .transform((value) => String(value));
-
-const dbTimestampSchema = z.union([z.date(), z.string().min(1)]);
-
-const slaRequestRowSchema = z.object({
-  request_id: dbBigIntStringSchema,
-  protocol: z.string().min(1),
-  status_id: z.number().int(),
-  status_name: z.string().min(1),
-  is_terminal: z.boolean(),
-  responsible_user_id: z.number().int().nullable(),
-  mapping_responsible_user_id: z.number().int().nullable(),
-});
-
-export type SlaRequestRow = z.infer<typeof slaRequestRowSchema>;
-
-/** Solicitação projetada para as decisões de custódia e estado da pausa. */
-export interface SlaRequestRef {
-  requestId: string;
-  protocol: string;
-  statusId: number;
-  statusName: string;
-  isTerminal: boolean;
-  responsibleUserId: number | null;
-  mappingResponsibleUserId: number | null;
+export interface SlaVersionRow {
+  readonly policy_version_id: number;
+  readonly version_number: number;
+  readonly state: SlaPolicyState;
+  readonly justification: string;
+  readonly created_by: string;
+  readonly created_at: Date | string;
+  readonly activated_by: string | null;
+  readonly activated_at: Date | string | null;
+  readonly effective_from: string | null;
+  readonly cutover_at: Date | string | null;
 }
 
-const slaPauseRowSchema = z.object({
-  pause_id: z.string().uuid(),
-  request_id: dbBigIntStringSchema,
-  reason: z.enum(["requester", "third_party"]),
-  justification: z.string(),
-  dependency_description: z.string(),
-  supplier_name: z.string().nullable(),
-  external_protocol: z.string().nullable(),
-  status_id_at_pause: z.number().int().nullable(),
-  status_name_at_pause: z.string().nullable(),
-  started_at: dbTimestampSchema,
-  ended_at: dbTimestampSchema.nullable(),
-  created_by_user_id: z.number().int().nullable(),
-  ended_by_user_id: z.number().int().nullable(),
-  resume_note: z.string().nullable(),
-  created_at: dbTimestampSchema,
-  created_by_name: z.string().nullable(),
-  ended_by_name: z.string().nullable(),
-});
-
-export type SlaPauseRow = z.infer<typeof slaPauseRowSchema>;
-
-/** Pausa normalizada na fronteira do repository. */
-export interface SlaPauseRecord {
-  pauseId: string;
-  requestId: string;
-  reason: SlaPauseReason;
-  justification: string;
-  dependencyDescription: string;
-  supplierName: string | null;
-  externalProtocol: string | null;
-  statusAtPause: SlaPauseStatusSnapshot | null;
-  startedAt: Date;
-  endedAt: Date | null;
-  createdBy: { userId: number; displayName: string } | null;
-  endedBy: { userId: number; displayName: string } | null;
-  resumeNote: string | null;
+export interface SlaStagePolicyRow {
+  readonly stage_key: SlaStageKey;
+  readonly sla_enabled: boolean;
 }
 
-export interface InsertSlaPauseInput {
-  requestId: string;
-  reason: SlaPauseReason;
-  justification: string;
-  dependencyDescription: string;
-  supplierName: string | null;
-  externalProtocol: string | null;
-  statusId: number;
-  statusName: string;
-  createdByUserId: number;
+export interface SlaTargetRow {
+  readonly stage_key: SlaTargetStageKey;
+  readonly context: SlaAssignmentContext | null;
+  readonly priority_id: number;
+  readonly target_minutes: number;
 }
 
-export interface CloseSlaPauseInput {
-  endedAt: Date;
-  endedByUserId: number | null;
-  resumeNote: string | null;
+export interface SlaDevelopmentParamsRow {
+  readonly default_hours: number;
+  readonly min_hours: number;
+  readonly max_hours: number;
 }
 
-function parseRow<Row>(schema: z.ZodType<Row>, row: Record<string, unknown>): Row {
-  const parsed = schema.safeParse(row);
-  if (!parsed.success) {
-    throw new AppError("Dados de pausa de SLA inválidos.", 500);
-  }
-  return parsed.data;
+export interface SlaCalendarRow {
+  readonly timezone: string;
 }
 
-function mapSlaRequestRow(row: Record<string, unknown>): SlaRequestRef {
-  const parsed = parseRow(slaRequestRowSchema, row);
-
-  return {
-    requestId: parsed.request_id,
-    protocol: parsed.protocol,
-    statusId: parsed.status_id,
-    statusName: parsed.status_name,
-    isTerminal: parsed.is_terminal,
-    responsibleUserId: parsed.responsible_user_id,
-    mappingResponsibleUserId: parsed.mapping_responsible_user_id,
-  };
+export interface SlaCalendarIntervalRow {
+  readonly weekday: number;
+  readonly start_time: string;
+  readonly end_time: string;
 }
 
-function toDate(value: Date | string): Date {
-  return value instanceof Date ? value : new Date(value);
+export interface SlaHolidayRow {
+  readonly holiday_date: string;
+  readonly scope: SlaHolidayScope;
+  readonly scope_value: string | null;
+  readonly description: string;
 }
 
-function toOptionalDate(value: Date | string | null): Date | null {
-  return value === null ? null : toDate(value);
+export interface SlaConsumptionTriggerRow {
+  readonly stage_key: SlaStageKey;
+  readonly threshold_percent: number;
 }
 
-function mapSlaPauseRow(row: Record<string, unknown>): SlaPauseRecord {
-  const parsed = parseRow(slaPauseRowSchema, row);
-
-  const statusAtPause =
-    parsed.status_id_at_pause === null && parsed.status_name_at_pause === null
-      ? null
-      : {
-          statusId: parsed.status_id_at_pause,
-          name: parsed.status_name_at_pause ?? "",
-        };
-
-  return {
-    pauseId: parsed.pause_id,
-    requestId: parsed.request_id,
-    reason: parsed.reason,
-    justification: parsed.justification,
-    dependencyDescription: parsed.dependency_description,
-    supplierName: parsed.supplier_name,
-    externalProtocol: parsed.external_protocol,
-    statusAtPause,
-    startedAt: toDate(parsed.started_at),
-    endedAt: toOptionalDate(parsed.ended_at),
-    createdBy:
-      parsed.created_by_user_id === null
-        ? null
-        : {
-            userId: parsed.created_by_user_id,
-            displayName: parsed.created_by_name ?? "",
-          },
-    endedBy:
-      parsed.ended_by_user_id === null
-        ? null
-        : {
-            userId: parsed.ended_by_user_id,
-            displayName: parsed.ended_by_name ?? "",
-          },
-    resumeNote: parsed.resume_note,
-  };
+export interface SlaPolicySnapshot {
+  readonly version: SlaVersionRow;
+  readonly stages: SlaStagePolicyRow[];
+  readonly targets: SlaTargetRow[];
+  readonly development: SlaDevelopmentParamsRow;
+  readonly calendar: SlaCalendarRow;
+  readonly intervals: SlaCalendarIntervalRow[];
+  readonly holidays: SlaHolidayRow[];
+  readonly consumptionTriggers: SlaConsumptionTriggerRow[];
 }
 
-async function selectSlaRequest(
-  queryable: Knex | Knex.Transaction,
-  column: "requests.protocol" | "requests.request_id",
-  value: string,
-): Promise<SlaRequestRef | null> {
-  const row = await queryable("requests")
-    .join("statuses", "statuses.status_id", "requests.status_id")
-    .leftJoin(
-      "details_professional as responsible",
-      "responsible.professional_id",
-      "requests.professional_id",
-    )
-    .leftJoin(
-      "details_professional as mapping_responsible",
-      "mapping_responsible.professional_id",
-      "requests.mapping_professional_id",
-    )
-    .where(column, value)
-    .first({
-      request_id: "requests.request_id",
-      protocol: "requests.protocol",
-      status_id: "requests.status_id",
-      status_name: "statuses.name",
-      is_terminal: "statuses.is_terminal",
-      responsible_user_id: "responsible.user_id",
-      mapping_responsible_user_id: "mapping_responsible.user_id",
-    });
-
-  return row ? mapSlaRequestRow(row as Record<string, unknown>) : null;
+function versionColumns(connection: Knex): Array<string | Knex.Raw> {
+  return [
+    "policy_version_id",
+    "version_number",
+    "state",
+    "justification",
+    "created_by",
+    "created_at",
+    "activated_by",
+    "activated_at",
+    connection.raw("to_char(effective_from, 'YYYY-MM-DD') as effective_from"),
+    "cutover_at",
+  ];
 }
 
-export async function findSlaRequestByProtocol(
-  protocol: string,
-  queryable: Knex | Knex.Transaction = db,
-): Promise<SlaRequestRef | null> {
-  return selectSlaRequest(queryable, "requests.protocol", protocol.trim());
-}
-
-export async function findSlaRequestById(
-  requestId: string,
-  queryable: Knex | Knex.Transaction = db,
-): Promise<SlaRequestRef | null> {
-  return selectSlaRequest(queryable, "requests.request_id", requestId);
-}
-
-/**
- * Bloqueia a linha da solicitação (`FOR NO KEY UPDATE`) e relê o contexto.
- * Pausa e retomada concorrentes passam pela mesma linha, então a disputa é
- * serializada antes de checar/abrir a pausa.
- */
-export async function lockSlaRequest(
+export async function findVersionRow(
   trx: Knex.Transaction,
-  requestId: string,
-): Promise<SlaRequestRef | null> {
-  const locked = await trx("requests")
-    .where({ request_id: requestId })
-    .forNoKeyUpdate()
-    .first("request_id");
-
-  if (!locked) return null;
-
-  return findSlaRequestById(requestId, trx);
+  policyVersionId: number,
+): Promise<SlaVersionRow | undefined> {
+  return (await trx("sla_policy_versions")
+    .where({ policy_version_id: policyVersionId })
+    .select(versionColumns(trx))
+    .first()) as SlaVersionRow | undefined;
 }
 
-function pauseQuery(queryable: Knex | Knex.Transaction, requestId?: string) {
-  let query = queryable("sla_pauses as p")
-    .leftJoin("users as creator", "creator.user_id", "p.created_by_user_id")
-    .leftJoin("users as finisher", "finisher.user_id", "p.ended_by_user_id")
+export async function findActiveVersion(trx: Knex.Transaction): Promise<SlaVersionRow | undefined> {
+  return (await trx("sla_policy_versions")
+    .where({ state: "active" })
+    .select(versionColumns(trx))
+    .first()) as SlaVersionRow | undefined;
+}
+
+async function loadVersionBlocks(
+  trx: Knex.Transaction,
+  policyVersionId: number,
+): Promise<Omit<SlaPolicySnapshot, "version">> {
+  // Consultas sequenciais na mesma transação/connection: uma transação do Knex
+  // usa um único cliente do pool, então `Promise.all` faria o pg enfileirar
+  // queries no mesmo cliente (e emitiria o aviso de query concorrente).
+  const stages = (await trx("sla_stage_policies")
+    .where({ policy_version_id: policyVersionId })
+    .select("stage_key", "sla_enabled")) as SlaStagePolicyRow[];
+
+  const targets = (await trx("sla_targets")
+    .where({ policy_version_id: policyVersionId })
+    .select("stage_key", "context", "priority_id", "target_minutes")) as SlaTargetRow[];
+
+  const development = (await trx("sla_development_params")
+    .where({ policy_version_id: policyVersionId })
+    .first("default_hours", "min_hours", "max_hours")) as SlaDevelopmentParamsRow | undefined;
+
+  const calendar = (await trx("sla_calendars")
+    .where({ policy_version_id: policyVersionId })
+    .first("timezone")) as SlaCalendarRow | undefined;
+
+  const intervals = (await trx("sla_calendar_intervals")
+    .where({ calendar_version_id: policyVersionId })
+    .select("weekday", "start_time", "end_time")) as SlaCalendarIntervalRow[];
+
+  const holidays = (await trx("sla_holidays")
+    .where({ calendar_version_id: policyVersionId })
     .select(
-      "p.pause_id",
-      "p.request_id",
-      "p.reason",
-      "p.justification",
-      "p.dependency_description",
-      "p.supplier_name",
-      "p.external_protocol",
-      "p.status_id_at_pause",
-      "p.status_name_at_pause",
-      "p.started_at",
-      "p.ended_at",
-      "p.created_by_user_id",
-      "p.ended_by_user_id",
-      "p.resume_note",
-      "p.created_at",
-      "creator.full_name as created_by_name",
-      "finisher.full_name as ended_by_name",
-    );
+      trx.raw("to_char(holiday_date, 'YYYY-MM-DD') as holiday_date"),
+      "scope",
+      "scope_value",
+      "description",
+    )) as SlaHolidayRow[];
 
-  if (requestId !== undefined) {
-    query = query.where("p.request_id", requestId);
+  // A tabela física continua `sla_alert_rules`; o termo de domínio público é
+  // Gatilho de consumo (`consumptionTriggers`).
+  const consumptionTriggers = (await trx("sla_alert_rules")
+    .where({ policy_version_id: policyVersionId })
+    .select("stage_key", "threshold_percent")) as SlaConsumptionTriggerRow[];
+
+  if (!development || !calendar) {
+    throw new AppError("Versão da Política de SLA incompleta.", 500);
   }
 
-  return query;
-}
-
-export async function listPauses(
-  requestId: string,
-  queryable: Knex | Knex.Transaction = db,
-): Promise<SlaPauseRecord[]> {
-  const rows = await pauseQuery(queryable, requestId)
-    .orderBy("p.started_at", "desc")
-    .orderBy("p.created_at", "desc");
-
-  return (rows as Record<string, unknown>[]).map(mapSlaPauseRow);
-}
-
-export async function findOpenPause(
-  requestId: string,
-  queryable: Knex | Knex.Transaction = db,
-): Promise<SlaPauseRecord | null> {
-  const row = await pauseQuery(queryable, requestId)
-    .whereNull("p.ended_at")
-    .orderBy("p.started_at", "desc")
-    .first();
-
-  return row ? mapSlaPauseRow(row as Record<string, unknown>) : null;
-}
-
-async function findPauseById(
-  queryable: Knex | Knex.Transaction,
-  pauseId: string,
-): Promise<SlaPauseRecord | null> {
-  const row = await pauseQuery(queryable).where("p.pause_id", pauseId).first();
-  return row ? mapSlaPauseRow(row as Record<string, unknown>) : null;
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { code?: unknown }).code === "23505"
-  );
-}
-
-export async function insertPause(
-  trx: Knex.Transaction,
-  input: InsertSlaPauseInput,
-): Promise<SlaPauseRecord> {
-  try {
-    const rows = await trx("sla_pauses")
-      .insert({
-        request_id: input.requestId,
-        reason: input.reason,
-        justification: input.justification,
-        dependency_description: input.dependencyDescription,
-        supplier_name: input.supplierName,
-        external_protocol: input.externalProtocol,
-        status_id_at_pause: input.statusId,
-        status_name_at_pause: input.statusName,
-        created_by_user_id: input.createdByUserId,
-      })
-      .returning("pause_id");
-
-    const pauseId = (rows[0] as { pause_id?: string } | undefined)?.pause_id;
-    if (!pauseId) {
-      throw new AppError("Não foi possível registrar a pausa de SLA.", 500);
-    }
-
-    const inserted = await findPauseById(trx, pauseId);
-    if (!inserted) {
-      throw new AppError("Não foi possível registrar a pausa de SLA.", 500);
-    }
-
-    return inserted;
-  } catch (error) {
-    if (isUniqueViolation(error)) {
-      throw new AppError("A solicitação já está com o SLA pausado.", 409, "sla_already_paused");
-    }
-    throw error;
-  }
-}
-
-export async function closePause(
-  trx: Knex.Transaction,
-  pauseId: string,
-  input: CloseSlaPauseInput,
-): Promise<SlaPauseRecord | null> {
-  const rows = await trx("sla_pauses")
-    .where({ pause_id: pauseId })
-    .whereNull("ended_at")
-    .update({
-      ended_at: input.endedAt,
-      ended_by_user_id: input.endedByUserId,
-      resume_note: input.resumeNote,
-    })
-    .returning("pause_id");
-
-  if (!rows[0]) return null;
-
-  return findPauseById(trx, pauseId);
-}
-
-/** Snapshot textual estável usado em `audit_history.previous/new_value`. */
-export function pauseAuditSnapshot(pause: SlaPauseRecord): string {
-  return JSON.stringify({
-    pauseId: pause.pauseId,
-    requestId: pause.requestId,
-    reason: pause.reason,
-    justification: pause.justification,
-    dependencyDescription: pause.dependencyDescription,
-    supplierName: pause.supplierName,
-    externalProtocol: pause.externalProtocol,
-    statusAtPause: pause.statusAtPause,
-    startedAt: pause.startedAt.toISOString(),
-    endedAt: pause.endedAt?.toISOString() ?? null,
-    createdByUserId: pause.createdBy?.userId ?? null,
-    endedByUserId: pause.endedBy?.userId ?? null,
-    resumeNote: pause.resumeNote,
-  });
+  return { stages, targets, development, calendar, intervals, holidays, consumptionTriggers };
 }
 
 /**
- * Encerra a pausa aberta na MESMA transação da transição para Status terminal.
- * Ação de sistema: sem ator, origem `system` e nota que explica o encerramento.
+ * Resolve a versão vigente e todos os seus blocos em uma única operação de
+ * leitura: uma transação com consultas sequenciais na mesma connection. O
+ * resultado é cacheado pelo service; a ausência de versão ativa não entra no
+ * cache.
  */
-export async function closeOpenPause(
+export async function getActivePolicySnapshot(): Promise<SlaPolicySnapshot | null> {
+  return db.transaction(async (trx) => {
+    const version = await findActiveVersion(trx);
+
+    if (!version) {
+      return null;
+    }
+
+    const blocks = await loadVersionBlocks(trx, version.policy_version_id);
+    return { version, ...blocks };
+  });
+}
+
+/** Carrega qualquer versão (rascunho, vigente ou substituída) dentro da transação. */
+export async function loadVersionSnapshot(
   trx: Knex.Transaction,
-  requestId: string,
-  endedAt: Date,
-): Promise<SlaPauseRecord | null> {
-  const locked = await trx("sla_pauses")
-    .where({ request_id: requestId })
-    .whereNull("ended_at")
-    .forUpdate()
-    .first("pause_id");
+  policyVersionId: number,
+): Promise<SlaPolicySnapshot | undefined> {
+  const version = await findVersionRow(trx, policyVersionId);
+  if (!version) return undefined;
 
-  if (!locked) return null;
+  const blocks = await loadVersionBlocks(trx, policyVersionId);
+  return { version, ...blocks };
+}
 
-  const open = await findPauseById(trx, (locked as { pause_id: string }).pause_id);
-  if (!open) return null;
+/** Resolve a versão vigente e seus blocos na transação corrente. */
+export async function loadActiveVersionSnapshot(
+  trx: Knex.Transaction,
+): Promise<SlaPolicySnapshot | undefined> {
+  const version = await findActiveVersion(trx);
+  if (!version) return undefined;
 
-  const request = await trx("requests")
-    .where({ request_id: requestId })
-    .first<{ protocol: string }>("protocol");
+  return loadVersionSnapshot(trx, version.policy_version_id);
+}
 
-  if (!request) return null;
+export async function getVersionSnapshot(
+  policyVersionId: number,
+): Promise<SlaPolicySnapshot | null> {
+  const snapshot = await db.transaction(async (trx) => loadVersionSnapshot(trx, policyVersionId));
+  return snapshot ?? null;
+}
 
-  const closed = await closePause(trx, open.pauseId, {
-    endedAt,
-    endedByUserId: null,
-    resumeNote: SYSTEM_RESUME_NOTE,
+export async function listVersionRows(query: ListSlaPolicyVersionsQuery): Promise<{
+  rows: SlaVersionRow[];
+  total: number;
+}> {
+  const filter = query.state === undefined ? {} : { state: query.state };
+
+  const totalRow = await db("sla_policy_versions").where(filter).count("* as total").first();
+  const total = Number(totalRow?.total ?? 0);
+
+  const rows = (await db("sla_policy_versions")
+    .where(filter)
+    .select(versionColumns(db))
+    .orderBy("version_number", "desc")
+    .limit(query.pageSize)
+    .offset((query.page - 1) * query.pageSize)) as SlaVersionRow[];
+
+  return { rows, total };
+}
+
+/** Serializa escritas de versão para que duas ativações não compitam pela vigência. */
+export async function lockVersionWrites(trx: Knex.Transaction): Promise<void> {
+  await trx.raw("SELECT pg_advisory_xact_lock(hashtext('sla_policy_versions'))");
+}
+
+/** Ids de prioridade vigentes no catálogo, para validar a matriz da versão. */
+export async function listPriorityIds(trx: Knex.Transaction): Promise<number[]> {
+  const rows = (await trx("priorities").select("priority_id").orderBy("priority_id")) as Array<{
+    priority_id: number;
+  }>;
+  return rows.map((row) => Number(row.priority_id));
+}
+
+export async function getNextVersionNumber(trx: Knex.Transaction): Promise<number> {
+  const row = await trx("sla_policy_versions").max("version_number as value").first();
+  return Number(row?.value ?? 0) + 1;
+}
+
+export async function insertVersion(
+  trx: Knex.Transaction,
+  input: { versionNumber: number; justification: string; createdBy: string },
+): Promise<SlaVersionRow> {
+  const rows = (await trx("sla_policy_versions")
+    .insert({
+      version_number: input.versionNumber,
+      state: "draft",
+      justification: input.justification,
+      created_by: input.createdBy,
+    })
+    .returning("*")) as SlaVersionRow[];
+
+  const row = rows[0];
+  if (!row) {
+    throw new AppError("Não foi possível criar a versão da Política de SLA.", 500);
+  }
+  return row;
+}
+
+export async function insertVersionBlocks(
+  trx: Knex.Transaction,
+  policyVersionId: number,
+  write: SlaPolicyVersionWrite,
+  createdBy: string,
+): Promise<void> {
+  await trx("sla_stage_policies").insert(
+    write.stages.map((stage) => ({
+      policy_version_id: policyVersionId,
+      stage_key: stage.stageKey,
+      sla_enabled: stage.slaEnabled,
+    })),
+  );
+
+  if (write.targets.length > 0) {
+    await trx("sla_targets").insert(
+      write.targets.map((target) => ({
+        policy_version_id: policyVersionId,
+        stage_key: target.stageKey,
+        context: target.context,
+        priority_id: target.priorityId,
+        target_minutes: target.targetMinutes,
+      })),
+    );
+  }
+
+  await trx("sla_development_params").insert({
+    policy_version_id: policyVersionId,
+    default_hours: write.development.defaultHours,
+    min_hours: write.development.minHours,
+    max_hours: write.development.maxHours,
   });
 
-  if (!closed) return null;
-
-  await recordAudit(trx, {
-    entityType: "sla_pause",
-    entityId: request.protocol,
-    actionType: "sla_pause.resume",
-    userId: null,
-    previousValue: pauseAuditSnapshot(open),
-    newValue: pauseAuditSnapshot(closed),
-    note: SYSTEM_RESUME_NOTE,
-    changeOrigin: "system",
+  await trx("sla_calendars").insert({
+    policy_version_id: policyVersionId,
+    timezone: write.calendar.timezone,
   });
 
-  return closed;
+  await trx("sla_calendar_intervals").insert(
+    write.calendar.intervals.map((interval) => ({
+      calendar_version_id: policyVersionId,
+      weekday: interval.weekday,
+      start_time: interval.startTime,
+      end_time: interval.endTime,
+    })),
+  );
+
+  if (write.calendar.holidays.length > 0) {
+    await trx("sla_holidays").insert(
+      write.calendar.holidays.map((holiday) => ({
+        calendar_version_id: policyVersionId,
+        holiday_date: holiday.date,
+        scope: holiday.scope,
+        scope_value: holiday.scopeValue,
+        description: holiday.description,
+        created_by: createdBy,
+      })),
+    );
+  }
+
+  if (write.consumptionTriggers.length > 0) {
+    await trx("sla_alert_rules").insert(
+      write.consumptionTriggers.map((trigger) => ({
+        policy_version_id: policyVersionId,
+        stage_key: trigger.stageKey,
+        threshold_percent: trigger.thresholdPercent,
+      })),
+    );
+  }
+}
+
+/** Data de vigência no fuso da versão e instante da ativação, ambos no banco. */
+export async function getActivationClock(
+  trx: Knex.Transaction,
+  timezone: string,
+): Promise<{
+  effectiveFrom: string;
+  cutoverAt: Date;
+}> {
+  const result = await trx.raw(
+    "SELECT to_char(now() AT TIME ZONE ?, 'YYYY-MM-DD') AS effective_from, now() AS cutover_at",
+    [timezone],
+  );
+  const row = result.rows[0] as { effective_from: string; cutover_at: Date } | undefined;
+  if (!row) {
+    throw new AppError("Não foi possível determinar a vigência da política.", 500);
+  }
+  return { effectiveFrom: row.effective_from, cutoverAt: row.cutover_at };
+}
+
+export async function activateVersionRow(
+  trx: Knex.Transaction,
+  policyVersionId: number,
+  actorId: number,
+  clock: { effectiveFrom: string; cutoverAt: Date },
+): Promise<SlaVersionRow> {
+  await trx("sla_policy_versions").where({ state: "active" }).update({ state: "superseded" });
+
+  const rows = (await trx("sla_policy_versions")
+    .where({ policy_version_id: policyVersionId })
+    .update({
+      state: "active",
+      activated_by: String(actorId),
+      activated_at: clock.cutoverAt,
+      effective_from: clock.effectiveFrom,
+      cutover_at: clock.cutoverAt,
+    })
+    .returning("*")) as SlaVersionRow[];
+
+  const row = rows[0];
+  if (!row) {
+    throw new AppError("Não foi possível ativar a versão da Política de SLA.", 500);
+  }
+  return row;
 }

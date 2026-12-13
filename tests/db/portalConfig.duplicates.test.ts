@@ -36,6 +36,20 @@ const DEMAND: DemandBlock = {
   justification: "Reduzir esforço manual e erros.",
 };
 
+const LONG_DEMAND: DemandBlock = {
+  title: "Automatizar a conferência de notas fiscais de fornecedores",
+  requestType: "Automação",
+  category: "Automação",
+  processName: "Conferência de notas fiscais",
+  description:
+    "O time fiscal confere manualmente as notas fiscais recebidas dos fornecedores, comparando o valor, os impostos e o pedido de compra antes do lançamento no SAP.",
+  problem:
+    "São cerca de 600 notas por mês conferidas em planilhas, o que gera retrabalho, atraso no fechamento e risco de lançamento com divergência.",
+  expectedResult:
+    "Conferência automática das notas fiscais, com validação de impostos e vínculo ao pedido de compra.",
+  justification: "Reduzir o trabalho manual e evitar lançamentos divergentes no fechamento.",
+};
+
 // Status elegível não-core do seed (o 1 é core e imutável).
 const NON_CORE_ELIGIBLE_STATUS_ID = 9;
 
@@ -78,10 +92,12 @@ async function adminUserId(): Promise<number> {
   return admin.user_id;
 }
 
-async function createRequest(): Promise<CreateRequestResponse> {
+async function createRequest(demand: DemandBlock = makeRequestPayload().demand) {
+  const payload = makeRequestPayload();
+  payload.demand = { ...demand };
   const client = new TestClient(server.baseUrl);
   const form = new FormData();
-  form.append("payload", JSON.stringify(makeRequestPayload()));
+  form.append("payload", JSON.stringify(payload));
   const response = await client.request<CreateRequestResponse>("POST", "/requests", {
     rawBody: form,
   });
@@ -230,11 +246,12 @@ describe("DB — administração da detecção de duplicidade (RF16 #212)", () =
   });
 
   it("desligar Categoria suprime a projeção e religar a republica com o mesmo public_id", async () => {
-    const created = await createRequest();
+    const created = await createRequest(LONG_DEMAND);
     const before = await projection(created.protocol);
     expect(before).toMatchObject({
       publication_status: "published",
       is_publicly_listable: true,
+      redaction_version: "v1-open-regex",
       suppression_reason: null,
     });
 
@@ -248,13 +265,14 @@ describe("DB — administração da detecção de duplicidade (RF16 #212)", () =
       public_id: before.public_id,
       publication_status: "suppressed",
       is_publicly_listable: false,
+      redaction_version: "v1-open-template",
       suppression_reason: "ineligible_category",
     });
     expect(suppressed.version).toBeGreaterThan(before.version);
 
     await rebuildDuplicateIndex();
     const client = new TestClient(server.baseUrl);
-    const empty = await client.post("/requests/duplicates/check", { demand: DEMAND });
+    const empty = await client.post("/requests/duplicates/check", { demand: LONG_DEMAND });
     expect(empty.status).toBe(200);
     expect(empty.body).toMatchObject({ confidence: "none", items: [] });
 
@@ -267,8 +285,18 @@ describe("DB — administração da detecção de duplicidade (RF16 #212)", () =
       public_id: before.public_id,
       publication_status: "published",
       is_publicly_listable: true,
+      redaction_version: "v1-open-regex",
       suppression_reason: null,
     });
+
+    await rebuildDuplicateIndex();
+    const restored = await client.post<{ confidence: string; items: unknown[] }>(
+      "/requests/duplicates/check",
+      { demand: LONG_DEMAND },
+    );
+    expect(restored.status).toBe(200);
+    expect(restored.body).toMatchObject({ confidence: "high" });
+    expect(restored.body.items).toHaveLength(1);
 
     const [categoryAudit] = await auditEntries();
     expect(categoryAudit.user_id).toBe(await adminUserId());

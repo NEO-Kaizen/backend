@@ -28,15 +28,24 @@ vi.mock("../../src/database/conection.ts", async () => {
 const { registerRequest } = await import("../../src/modules/requests/requests.service.ts");
 
 const DEMAND: DemandBlock = {
-  title: "Automatizar conciliação",
+  title: "Automatizar a conferência de notas fiscais de fornecedores",
   requestType: "Automação",
   category: "Automação",
-  processName: "Conciliação bancária",
-  description: "Descrição detalhada do processo e do problema.",
-  problem: "Processo manual e sujeito a erros.",
-  expectedResult: "Conciliação automática diária.",
-  justification: "Reduzir esforço manual e erros.",
+  processName: "Conferência de notas fiscais",
+  description:
+    "O time fiscal confere manualmente as notas fiscais recebidas dos fornecedores, comparando o valor, os impostos e o pedido de compra antes do lançamento no SAP.",
+  problem:
+    "São cerca de 600 notas por mês conferidas em planilhas, o que gera retrabalho, atraso no fechamento e risco de lançamento com divergência.",
+  expectedResult:
+    "Conferência automática das notas fiscais, com validação de impostos e vínculo ao pedido de compra.",
+  justification: "Reduzir o trabalho manual e evitar lançamentos divergentes no fechamento.",
 };
+
+function makeDemandPayload(): CreateRequestPayload {
+  const payload = makeRequestPayload();
+  payload.demand = { ...DEMAND };
+  return payload;
+}
 
 let server: TestServer;
 
@@ -59,7 +68,7 @@ afterAll(async () => {
   await closeTestDb();
 });
 
-async function createRequest(payload: CreateRequestPayload = makeRequestPayload()) {
+async function createRequest(payload: CreateRequestPayload = makeDemandPayload()) {
   const client = new TestClient(server.baseUrl);
   const form = new FormData();
   form.append("payload", JSON.stringify(payload));
@@ -183,9 +192,8 @@ describe("DB — concluídas com texto tarjado e janela", () => {
     expect(projection).toMatchObject({
       publication_status: "published",
       is_publicly_listable: true,
-      public_title: "Automatizar conciliação",
-      public_summary:
-        "Descrição detalhada do processo e do problema.\n\nProcesso manual e sujeito a erros.",
+      public_title: DEMAND.title,
+      public_summary: `${DEMAND.description}\n\n${DEMAND.problem}`,
       public_category: "Automação",
       public_status: "Concluída",
       redaction_version: "v1-regex",
@@ -235,7 +243,7 @@ describe("DB — concluídas com texto tarjado e janela", () => {
     expect(request.concluded_at).toBeInstanceOf(Date);
     expect(projection).toMatchObject({
       publication_status: "published",
-      public_title: "Automatizar conciliação",
+      public_title: DEMAND.title,
       public_status: "Concluída",
       redaction_version: "v1-regex",
     });
@@ -283,7 +291,7 @@ describe("DB — concluídas com texto tarjado e janela", () => {
     expect(inserted).toMatchObject({ equal: true, projection_us: "895072" });
   });
 
-  it("reabertura limpa concluded_at e volta ao template de aberta", async () => {
+  it("reabertura limpa concluded_at e volta ao texto tarjado de aberta", async () => {
     const created = await createOwnedRequest();
     await concludeByPatch(created.protocol);
     const closed = await requestRow(created.protocol);
@@ -297,19 +305,20 @@ describe("DB — concluídas com texto tarjado e janela", () => {
 
     const request = await requestRow(created.protocol);
     const projection = await projectionRow(created.protocol);
-    const period = toSaoPauloQuarter(request.created_at);
 
     expect(request.status_id).toBe(1);
     expect(request.concluded_at).toBeNull();
     expect(projection).toMatchObject({
       publication_status: "published",
-      public_title: "Solicitação de Automação em andamento",
-      public_summary: `Solicitação em andamento da categoria Automação, registrada no período ${period}.`,
+      public_title: "Automatizar conciliação",
+      public_summary:
+        "Descrição detalhada do processo e do problema.\n\nProcesso manual e sujeito a erros.",
       public_status: "Em andamento",
-      redaction_version: "v1-open-template",
+      redaction_version: "v1-open-regex",
       public_concluded_at: null,
       suppression_reason: null,
     });
+    expect(projection.public_period).toBe(toSaoPauloQuarter(request.created_at));
   });
 
   it("reaplicar o Status 16 preserva concluded_at", async () => {
@@ -448,9 +457,8 @@ describe("DB — concluídas com texto tarjado e janela", () => {
     expect(projection).toMatchObject({
       publication_status: "published",
       suppression_reason: null,
-      public_title: "Automatizar conciliação",
-      public_summary:
-        "Descrição detalhada do processo e do problema.\n\nProcesso manual e sujeito a erros.",
+      public_title: DEMAND.title,
+      public_summary: `${DEMAND.description}\n\n${DEMAND.problem}`,
       public_status: "Concluída",
       redaction_version: "v1-regex",
     });
@@ -458,9 +466,8 @@ describe("DB — concluídas com texto tarjado e janela", () => {
     const body = await checkDuplicates(DEMAND);
     expect(body.items).toContainEqual({
       publicId: projection.public_id,
-      title: "Automatizar conciliação",
-      summary:
-        "Descrição detalhada do processo e do problema.\n\nProcesso manual e sujeito a erros.",
+      title: DEMAND.title,
+      summary: `${DEMAND.description}\n\n${DEMAND.problem}`,
       category: "Automação",
       status: "Concluída",
       period: projection.public_period,
@@ -606,6 +613,8 @@ describe("DB — concluídas com texto tarjado e janela", () => {
     expect(serialized).not.toContain(cpf);
     expect(serialized).not.toContain(email);
 
+    // O template de fallback não entra no índice (#277): a cópia do texto do
+    // template, inclusive com o canário e a PII, não encontra a projeção.
     const templateDemand: DemandBlock = {
       ...DEMAND,
       title: "Solicitação de Automação concluída",
@@ -615,6 +624,9 @@ describe("DB — concluídas com texto tarjado e janela", () => {
     };
     const body = await checkDuplicates(templateDemand);
 
-    expect(body.items[0]).toMatchObject({ title: "Solicitação de Automação concluída" });
+    expect(body).toEqual({ confidence: "none", items: [] });
+    expect(JSON.stringify(body)).not.toContain(canary);
+    expect(JSON.stringify(body)).not.toContain(cpf);
+    expect(JSON.stringify(body)).not.toContain(email);
   });
 });
