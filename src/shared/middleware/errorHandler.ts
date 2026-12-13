@@ -2,6 +2,11 @@ import type { NextFunction, Request, Response } from "express";
 import { AppError } from "../errors/AppError.ts";
 import { ValidationError } from "../errors/ValidationError.ts";
 
+/** Erro do body-parser para JSON malformado: `SyntaxError` com `type` adicionado. */
+function hasEntityParseFailedType(err: Error): boolean {
+  return err instanceof SyntaxError && "type" in err && err.type === "entity.parse.failed";
+}
+
 export function errorHandler(
   err: Error | AppError,
   req: Request,
@@ -34,7 +39,7 @@ export function errorHandler(
   // Corpo malformado (body-parser): o erro carrega o texto bruto em `body`,
   // que pode ser a Demanda ou PII do solicitante. Nunca logar o objeto nem
   // devolver a mensagem do parser ao cliente.
-  if ((err as { type?: string }).type === "entity.parse.failed") {
+  if (hasEntityParseFailedType(err)) {
     console.warn("[JSON inválido]", req.method, req.path);
     res.status(400).json({
       status: "error",
@@ -48,7 +53,7 @@ export function errorHandler(
   const statusCode = maybeHttp.status ?? maybeHttp.statusCode ?? 500;
 
   const { name, message, stack } = err;
-  console.error("[Erro não tratado]", req.method, req.path, { name, message, stack });
+  console.error("[Erro não tratado]", req.path, { name, message, stack });
 
   res.status(statusCode).json({
     status: "error",

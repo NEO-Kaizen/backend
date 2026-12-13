@@ -10880,10 +10880,10 @@ interface GroupedIssues {
 
 ### [src/shared/middleware/errorHandler.ts](../src/shared/middleware/errorHandler.ts)
 
-- L25 — variável: `fields`
-- L47 — variável: `maybeHttp`
-- L48 — variável: `statusCode`
-- L50 — variável: `{ name, message, stack }`
+- L30 — variável: `fields`
+- L52 — variável: `maybeHttp`
+- L53 — variável: `statusCode`
+- L55 — variável: `{ name, message, stack }`
 
 ### [src/shared/middleware/publicIdentityRateLimit.ts](../src/shared/middleware/publicIdentityRateLimit.ts)
 

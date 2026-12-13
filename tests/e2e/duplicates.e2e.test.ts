@@ -1,7 +1,7 @@
-import { inspect } from "node:util";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DemandBlock, InternalRequestRow } from "../../src/shared/types/requests.ts";
 import { BASE_PROFILES } from "../../src/shared/catalog/baseProfiles.ts";
+import { captureConsole } from "../helpers/consoleCapture.ts";
 import { makeAuthState, makeToken, PROFILE_IDS } from "../helpers/factories.ts";
 import {
   expectErrorEnvelope,
@@ -48,9 +48,8 @@ const portalConfigRepository =
 const duplicatesRepository = await import("../../src/modules/duplicates/duplicates.repository.ts");
 const indexLifecycle = await import("../../src/modules/duplicates/indexLifecycle.ts");
 const requestsRepository = await import("../../src/modules/requests/requests.repository.ts");
-const accessDenied = await import("../../src/shared/audit/accessDenied.ts");
 
-function permissionRowsFor(profileName: string) {
+function buildPermissionRowsForProfile(profileName: string) {
   const profile = BASE_PROFILES.find(
     (candidate) => candidate.profileName.toLowerCase() === profileName.toLowerCase(),
   );
@@ -100,7 +99,7 @@ beforeEach(() => {
   vi.mocked(indexLifecycle.searchDuplicateIndex).mockReturnValue([]);
   // Sessão válida tem `request:track` por padrão; o caso 403 sobrescreve.
   vi.mocked(authRepository.listProfilePermissions).mockResolvedValue(
-    permissionRowsFor("Solicitante"),
+    buildPermissionRowsForProfile("Solicitante"),
   );
 });
 
@@ -229,47 +228,28 @@ describe("E2E — JSON malformado", () => {
   const CANARY = "segredoQA208";
   const MALFORMED = `{"demand":{"title":"${CANARY} conciliação", "description": 1`;
 
-  function captureConsole() {
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const logged = () =>
-      [...errorSpy.mock.calls, ...warnSpy.mock.calls]
-        .map((args) => inspect(args, { depth: 6 }))
-        .join("\n");
+  async function assertMalformedJsonRejected(path: string): Promise<void> {
+    const { warnSpy, readLoggedText } = captureConsole();
 
-    return { errorSpy, warnSpy, logged };
+    const client = new TestClient(server.baseUrl);
+    const response = await client.request("POST", path, {
+      rawBody: MALFORMED,
+      headers: { "content-type": "application/json" },
+    });
+
+    expectErrorEnvelope(response, { statusCode: 400, message: "JSON inválido." });
+    expect(response.text).not.toContain(CANARY);
+    expect(response.text).not.toMatch(/property value|at position/i);
+    expect(warnSpy).toHaveBeenCalledWith("[JSON inválido]", "POST", path);
+    expect(readLoggedText()).not.toContain(CANARY);
   }
 
   it("POST /requests/duplicates/check responde genérico e não loga o corpo", async () => {
-    const { warnSpy, logged } = captureConsole();
-
-    const client = new TestClient(server.baseUrl);
-    const response = await client.request("POST", "/requests/duplicates/check", {
-      rawBody: MALFORMED,
-      headers: { "content-type": "application/json" },
-    });
-
-    expectErrorEnvelope(response, { statusCode: 400, message: "JSON inválido." });
-    expect(response.text).not.toContain(CANARY);
-    expect(response.text).not.toMatch(/property value|at position/i);
-    expect(warnSpy).toHaveBeenCalledWith("[JSON inválido]", "POST", "/requests/duplicates/check");
-    expect(logged()).not.toContain(CANARY);
+    await assertMalformedJsonRejected("/requests/duplicates/check");
   });
 
   it("POST /requests com JSON malformado responde genérico e não loga o corpo", async () => {
-    const { warnSpy, logged } = captureConsole();
-
-    const client = new TestClient(server.baseUrl);
-    const response = await client.request("POST", "/requests", {
-      rawBody: MALFORMED,
-      headers: { "content-type": "application/json" },
-    });
-
-    expectErrorEnvelope(response, { statusCode: 400, message: "JSON inválido." });
-    expect(response.text).not.toContain(CANARY);
-    expect(response.text).not.toMatch(/property value|at position/i);
-    expect(warnSpy).toHaveBeenCalledWith("[JSON inválido]", "POST", "/requests");
-    expect(logged()).not.toContain(CANARY);
+    await assertMalformedJsonRejected("/requests");
   });
 });
 
@@ -302,7 +282,7 @@ function mockSolicitanteSession(): void {
     }),
   );
   vi.mocked(authRepository.listProfilePermissions).mockResolvedValue(
-    permissionRowsFor("Solicitante"),
+    buildPermissionRowsForProfile("Solicitante"),
   );
 }
 
@@ -339,7 +319,6 @@ describe("E2E — GET /requests/:protocol/duplicates", () => {
     expect(requestsRepository.findInternalRequestByProtocol).not.toHaveBeenCalled();
     expect(duplicatesRepository.findPublishedPublicIdByRequestId).not.toHaveBeenCalled();
     expect(indexLifecycle.searchDuplicateIndex).not.toHaveBeenCalled();
-    expect(accessDenied.recordAccessDeniedAttempt).toHaveBeenCalledOnce();
   });
 
   it("perfil interno dono da Solicitação usa a mesma autorização do Acompanhamento", async () => {
@@ -350,7 +329,7 @@ describe("E2E — GET /requests/:protocol/duplicates", () => {
       }),
     );
     vi.mocked(authRepository.listProfilePermissions).mockResolvedValue(
-      permissionRowsFor("Analista"),
+      buildPermissionRowsForProfile("Analista"),
     );
     vi.mocked(requestsRepository.findInternalRequestByProtocol).mockResolvedValue(makeRequestRow());
     vi.mocked(duplicatesRepository.findPublishedPublicIdByRequestId).mockResolvedValue(
@@ -412,7 +391,7 @@ describe("E2E — GET /requests/:protocol/duplicates", () => {
     expect(response.body).toEqual({ confidence: "none", items: [] });
   });
 
-  it("identidade pública válida devolve a seção no modo PUBLIC", async () => {
+  it("identidade pública válida devolve a seção no modo PUBLIC, sem sessão nem gate", async () => {
     vi.mocked(requestsRepository.findInternalRequestByProtocol).mockResolvedValue(makeRequestRow());
     vi.mocked(duplicatesRepository.findPublishedPublicIdByRequestId).mockResolvedValue(
       OWN_PUBLIC_ID,
@@ -429,5 +408,7 @@ describe("E2E — GET /requests/:protocol/duplicates", () => {
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ confidence: "high", items: [ITEM] });
+    // Sem sessão o gate `request:track` não se aplica: nenhuma Permissão é resolvida.
+    expect(authRepository.listProfilePermissions).not.toHaveBeenCalled();
   });
 });

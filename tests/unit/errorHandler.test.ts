@@ -1,7 +1,7 @@
-import { inspect } from "node:util";
 import type { NextFunction, Request, Response } from "express";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { errorHandler } from "../../src/shared/middleware/errorHandler.ts";
+import { captureConsole } from "../helpers/consoleCapture.ts";
 
 const CANARY = "segredoQA208";
 
@@ -36,23 +36,13 @@ function makeReq(overrides: Partial<Request> = {}): Request {
 
 const next = vi.fn() as unknown as NextFunction;
 
-function loggedText(
-  errorSpy: { mock: { calls: unknown[][] } },
-  warnSpy: { mock: { calls: unknown[][] } },
-) {
-  return [...errorSpy.mock.calls, ...warnSpy.mock.calls]
-    .map((args) => inspect(args, { depth: 6 }))
-    .join("\n");
-}
-
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 describe("errorHandler — JSON malformado", () => {
   it("responde genérico e não loga o corpo nem a query string", () => {
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { warnSpy, readLoggedText } = captureConsole();
     const err = new SyntaxError(
       "Expected ',' or '}' after property value in JSON at position 63",
     ) as SyntaxError & { type: string; body: string; status: number };
@@ -70,14 +60,13 @@ describe("errorHandler — JSON malformado", () => {
       message: "JSON inválido.",
     });
     expect(warnSpy).toHaveBeenCalledWith("[JSON inválido]", "POST", "/requests/duplicates/check");
-    expect(loggedText(errorSpy, warnSpy)).not.toContain(CANARY);
+    expect(readLoggedText()).not.toContain(CANARY);
   });
 });
 
 describe("errorHandler — erro genérico", () => {
   it("loga só nome, mensagem e stack, sem a propriedade body do erro", () => {
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { readLoggedText } = captureConsole();
     const err = Object.assign(new Error("boom"), { body: CANARY, status: 500 });
 
     const res = makeRes();
@@ -89,10 +78,9 @@ describe("errorHandler — erro genérico", () => {
       statusCode: 500,
       message: "Erro interno do servidor",
     });
-    const logged = loggedText(errorSpy, warnSpy);
+    const logged = readLoggedText();
     expect(logged).not.toContain(CANARY);
     expect(logged).not.toContain("body");
-    expect(logged).toContain("POST");
     expect(logged).toContain("/requests/duplicates/check");
   });
 });
