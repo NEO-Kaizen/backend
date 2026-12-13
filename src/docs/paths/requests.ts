@@ -548,7 +548,7 @@ export default {
       summary: "Possíveis duplicidades no Acompanhamento",
       description:
         "Seção do Acompanhamento (RF16 — issue #211). Usa a mesma credencial dual do `tracking`: cookie de sessão do Solicitante ou `X-Requester-Identity` no modo `PUBLIC`. " +
-        "Espelha a autorização do Acompanhamento (Posse, modo de acesso e perfil interno recusado) e exclui a própria Solicitação. " +
+        "Espelha a autorização do Acompanhamento (Posse, modo de acesso e, com sessão, a permissão `request:track`) e exclui a própria Solicitação. " +
         "Se a própria Solicitação não estiver publicada, a resposta é vazia. " +
         "Usa o mesmo corpus de abertas e concluídas com texto tarjado e exige match em título/resumo, ignorando match apenas de Categoria/período (issue #277). " +
         "Sujeito a rate limit por IP e com `Cache-Control: no-store`, porque a resposta varia por chamador. " +
@@ -564,7 +564,9 @@ export default {
         },
         "400": error("Protocolo inválido."),
         "401": error("Identidade ausente/divergente ou sessão inválida."),
-        "403": error("Perfil interno ou verificação indisponível no modo AUTHENTICATED."),
+        "403": error(
+          "Sessão sem `request:track` ou verificação indisponível no modo AUTHENTICATED.",
+        ),
         "404": error("Protocolo não encontrado ou de terceiro."),
       },
     },
