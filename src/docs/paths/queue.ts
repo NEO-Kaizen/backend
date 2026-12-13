@@ -1,4 +1,5 @@
 import {
+  appointmentIdParam,
   createdFromParam,
   createdToParam,
   departmentParam,
@@ -174,6 +175,177 @@ export default {
         "404": error("Protocolo ou mapeamento inexistente."),
         "409": error("Conflito de concorrência na transição."),
         "422": error("Erro de validação de campos ou estado."),
+      },
+    },
+  },
+
+  "/queue/requests/{protocol}/mapping/appointments": {
+    get: {
+      tags: ["Fila de atendimento"],
+      summary: "Listar agendamentos de reunião do mapeamento",
+      description:
+        "Retorna os agendamentos do ciclo atual (mais recente primeiro) e o histórico de ações em ordem cronológica. " +
+        "A reabertura da solicitação arquiva o ciclo anterior: apenas agendamentos criados após `last_reopened_at` aparecem.",
+      operationId: "listMappingAppointments",
+      security: [{ cookieAuth: [] }],
+      parameters: [protocolParam],
+      responses: {
+        "200": { description: "Agendamentos e histórico.", ...json("MappingAppointmentsResponse") },
+        "401": error("Sem sessão ou token inválido."),
+        "403": error(
+          "Sem `mapping:read` ou Custódia do Responsável da triagem ou do mapeamento corrente.",
+        ),
+        "404": error("Protocolo inexistente."),
+      },
+    },
+    post: {
+      tags: ["Fila de atendimento"],
+      summary: "Criar agendamento de reunião",
+      description:
+        "Conclui o mapeamento para `Mapeamento agendado` (id 6) e registra o agendamento. " +
+        "Exige reunião completa: `REMOTE` com `meetingLink` ou `IN_PERSON` com `location`. " +
+        "Recusa (`409`) quando já existe agendamento vigente (`SCHEDULED`/`CONFIRMED`): nesse caso use o reagendamento. " +
+        "Requer `mapping:write` + Custódia do mapeamento corrente; designação exige também `request:assign`.",
+      operationId: "createMappingAppointment",
+      security: [{ cookieAuth: [] }],
+      parameters: [protocolParam],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/CreateMappingAppointmentPayload" },
+            examples: {
+              remoto: {
+                summary: "Reunião remota",
+                value: {
+                  scheduledFor: "2026-11-20T10:30:00-03:00",
+                  durationMinutes: 60,
+                  modality: "REMOTE",
+                  meetingLink: "https://meet.exemplo.com/sala",
+                  notes: "Reunião remota confirmada",
+                  mappingAssigneeId: "550e8400-e29b-41d4-a716-446655440000",
+                },
+              },
+              presencial: {
+                summary: "Reunião presencial",
+                value: {
+                  scheduledFor: "2026-11-20T14:00:00-03:00",
+                  durationMinutes: 90,
+                  modality: "IN_PERSON",
+                  location: "Sala 3 — sede",
+                },
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        "201": { description: "Agendamento criado.", ...json("MappingResponse") },
+        "400": error("Payload malformado ou corpo vazio."),
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Sem `mapping:write`/`request:assign` ou sem Custódia compatível."),
+        "404": error("Protocolo inexistente."),
+        "409": error("Já existe agendamento vigente para a solicitação."),
+        "422": error("Reunião incompleta ou estado inválido."),
+      },
+    },
+  },
+
+  "/queue/requests/{protocol}/mapping/appointments/{appointmentId}/confirm": {
+    post: {
+      tags: ["Fila de atendimento"],
+      summary: "Confirmar agendamento de reunião",
+      description:
+        "Confirma um agendamento `SCHEDULED`. Confirmação repetida é idempotente: devolve o estado atual sem duplicar histórico. " +
+        "Requer `mapping:write` + Custódia do mapeamento corrente.",
+      operationId: "confirmMappingAppointment",
+      security: [{ cookieAuth: [] }],
+      parameters: [protocolParam, appointmentIdParam],
+      responses: {
+        "200": { description: "Agendamento confirmado.", ...json("MappingResponse") },
+        "400": error("Identificador do agendamento inválido."),
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Sem `mapping:write` ou sem Custódia compatível."),
+        "404": error("Protocolo ou agendamento inexistente."),
+        "409": error("Agendamento não está `SCHEDULED`."),
+        "422": error("Solicitação encerrada ou restrita."),
+      },
+    },
+  },
+
+  "/queue/requests/{protocol}/mapping/appointments/{appointmentId}/cancel": {
+    post: {
+      tags: ["Fila de atendimento"],
+      summary: "Cancelar agendamento de reunião",
+      description:
+        "Cancela um agendamento vigente (`SCHEDULED`/`CONFIRMED`) com motivo obrigatório. " +
+        "Limpa `requests.meeting_scheduled_for`/`meeting_link` sem alterar o Status da solicitação. " +
+        "Requer `mapping:write` + Custódia do mapeamento corrente.",
+      operationId: "cancelMappingAppointment",
+      security: [{ cookieAuth: [] }],
+      parameters: [protocolParam, appointmentIdParam],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/CancelMappingAppointmentPayload" },
+            examples: {
+              motivo: {
+                summary: "Motivo informado",
+                value: { reason: "Reunião remarcada a pedido do solicitante." },
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        "200": { description: "Agendamento cancelado.", ...json("MappingResponse") },
+        "400": error("Identificador do agendamento ou payload inválido."),
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Sem `mapping:write` ou sem Custódia compatível."),
+        "404": error("Protocolo ou agendamento inexistente."),
+        "409": error("Agendamento não está vigente (`SCHEDULED`/`CONFIRMED`)."),
+        "422": error("Solicitação encerrada ou restrita."),
+      },
+    },
+  },
+
+  "/queue/requests/{protocol}/mapping/appointments/{appointmentId}/reschedule": {
+    post: {
+      tags: ["Fila de atendimento"],
+      summary: "Reagendar reunião de mapeamento",
+      description:
+        "Marca o agendamento vigente como `RESCHEDULED` e cria um novo agendamento `SCHEDULED` vinculado por `rescheduledFromId`. " +
+        "Campos ausentes herdam o agendamento anterior; `scheduledFor` é obrigatório e a reunião resultante precisa continuar completa. " +
+        "Requer `mapping:write` + Custódia do mapeamento corrente; designação exige também `request:assign`.",
+      operationId: "rescheduleMappingAppointment",
+      security: [{ cookieAuth: [] }],
+      parameters: [protocolParam, appointmentIdParam],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/RescheduleMappingAppointmentPayload" },
+            examples: {
+              novaData: {
+                summary: "Nova data com motivo",
+                value: {
+                  scheduledFor: "2026-11-25T09:00:00-03:00",
+                  reason: "Indisponibilidade do solicitante na data anterior.",
+                },
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        "200": { description: "Novo agendamento criado.", ...json("MappingResponse") },
+        "400": error("Identificador do agendamento ou payload inválido."),
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Sem `mapping:write`/`request:assign` ou sem Custódia compatível."),
+        "404": error("Protocolo ou agendamento inexistente."),
+        "409": error("Agendamento não está vigente (`SCHEDULED`/`CONFIRMED`)."),
+        "422": error("Reunião resultante incompleta, solicitação encerrada ou restrita."),
       },
     },
   },

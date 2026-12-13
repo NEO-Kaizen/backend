@@ -86,6 +86,12 @@ import {
   MappingAssignee,
   MappingResponse,
   MappingPayload,
+  MappingAppointment,
+  MappingAppointmentHistoryEntry,
+  MappingAppointmentsResponse,
+  CreateMappingAppointmentPayload,
+  CancelMappingAppointmentPayload,
+  RescheduleMappingAppointmentPayload,
 } from "./queue.ts";
 
 import {
@@ -236,6 +242,16 @@ import {
   ProfileDuplicateRequest,
 } from "./profile.ts";
 
+import {
+  SlaPauseActor,
+  SlaPauseStatusSnapshot,
+  SlaCurrentPause,
+  SlaPauseHistoryEntry,
+  SlaPauseStateResponse,
+  PauseSlaPayload,
+  ResumeSlaPayload,
+} from "./sla.ts";
+
 export const schemas = {
   ErrorResponse,
   ValidationErrorResponse,
@@ -332,6 +348,12 @@ export const schemas = {
   MappingAssignee,
   MappingResponse,
   MappingPayload,
+  MappingAppointment,
+  MappingAppointmentHistoryEntry,
+  MappingAppointmentsResponse,
+  CreateMappingAppointmentPayload,
+  CancelMappingAppointmentPayload,
+  RescheduleMappingAppointmentPayload,
 
   // Triage
   TriageAssignee,
@@ -435,6 +457,15 @@ export const schemas = {
   ProfileStatusResponse,
   ProfileDuplicateRequest,
   RequestMutationAcknowledgement,
+
+  // SLA
+  SlaPauseActor,
+  SlaPauseStatusSnapshot,
+  SlaCurrentPause,
+  SlaPauseHistoryEntry,
+  SlaPauseStateResponse,
+  PauseSlaPayload,
+  ResumeSlaPayload,
 
   // Notifications
   NotificationStatusChangedPayload,
