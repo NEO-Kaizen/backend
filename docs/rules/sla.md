@@ -39,7 +39,10 @@ RN-SLA-13, RN-SLA-16 e RN-SLA-19.
 **RN-SLA-05**: versão é imutável. Toda alteração de meta, habilitação de etapa,
 calendário, feriados, parâmetros de desenvolvimento ou gatilhos cria uma nova
 versão; corrigir uma versão existente é criar outra versão, nunca editar a
-anterior.
+anterior. A imutabilidade é do **conteúdo**: o ponteiro de vigência pode
+retornar a uma versão substituída (**reativação**, adendo ao ADR 0014), que
+registra nova ativação — autor, momento, vigência e data de corte — sem tocar
+nos blocos da versão.
 
 **RN-SLA-06**: uma versão só passa a valer quando ativada explicitamente.
 A ativação registra autor, momento e vigência, além da data de corte usada pelo
@@ -49,6 +52,9 @@ vigente na criação** para todo o seu ciclo de vida; a data de corte separa
 solicitações criadas antes e depois e não troca a versão de quem já está aberta.
 Reabertura usa a versão vigente no momento da reabertura. A regra exata permanece
 pendente de Produto (v2.2 §9, pendência 8) e não é implementada nesta fatia.
+Na reativação valem as mesmas garantias: a nova data de corte separa quem foi
+criado antes e depois dela, e solicitações criadas sob as versões
+intermediárias conservam a versão que as mediu.
 
 **RN-SLA-07**: alteração de calendário com vigência futura não apaga consumo já
 acumulado, não reinicia ciclos e não altera metas das versões anteriores.
@@ -61,10 +67,10 @@ registra na _Auditoria_ autor, momento, justificativa e valores anterior e novo,
 na mesma transação da alteração. Na criação de uma versão, os blocos de
 calendário, feriados e gatilhos que divergem da versão vigente geram eventos
 próprios (`sla_calendar.update`, `sla_holiday.create`/`remove` e
-`sla_alert_rule.update`), além de `sla_policy.create`. A ativação não aceita
-corpo próprio: a justificativa registrada no evento `sla_policy.activate` é a
-da versão imutável que está sendo ativada — o mesmo motivo da criação, agora
-com autor, vigência e data de corte da ativação.
+`sla_alert_rule.update`), além de `sla_policy.create`. A ativação aceita
+justificativa opcional própria: informada, ela é a registrada no evento
+`sla_policy.activate` (em especial o motivo de uma reativação); sem ela, vale
+a justificativa da criação da versão que está sendo ativada.
 
 ## Etapas e metas
 

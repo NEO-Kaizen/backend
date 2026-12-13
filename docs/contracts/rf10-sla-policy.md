@@ -20,7 +20,7 @@ usuário como texto. Todas as rotas exigem sessão.
 | `GET`  | `/sla-policy/versions`                      | `sla_policy:read`   | Lista paginada de versões |
 | `GET`  | `/sla-policy/versions/{versionId}`          | `sla_policy:read`   | Detalhe de uma versão     |
 | `POST` | `/sla-policy/versions`                      | `sla_policy:manage` | Cria versão em `draft`    |
-| `POST` | `/sla-policy/versions/{versionId}/activate` | `sla_policy:manage` | Ativa a versão            |
+| `POST` | `/sla-policy/versions/{versionId}/activate` | `sla_policy:manage` | Ativa ou reativa a versão |
 
 Não há `PATCH` nem `DELETE` de versão: versão é imutável (ADR 0014).
 
@@ -171,17 +171,20 @@ Validações e códigos estáveis:
 
 ## `POST /sla-policy/versions/{versionId}/activate`
 
-Sem corpo. Ativa a versão, registra autor, momento, vigência e data de corte, e
-marca a versão anterior como `superseded`.
+Corpo opcional: `{ "justification": "..." }` registra o motivo desta ativação
+na auditoria; sem ele, vale a justificativa da criação da versão. Ativa a
+versão — rascunho na primeira vez ou substituída, em **reativação** —, registra
+autor, momento, vigência e data de corte, e marca a anterior como `superseded`.
+O conteúdo da versão nunca muda; `activatedAt`/`effectiveFrom`/`cutoverAt`
+passam a refletir esta ativação.
 
-Resposta `200` com `SlaPolicyVersion` (`state: "active"`). Erros:
+Resposta `200` com `SlaPolicyActiveResponse`. Erros:
 
-| Situação            | Status | `code`                              |
-| ------------------- | ------ | ----------------------------------- |
-| Versão inexistente  | 404    | `sla_policy_version_not_found`      |
-| Versão já ativa     | 409    | `sla_policy_version_already_active` |
-| Versão `superseded` | 409    | `sla_policy_version_immutable`      |
-| Sem permissão       | 403    | envelope padrão                     |
+| Situação           | Status | `code`                              |
+| ------------------ | ------ | ----------------------------------- |
+| Versão inexistente | 404    | `sla_policy_version_not_found`      |
+| Versão já ativa    | 409    | `sla_policy_version_already_active` |
+| Sem permissão      | 403    | envelope padrão                     |
 
 ## Schemas
 

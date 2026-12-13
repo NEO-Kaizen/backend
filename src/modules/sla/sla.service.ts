@@ -25,7 +25,11 @@ import {
 } from "./sla.mappers.ts";
 import type { SlaPolicySnapshot } from "./sla.repository.ts";
 import * as repository from "./sla.repository.ts";
-import type { CreateSlaPolicyVersionInput, ListSlaPolicyVersionsQuery } from "./sla.schema.ts";
+import type {
+  ActivateSlaPolicyVersionInput,
+  CreateSlaPolicyVersionInput,
+  ListSlaPolicyVersionsQuery,
+} from "./sla.schema.ts";
 import { toSlaPolicyVersionWrite } from "./sla.validation.ts";
 
 /** A invalidação só roda depois do commit: rollback não pode descartar cache válido. */
@@ -184,10 +188,16 @@ export async function getVersion(policyVersionId: number): Promise<SlaPolicyVers
   return toSlaPolicyVersion(snapshot);
 }
 
-/** Ativa explicitamente a versão, registra auditoria e invalida o cache após o commit. */
+/**
+ * Ativa explicitamente a versão, registra auditoria e invalida o cache após o
+ * commit. Aceita rascunho (primeira ativação) e substituída (reativação): o
+ * conteúdo da versão nunca muda — só o ponteiro de vigência retorna a ela,
+ * com nova vigência e data de corte registradas.
+ */
 export async function activateVersion(
   policyVersionId: number,
   actorId: number,
+  activation?: ActivateSlaPolicyVersionInput,
 ): Promise<SlaPolicyActiveResponseDTO> {
   try {
     return await runSlaWriteWithCacheInvalidation(async (trx) => {
@@ -204,14 +214,6 @@ export async function activateVersion(
           "sla_policy_version_already_active",
         );
       }
-      if (version.state === "superseded") {
-        throw new AppError(
-          "Versão substituída da Política de SLA é imutável.",
-          409,
-          "sla_policy_version_immutable",
-        );
-      }
-
       const previousSnapshot = await repository.loadActiveVersionSnapshot(trx);
       const versionSnapshot = requireVersionSnapshot(
         await repository.loadVersionSnapshot(trx, policyVersionId),
@@ -232,9 +234,9 @@ export async function activateVersion(
           ? canonicalJson(toSlaPolicyVersion(previousSnapshot))
           : null,
         newValue: canonicalJson(response),
-        // A versão é imutável: a justificativa da criação é também o motivo da
-        // ativação, registrada na auditoria de ambos os eventos (issue #294).
-        note: version.justification,
+        // Sem justificativa própria, vale a da criação da versão (issue #294);
+        // na reativação, a informada registra o motivo daquele ato.
+        note: activation?.justification ?? version.justification,
         changeOrigin: "user",
       });
 

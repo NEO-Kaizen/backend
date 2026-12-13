@@ -4667,6 +4667,18 @@
           }
         }
       },
+      "ActivateSlaPolicyVersionRequest": {
+        "type": "object",
+        "properties": {
+          "justification": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "example": "Retorno à versão anterior das metas",
+            "description": "Motivo deste ato de ativação, registrado na auditoria. Opcional: sem ele, vale a justificativa da criação da versão. Na reativação de uma versão substituída, registra o motivo do retorno."
+          }
+        }
+      },
       "SlaPolicyVersionListResponse": {
         "type": "object",
         "required": ["data", "page", "pageSize", "total", "totalPages"],
@@ -10496,8 +10508,8 @@
     "/sla-policy/versions/{versionId}/activate": {
       "post": {
         "tags": ["Política de SLA"],
-        "summary": "Ativar versão da Política de SLA",
-        "description": "Ativa explicitamente a versão, marca a anterior como substituída e registra autor, momento, vigência e data de corte na mesma transação. Exige `sla_policy:manage`. O cache da versão vigente é invalidado após o commit.",
+        "summary": "Ativar ou reativar versão da Política de SLA",
+        "description": "Ativa explicitamente a versão — rascunho na primeira ativação ou substituída, em reativação —, marca a anterior como substituída e registra autor, momento, vigência e data de corte na mesma transação. O conteúdo da versão nunca muda; `activatedAt`/`effectiveFrom`/`cutoverAt` passam a refletir esta ativação, e o histórico completo fica na auditoria. O corpo é opcional: sem `justification`, a auditoria usa a justificativa da criação da versão. Exige `sla_policy:manage`. O cache da versão vigente é invalidado após o commit.",
         "operationId": "activateSlaPolicyVersion",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -10508,6 +10520,14 @@
             "schema": { "type": "integer", "minimum": 1, "example": 2 }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ActivateSlaPolicyVersionRequest" }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Versão vigente após a ativação.",
@@ -10518,7 +10538,7 @@
             }
           },
           "400": {
-            "description": "Id de versão inválido.",
+            "description": "Id de versão ou corpo inválido (`validation_error`).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -10542,7 +10562,7 @@
             }
           },
           "409": {
-            "description": "Versão já vigente (`sla_policy_version_already_active`) ou substituída (`sla_policy_version_immutable`).",
+            "description": "Versão já vigente (`sla_policy_version_already_active`).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

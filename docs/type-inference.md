@@ -5,8 +5,8 @@
 ## Resumo
 
 - Arquivos-fonte analisados: **289**.
-- Tipos nomeados: **595** — 417 interfaces, 174 aliases `type`, 4 classes e 0 enums.
-- Declarações sem anotação explícita: **4043** — 2881 variáveis, 591 parâmetros e 571 retornos de funções/métodos.
+- Tipos nomeados: **596** — 417 interfaces, 175 aliases `type`, 4 classes e 0 enums.
+- Declarações sem anotação explícita: **4046** — 2884 variáveis, 591 parâmetros e 571 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **57**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **232**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -4541,16 +4541,22 @@ export interface SlaPolicySnapshot {
 
 ### [src/modules/sla/sla.schema.ts](../src/modules/sla/sla.schema.ts)
 
-#### L89 — alias CreateSlaPolicyVersionInput
+#### L101 — alias CreateSlaPolicyVersionInput
 
 ```ts
 export type CreateSlaPolicyVersionInput = z.infer<typeof createSlaPolicyVersionSchema>;
 ```
 
-#### L90 — alias ListSlaPolicyVersionsQuery
+#### L102 — alias ListSlaPolicyVersionsQuery
 
 ```ts
 export type ListSlaPolicyVersionsQuery = z.infer<typeof listSlaPolicyVersionsQuerySchema>;
+```
+
+#### L103 — alias ActivateSlaPolicyVersionInput
+
+```ts
+export type ActivateSlaPolicyVersionInput = z.infer<typeof activateSlaPolicyVersionSchema>;
 ```
 
 ### [src/modules/sla/sla.validation.ts](../src/modules/sla/sla.validation.ts)
@@ -7239,7 +7245,7 @@ interface GroupedIssues {
 
 ### [src/docs/schemas/index.ts](../src/docs/schemas/index.ts)
 
-- L246 — variável: `schemas`
+- L247 — variável: `schemas`
 
 ### [src/docs/schemas/internalNotes.ts](../src/docs/schemas/internalNotes.ts)
 
@@ -7429,7 +7435,8 @@ interface GroupedIssues {
 - L247 — variável: `SlaPolicyVersionSummary`
 - L264 — variável: `SlaPolicyVersion`
 - L286 — variável: `CreateSlaPolicyVersionRequest`
-- L309 — variável: `SlaPolicyVersionListResponse`
+- L309 — variável: `ActivateSlaPolicyVersionRequest`
+- L323 — variável: `SlaPolicyVersionListResponse`
 
 ### [src/docs/schemas/triage.ts](../src/docs/schemas/triage.ts)
 
@@ -10587,19 +10594,20 @@ interface GroupedIssues {
 
 ### [src/modules/sla/sla.controller.ts](../src/modules/sla/sla.controller.ts)
 
-- L18 — variável: `parsed`
-- L25 — variável: `getActivePolicy`
-- L26 — variável: `response`
-- L30 — variável: `listTimezones`
-- L34 — variável: `createVersion`
-- L35 — variável: `parsed`
-- L41 — variável: `created`
-- L45 — variável: `listVersions`
-- L46 — variável: `parsed`
-- L55 — variável: `getVersion`
-- L56 — variável: `version`
-- L60 — variável: `activateVersion`
-- L61 — variável: `activated`
+- L19 — variável: `parsed`
+- L26 — variável: `getActivePolicy`
+- L27 — variável: `response`
+- L31 — variável: `listTimezones`
+- L35 — variável: `createVersion`
+- L36 — variável: `parsed`
+- L42 — variável: `created`
+- L46 — variável: `listVersions`
+- L47 — variável: `parsed`
+- L56 — variável: `getVersion`
+- L57 — variável: `version`
+- L61 — variável: `activateVersion`
+- L62 — variável: `parsedBody`
+- L67 — variável: `activated`
 
 ### [src/modules/sla/sla.mappers.ts](../src/modules/sla/sla.mappers.ts)
 
@@ -10692,31 +10700,32 @@ interface GroupedIssues {
 - L15 — variável: `createSlaPolicyVersionSchema`
 - L70 — variável: `listSlaPolicyVersionsQuerySchema`
 - L87 — variável: `slaVersionIdParamSchema`
+- L94 — variável: `activateSlaPolicyVersionSchema`
 
 ### [src/modules/sla/sla.service.ts](../src/modules/sla/sla.service.ts)
 
-- L35 — variável: `result`
-- L59 — variável: `constraint`
-- L77 — variável: `snapshot`
-- L110 — parâmetro: `trx`
-- L110 — retorno da função: `<anônima>()`
-- L114 — variável: `write`
-- L115 — variável: `previousSnapshot`
-- L116 — variável: `versionRow`
-- L129 — variável: `snapshot`
-- L132 — variável: `response`
-- L151 — variável: `error`
-- L166 — variável: `{ rows, total }`
-- L178 — variável: `snapshot`
-- L193 — parâmetro: `trx`
-- L193 — retorno da função: `<anônima>()`
-- L196 — variável: `version`
-- L215 — variável: `previousSnapshot`
-- L216 — variável: `versionSnapshot`
-- L219 — variável: `clock`
-- L222 — variável: `snapshot`
-- L225 — variável: `response`
-- L243 — variável: `error`
+- L39 — variável: `result`
+- L63 — variável: `constraint`
+- L81 — variável: `snapshot`
+- L114 — parâmetro: `trx`
+- L114 — retorno da função: `<anônima>()`
+- L118 — variável: `write`
+- L119 — variável: `previousSnapshot`
+- L120 — variável: `versionRow`
+- L133 — variável: `snapshot`
+- L136 — variável: `response`
+- L155 — variável: `error`
+- L170 — variável: `{ rows, total }`
+- L182 — variável: `snapshot`
+- L203 — parâmetro: `trx`
+- L203 — retorno da função: `<anônima>()`
+- L206 — variável: `version`
+- L217 — variável: `previousSnapshot`
+- L218 — variável: `versionSnapshot`
+- L221 — variável: `clock`
+- L224 — variável: `snapshot`
+- L227 — variável: `response`
+- L245 — variável: `error`
 
 ### [src/modules/sla/sla.validation.ts](../src/modules/sla/sla.validation.ts)
 

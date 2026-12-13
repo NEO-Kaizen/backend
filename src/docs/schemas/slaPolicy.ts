@@ -306,6 +306,20 @@ export const CreateSlaPolicyVersionRequest = {
   },
 };
 
+export const ActivateSlaPolicyVersionRequest = {
+  type: "object",
+  properties: {
+    justification: {
+      type: "string",
+      minLength: 1,
+      maxLength: 1000,
+      example: "Retorno à versão anterior das metas",
+      description:
+        "Motivo deste ato de ativação, registrado na auditoria. Opcional: sem ele, vale a justificativa da criação da versão. Na reativação de uma versão substituída, registra o motivo do retorno.",
+    },
+  },
+};
+
 export const SlaPolicyVersionListResponse = {
   type: "object",
   required: ["data", "page", "pageSize", "total", "totalPages"],

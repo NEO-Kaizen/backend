@@ -101,6 +101,12 @@ it("as rotas de gestão de versões documentam permissão, payload e erros", () 
     "#/components/schemas/SlaPolicyActiveResponse",
   );
   assert.ok(activate.post.responses["409"]);
+  assert.equal(
+    activate.post.requestBody?.content["application/json"].schema.$ref,
+    "#/components/schemas/ActivateSlaPolicyVersionRequest",
+  );
+  assert.equal(activate.post.requestBody?.required, false);
+  assert.ok(!activate.post.responses["409"].description.includes("sla_policy_version_immutable"));
 });
 
 it("o contrato expõe a lista de fusos IANA aceitos no calendário", () => {

@@ -59,7 +59,8 @@ solicitação e versão será introduzido quando o motor existir.
   (`pg_advisory_xact_lock`) para serializar a numeração e a troca da versão
   vigente. `sla_policy.create` registra o payload completo como `new_value`;
   `sla_policy.activate` registra o snapshot completo da versão anterior e o da
-  vigente, ambos com `note` igual à justificativa da versão. Na criação, os
+  vigente; o `note` é a justificativa informada na ativação ou, sem ela, a
+  justificativa da versão. Na criação, os
   blocos de calendário, feriados e gatilhos que divergem da versão vigente
   geram eventos próprios com `previous_value` e `new_value`. A criação de um
   rascunho não altera a vigente e não invalida cache; a ativação invalida
@@ -84,8 +85,11 @@ cutover_at         timestamptz
   `cutover_at` preenchidos.
 - Índice parcial `unique (state) where state = 'active'` garante uma única
   versão vigente.
-- O conteúdo da versão é imutável; a transição `draft → active → superseded`
-  altera apenas `state` e os campos de ativação (ADR 0014).
+- O conteúdo da versão é imutável; as transições `draft → active`,
+  `active → superseded` e `superseded → active` (reativação) alteram apenas
+  `state` e os campos de ativação (ADR 0014 e adendo). Uma segunda ativação
+  sobrescreve `activated_*`/`effective_from`/`cutover_at` na linha; o
+  histórico de ativações fica nos eventos `sla_policy.activate` da auditoria.
 
 ## `sla_stage_policies`
 
