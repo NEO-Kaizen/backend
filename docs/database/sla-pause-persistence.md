@@ -116,4 +116,4 @@ perfis base já semeados (Analista `assigned`; Administrador e Admin Root
 
 - `migrations/20261204120000_create_sla_pauses.js`
 - `migrations/20261204120100_backfill_request_sla_pause_permission.js`
-- `migrations/20261204120200_add_sla_pause_audit_entity_type.js`
+- `migrations/20261206130000_add_sla_pause_audit_entity_type.js`
