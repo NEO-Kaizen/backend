@@ -42,6 +42,10 @@ export const auditCatalog = {
       "override_status_admin",
       "status_override",
       "access_denied",
+      // RF09 + RN13: visualização e download de Anexos da solicitação.
+      "view_attachment",
+      "download_attachment",
+      "download_attachments",
     ],
   },
   queue: {

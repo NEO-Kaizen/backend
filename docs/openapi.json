@@ -33,6 +33,7 @@
     { "name": "Auditoria", "description": "Trilha de auditoria" },
     { "name": "Notas internas", "description": "Notas internas de solicitações" },
     { "name": "Pendências", "description": "Pendências e verificação pública" },
+    { "name": "Anexos", "description": "Visualização e download de Anexos da solicitação (RF09)" },
     { "name": "Conversa", "description": "Conversa entre Solicitante e Responsável" },
     { "name": "Notificações", "description": "Notificações in-app e entrega SSE" },
     {
@@ -665,7 +666,9 @@
           "priority",
           "status",
           "assignee",
-          "requesterName"
+          "mappingAssignee",
+          "requesterName",
+          "requesterAvatarUrl"
         ],
         "properties": {
           "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
@@ -679,7 +682,19 @@
           },
           "status": { "$ref": "#/components/schemas/RequestStatus" },
           "assignee": { "type": "string", "nullable": true, "example": "Analista Teste" },
-          "requesterName": { "type": "string", "example": "Maria Silva" }
+          "mappingAssignee": {
+            "type": "string",
+            "nullable": true,
+            "description": "Nome do Designado do mapeamento (`requests.mapping_professional_id`). `null` sem designação.",
+            "example": "Analista Mapeamento"
+          },
+          "requesterName": { "type": "string", "example": "Maria Silva" },
+          "requesterAvatarUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Foto de perfil da conta vinculada ao solicitante. Sempre `null` na consulta anônima por e-mail.",
+            "example": "/uploads/avatars/101-foto.jpg"
+          }
         }
       },
       "PaginatedRequestSummary": {
@@ -1491,7 +1506,9 @@
           "status",
           "assignee",
           "assigneeId",
+          "mappingAssignee",
           "requesterName",
+          "requesterAvatarUrl",
           "requesterEmail"
         ],
         "properties": {
@@ -1512,7 +1529,19 @@
             "description": "`users.user_id` do responsável de triagem, como string.",
             "example": "20"
           },
+          "mappingAssignee": {
+            "type": "string",
+            "nullable": true,
+            "description": "Nome do Designado do mapeamento (`requests.mapping_professional_id`). `null` sem designação.",
+            "example": "Analista Mapeamento"
+          },
           "requesterName": { "type": "string", "example": "Fabio Solicitante" },
+          "requesterAvatarUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Foto de perfil da conta vinculada ao solicitante. `null` sem conta vinculada ou sem foto.",
+            "example": "/uploads/avatars/101-foto.jpg"
+          },
           "requesterEmail": {
             "type": "string",
             "format": "email",
@@ -2604,6 +2633,9 @@
               "request.override_status_admin",
               "request.status_override",
               "request.access_denied",
+              "request.view_attachment",
+              "request.download_attachment",
+              "request.download_attachments",
               "queue.access_denied",
               "reports.access_denied",
               "mapping.assign",
@@ -2699,6 +2731,9 @@
               "request.override_status_admin",
               "request.status_override",
               "request.access_denied",
+              "request.view_attachment",
+              "request.download_attachment",
+              "request.download_attachments",
               "queue.access_denied",
               "reports.access_denied",
               "mapping.assign",
@@ -5206,11 +5241,11 @@
     },
     "/requests/{protocol}/attachments/{attachmentId}": {
       "get": {
-        "tags": ["Solicitações"],
-        "summary": "Baixar anexo da solicitação",
-        "description": "Download autorizado de anexo de solicitação ou Pendência. Sessão interna exige `request:read` + Custódia do Responsável da triagem ou do mapeamento corrente; o Solicitante autenticado baixa os anexos da própria solicitação com `request:track` em `own`. Sem sessão, usa a mesma prova de identidade do acompanhamento (protocolo + nome + e-mail) no modo `PUBLIC`. Anexos de Mensagem da Conversa respondem 404 aqui e usam a rota própria da Conversa. O binário nunca é servido pela rota estática `/uploads`.",
+        "tags": ["Anexos"],
+        "summary": "Visualizar ou baixar um Anexo",
+        "description": "Entrega o arquivo de um Anexo da solicitação com o MIME gravado no upload. `disposition=inline` abre no navegador (evento `request.view_attachment`); `disposition=attachment` (padrão) força o download (evento `request.download_attachment`). É a URL exposta em `downloadUrl` nos detalhes interno e de acompanhamento autenticado.\n\n**Acesso (sessão obrigatória):** gate `request:track` ou `request:read`. A linha é liberada pela Posse (`request:track` e o ator é o Solicitante) ou pela Custódia de `request:read` (`all`, ou `assigned` sobre o Responsável da triagem ou do Mapeamento corrente — a regra do detalhe interno). Fora do alcance, o 404 uniforme `request_not_found` e uma Tentativa `request.access_denied`. O acesso sem sessão (identidade pública) não é suportado.\n\n**Auditoria (RN13):** todo acesso bem-sucedido grava um evento `request.*` em `audit_history` antes de o arquivo ser enviado; sem registro, não há download.",
         "operationId": "downloadRequestAttachment",
-        "security": [{ "cookieAuth": [] }, { "requesterIdentity": [] }],
+        "security": [{ "cookieAuth": [] }],
         "parameters": [
           {
             "name": "protocol",
@@ -5223,20 +5258,31 @@
             "name": "attachmentId",
             "in": "path",
             "required": true,
-            "description": "Identificador do anexo vinculado à solicitação.",
+            "description": "Identificador do Anexo (`attachments.attachment_id`).",
             "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "disposition",
+            "in": "query",
+            "required": false,
+            "description": "`inline` para visualizar; `attachment` para baixar.",
+            "schema": {
+              "type": "string",
+              "enum": ["inline", "attachment"],
+              "default": "attachment"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Conteúdo binário do anexo. O `Content-Type` é o MIME persistido, restrito à allowlist de anexos, e `Content-Disposition` usa o nome original.",
+            "description": "Conteúdo do Anexo.",
             "headers": {
               "Content-Disposition": {
-                "description": "Sempre `attachment; filename=\"...\"`.",
-                "schema": { "type": "string" }
+                "schema": { "type": "string" },
+                "description": "`attachment` ou `inline`, com `filename` ASCII e `filename*` UTF-8 (RFC 6266/5987)."
               },
-              "Cache-Control": { "schema": { "type": "string", "example": "private, no-store" } },
-              "X-Content-Type-Options": { "schema": { "type": "string", "example": "nosniff" } }
+              "Cache-Control": { "schema": { "type": "string", "enum": ["private, no-store"] } },
+              "X-Content-Type-Options": { "schema": { "type": "string", "enum": ["nosniff"] } }
             },
             "content": {
               "application/pdf": { "schema": { "type": "string", "format": "binary" } },
@@ -5251,31 +5297,25 @@
             }
           },
           "400": {
-            "description": "Protocolo ou `attachmentId` inválido.",
+            "description": "`attachmentId` não é um UUID ou `disposition` inválido.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "401": {
-            "description": "Sessão inválida ou identidade pública ausente/divergente.",
+            "description": "Sem sessão ou token inválido.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "403": {
-            "description": "Sessão sem `request:read`/`request:track` ou verificação indisponível no modo AUTHENTICATED.",
+            "description": "Troca de senha pendente, ou Perfil sem `request:track` nem `request:read` (`INSUFFICIENT_ROLE_PERMISSIONS`).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "404": {
-            "description": "Solicitação ou anexo não encontrado (anti-enumeração).",
-            "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
-            }
-          },
-          "429": {
-            "description": "Muitas tentativas de identidade pública (rate-limit).",
+            "description": "`request_not_found` quando a solicitação não existe ou está fora do alcance (Posse/Custódia), Anexo inexistente nesta solicitação, ou `attachment_file_unavailable` quando o arquivo não está no armazenamento.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -8984,6 +9024,56 @@
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/AuthenticationErrorResponse" }
               }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/attachments/archive": {
+      "get": {
+        "tags": ["Anexos"],
+        "summary": "Baixar todos os Anexos da solicitação (ZIP)",
+        "description": "Empacota todos os Anexos da solicitação — os enviados na abertura e os de Pendências — em `anexos-{protocol}.zip`. As entradas não são comprimidas (os formatos aceitos já são comprimidos); nomes repetidos recebem sufixo ` (2)`, ` (3)`… Se algum arquivo estiver indisponível no armazenamento, nada é entregue.\n\n**Acesso (sessão obrigatória):** gate `request:track` ou `request:read`. A linha é liberada pela Posse (`request:track` e o ator é o Solicitante) ou pela Custódia de `request:read` (`all`, ou `assigned` sobre o Responsável da triagem ou do Mapeamento corrente — a regra do detalhe interno). Fora do alcance, o 404 uniforme `request_not_found` e uma Tentativa `request.access_denied`. O acesso sem sessão (identidade pública) não é suportado.\n\n**Auditoria (RN13):** todo acesso bem-sucedido grava um evento `request.*` em `audit_history` antes de o arquivo ser enviado; sem registro, não há download. Evento: `request.download_attachments`.",
+        "operationId": "downloadRequestAttachmentsArchive",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Arquivo ZIP com os Anexos.",
+            "headers": {
+              "Content-Disposition": {
+                "schema": { "type": "string" },
+                "description": "`attachment` ou `inline`, com `filename` ASCII e `filename*` UTF-8 (RFC 6266/5987)."
+              },
+              "Cache-Control": { "schema": { "type": "string", "enum": ["private, no-store"] } },
+              "X-Content-Type-Options": { "schema": { "type": "string", "enum": ["nosniff"] } }
+            },
+            "content": { "application/zip": { "schema": { "type": "string", "format": "binary" } } }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Troca de senha pendente, ou Perfil sem `request:track` nem `request:read` (`INSUFFICIENT_ROLE_PERMISSIONS`).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "`request_not_found` quando a solicitação não existe ou está fora do alcance (Posse/Custódia); `request_has_no_attachments` quando a solicitação não tem Anexos; `attachment_file_unavailable` quando um arquivo não está no armazenamento.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           }
         }
