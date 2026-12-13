@@ -86,6 +86,12 @@ import {
   MappingAssignee,
   MappingResponse,
   MappingPayload,
+  MappingAppointment,
+  MappingAppointmentHistoryEntry,
+  MappingAppointmentsResponse,
+  CreateMappingAppointmentPayload,
+  CancelMappingAppointmentPayload,
+  RescheduleMappingAppointmentPayload,
 } from "./queue.ts";
 
 import {
@@ -333,6 +339,12 @@ export const schemas = {
   MappingAssignee,
   MappingResponse,
   MappingPayload,
+  MappingAppointment,
+  MappingAppointmentHistoryEntry,
+  MappingAppointmentsResponse,
+  CreateMappingAppointmentPayload,
+  CancelMappingAppointmentPayload,
+  RescheduleMappingAppointmentPayload,
 
   // Triage
   TriageAssignee,

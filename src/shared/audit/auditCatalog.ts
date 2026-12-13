@@ -42,6 +42,10 @@ export const auditCatalog = {
       "override_status_admin",
       "status_override",
       "access_denied",
+      // RF09 + RN13: visualização e download de Anexos da solicitação.
+      "view_attachment",
+      "download_attachment",
+      "download_attachments",
     ],
   },
   queue: {
@@ -54,7 +58,15 @@ export const auditCatalog = {
   },
   mapping: {
     label: "Mapeamento",
-    actions: ["assign", "save", "complete"],
+    actions: [
+      "assign",
+      "save",
+      "complete",
+      // Ciclo de vida do agendamento de reunião (RF06 / issue #263).
+      "appointment_confirmed",
+      "appointment_cancelled",
+      "appointment_rescheduled",
+    ],
   },
   settings: {
     label: "Configuração do portal",
