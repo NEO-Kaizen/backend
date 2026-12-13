@@ -764,7 +764,7 @@
       },
       "PrioritizationBlock": {
         "type": "object",
-        "required": ["score", "maxScore", "label"],
+        "required": ["score", "maxScore", "label", "notes"],
         "properties": {
           "score": {
             "type": "number",
@@ -776,7 +776,13 @@
             "example": 34.5
           },
           "maxScore": { "type": "integer", "enum": [50], "example": 50 },
-          "label": { "type": "string", "nullable": true, "example": "Alta" }
+          "label": { "type": "string", "nullable": true, "example": "Alta" },
+          "notes": {
+            "type": "object",
+            "description": "Notas salvas da última avaliação; vazio sem avaliação.",
+            "additionalProperties": { "type": "integer", "minimum": 1, "maximum": 5 },
+            "example": { "impacto_operacional": 4, "risco_operacional": 3 }
+          }
         }
       },
       "PendingSummary": {

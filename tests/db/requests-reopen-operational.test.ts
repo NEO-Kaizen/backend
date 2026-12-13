@@ -401,9 +401,9 @@ it("A01/P02: volta à fila, conserva a avaliação anterior e aceita novo cálcu
       )
     ).data,
   ).toEqual([expect.objectContaining({ protocol: f.protocol })]);
-  expect(
-    (await requests.findInternalByProtocol(f.protocol, f.admin)).prioritization.score,
-  ).toBeNull();
+  expect((await requests.findInternalByProtocol(f.protocol, f.admin)).prioritization).toMatchObject(
+    { score: null, notes: {} },
+  );
   expect(
     await testDb("prioritization_evaluations").where({ protocol: f.protocol }).first(),
   ).toEqual(previousEvaluation);
@@ -416,8 +416,8 @@ it("A01/P02: volta à fila, conserva a avaliação anterior e aceita novo cálcu
     undefined,
   );
   const fresh = await evaluateScore(f.protocol, { notes }, f.analyst);
-  expect((await requests.findInternalByProtocol(f.protocol, f.admin)).prioritization.score).toBe(
-    fresh.score,
+  expect((await requests.findInternalByProtocol(f.protocol, f.admin)).prioritization).toMatchObject(
+    { score: fresh.score, notes },
   );
   const calculations = await events(f.protocol, "prioritization.evaluate").orderBy("audit_id");
   expect(JSON.parse(calculations[1].previous_value)).toMatchObject({

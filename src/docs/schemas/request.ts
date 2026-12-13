@@ -274,7 +274,7 @@ export const Assignee = {
 
 export const PrioritizationBlock = {
   type: "object",
-  required: ["score", "maxScore", "label"],
+  required: ["score", "maxScore", "label", "notes"],
   properties: {
     score: {
       type: "number",
@@ -287,6 +287,12 @@ export const PrioritizationBlock = {
     },
     maxScore: { type: "integer", enum: [50], example: 50 },
     label: { ...nullableString, example: "Alta" },
+    notes: {
+      type: "object",
+      description: "Notas salvas da última avaliação; vazio sem avaliação.",
+      additionalProperties: { type: "integer", minimum: 1, maximum: 5 },
+      example: { impacto_operacional: 4, risco_operacional: 3 },
+    },
   },
 };
 

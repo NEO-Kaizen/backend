@@ -407,6 +407,7 @@ export async function findInternalByProtocol(
       score: evaluation ? evaluation.score : null,
       maxScore: 50,
       label: evaluation ? evaluation.classification : null,
+      notes: evaluation?.notes ?? {},
     },
     assignee,
     mappingAssignee: mappingAssignee ?? null,
