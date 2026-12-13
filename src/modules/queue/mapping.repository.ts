@@ -156,6 +156,7 @@ export interface MappingTargetRow {
   status_id: number;
   name: string;
   isPublic: boolean;
+  isTerminal: boolean;
 }
 
 export const resolveMappingTarget = async (
@@ -167,9 +168,20 @@ export const resolveMappingTarget = async (
     .where({ is_active: true, is_restricted: false })
     .where({ mapping_mode: "conclusion_only" })
     .andWhere("status_id", statusId)
-    .first("status_id as status_id", "name", "is_public")
-    .then((row: { status_id: number; name: string; is_public: boolean } | undefined) =>
-      row ? { status_id: row.status_id, name: row.name, isPublic: row.is_public } : undefined,
+    .first("status_id as status_id", "name", "is_public", "is_terminal")
+    .then(
+      (
+        row:
+          { status_id: number; name: string; is_public: boolean; is_terminal: boolean } | undefined,
+      ) =>
+        row
+          ? {
+              status_id: row.status_id,
+              name: row.name,
+              isPublic: row.is_public,
+              isTerminal: row.is_terminal,
+            }
+          : undefined,
     ) as Promise<MappingTargetRow | undefined>;
 };
 

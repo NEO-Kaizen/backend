@@ -78,6 +78,12 @@ export const PERMISSION_CATALOG = [
     allowedCustodies: ["global"],
     dependencies: ["request:status_change"],
   },
+  {
+    key: "request:sla_pause",
+    custodyType: "custodial",
+    allowedCustodies: ["assigned", "all"],
+    dependencies: ["request:read"],
+  },
   // § 3.2 — Fila e relatórios
   {
     key: "queue:read",

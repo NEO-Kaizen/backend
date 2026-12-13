@@ -962,7 +962,7 @@ export async function updateStatus(
   // atualiza `concluded_at` e reavalia a projeção de duplicidade.
   await applyStatusTransition(trx, {
     requestId,
-    target: { status_id: statusId, name: statusName, isPublic: false },
+    target: { status_id: statusId, name: statusName, isPublic: false, isTerminal: false },
     updatedBy,
     expectedStatusId,
   });
@@ -1040,6 +1040,8 @@ export interface RequestStatusTarget {
   is_restricted: boolean;
   /** Alias camelCase mantido para os guards do serviço (projeção `is_public`). */
   isPublic: boolean;
+  /** Status encerra a solicitação; dispara o fechamento da pausa de SLA. */
+  isTerminal: boolean;
   triage_mode: StatusMode;
   mapping_mode: StatusMode;
 }
@@ -1103,6 +1105,7 @@ export async function findRequestStatusTarget(
       "is_active",
       "is_restricted",
       "is_public",
+      "is_terminal",
       "triage_mode",
       "mapping_mode",
     )
@@ -1115,6 +1118,7 @@ export async function findRequestStatusTarget(
               is_active: boolean;
               is_restricted: boolean;
               is_public: boolean;
+              is_terminal: boolean;
               triage_mode: StatusMode;
               mapping_mode: StatusMode;
             }
@@ -1127,6 +1131,7 @@ export async function findRequestStatusTarget(
               is_active: row.is_active,
               is_restricted: row.is_restricted,
               isPublic: row.is_public,
+              isTerminal: row.is_terminal,
               triage_mode: row.triage_mode,
               mapping_mode: row.mapping_mode,
             }
