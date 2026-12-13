@@ -2,9 +2,25 @@ import type { Request, Response } from "express";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { withPublicIdentityFailureLimit } from "../../shared/middleware/publicIdentityRateLimit.ts";
 import { formatZodIssues } from "../../shared/validation/zodErrors.ts";
-import { attachmentParamsSchema } from "./attachments.schema.ts";
+import {
+  archiveParamsSchema,
+  attachmentParamsSchema,
+  attachmentQuerySchema,
+} from "./attachments.schema.ts";
+import { permissionActorFromRequest } from "../../shared/access/requestAccess.ts";
+import { buildContentDisposition } from "../../shared/utils/contentDisposition.ts";
 import type { AttachmentCaller, AttachmentDownload } from "./attachments.service.ts";
-import { getAttachmentDownload, getConversationAttachmentDownload } from "./attachments.service.ts";
+import {
+  getAttachmentDownload,
+  getConversationAttachmentDownload,
+  prepareAttachmentDownload,
+  prepareAttachmentsArchive,
+} from "./attachments.service.ts";
+
+const PRIVATE_FILE_HEADERS = {
+  "Cache-Control": "private, no-store",
+  "X-Content-Type-Options": "nosniff",
+} as const;
 
 /**
  * Envia o binário já autorizado. O streaming é compartilhado com a rota de
@@ -78,8 +94,60 @@ async function handleAttachmentDownload(
  * passa pela rota estática; a autorização é resolvida no service.
  */
 export async function downloadAttachment(req: Request, res: Response): Promise<void> {
+  const caller: AttachmentCaller = {
+    user: req.user,
+    permissions: req.permissions,
+    requesterIdentity: req.requesterIdentity ?? null,
+  };
+
+  if (caller.user) {
+    const parsed = attachmentParamsSchema.safeParse(req.params);
+    if (!parsed.success) {
+      throw new AppError(formatZodIssues(parsed.error, "params"), 400);
+    }
+    const query = attachmentQuerySchema.safeParse(req.query);
+    if (!query.success) {
+      throw new AppError(formatZodIssues(query.error, "query"), 400);
+    }
+    const file = await prepareAttachmentDownload(
+      parsed.data.protocol,
+      parsed.data.attachmentId,
+      query.data.disposition,
+      permissionActorFromRequest(caller),
+      req.ip,
+    );
+    res.status(200).set({
+      ...PRIVATE_FILE_HEADERS,
+      "Content-Type": file.mimeType,
+      "Content-Disposition": buildContentDisposition(file.disposition, file.fileName),
+    });
+    res.sendFile(file.absolutePath, { etag: false, lastModified: false });
+    return;
+  }
+
   await handleAttachmentDownload(req, res, getAttachmentDownload);
 }
+
+// GET /requests/:protocol/attachments/archive — RF09 (ZIP).
+export const getAttachmentsArchive = async (req: Request, res: Response): Promise<Response> => {
+  const params = archiveParamsSchema.safeParse(req.params);
+  if (!params.success) {
+    throw new AppError(formatZodIssues(params.error, "params"), 400);
+  }
+  const archive = await prepareAttachmentsArchive(
+    params.data.protocol,
+    permissionActorFromRequest(req),
+    req.ip,
+  );
+  return res
+    .status(200)
+    .set({
+      ...PRIVATE_FILE_HEADERS,
+      "Content-Type": "application/zip",
+      "Content-Disposition": buildContentDisposition("attachment", archive.fileName),
+    })
+    .send(archive.content);
+};
 
 /**
  * Download de anexo da Conversa. A autorização e o 404 de Mensagem removida

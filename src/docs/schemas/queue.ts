@@ -28,7 +28,9 @@ export const QueueItem = {
     "status",
     "assignee",
     "assigneeId",
+    "mappingAssignee",
     "requesterName",
+    "requesterAvatarUrl",
     "requesterEmail",
   ],
   properties: {
@@ -49,7 +51,21 @@ export const QueueItem = {
       description: "`users.user_id` do responsável de triagem, como string.",
       example: "20",
     },
+    mappingAssignee: {
+      type: "string",
+      nullable: true,
+      description:
+        "Nome do Designado do mapeamento (`requests.mapping_professional_id`). `null` sem designação.",
+      example: "Analista Mapeamento",
+    },
     requesterName: { type: "string", example: "Fabio Solicitante" },
+    requesterAvatarUrl: {
+      type: "string",
+      nullable: true,
+      description:
+        "Foto de perfil da conta vinculada ao solicitante. `null` sem conta vinculada ou sem foto.",
+      example: "/uploads/avatars/101-foto.jpg",
+    },
     requesterEmail: { type: "string", format: "email", example: "fabio.solicitante@email.com" },
   },
 };
