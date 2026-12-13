@@ -6,7 +6,7 @@
 
 - Arquivos-fonte analisados: **297**.
 - Tipos nomeados: **615** — 431 interfaces, 180 aliases `type`, 4 classes e 0 enums.
-- Declarações sem anotação explícita: **4192** — 2983 variáveis, 617 parâmetros e 592 retornos de funções/métodos.
+- Declarações sem anotação explícita: **4193** — 2984 variáveis, 617 parâmetros e 592 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **63**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **238**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -11618,9 +11618,10 @@ interface GroupedIssues {
 
 ### [src/shared/middleware/errorHandler.ts](../src/shared/middleware/errorHandler.ts)
 
-- L25 — variável: `fields`
-- L34 — variável: `maybeHttp`
-- L35 — variável: `statusCode`
+- L30 — variável: `fields`
+- L52 — variável: `maybeHttp`
+- L53 — variável: `statusCode`
+- L55 — variável: `{ name, message, stack }`
 
 ### [src/shared/middleware/publicIdentityRateLimit.ts](../src/shared/middleware/publicIdentityRateLimit.ts)
 
