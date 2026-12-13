@@ -47,11 +47,16 @@ export const RequestInternalDetail = {
     priority: { type: "string", nullable: true },
     prioritization: {
       type: "object",
-      required: ["score", "maxScore", "label"],
+      required: ["score", "maxScore", "label", "notes"],
       properties: {
         score: { type: "number", nullable: true },
         maxScore: { type: "number", example: 50 },
         label: { type: "string", nullable: true },
+        notes: {
+          type: "object",
+          description: "Notas salvas da última avaliação; vazio sem avaliação.",
+          additionalProperties: { type: "integer", minimum: 1, maximum: 5 },
+        },
       },
     },
     assignee: {

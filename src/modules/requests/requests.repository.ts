@@ -749,7 +749,7 @@ export async function findSchedulePreferencesByRequestId(
 
 export async function findEvaluationByProtocol(
   protocol: string,
-): Promise<{ score: number; classification: string } | undefined> {
+): Promise<{ score: number; classification: string; notes: Record<string, number> } | undefined> {
   const row = await db("prioritization_evaluations")
     .join("requests", "requests.protocol", "prioritization_evaluations.protocol")
     .where("requests.protocol", protocol)
@@ -761,13 +761,18 @@ export async function findEvaluationByProtocol(
           "requests.last_reopened_at",
         ]);
     })
-    .first("prioritization_evaluations.score", "prioritization_evaluations.classification");
+    .first(
+      "prioritization_evaluations.score",
+      "prioritization_evaluations.classification",
+      "prioritization_evaluations.notes",
+    );
 
   if (!row) return undefined;
 
   return {
     score: Number(row.score),
     classification: row.classification,
+    notes: row.notes as Record<string, number>,
   };
 }
 

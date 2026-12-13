@@ -35,6 +35,7 @@ export interface Prioritization {
   score: number | null; // 10–50 (RN-007/RN-008, issue #51); null até ser avaliado
   maxScore: 50; // escala normalizada fixa — fonte: prioritization_evaluations
   label: string | null; // classificação RN-008 (ex.: "Alta"); null sem avaliação
+  notes: Record<string, number>; // notas salvas da última avaliação; vazio sem avaliação
 }
 
 export interface Meeting {
