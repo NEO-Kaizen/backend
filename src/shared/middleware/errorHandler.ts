@@ -31,10 +31,24 @@ export function errorHandler(
     return;
   }
 
+  // Corpo malformado (body-parser): o erro carrega o texto bruto em `body`,
+  // que pode ser a Demanda ou PII do solicitante. Nunca logar o objeto nem
+  // devolver a mensagem do parser ao cliente.
+  if ((err as { type?: string }).type === "entity.parse.failed") {
+    console.warn("[JSON inválido]", req.method, req.path);
+    res.status(400).json({
+      status: "error",
+      statusCode: 400,
+      message: "JSON inválido.",
+    });
+    return;
+  }
+
   const maybeHttp = err as Partial<AppError> & { status?: number };
   const statusCode = maybeHttp.status ?? maybeHttp.statusCode ?? 500;
 
-  console.error("[Erro não tratado]", req.method, req.url, err);
+  const { name, message, stack } = err;
+  console.error("[Erro não tratado]", req.method, req.path, { name, message, stack });
 
   res.status(statusCode).json({
     status: "error",

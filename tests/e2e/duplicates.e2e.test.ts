@@ -1,6 +1,8 @@
+import { inspect } from "node:util";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DemandBlock, InternalRequestRow } from "../../src/shared/types/requests.ts";
-import { makeAuthState, makeToken } from "../helpers/factories.ts";
+import { BASE_PROFILES } from "../../src/shared/catalog/baseProfiles.ts";
+import { makeAuthState, makeToken, PROFILE_IDS } from "../helpers/factories.ts";
 import {
   expectErrorEnvelope,
   startTestServer,
@@ -15,6 +17,12 @@ vi.mock("../../src/database/conection.ts", async () => {
 
 vi.mock("../../src/modules/auth/auth.repository.ts", () => ({
   getAuthState: vi.fn(),
+  listProfilePermissions: vi.fn(),
+}));
+
+// A recusa por Permissão é auditada pelo gate; aqui o foco é o gate HTTP.
+vi.mock("../../src/shared/audit/accessDenied.ts", () => ({
+  recordAccessDeniedAttempt: vi.fn(),
 }));
 
 vi.mock("../../src/modules/portalConfig/portalConfig.repository.ts", () => ({
@@ -40,6 +48,18 @@ const portalConfigRepository =
 const duplicatesRepository = await import("../../src/modules/duplicates/duplicates.repository.ts");
 const indexLifecycle = await import("../../src/modules/duplicates/indexLifecycle.ts");
 const requestsRepository = await import("../../src/modules/requests/requests.repository.ts");
+const accessDenied = await import("../../src/shared/audit/accessDenied.ts");
+
+function permissionRowsFor(profileName: string) {
+  const profile = BASE_PROFILES.find(
+    (candidate) => candidate.profileName.toLowerCase() === profileName.toLowerCase(),
+  );
+
+  return (profile?.permissions ?? []).map(({ key, custody }) => ({
+    permission_key: key,
+    custody,
+  }));
+}
 
 const DEMAND: DemandBlock = {
   title: "Automatizar conciliação bancária",
@@ -78,6 +98,10 @@ beforeEach(() => {
   vi.mocked(portalConfigRepository.getSolicitationMode).mockResolvedValue("PUBLIC");
   vi.mocked(duplicatesRepository.isDuplicateDetectionEnabled).mockResolvedValue(true);
   vi.mocked(indexLifecycle.searchDuplicateIndex).mockReturnValue([]);
+  // Sessão válida tem `request:track` por padrão; o caso 403 sobrescreve.
+  vi.mocked(authRepository.listProfilePermissions).mockResolvedValue(
+    permissionRowsFor("Solicitante"),
+  );
 });
 
 afterEach(() => {
@@ -201,6 +225,54 @@ describe("E2E — POST /requests/duplicates/check", () => {
   });
 });
 
+describe("E2E — JSON malformado", () => {
+  const CANARY = "segredoQA208";
+  const MALFORMED = `{"demand":{"title":"${CANARY} conciliação", "description": 1`;
+
+  function captureConsole() {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const logged = () =>
+      [...errorSpy.mock.calls, ...warnSpy.mock.calls]
+        .map((args) => inspect(args, { depth: 6 }))
+        .join("\n");
+
+    return { errorSpy, warnSpy, logged };
+  }
+
+  it("POST /requests/duplicates/check responde genérico e não loga o corpo", async () => {
+    const { warnSpy, logged } = captureConsole();
+
+    const client = new TestClient(server.baseUrl);
+    const response = await client.request("POST", "/requests/duplicates/check", {
+      rawBody: MALFORMED,
+      headers: { "content-type": "application/json" },
+    });
+
+    expectErrorEnvelope(response, { statusCode: 400, message: "JSON inválido." });
+    expect(response.text).not.toContain(CANARY);
+    expect(response.text).not.toMatch(/property value|at position/i);
+    expect(warnSpy).toHaveBeenCalledWith("[JSON inválido]", "POST", "/requests/duplicates/check");
+    expect(logged()).not.toContain(CANARY);
+  });
+
+  it("POST /requests com JSON malformado responde genérico e não loga o corpo", async () => {
+    const { warnSpy, logged } = captureConsole();
+
+    const client = new TestClient(server.baseUrl);
+    const response = await client.request("POST", "/requests", {
+      rawBody: MALFORMED,
+      headers: { "content-type": "application/json" },
+    });
+
+    expectErrorEnvelope(response, { statusCode: 400, message: "JSON inválido." });
+    expect(response.text).not.toContain(CANARY);
+    expect(response.text).not.toMatch(/property value|at position/i);
+    expect(warnSpy).toHaveBeenCalledWith("[JSON inválido]", "POST", "/requests");
+    expect(logged()).not.toContain(CANARY);
+  });
+});
+
 function makeRequestRow(overrides: Partial<InternalRequestRow> = {}): InternalRequestRow {
   return {
     request_id: "42",
@@ -224,7 +296,13 @@ const PROTOCOL = "MAAT-ABCD-EFGH";
 
 function mockSolicitanteSession(): void {
   vi.mocked(authRepository.getAuthState).mockResolvedValue(
-    makeAuthState({ profile_name: "solicitante" }),
+    makeAuthState({
+      profile_name: "solicitante",
+      profile_id: PROFILE_IDS.Solicitante as number,
+    }),
+  );
+  vi.mocked(authRepository.listProfilePermissions).mockResolvedValue(
+    permissionRowsFor("Solicitante"),
   );
 }
 
@@ -241,9 +319,38 @@ describe("E2E — GET /requests/:protocol/duplicates", () => {
     expect(requestsRepository.findInternalRequestByProtocol).not.toHaveBeenCalled();
   });
 
+  it("sessão sem request:track recebe 403 igual ao tracking", async () => {
+    vi.mocked(authRepository.getAuthState).mockResolvedValue(
+      makeAuthState({
+        profile_name: "solicitante",
+        profile_id: PROFILE_IDS.Solicitante as number,
+      }),
+    );
+    vi.mocked(authRepository.listProfilePermissions).mockResolvedValue([]);
+
+    const client = new TestClient(server.baseUrl);
+    const response = await client.get(`/requests/${PROTOCOL}/duplicates`, solicitanteCookie());
+
+    expectErrorEnvelope(response, {
+      statusCode: 403,
+      message: "Acesso restrito à permissão request:track",
+      code: "INSUFFICIENT_ROLE_PERMISSIONS",
+    });
+    expect(requestsRepository.findInternalRequestByProtocol).not.toHaveBeenCalled();
+    expect(duplicatesRepository.findPublishedPublicIdByRequestId).not.toHaveBeenCalled();
+    expect(indexLifecycle.searchDuplicateIndex).not.toHaveBeenCalled();
+    expect(accessDenied.recordAccessDeniedAttempt).toHaveBeenCalledOnce();
+  });
+
   it("perfil interno dono da Solicitação usa a mesma autorização do Acompanhamento", async () => {
     vi.mocked(authRepository.getAuthState).mockResolvedValue(
-      makeAuthState({ profile_name: "analista" }),
+      makeAuthState({
+        profile_name: "analista",
+        profile_id: PROFILE_IDS.Analista as number,
+      }),
+    );
+    vi.mocked(authRepository.listProfilePermissions).mockResolvedValue(
+      permissionRowsFor("Analista"),
     );
     vi.mocked(requestsRepository.findInternalRequestByProtocol).mockResolvedValue(makeRequestRow());
     vi.mocked(duplicatesRepository.findPublishedPublicIdByRequestId).mockResolvedValue(
