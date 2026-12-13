@@ -24,7 +24,7 @@ solicitação e versão será introduzido quando o motor existir.
 | `sla_development_params` | Default, mínimo e máximo do prazo manual                        |
 | `sla_calendars`          | Fuso e dados gerais do calendário da versão                     |
 | `sla_calendar_intervals` | Intervalos de expediente por dia da semana                      |
-| `sla_holidays`           | Feriados com data concreta e escopo                             |
+| `sla_holidays`           | Feriados com data concreta, nome e escopo                       |
 | `sla_alert_rules`        | Limiares de _Gatilho de consumo_ por etapa                      |
 
 ## Decisões de implementação
@@ -149,6 +149,9 @@ check (start_time < end_time)
 unique (calendar_version_id, weekday, start_time)
 ```
 
+- O `timezone` gravado é sempre um nome IANA na forma canônica: a criação da
+  versão valida e canonicaliza via Intl/ICU e rejeita fuso desconhecido, em
+  vez de deixar a ativação falhar no `AT TIME ZONE` do Postgres.
 - O intervalo de almoço é a ausência de intervalo entre 12h e 13h: não há coluna
   de pausa, porque o consumo é a soma dos intervalos, não um bloco corrido.
 - Grade de fábrica: segunda a sexta (`1` a `5`), `09:00–12:00` e `13:00–18:00`,
@@ -160,17 +163,28 @@ unique (calendar_version_id, weekday, start_time)
 holiday_id          serial   primary key
 calendar_version_id integer  not null references sla_calendars(policy_version_id)
 holiday_date        date     not null
+name                text     not null
 scope               text     not null check (scope in ('national','state','municipal'))
 scope_value         text     null
-description         text     not null
+description         text     null
 created_by          text     not null
 created_at          timestamptz not null default now()
 unique (calendar_version_id, holiday_date, scope, coalesce(scope_value, ''))
+check ck_sla_holidays_scope_value (
+  (scope = 'national'  and scope_value is null)
+  or (scope = 'state'     and scope_value ~ '^[A-Z]{2}$')
+  or (scope = 'municipal' and scope_value ~ '^[0-9]{7}$')
+)
 ```
 
-- Data concreta, sem recorrência automática (ADR 0015). `scope_value`
-  identifica estado ou município quando aplicável; é `null` para feriado
-  nacional.
+- Data concreta e nome, sem recorrência automática (ADR 0015); `description`
+  é opcional. `scope_value` é a UF no estadual e o código IBGE de 7 dígitos
+  no municipal (formato validado na aplicação e no CHECK acima; a existência
+  do município vem do seletor da UI sobre a tabela do IBGE); é `null` para
+  feriado nacional. O escopo é classificatório: o feriado vale para toda a
+  política, sem filtro por localidade (consideração futura do motor).
+- Linha legada com `scope_value` em texto livre viola o CHECK da migration de
+  ajuste e precisa ser saneada para o código IBGE antes da aplicação.
 - Configuração de fábrica: nenhum feriado cadastrado.
 
 ## `sla_alert_rules`
@@ -204,7 +218,7 @@ e grava os eventos que mudaram, usando o identificador da versão criada como
 
 - `sla_calendar.update`: `timezone` e intervalos, com o valor vigente e o novo.
 - `sla_holiday.create`/`remove`: um evento por feriado incluído ou removido; a
-  troca de descrição no mesmo feriado gera `remove` + `create`.
+  troca de nome ou de descrição no mesmo feriado gera `remove` + `create`.
 - `sla_alert_rule.update`: a lista ordenada de limiares por etapa.
 
 Blocos iguais à versão vigente não geram evento, e todas as entradas são
@@ -231,3 +245,7 @@ gravadas na mesma transação de `sla_policy.create`.
    os defaults de metas, etapas, desenvolvimento, calendário e gatilhos;
    idempotente, sem feriados, com bootstrap auditado e prioridades garantidas
    de forma não destrutiva.
+4. `migrations/20261205120300_adjust_sla_holidays_name_and_scope.js` — adiciona
+   `name` (backfill a partir de `description`), torna `description` anulável e
+   fecha o formato de `scope_value` por escopo (UF ou código IBGE); o `down`
+   restaura `description` a partir de `name` onde ela estiver nula.

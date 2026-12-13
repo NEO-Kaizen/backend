@@ -115,6 +115,7 @@ export function toSlaPolicyVersion(snapshot: SlaPolicySnapshot): SlaPolicyVersio
         .sort((left, right) => left.holiday_date.localeCompare(right.holiday_date))
         .map((holiday) => ({
           date: holiday.holiday_date,
+          name: holiday.name,
           scope: holiday.scope,
           scopeValue: holiday.scope_value,
           description: holiday.description,

@@ -119,12 +119,26 @@ Fora do expediente, fins de semana e feriados não consomem. A versão persiste 
 grade informada no payload com `timezone`, `intervals` e `holidays`; a grade é
 livre (dia da semana 1–7 e horários `HH:mm`), desde que íntegra, com
 `startTime < endTime` e sem intervalos duplicados. Os valores de fábrica são
-default, não uma restrição de configuração.
+default, não uma restrição de configuração. O `timezone` é um nome IANA
+validado e gravado na forma canônica na criação da versão — fuso inválido é
+rejeitado com `400` na criação, nunca descoberto na ativação — e a lista de
+fusos aceitos é servida por `GET /sla-policy/timezones`, derivada do runtime
+(Intl/ICU), sem catálogo próprio no backend.
 
 **RN-SLA-17**: feriados nacionais, estaduais e municipais são cadastrados
-manualmente como datas concretas, com escopo e descrição. Não há recorrência
-automática: um feriado anual precisa ser cadastrado para cada data. Ponto
-facultativo conta como dia útil, salvo se cadastrado como feriado.
+manualmente como datas concretas, com nome obrigatório e descrição opcional.
+Não há recorrência automática: um feriado anual precisa ser cadastrado para
+cada data. Ponto facultativo conta como dia útil, salvo se cadastrado como
+feriado. O escopo é classificatório e tem formato fechado por tipo: feriado
+nacional tem `scopeValue` nulo; estadual, a UF de duas letras validada;
+municipal, o código de 7 dígitos do município na tabela do IBGE (a UI monta
+o seletor a partir da tabela do IBGE e envia o código; o backend valida
+formato e prefixo de UF). O calendário é **global**: um feriado cadastrado na
+versão vale para todas as solicitações, independentemente do escopo — hoje a
+solicitação não tem localidade, então não há filtro por abrangência; filtrar
+o feriado pela localidade da solicitação é consideração futura do motor,
+quando existir campo de localidade/unidade para casar com a UF ou o código
+IBGE. Até lá, só se cadastra como feriado o que deve suspender o SLA de todos.
 
 **RN-SLA-18**: calendário e feriados pertencem à versão da política. A leitura
 acompanha a versão para quem tem `sla_policy:read`; a alteração exige
@@ -180,6 +194,10 @@ versão criada e distinguem calendário, feriado e gatilho pelo tipo e pela aç�
 
 - Motor de SLA: ciclos, relógio, pausa, espera, decisão, reabertura,
   classificação e cálculo de horas úteis em execução.
+- Filtro de feriado por localidade/unidade da solicitação: depende de um campo
+  de localidade na Solicitação, que hoje não existe; o `scope`/`scopeValue`
+  do feriado (UF ou código IBGE) já fica gravado em formato fechado para esse
+  futuro encaixe (RN-SLA-17).
 - Override manual de meta por solicitação, escalonamento automático, e-mail ou
   mensageria externa.
 - Cálculo e exibição da _Previsão de conclusão_ em produção.

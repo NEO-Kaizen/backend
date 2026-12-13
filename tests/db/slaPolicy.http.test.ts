@@ -40,6 +40,34 @@ afterAll(async () => {
   await closeTestDb();
 });
 
+describe("GET /sla-policy/timezones", () => {
+  it("exige sessão válida", async () => {
+    const client = new TestClient(server.baseUrl);
+    const response = await client.get("/sla-policy/timezones");
+
+    expect(response.status).toBe(401);
+  });
+
+  it("nega quem não tem sla_policy:read", async () => {
+    const client = await loginAs("Analista", "analista-tz@neo.com");
+    const response = await client.get("/sla-policy/timezones");
+
+    expect(response.status).toBe(403);
+  });
+
+  it("devolve os fusos IANA aceitos na criação de versão", async () => {
+    const client = await loginAs("Administrador", "admin-tz@neo.com");
+    const response = await client.get("/sla-policy/timezones");
+
+    expect(response.status).toBe(200);
+    const body = response.body as { data: string[] };
+    expect(Array.isArray(body.data)).toBe(true);
+    expect(body.data).toContain("America/Sao_Paulo");
+    expect(body.data).toContain("America/Manaus");
+    expect(body.data.every((timeZone) => typeof timeZone === "string")).toBe(true);
+  });
+});
+
 describe("GET /sla-policy", () => {
   it("exige sessão válida", async () => {
     const client = new TestClient(server.baseUrl);

@@ -54,9 +54,10 @@ export interface SlaCalendarIntervalRow {
 
 export interface SlaHolidayRow {
   readonly holiday_date: string;
+  readonly name: string;
   readonly scope: SlaHolidayScope;
   readonly scope_value: string | null;
-  readonly description: string;
+  readonly description: string | null;
 }
 
 export interface SlaConsumptionTriggerRow {
@@ -138,6 +139,7 @@ async function loadVersionBlocks(
     .where({ calendar_version_id: policyVersionId })
     .select(
       trx.raw("to_char(holiday_date, 'YYYY-MM-DD') as holiday_date"),
+      "name",
       "scope",
       "scope_value",
       "description",
@@ -313,6 +315,7 @@ export async function insertVersionBlocks(
       write.calendar.holidays.map((holiday) => ({
         calendar_version_id: policyVersionId,
         holiday_date: holiday.date,
+        name: holiday.name,
         scope: holiday.scope,
         scope_value: holiday.scopeValue,
         description: holiday.description,

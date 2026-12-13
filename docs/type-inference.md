@@ -4,11 +4,11 @@
 
 ## Resumo
 
-- Arquivos-fonte analisados: **283**.
-- Tipos nomeados: **572** — 401 interfaces, 167 aliases `type`, 4 classes e 0 enums.
-- Declarações sem anotação explícita: **3807** — 2689 variáveis, 567 parâmetros e 551 retornos de funções/métodos.
+- Arquivos-fonte analisados: **284**.
+- Tipos nomeados: **574** — 402 interfaces, 168 aliases `type`, 4 classes e 0 enums.
+- Declarações sem anotação explícita: **3817** — 2697 variáveis, 568 parâmetros e 552 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **56**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
-- Arquivos com pelo menos uma declaração sem anotação: **228**; arquivos sem ocorrências são omitidos das seções 2 e 3.
+- Arquivos com pelo menos uma declaração sem anotação: **229**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
 ## Como interpretar
@@ -2066,13 +2066,22 @@ export interface SlaCalendarIntervalDTO {
 ```ts
 export interface SlaHolidayDTO {
   readonly date: string;
+  readonly name: string;
   readonly scope: SlaHolidayScope;
   readonly scopeValue: string | null;
-  readonly description: string;
+  readonly description: string | null;
 }
 ```
 
-#### L40 — interface SlaCalendarDTO
+#### L42 — interface SlaTimezoneListResponseDTO
+
+```ts
+export interface SlaTimezoneListResponseDTO {
+  readonly data: readonly string[];
+}
+```
+
+#### L46 — interface SlaCalendarDTO
 
 ```ts
 export interface SlaCalendarDTO {
@@ -2082,7 +2091,7 @@ export interface SlaCalendarDTO {
 }
 ```
 
-#### L46 — interface SlaConsumptionTriggerDTO
+#### L52 — interface SlaConsumptionTriggerDTO
 
 ```ts
 export interface SlaConsumptionTriggerDTO {
@@ -2091,7 +2100,7 @@ export interface SlaConsumptionTriggerDTO {
 }
 ```
 
-#### L51 — interface SlaPolicyVersionSummaryDTO
+#### L57 — interface SlaPolicyVersionSummaryDTO
 
 ```ts
 export interface SlaPolicyVersionSummaryDTO {
@@ -2108,7 +2117,7 @@ export interface SlaPolicyVersionSummaryDTO {
 }
 ```
 
-#### L64 — interface SlaPolicyVersionDTO
+#### L70 — interface SlaPolicyVersionDTO
 
 ```ts
 export interface SlaPolicyVersionDTO extends SlaPolicyVersionSummaryDTO {
@@ -2120,7 +2129,7 @@ export interface SlaPolicyVersionDTO extends SlaPolicyVersionSummaryDTO {
 }
 ```
 
-#### L72 — interface SlaPolicyActiveResponseDTO
+#### L78 — interface SlaPolicyActiveResponseDTO
 
 ```ts
 export interface SlaPolicyActiveResponseDTO extends SlaPolicyVersionDTO {
@@ -4161,7 +4170,7 @@ interface AuditBlockChange<E extends AuditEntityType, A extends ComposedAuditAct
 
 ### [src/modules/sla/sla.holiday.ts](../src/modules/sla/sla.holiday.ts)
 
-#### L2 — interface SlaHolidayIdentity
+#### L6 — interface SlaHolidayIdentity
 
 ```ts
 export interface SlaHolidayIdentity {
@@ -4243,13 +4252,14 @@ export interface SlaCalendarIntervalRow {
 ```ts
 export interface SlaHolidayRow {
   readonly holiday_date: string;
+  readonly name: string;
   readonly scope: SlaHolidayScope;
   readonly scope_value: string | null;
-  readonly description: string;
+  readonly description: string | null;
 }
 ```
 
-#### L62 — interface SlaConsumptionTriggerRow
+#### L63 — interface SlaConsumptionTriggerRow
 
 ```ts
 export interface SlaConsumptionTriggerRow {
@@ -4258,7 +4268,7 @@ export interface SlaConsumptionTriggerRow {
 }
 ```
 
-#### L67 — interface SlaPolicySnapshot
+#### L68 — interface SlaPolicySnapshot
 
 ```ts
 export interface SlaPolicySnapshot {
@@ -4275,13 +4285,13 @@ export interface SlaPolicySnapshot {
 
 ### [src/modules/sla/sla.schema.ts](../src/modules/sla/sla.schema.ts)
 
-#### L88 — alias CreateSlaPolicyVersionInput
+#### L95 — alias CreateSlaPolicyVersionInput
 
 ```ts
 export type CreateSlaPolicyVersionInput = z.infer<typeof createSlaPolicyVersionSchema>;
 ```
 
-#### L89 — alias ListSlaPolicyVersionsQuery
+#### L96 — alias ListSlaPolicyVersionsQuery
 
 ```ts
 export type ListSlaPolicyVersionsQuery = z.infer<typeof listSlaPolicyVersionsQuerySchema>;
@@ -4289,7 +4299,7 @@ export type ListSlaPolicyVersionsQuery = z.infer<typeof listSlaPolicyVersionsQue
 
 ### [src/modules/sla/sla.validation.ts](../src/modules/sla/sla.validation.ts)
 
-#### L28 — interface SlaPolicyVersionWrite
+#### L32 — interface SlaPolicyVersionWrite
 
 ```ts
 export interface SlaPolicyVersionWrite {
@@ -6482,6 +6492,12 @@ export type SlaPolicyState = (typeof SLA_POLICY_STATES)[number];
 export type SlaHolidayScope = (typeof SLA_HOLIDAY_SCOPES)[number];
 ```
 
+#### L83 — alias SlaFederationUnit
+
+```ts
+export type SlaFederationUnit = keyof typeof SLA_FEDERATION_UNITS;
+```
+
 ### [src/shared/types/status.ts](../src/shared/types/status.ts)
 
 #### L20 — alias StatusId
@@ -6847,10 +6863,10 @@ interface GroupedIssues {
 
 ### [src/docs/paths/slaPolicy.ts](../src/docs/paths/slaPolicy.ts)
 
-- L80 — parâmetro: `code`
-- L80 — retorno da função: `<anônima>()`
-- L98 — parâmetro: `code`
-- L98 — retorno da função: `<anônima>()`
+- L103 — parâmetro: `code`
+- L103 — retorno da função: `<anônima>()`
+- L121 — parâmetro: `code`
+- L121 — retorno da função: `<anônima>()`
 
 ### [src/docs/paths/users.ts](../src/docs/paths/users.ts)
 
@@ -6922,7 +6938,7 @@ interface GroupedIssues {
 
 ### [src/docs/schemas/index.ts](../src/docs/schemas/index.ts)
 
-- L239 — variável: `schemas`
+- L240 — variável: `schemas`
 
 ### [src/docs/schemas/internalNotes.ts](../src/docs/schemas/internalNotes.ts)
 
@@ -7097,15 +7113,16 @@ interface GroupedIssues {
 - L54 — variável: `SlaDevelopmentParams`
 - L64 — variável: `SlaCalendarInterval`
 - L82 — variável: `SlaHoliday`
-- L107 — variável: `SlaCalendar`
-- L132 — variável: `SlaConsumptionTrigger`
-- L153 — variável: `SlaPolicyActiveResponse`
-- L194 — variável: `versionMetadata`
-- L207 — variável: `versionBlocks`
-- L218 — variável: `SlaPolicyVersionSummary`
-- L235 — variável: `SlaPolicyVersion`
-- L257 — variável: `CreateSlaPolicyVersionRequest`
-- L280 — variável: `SlaPolicyVersionListResponse`
+- L122 — variável: `SlaTimezoneListResponse`
+- L136 — variável: `SlaCalendar`
+- L161 — variável: `SlaConsumptionTrigger`
+- L182 — variável: `SlaPolicyActiveResponse`
+- L223 — variável: `versionMetadata`
+- L236 — variável: `versionBlocks`
+- L247 — variável: `SlaPolicyVersionSummary`
+- L264 — variável: `SlaPolicyVersion`
+- L286 — variável: `CreateSlaPolicyVersionRequest`
+- L309 — variável: `SlaPolicyVersionListResponse`
 
 ### [src/docs/schemas/triage.ts](../src/docs/schemas/triage.ts)
 
@@ -10102,15 +10119,16 @@ interface GroupedIssues {
 - L18 — variável: `parsed`
 - L25 — variável: `getActivePolicy`
 - L26 — variável: `response`
-- L30 — variável: `createVersion`
-- L31 — variável: `parsed`
-- L37 — variável: `created`
-- L41 — variável: `listVersions`
-- L42 — variável: `parsed`
-- L51 — variável: `getVersion`
-- L52 — variável: `version`
-- L56 — variável: `activateVersion`
-- L57 — variável: `activated`
+- L30 — variável: `listTimezones`
+- L34 — variável: `createVersion`
+- L35 — variável: `parsed`
+- L41 — variável: `created`
+- L45 — variável: `listVersions`
+- L46 — variável: `parsed`
+- L55 — variável: `getVersion`
+- L56 — variável: `version`
+- L60 — variável: `activateVersion`
+- L61 — variável: `activated`
 
 ### [src/modules/sla/sla.mappers.ts](../src/modules/sla/sla.mappers.ts)
 
@@ -10141,145 +10159,149 @@ interface GroupedIssues {
 - L115 — retorno da função: `<anônima>()`
 - L116 — parâmetro: `holiday`
 - L116 — retorno da função: `<anônima>()`
-- L125 — parâmetro: `left`
-- L125 — parâmetro: `right`
-- L125 — retorno da função: `<anônima>()`
-- L129 — parâmetro: `trigger`
-- L129 — retorno da função: `<anônima>()`
+- L126 — parâmetro: `left`
+- L126 — parâmetro: `right`
+- L126 — retorno da função: `<anônima>()`
+- L130 — parâmetro: `trigger`
+- L130 — retorno da função: `<anônima>()`
 
 ### [src/modules/sla/sla.repository.ts](../src/modules/sla/sla.repository.ts)
 
-- L117 — variável: `stages`
-- L121 — variável: `targets`
-- L125 — variável: `development`
-- L129 — variável: `calendar`
-- L133 — variável: `intervals`
-- L137 — variável: `holidays`
-- L148 — variável: `consumptionTriggers`
-- L166 — parâmetro: `trx`
-- L166 — retorno da função: `<anônima>()`
-- L167 — variável: `version`
-- L173 — variável: `blocks`
-- L183 — variável: `version`
-- L186 — variável: `blocks`
-- L194 — variável: `version`
-- L203 — parâmetro: `trx`
-- L203 — retorno da função: `<anônima>()`
-- L203 — variável: `snapshot`
-- L211 — variável: `filter`
-- L213 — variável: `totalRow`
-- L214 — variável: `total`
-- L216 — variável: `rows`
-- L233 — variável: `rows`
-- L236 — parâmetro: `row`
-- L236 — retorno da função: `<anônima>()`
-- L240 — variável: `row`
-- L248 — variável: `rows`
-- L257 — variável: `row`
-- L271 — parâmetro: `stage`
-- L271 — retorno da função: `<anônima>()`
-- L280 — parâmetro: `target`
-- L280 — retorno da função: `<anônima>()`
-- L303 — parâmetro: `interval`
-- L303 — retorno da função: `<anônima>()`
-- L313 — parâmetro: `holiday`
-- L313 — retorno da função: `<anônima>()`
-- L326 — parâmetro: `trigger`
-- L326 — retorno da função: `<anônima>()`
-- L343 — variável: `result`
-- L347 — variável: `row`
-- L362 — variável: `rows`
-- L373 — variável: `row`
+- L118 — variável: `stages`
+- L122 — variável: `targets`
+- L126 — variável: `development`
+- L130 — variável: `calendar`
+- L134 — variável: `intervals`
+- L138 — variável: `holidays`
+- L150 — variável: `consumptionTriggers`
+- L168 — parâmetro: `trx`
+- L168 — retorno da função: `<anônima>()`
+- L169 — variável: `version`
+- L175 — variável: `blocks`
+- L185 — variável: `version`
+- L188 — variável: `blocks`
+- L196 — variável: `version`
+- L205 — parâmetro: `trx`
+- L205 — retorno da função: `<anônima>()`
+- L205 — variável: `snapshot`
+- L213 — variável: `filter`
+- L215 — variável: `totalRow`
+- L216 — variável: `total`
+- L218 — variável: `rows`
+- L235 — variável: `rows`
+- L238 — parâmetro: `row`
+- L238 — retorno da função: `<anônima>()`
+- L242 — variável: `row`
+- L250 — variável: `rows`
+- L259 — variável: `row`
+- L273 — parâmetro: `stage`
+- L273 — retorno da função: `<anônima>()`
+- L282 — parâmetro: `target`
+- L282 — retorno da função: `<anônima>()`
+- L305 — parâmetro: `interval`
+- L305 — retorno da função: `<anônima>()`
+- L315 — parâmetro: `holiday`
+- L315 — retorno da função: `<anônima>()`
+- L329 — parâmetro: `trigger`
+- L329 — retorno da função: `<anônima>()`
+- L346 — variável: `result`
+- L350 — variável: `row`
+- L365 — variável: `rows`
+- L376 — variável: `row`
 
 ### [src/modules/sla/sla.router.ts](../src/modules/sla/sla.router.ts)
 
-- L12 — variável: `slaPolicyRoutes`
+- L13 — variável: `slaPolicyRoutes`
 
 ### [src/modules/sla/sla.schema.ts](../src/modules/sla/sla.schema.ts)
 
 - L4 — variável: `hourMinuteSchema`
 - L6 — variável: `isoDateSchema`
 - L8 — variável: `requiredText`
-- L15 — variável: `createSlaPolicyVersionSchema`
-- L69 — variável: `listSlaPolicyVersionsQuerySchema`
-- L86 — variável: `slaVersionIdParamSchema`
+- L10 — variável: `holidayNameSchema`
+- L21 — variável: `createSlaPolicyVersionSchema`
+- L76 — variável: `listSlaPolicyVersionsQuerySchema`
+- L93 — variável: `slaVersionIdParamSchema`
 
 ### [src/modules/sla/sla.service.ts](../src/modules/sla/sla.service.ts)
 
-- L33 — variável: `result`
-- L57 — variável: `constraint`
-- L75 — variável: `snapshot`
-- L98 — parâmetro: `trx`
-- L98 — retorno da função: `<anônima>()`
-- L102 — variável: `write`
-- L103 — variável: `previousSnapshot`
-- L104 — variável: `versionRow`
-- L117 — variável: `snapshot`
-- L120 — variável: `response`
-- L139 — variável: `error`
-- L154 — variável: `{ rows, total }`
-- L166 — variável: `snapshot`
-- L181 — parâmetro: `trx`
-- L181 — retorno da função: `<anônima>()`
-- L184 — variável: `version`
-- L203 — variável: `previousSnapshot`
-- L204 — variável: `versionSnapshot`
-- L207 — variável: `clock`
-- L210 — variável: `snapshot`
-- L213 — variável: `response`
-- L231 — variável: `error`
+- L35 — variável: `result`
+- L59 — variável: `constraint`
+- L77 — variável: `snapshot`
+- L109 — parâmetro: `trx`
+- L109 — retorno da função: `<anônima>()`
+- L113 — variável: `write`
+- L114 — variável: `previousSnapshot`
+- L115 — variável: `versionRow`
+- L128 — variável: `snapshot`
+- L131 — variável: `response`
+- L150 — variável: `error`
+- L165 — variável: `{ rows, total }`
+- L177 — variável: `snapshot`
+- L192 — parâmetro: `trx`
+- L192 — retorno da função: `<anônima>()`
+- L195 — variável: `version`
+- L214 — variável: `previousSnapshot`
+- L215 — variável: `versionSnapshot`
+- L218 — variável: `clock`
+- L221 — variável: `snapshot`
+- L224 — variável: `response`
+- L242 — variável: `error`
 
 ### [src/modules/sla/sla.validation.ts](../src/modules/sla/sla.validation.ts)
 
-- L22 — variável: `MIN_DEVELOPMENT_HOURS`
-- L23 — variável: `MAX_DEVELOPMENT_HOURS`
-- L24 — variável: `MIN_THRESHOLD_PERCENT`
-- L25 — variável: `MAX_THRESHOLD_PERCENT`
-- L37 — parâmetro: `statusCode`
-- L58 — variável: `seen`
-- L60 — variável: `stage`
-- L70 — variável: `stageKey`
-- L76 — parâmetro: `stage`
-- L76 — retorno da função: `<anônima>()`
-- L83 — parâmetro: `stage`
-- L83 — parâmetro: `stage`
-- L83 — retorno da função: `<anônima>()`
-- L83 — retorno da função: `<anônima>()`
-- L91 — parâmetro: `target`
-- L91 — retorno da função: `<anônima>()`
-- L107 — parâmetro: `priorityId`
-- L107 — retorno da função: `<anônima>()`
-- L119 — parâmetro: `target`
-- L119 — retorno da função: `<anônima>()`
-- L119 — variável: `conflicts`
-- L128 — variável: `stageKey`
-- L134 — variável: `context`
-- L135 — variável: `priorityId`
-- L136 — variável: `present`
-- L137 — parâmetro: `target`
-- L137 — retorno da função: `<anônima>()`
-- L152 — variável: `expectedCount`
-- L153 — parâmetro: `stageKey`
-- L153 — retorno da função: `<anônima>()`
-- L165 — variável: `{ minHours, defaultHours, maxHours }`
-- L180 — parâmetro: `interval`
-- L180 — retorno da função: `<anônima>()`
-- L180 — variável: `intervals`
-- L191 — parâmetro: `holiday`
-- L191 — retorno da função: `<anônima>()`
-- L191 — variável: `holidays`
-- L209 — parâmetro: `interval`
-- L209 — retorno da função: `<anônima>()`
-- L209 — variável: `slots`
-- L214 — parâmetro: `holiday`
-- L214 — retorno da função: `<anônima>()`
-- L214 — variável: `holidayKeys`
-- L225 — variável: `seen`
-- L227 — parâmetro: `trigger`
-- L227 — retorno da função: `<anônima>()`
-- L237 — variável: `key`
-- L263 — variável: `stages`
-- L264 — variável: `enabledStages`
+- L26 — variável: `MIN_DEVELOPMENT_HOURS`
+- L27 — variável: `MAX_DEVELOPMENT_HOURS`
+- L28 — variável: `MIN_THRESHOLD_PERCENT`
+- L29 — variável: `MAX_THRESHOLD_PERCENT`
+- L41 — parâmetro: `statusCode`
+- L93 — variável: `uf`
+- L110 — variável: `seen`
+- L112 — variável: `stage`
+- L122 — variável: `stageKey`
+- L128 — parâmetro: `stage`
+- L128 — retorno da função: `<anônima>()`
+- L135 — parâmetro: `stage`
+- L135 — parâmetro: `stage`
+- L135 — retorno da função: `<anônima>()`
+- L135 — retorno da função: `<anônima>()`
+- L143 — parâmetro: `target`
+- L143 — retorno da função: `<anônima>()`
+- L159 — parâmetro: `priorityId`
+- L159 — retorno da função: `<anônima>()`
+- L171 — parâmetro: `target`
+- L171 — retorno da função: `<anônima>()`
+- L171 — variável: `conflicts`
+- L180 — variável: `stageKey`
+- L186 — variável: `context`
+- L187 — variável: `priorityId`
+- L188 — variável: `present`
+- L189 — parâmetro: `target`
+- L189 — retorno da função: `<anônima>()`
+- L204 — variável: `expectedCount`
+- L205 — parâmetro: `stageKey`
+- L205 — retorno da função: `<anônima>()`
+- L217 — variável: `{ minHours, defaultHours, maxHours }`
+- L232 — parâmetro: `interval`
+- L232 — retorno da função: `<anônima>()`
+- L232 — variável: `intervals`
+- L243 — parâmetro: `holiday`
+- L243 — retorno da função: `<anônima>()`
+- L243 — variável: `holidays`
+- L247 — variável: `scope`
+- L257 — parâmetro: `interval`
+- L257 — retorno da função: `<anônima>()`
+- L257 — variável: `slots`
+- L262 — parâmetro: `holiday`
+- L262 — retorno da função: `<anônima>()`
+- L262 — variável: `holidayKeys`
+- L270 — variável: `timezone`
+- L281 — variável: `seen`
+- L283 — parâmetro: `trigger`
+- L283 — retorno da função: `<anônima>()`
+- L293 — variável: `key`
+- L319 — variável: `stages`
+- L320 — variável: `enabledStages`
 
 ### [src/modules/users/users.controller.ts](../src/modules/users/users.controller.ts)
 
@@ -10714,6 +10736,12 @@ interface GroupedIssues {
 - L4 — variável: `BUSINESS_TIME_ZONE`
 - L6 — variável: `UTC_TIME_ZONE`
 
+### [src/shared/datetime/timezones.ts](../src/shared/datetime/timezones.ts)
+
+- L8 — parâmetro: `timeZone`
+- L8 — retorno da função: `<anônima>()`
+- L11 — variável: `IANA_TIMEZONE_SET`
+
 ### [src/shared/errors/AppError.ts](../src/shared/errors/AppError.ts)
 
 - L5 — parâmetro: `statusCode`
@@ -11061,10 +11089,11 @@ interface GroupedIssues {
 - L33 — variável: `SLA_ASSIGNMENT_CONTEXTS`
 - L37 — variável: `SLA_POLICY_STATES`
 - L41 — variável: `SLA_HOLIDAY_SCOPES`
-- L46 — variável: `SLA_TIMEZONE`
-- L53 — variável: `SLA_PRIORITY_IDS`
-- L59 — variável: `SLA_VERSION_WRITE_ERROR_CODES`
-- L76 — variável: `SLA_VERSION_CREATE_CONFLICT_CODES`
+- L53 — variável: `SLA_FEDERATION_UNITS`
+- L90 — variável: `SLA_TIMEZONE`
+- L97 — variável: `SLA_PRIORITY_IDS`
+- L103 — variável: `SLA_VERSION_WRITE_ERROR_CODES`
+- L120 — variável: `SLA_VERSION_CREATE_CONFLICT_CODES`
 
 ### [src/shared/types/status.ts](../src/shared/types/status.ts)
 
@@ -11324,7 +11353,7 @@ interface GroupedIssues {
 
 ### [src/modules/sla/sla.repository.ts](../src/modules/sla/sla.repository.ts)
 
-- L343 — variável: `result`
+- L346 — variável: `result`
 
 ### [src/modules/users/users.repository.ts](../src/modules/users/users.repository.ts)
 

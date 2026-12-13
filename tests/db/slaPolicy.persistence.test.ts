@@ -208,9 +208,10 @@ describe("persistência da Política de SLA", () => {
     const holiday = {
       calendar_version_id: versionId,
       holiday_date: "2026-12-25",
+      name: "Natal",
       scope: "national",
       scope_value: null,
-      description: "Natal",
+      description: null,
       created_by: "test",
     };
 

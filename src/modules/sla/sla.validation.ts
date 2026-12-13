@@ -1,10 +1,14 @@
 import { AppError } from "../../shared/errors/AppError.ts";
+import { canonicalizeTimezone } from "../../shared/datetime/timezones.ts";
 import {
   SLA_ASSIGNMENT_CONTEXTS,
+  SLA_FEDERATION_UNITS,
   SLA_HOLIDAY_SCOPES,
+  SLA_IBGE_UF_PREFIXES,
   SLA_STAGES,
   SLA_TARGET_STAGES,
   type SlaAssignmentContext,
+  type SlaFederationUnit,
   type SlaHolidayScope,
   type SlaStageKey,
   type SlaTargetStageKey,
@@ -52,6 +56,51 @@ function isContext(value: string): value is SlaAssignmentContext {
 
 function isHolidayScope(value: string): value is SlaHolidayScope {
   return (SLA_HOLIDAY_SCOPES as readonly string[]).includes(value);
+}
+
+function isFederationUnit(value: string): value is SlaFederationUnit {
+  return Object.hasOwn(SLA_FEDERATION_UNITS, value);
+}
+
+/**
+ * Normaliza e valida o valor da abrangência conforme o escopo: `null` no
+ * nacional, UF de duas letras no estadual e código IBGE de 7 dígitos (com
+ * prefixo de UF) no municipal. O escopo é hoje classificatório — o feriado
+ * vale para toda a política —, mas o formato fechado é o que permite a um
+ * filtro futuro por localidade casar sem ambiguidade.
+ */
+function normalizeHolidayScopeValue(
+  scope: SlaHolidayScope,
+  scopeValue: string | null,
+): string | null {
+  if (scope === "national") {
+    if (scopeValue !== null) {
+      reject("Feriado nacional não deve informar a abrangência.", "validation_error");
+    }
+    return null;
+  }
+
+  if (scopeValue === null) {
+    reject(
+      scope === "state"
+        ? "Feriado estadual exige a UF (ex.: SP)."
+        : "Feriado municipal exige o código IBGE do município (7 dígitos).",
+      "validation_error",
+    );
+  }
+
+  if (scope === "state") {
+    const uf = scopeValue.toUpperCase();
+    if (!isFederationUnit(uf)) {
+      reject(`UF de feriado estadual desconhecida: ${scopeValue}.`, "validation_error");
+    }
+    return uf;
+  }
+
+  if (!/^\d{7}$/.test(scopeValue) || !SLA_IBGE_UF_PREFIXES.has(scopeValue.slice(0, 2))) {
+    reject("Feriado municipal exige o código IBGE do município (7 dígitos).", "validation_error");
+  }
+  return scopeValue;
 }
 
 function validateStages(input: CreateSlaPolicyVersionInput): SlaStagePolicyDTO[] {
@@ -192,17 +241,13 @@ function validateCalendar(input: CreateSlaPolicyVersionInput): SlaCalendarDTO {
     if (!isHolidayScope(holiday.scope)) {
       reject(`Escopo de feriado desconhecido: ${holiday.scope}.`, "validation_error");
     }
-    if (holiday.scope !== "national" && holiday.scopeValue === null) {
-      reject("Feriado estadual ou municipal exige escopo.", "validation_error");
-    }
-    if (holiday.scope === "national" && holiday.scopeValue !== null) {
-      reject("Feriado nacional não deve informar escopo.", "validation_error");
-    }
+    const scope = holiday.scope as SlaHolidayScope;
     return {
       date: holiday.date,
-      scope: holiday.scope as SlaHolidayScope,
-      scopeValue: holiday.scopeValue,
-      description: holiday.description,
+      name: holiday.name,
+      scope,
+      scopeValue: normalizeHolidayScopeValue(scope, holiday.scopeValue),
+      description: holiday.description ?? null,
     };
   });
 
@@ -216,7 +261,15 @@ function validateCalendar(input: CreateSlaPolicyVersionInput): SlaCalendarDTO {
     reject("Feriado duplicado na mesma data e escopo.", "sla_holiday_duplicate");
   }
 
-  return { timezone: input.calendar.timezone, intervals, holidays };
+  // Fuso inválido é rejeitado na criação (400), nunca descoberto na ativação,
+  // quando o Postgres o passaria a `AT TIME ZONE`. Grava-se a forma canônica
+  // IANA para aliases não criarem diferenças falsas na auditoria.
+  const timezone = canonicalizeTimezone(input.calendar.timezone);
+  if (timezone === null) {
+    reject(`Fuso horário inválido: ${input.calendar.timezone}.`, "validation_error");
+  }
+
+  return { timezone, intervals, holidays };
 }
 
 function validateConsumptionTriggers(

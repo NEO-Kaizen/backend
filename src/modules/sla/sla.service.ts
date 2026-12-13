@@ -7,12 +7,14 @@ import {
   isUniqueViolation,
 } from "../../shared/errors/databaseErrors.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
+import { IANA_TIMEZONES } from "../../shared/datetime/timezones.ts";
 import type { PaginatedResponse } from "../../shared/types/pagination.ts";
 import { canonicalJson } from "../../shared/utils/json.ts";
 import type {
   SlaPolicyActiveResponseDTO,
   SlaPolicyVersionDTO,
   SlaPolicyVersionSummaryDTO,
+  SlaTimezoneListResponseDTO,
 } from "../DTOs/sla/SlaPolicy.dto.ts";
 import { auditSlaVersionBlocks } from "./sla.audit.ts";
 import { getCachedActivePolicy, invalidateActivePolicyCache } from "./sla.cache.ts";
@@ -87,6 +89,15 @@ async function loadActivePolicy(): Promise<SlaPolicyActiveResponseDTO> {
 
 export async function getActivePolicy(): Promise<SlaPolicyActiveResponseDTO> {
   return getCachedActivePolicy(loadActivePolicy);
+}
+
+/**
+ * Fusos IANA aceitos no calendário, exatamente os que a validação da criação
+ * reconhece — a lista é derivada do ICU em tempo de execução, sem catálogo
+ * próprio para manter.
+ */
+export function listTimezones(): SlaTimezoneListResponseDTO {
+  return { data: [...IANA_TIMEZONES] };
 }
 
 /** Cria uma versão em rascunho com o payload atômico completo. */

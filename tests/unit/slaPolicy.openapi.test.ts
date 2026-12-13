@@ -103,6 +103,26 @@ it("as rotas de gestão de versões documentam permissão, payload e erros", () 
   assert.ok(activate.post.responses["409"]);
 });
 
+it("o contrato expõe a lista de fusos IANA aceitos no calendário", () => {
+  const operation = slaPolicyPaths["/sla-policy/timezones"].get;
+
+  assert.equal(operation.operationId, "listSlaTimezones");
+  assert.deepEqual(operation.security, [{ cookieAuth: [] }]);
+  assert.equal(
+    operation.responses["200"].content["application/json"].schema.$ref,
+    "#/components/schemas/SlaTimezoneListResponse",
+  );
+  assert.ok(operation.responses["401"]);
+  assert.ok(operation.responses["403"]);
+  assert.deepEqual(schemas.SlaTimezoneListResponse.required, ["data"]);
+});
+
+it("SlaHoliday exige nome e mantém a descrição opcional", () => {
+  assert.deepEqual(schemas.SlaHoliday.required, ["date", "name", "scope", "scopeValue"]);
+  assert.equal(schemas.SlaHoliday.properties.description.nullable, true);
+  assert.equal(schemas.SlaHoliday.properties.name.maxLength, 120);
+});
+
 it("o contrato de versões cobre os três estados e o envelope paginado", () => {
   assert.deepEqual(schemas.SlaPolicyVersion.properties.state.enum, [
     "draft",

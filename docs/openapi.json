@@ -4164,7 +4164,7 @@
       },
       "SlaHoliday": {
         "type": "object",
-        "required": ["date", "scope", "scopeValue", "description"],
+        "required": ["date", "name", "scope", "scopeValue"],
         "properties": {
           "date": {
             "type": "string",
@@ -4172,21 +4172,30 @@
             "example": "2026-12-25",
             "description": "Data concreta do feriado; não há recorrência automática."
           },
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "example": "Natal",
+            "description": "Nome do feriado."
+          },
           "scope": {
             "type": "string",
             "enum": ["national", "state", "municipal"],
-            "example": "national"
+            "example": "national",
+            "description": "Classificação da abrangência. Hoje o feriado cadastrado vale para todas as solicitações da versão (calendário global); o escopo não filtra por localidade."
           },
           "scopeValue": {
             "type": "string",
             "nullable": true,
-            "description": "Estado ou município quando aplicável; `null` para feriado nacional.",
+            "description": "Parâmetro do escopo: `null` no feriado nacional; UF de duas letras (ex.: `SP`) no estadual; código IBGE de 7 dígitos do município (ex.: `3550308` = São Paulo) no municipal. A tabela de municípios é a do IBGE; a UI monta o seletor a partir dela e envia o código.",
             "example": null
           },
           "description": {
             "type": "string",
-            "example": "Natal",
-            "description": "Motivo do feriado."
+            "nullable": true,
+            "maxLength": 500,
+            "example": "Feriado nacional",
+            "description": "Descrição opcional do feriado; `null` quando não informada."
           }
         }
       },
@@ -4197,7 +4206,7 @@
           "timezone": {
             "type": "string",
             "example": "America/Sao_Paulo",
-            "description": "Fuso da medição. O valor de fábrica é `America/Sao_Paulo`; a grade é livre e o fuso é um dado explícito da versão."
+            "description": "Fuso IANA da medição, validado e canonicalizado na criação (um alias é gravado na forma canônica); valor inválido responde `400` com `validation_error`. O valor de fábrica é `America/Sao_Paulo`; a grade é livre e o fuso é um dado explícito da versão. Lista de fusos aceitos em `GET /sla-policy/timezones`."
           },
           "intervals": {
             "type": "array",
@@ -4207,7 +4216,7 @@
           "holidays": {
             "type": "array",
             "items": { "$ref": "#/components/schemas/SlaHoliday" },
-            "description": "Feriados de datas concretas. Ponto facultativo conta como dia útil salvo se cadastrado aqui."
+            "description": "Feriados de datas concretas, válidos para todas as solicitações da versão (calendário global): cadastre apenas feriados que devam suspender o SLA para todos. Ponto facultativo conta como dia útil salvo se cadastrado aqui."
           }
         }
       },
@@ -4433,6 +4442,18 @@
           "pageSize": { "type": "integer", "minimum": 1, "maximum": 100, "example": 20 },
           "total": { "type": "integer", "minimum": 0, "example": 3 },
           "totalPages": { "type": "integer", "minimum": 0, "example": 1 }
+        }
+      },
+      "SlaTimezoneListResponse": {
+        "type": "object",
+        "required": ["data"],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": { "type": "string" },
+            "example": ["America/Sao_Paulo", "America/Manaus", "UTC"],
+            "description": "Nomes de fuso IANA aceitos no `calendar.timezone`, derivados do runtime. A mesma lista é a validada na criação de versão."
+          }
         }
       }
     }
@@ -9602,6 +9623,37 @@
           },
           "404": {
             "description": "Nenhuma versão ativa (`sla_policy_no_active_version`).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/sla-policy/timezones": {
+      "get": {
+        "tags": ["Política de SLA"],
+        "summary": "Listar fusos aceitos no calendário",
+        "description": "Devolve os nomes de fuso IANA aceitos em `calendar.timezone`, derivados do runtime (ICU) no servidor — exatamente a lista validada na criação de versão, para a UI montar o seletor sem manter catálogo próprio. Exige a permissão `sla_policy:read`.",
+        "operationId": "listSlaTimezones",
+        "security": [{ "cookieAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Fusos IANA aceitos.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SlaTimezoneListResponse" }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil sem a permissão `sla_policy:read`.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

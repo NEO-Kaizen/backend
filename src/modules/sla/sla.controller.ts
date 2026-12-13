@@ -27,6 +27,10 @@ export const getActivePolicy = async (_req: Request, res: Response): Promise<Res
   return res.status(200).json(response);
 };
 
+export const listTimezones = async (_req: Request, res: Response): Promise<Response> => {
+  return res.status(200).json(service.listTimezones());
+};
+
 export const createVersion = async (req: Request, res: Response): Promise<Response> => {
   const parsed = createSlaPolicyVersionSchema.safeParse(req.body);
 

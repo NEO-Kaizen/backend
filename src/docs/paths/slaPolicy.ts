@@ -32,6 +32,29 @@ export default {
     },
   },
 
+  "/sla-policy/timezones": {
+    get: {
+      tags: ["Política de SLA"],
+      summary: "Listar fusos aceitos no calendário",
+      description:
+        "Devolve os nomes de fuso IANA aceitos em `calendar.timezone`, derivados do runtime (ICU) no servidor — exatamente a lista validada na criação de versão, para a UI montar o seletor sem manter catálogo próprio. Exige a permissão `sla_policy:read`.",
+      operationId: "listSlaTimezones",
+      security: [{ cookieAuth: [] }],
+      responses: {
+        "200": {
+          description: "Fusos IANA aceitos.",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/SlaTimezoneListResponse" },
+            },
+          },
+        },
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Perfil sem a permissão `sla_policy:read`."),
+      },
+    },
+  },
+
   "/sla-policy/versions": {
     get: {
       tags: ["Política de SLA"],
