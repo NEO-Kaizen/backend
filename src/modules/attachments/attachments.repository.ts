@@ -316,6 +316,8 @@ export async function findRequestAttachment(
 ): Promise<StoredAttachmentRow | null> {
   const row: StoredAttachmentRow | undefined = await db("attachments")
     .where({ request_id: requestId, attachment_id: attachmentId })
+    .whereNull("conversation_message_id")
+    .whereNull("removed_at")
     .first(...STORED_ATTACHMENT_COLUMNS);
   return row ?? null;
 }
@@ -324,6 +326,8 @@ export async function findRequestAttachment(
 export async function listRequestAttachments(requestId: string): Promise<StoredAttachmentRow[]> {
   const rows: StoredAttachmentRow[] = await db("attachments")
     .where({ request_id: requestId })
+    .whereNull("conversation_message_id")
+    .whereNull("removed_at")
     .select(...STORED_ATTACHMENT_COLUMNS)
     .orderBy([
       { column: "uploaded_at", order: "asc" },
