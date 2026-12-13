@@ -156,13 +156,13 @@ describe("calendário e gatilhos de consumo", () => {
     const firstVersionId = (first.body as { versionId: number }).versionId;
     expect((await client.post(`/sla-policy/versions/${firstVersionId}/activate`)).status).toBe(200);
 
-    const changedDescription = customPolicyPayload();
-    changedDescription.calendar.holidays = changedDescription.calendar.holidays.map((holiday) =>
+    const changedName = customPolicyPayload();
+    changedName.calendar.holidays = changedName.calendar.holidays.map((holiday) =>
       holiday.date === "2026-12-25" ? { ...holiday, name: "Natal (feriado nacional)" } : holiday,
     );
-    changedDescription.justification = "Correção do nome do feriado";
+    changedName.justification = "Correção do nome do feriado";
 
-    const second = await client.post("/sla-policy/versions", changedDescription);
+    const second = await client.post("/sla-policy/versions", changedName);
     expect(second.status).toBe(201);
 
     const secondVersionId = (second.body as { versionId: number }).versionId;

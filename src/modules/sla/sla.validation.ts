@@ -58,6 +58,13 @@ function isHolidayScope(value: string): value is SlaHolidayScope {
   return (SLA_HOLIDAY_SCOPES as readonly string[]).includes(value);
 }
 
+function requireHolidayScope(value: string): SlaHolidayScope {
+  if (!isHolidayScope(value)) {
+    reject(`Escopo de feriado desconhecido: ${value}.`, "validation_error");
+  }
+  return value;
+}
+
 function isFederationUnit(value: string): value is SlaFederationUnit {
   return Object.hasOwn(SLA_FEDERATION_UNITS, value);
 }
@@ -238,10 +245,7 @@ function validateCalendar(input: CreateSlaPolicyVersionInput): SlaCalendarDTO {
   });
 
   const holidays = input.calendar.holidays.map((holiday) => {
-    if (!isHolidayScope(holiday.scope)) {
-      reject(`Escopo de feriado desconhecido: ${holiday.scope}.`, "validation_error");
-    }
-    const scope = holiday.scope as SlaHolidayScope;
+    const scope = requireHolidayScope(holiday.scope);
     return {
       date: holiday.date,
       name: holiday.name,

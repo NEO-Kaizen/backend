@@ -34,9 +34,10 @@ padrão.
 ## `GET /sla-policy/timezones`
 
 Resposta `200` com `SlaTimezoneListResponse` (`{ "data": ["America/Sao_Paulo", ...] }`):
-os nomes de fuso IANA que a criação de versão aceita em `calendar.timezone`,
-derivados do runtime. Serve para a UI montar o seletor sem manter catálogo
-próprio. Erros `401` e `403` seguem o envelope padrão.
+as formas canônicas de fuso IANA aceitas em `calendar.timezone`, derivadas do
+runtime. Um alias IANA que canonicaliza para uma forma da lista também é
+aceito na criação e gravado na forma canônica. Serve para a UI montar o
+seletor sem manter catálogo próprio. Erros `401` e `403` seguem o envelope padrão.
 
 ## `GET /sla-policy/versions`
 

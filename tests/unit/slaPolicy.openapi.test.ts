@@ -120,7 +120,7 @@ it("o contrato expõe a lista de fusos IANA aceitos no calendário", () => {
 it("SlaHoliday exige nome e mantém a descrição opcional", () => {
   assert.deepEqual(schemas.SlaHoliday.required, ["date", "name", "scope", "scopeValue"]);
   assert.equal(schemas.SlaHoliday.properties.description.nullable, true);
-  assert.equal(schemas.SlaHoliday.properties.name.maxLength, 120);
+  assert.equal(schemas.SlaHoliday.properties.name.maxLength, 500);
 });
 
 it("o contrato de versões cobre os três estados e o envelope paginado", () => {

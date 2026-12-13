@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearAllCaches } from "../../src/shared/cache/appCache.ts";
 import { invalidateActivePolicyCache } from "../../src/modules/sla/sla.cache.ts";
+import type { SlaTimezoneListResponseDTO } from "../../src/modules/DTOs/sla/SlaPolicy.dto.ts";
 import { startTestServer, TestClient, type TestServer } from "../helpers/http.ts";
 import {
   closeTestDb,
@@ -60,7 +61,7 @@ describe("GET /sla-policy/timezones", () => {
     const response = await client.get("/sla-policy/timezones");
 
     expect(response.status).toBe(200);
-    const body = response.body as { data: string[] };
+    const body = response.body as SlaTimezoneListResponseDTO;
     expect(Array.isArray(body.data)).toBe(true);
     expect(body.data).toContain("America/Sao_Paulo");
     expect(body.data).toContain("America/Manaus");

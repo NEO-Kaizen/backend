@@ -6,9 +6,12 @@
  * toda a política); o formato fechado prepara um filtro futuro por
  * localidade sem nova migration nos feriados.
  *
- * O CHECK de formato falha se houver linha legada em texto livre (ex.:
- * `scope_value = 'São Paulo'`): nesses bancos, saneie os valores para o
- * código IBGE antes de aplicar. A fábrica não semeia feriados.
+ * Antes do CHECK, a migration normaliza o que é sanável sem tabela externa
+ * (UF em caixa/espaço divergentes, código municipal com espaços). Linha
+ * legada em texto livre (ex.: `scope_value = 'São Paulo'`) não tem conversão
+ * automática — nesses bancos, mapeie manualmente para o código IBGE antes de
+ * aplicar; o CHECK então falha nomeando a constraint. A fábrica não semeia
+ * feriados.
  *
  * @param {import("knex").Knex} knex
  */
@@ -25,13 +28,96 @@ export async function up(knex) {
     table.text("description").nullable().alter();
   });
 
+  const federationUnits = [
+    "RO",
+    "AC",
+    "AM",
+    "RR",
+    "PA",
+    "AP",
+    "TO",
+    "MA",
+    "PI",
+    "CE",
+    "RN",
+    "PB",
+    "PE",
+    "AL",
+    "SE",
+    "BA",
+    "MG",
+    "ES",
+    "RJ",
+    "SP",
+    "PR",
+    "SC",
+    "RS",
+    "MS",
+    "MT",
+    "GO",
+    "DF",
+  ]
+    .map((uf) => `'${uf}'`)
+    .join(", ");
+  const ibgePrefixes = [
+    "11",
+    "12",
+    "13",
+    "14",
+    "15",
+    "16",
+    "17",
+    "21",
+    "22",
+    "23",
+    "24",
+    "25",
+    "26",
+    "27",
+    "28",
+    "29",
+    "31",
+    "32",
+    "33",
+    "35",
+    "41",
+    "42",
+    "43",
+    "50",
+    "51",
+    "52",
+    "53",
+  ]
+    .map((prefix) => `'${prefix}'`)
+    .join(", ");
+
+  // Saneamento do que é normalizável sem tabela externa, antes do CHECK:
+  // UF em caixa/espaços divergentes e código municipal com espaços.
+  await knex.raw(`
+    UPDATE "sla_holidays"
+    SET "scope_value" = upper(btrim("scope_value"))
+    WHERE "scope" = 'state' AND upper(btrim("scope_value")) IN (${federationUnits})
+  `);
+  await knex.raw(`
+    UPDATE "sla_holidays"
+    SET "scope_value" = btrim("scope_value")
+    WHERE "scope" = 'municipal' AND btrim("scope_value") ~ '^[0-9]{7}$'
+  `);
+
+  // O CHECK espelha a validação da aplicação: UF conhecida no estadual e,
+  // no municipal, 7 dígitos com prefixo de UF do IBGE. A existência do
+  // município não é conferida em nenhuma das duas camadas.
   await knex.raw(`
     ALTER TABLE "sla_holidays"
     ADD CONSTRAINT "ck_sla_holidays_scope_value"
     CHECK (
       ("scope" = 'national' AND "scope_value" IS NULL)
-      OR ("scope" = 'state' AND "scope_value" ~ '^[A-Z]{2}$')
-      OR ("scope" = 'municipal' AND "scope_value" ~ '^[0-9]{7}$')
+      OR ("scope" = 'state' AND "scope_value" IN (${federationUnits}))
+      OR (
+        "scope" = 'municipal'
+        AND "scope_value" ~ '^[0-9]{7}$'
+        AND substring("scope_value", 1, 2) IN (${ibgePrefixes})
+      )
     )
   `);
 }

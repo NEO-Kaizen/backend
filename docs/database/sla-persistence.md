@@ -172,19 +172,23 @@ created_at          timestamptz not null default now()
 unique (calendar_version_id, holiday_date, scope, coalesce(scope_value, ''))
 check ck_sla_holidays_scope_value (
   (scope = 'national'  and scope_value is null)
-  or (scope = 'state'     and scope_value ~ '^[A-Z]{2}$')
-  or (scope = 'municipal' and scope_value ~ '^[0-9]{7}$')
+  or (scope = 'state'     and scope_value in ('RO','AC','AM', /* ... 27 UFs ... */ 'DF'))
+  or (scope = 'municipal' and scope_value ~ '^[0-9]{7}$'
+      and substring(scope_value, 1, 2) in ('11','12', /* ... prefixos IBGE ... */ '53'))
 )
 ```
 
 - Data concreta e nome, sem recorrência automática (ADR 0015); `description`
   é opcional. `scope_value` é a UF no estadual e o código IBGE de 7 dígitos
-  no municipal (formato validado na aplicação e no CHECK acima; a existência
-  do município vem do seletor da UI sobre a tabela do IBGE); é `null` para
+  no municipal (formato, UF e prefixo validados na aplicação e no CHECK
+  acima; a existência do município não é conferida em nenhuma das duas
+  camadas — vem do seletor da UI sobre a tabela do IBGE); é `null` para
   feriado nacional. O escopo é classificatório: o feriado vale para toda a
   política, sem filtro por localidade (consideração futura do motor).
-- Linha legada com `scope_value` em texto livre viola o CHECK da migration de
-  ajuste e precisa ser saneada para o código IBGE antes da aplicação.
+- A migration de ajuste normaliza UF em caixa/espaços divergentes e código
+  municipal com espaços antes do CHECK; linha legada com `scope_value` em
+  texto livre (ex.: nome do município) não tem conversão automática e
+  precisa ser mapeada para o código IBGE antes da aplicação.
 - Configuração de fábrica: nenhum feriado cadastrado.
 
 ## `sla_alert_rules`

@@ -92,9 +92,10 @@ export async function getActivePolicy(): Promise<SlaPolicyActiveResponseDTO> {
 }
 
 /**
- * Fusos IANA aceitos no calendário, exatamente os que a validação da criação
- * reconhece — a lista é derivada do ICU em tempo de execução, sem catálogo
- * próprio para manter.
+ * Formas canônicas dos fusos IANA aceitos no calendário — derivadas do ICU em
+ * tempo de execução, sem catálogo próprio para manter. Um alias que
+ * canonicaliza para uma destas formas também é aceito na criação e gravado
+ * na forma canônica.
  */
 export function listTimezones(): SlaTimezoneListResponseDTO {
   return { data: [...IANA_TIMEZONES] };

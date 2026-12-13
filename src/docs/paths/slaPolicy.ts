@@ -37,7 +37,7 @@ export default {
       tags: ["Política de SLA"],
       summary: "Listar fusos aceitos no calendário",
       description:
-        "Devolve os nomes de fuso IANA aceitos em `calendar.timezone`, derivados do runtime (ICU) no servidor — exatamente a lista validada na criação de versão, para a UI montar o seletor sem manter catálogo próprio. Exige a permissão `sla_policy:read`.",
+        "Devolve as formas canônicas de fuso IANA aceitas em `calendar.timezone`, derivadas do runtime (ICU) no servidor, para a UI montar o seletor sem manter catálogo próprio. Um alias IANA que canonicaliza para uma forma desta lista também é aceito na criação de versão e gravado já na forma canônica. Exige a permissão `sla_policy:read`.",
       operationId: "listSlaTimezones",
       security: [{ cookieAuth: [] }],
       responses: {

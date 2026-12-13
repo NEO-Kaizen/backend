@@ -91,7 +91,7 @@ export const SlaHoliday = {
     },
     name: {
       type: "string",
-      maxLength: 120,
+      maxLength: 500,
       example: "Natal",
       description: "Nome do feriado.",
     },
@@ -106,7 +106,7 @@ export const SlaHoliday = {
       type: "string",
       nullable: true,
       description:
-        "Parâmetro do escopo: `null` no feriado nacional; UF de duas letras (ex.: `SP`) no estadual; código IBGE de 7 dígitos do município (ex.: `3550308` = São Paulo) no municipal. A tabela de municípios é a do IBGE; a UI monta o seletor a partir dela e envia o código.",
+        "Parâmetro do escopo: `null` no feriado nacional; UF de duas letras (ex.: `SP`) no estadual; código IBGE de 7 dígitos do município (ex.: `3550308` = São Paulo) no municipal. A tabela de municípios é a do IBGE; a UI monta o seletor a partir dela e envia o código — o backend valida formato e prefixo de UF, e a existência do código é garantida pela origem IBGE do seletor.",
       example: null,
     },
     description: {
@@ -128,7 +128,7 @@ export const SlaTimezoneListResponse = {
       items: { type: "string" },
       example: ["America/Sao_Paulo", "America/Manaus", "UTC"],
       description:
-        "Nomes de fuso IANA aceitos no `calendar.timezone`, derivados do runtime. A mesma lista é a validada na criação de versão.",
+        "Formas canônicas de fuso IANA aceitas no `calendar.timezone`, derivadas do runtime. Um alias IANA que canonicaliza para uma forma desta lista também é aceito na criação e gravado já na forma canônica.",
     },
   },
 };

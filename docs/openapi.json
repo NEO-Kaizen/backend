@@ -4174,7 +4174,7 @@
           },
           "name": {
             "type": "string",
-            "maxLength": 120,
+            "maxLength": 500,
             "example": "Natal",
             "description": "Nome do feriado."
           },
@@ -4187,7 +4187,7 @@
           "scopeValue": {
             "type": "string",
             "nullable": true,
-            "description": "Parâmetro do escopo: `null` no feriado nacional; UF de duas letras (ex.: `SP`) no estadual; código IBGE de 7 dígitos do município (ex.: `3550308` = São Paulo) no municipal. A tabela de municípios é a do IBGE; a UI monta o seletor a partir dela e envia o código.",
+            "description": "Parâmetro do escopo: `null` no feriado nacional; UF de duas letras (ex.: `SP`) no estadual; código IBGE de 7 dígitos do município (ex.: `3550308` = São Paulo) no municipal. A tabela de municípios é a do IBGE; a UI monta o seletor a partir dela e envia o código — o backend valida formato e prefixo de UF, e a existência do código é garantida pela origem IBGE do seletor.",
             "example": null
           },
           "description": {
@@ -4452,7 +4452,7 @@
             "type": "array",
             "items": { "type": "string" },
             "example": ["America/Sao_Paulo", "America/Manaus", "UTC"],
-            "description": "Nomes de fuso IANA aceitos no `calendar.timezone`, derivados do runtime. A mesma lista é a validada na criação de versão."
+            "description": "Formas canônicas de fuso IANA aceitas no `calendar.timezone`, derivadas do runtime. Um alias IANA que canonicaliza para uma forma desta lista também é aceito na criação e gravado já na forma canônica."
           }
         }
       }
@@ -9634,7 +9634,7 @@
       "get": {
         "tags": ["Política de SLA"],
         "summary": "Listar fusos aceitos no calendário",
-        "description": "Devolve os nomes de fuso IANA aceitos em `calendar.timezone`, derivados do runtime (ICU) no servidor — exatamente a lista validada na criação de versão, para a UI montar o seletor sem manter catálogo próprio. Exige a permissão `sla_policy:read`.",
+        "description": "Devolve as formas canônicas de fuso IANA aceitas em `calendar.timezone`, derivadas do runtime (ICU) no servidor, para a UI montar o seletor sem manter catálogo próprio. Um alias IANA que canonicaliza para uma forma desta lista também é aceito na criação de versão e gravado já na forma canônica. Exige a permissão `sla_policy:read`.",
         "operationId": "listSlaTimezones",
         "security": [{ "cookieAuth": [] }],
         "responses": {

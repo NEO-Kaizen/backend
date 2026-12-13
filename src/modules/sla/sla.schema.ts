@@ -7,12 +7,6 @@ const isoDateSchema = z.iso.date("Data inválida.");
 
 const requiredText = z.string().trim().min(1, "Campo obrigatório.").max(500);
 
-const holidayNameSchema = z
-  .string()
-  .trim()
-  .min(1, "Informe o nome do feriado.")
-  .max(120, "Nome do feriado deve ter no máximo 120 caracteres.");
-
 /**
  * Payload atômico de uma Versão da política. O domínio das etapas, contextos e
  * escopos é validado depois do shape, para devolver códigos de erro estáveis
@@ -56,7 +50,7 @@ export const createSlaPolicyVersionSchema = z
       holidays: z.array(
         z.object({
           date: isoDateSchema,
-          name: holidayNameSchema,
+          name: requiredText,
           scope: requiredText,
           scopeValue: requiredText.nullable(),
           description: requiredText.nullable().optional(),
