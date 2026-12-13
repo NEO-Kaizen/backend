@@ -2,6 +2,7 @@ import type { Knex } from "knex";
 import { AppError } from "../../../shared/errors/AppError.ts";
 import { CURRENT_MAPPING_ASSIGNEE_JOIN } from "../../../shared/access/currentMapping.ts";
 import db from "../../../database/conection.ts";
+import { buildConcludedAtUpdate } from "../concludedAt.ts";
 import type { TriageAssessment } from "./triage.schema.ts";
 
 export interface StatusRow {
@@ -221,6 +222,7 @@ export async function applyRequestOutcome(input: ApplyRequestOutcomeInput): Prom
     updated_by: updatedBy,
     updated_at: source.fn.now(),
     status_id: statusId,
+    ...buildConcludedAtUpdate(source as Knex.Transaction, statusId),
   };
 
   // Conclusão da triagem encerra a custódia do responsável (issue de

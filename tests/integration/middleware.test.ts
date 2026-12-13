@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NextFunction, Request, Response } from "express";
+import Config from "../../src/configs.ts";
+import { peekSessionActivity, registerSession } from "../../src/modules/auth/auth.session.ts";
 import {
   makeAuthState,
   makeExpiredToken,
@@ -10,6 +12,7 @@ import {
 
 vi.mock("../../src/modules/auth/auth.repository.ts", () => ({
   getAuthState: vi.fn(),
+  listProfilePermissions: vi.fn(),
   listUserPermissions: vi.fn(),
 }));
 
@@ -25,7 +28,8 @@ const authRepository = await import("../../src/modules/auth/auth.repository.ts")
 const portalConfigRepository =
   await import("../../src/modules/portalConfig/portalConfig.repository.ts");
 const accessDenied = await import("../../src/shared/audit/accessDenied.ts");
-const { authMiddleware } = await import("../../src/shared/middleware/auth.ts");
+const { authMiddleware, nonRenewingAuthMiddleware } =
+  await import("../../src/shared/middleware/auth.ts");
 const { requirePermission, requirePermissionIfSession } =
   await import("../../src/shared/middleware/requirePermission.ts");
 const { requesterDualAuth } = await import("../../src/shared/middleware/dualAuth.ts");
@@ -47,7 +51,7 @@ function makeReq(overrides: Partial<FakeRequest> = {}): Request {
 }
 
 function makeRes(): Response {
-  return {} as Response;
+  return { clearCookie: vi.fn() } as unknown as Response;
 }
 
 type NextSpy = ReturnType<typeof vi.fn> & NextFunction;
@@ -76,7 +80,11 @@ describe("authMiddleware", () => {
     const next = makeNext();
     await authMiddleware(makeReq(), makeRes(), next);
 
-    expectNextError(next, { statusCode: 401, message: "Token não fornecido" });
+    expectNextError(next, {
+      statusCode: 401,
+      message: "Token não fornecido",
+      code: "unauthenticated",
+    });
   });
 
   it("popula req.user a partir do estado no banco (perfil vem do banco, não do JWT)", async () => {
@@ -98,6 +106,56 @@ describe("authMiddleware", () => {
     });
     expect(req.user).not.toHaveProperty("role");
     expect(req.authScope).toBe("session");
+  });
+
+  it("reaproveita o estado de autenticação cacheado entre requests", async () => {
+    vi.mocked(authRepository.getAuthState).mockResolvedValue(makeAuthState());
+    const token = makeToken();
+
+    await authMiddleware(makeReq({ cookies: { session_id: token } }), makeRes(), makeNext());
+    await authMiddleware(makeReq({ cookies: { session_id: token } }), makeRes(), makeNext());
+
+    expect(authRepository.getAuthState).toHaveBeenCalledTimes(1);
+  });
+
+  it("renova a inatividade e publica o bloco session", async () => {
+    vi.mocked(authRepository.getAuthState).mockResolvedValue(makeAuthState());
+    const sid = "session-renew";
+    registerSession(sid, Date.now() - 10 * 60_000);
+
+    const req = makeReq({ cookies: { session_id: makeToken({ sid }) } });
+    await authMiddleware(req, makeRes(), makeNext());
+
+    const expiresAt = Date.parse(req.sessionInfo?.expiresAt ?? "");
+    expect(expiresAt).toBeGreaterThan(Date.now() + Config.SESSION_IDLE_TIMEOUT_MS - 5_000);
+    expect(req.sessionInfo?.idleTimeoutSeconds).toBe(Config.SESSION_IDLE_TIMEOUT_SECONDS);
+    expect(req.sessionInfo?.warningBeforeSeconds).toBe(Config.SESSION_WARNING_BEFORE_SECONDS);
+  });
+
+  it("responde session_expired e limpa o cookie quando a janela vence", async () => {
+    const next = makeNext();
+    vi.mocked(authRepository.getAuthState).mockResolvedValue(makeAuthState());
+    const sid = "session-expired";
+    registerSession(sid, Date.now() - (Config.SESSION_IDLE_TIMEOUT_MS + 1));
+    const clearCookie = vi.fn();
+    const res = { clearCookie } as unknown as Response;
+
+    await authMiddleware(makeReq({ cookies: { session_id: makeToken({ sid }) } }), res, next);
+
+    expectNextError(next, { statusCode: 401, code: "session_expired" });
+    expect(clearCookie).toHaveBeenCalledOnce();
+  });
+
+  it("não renova a janela no middleware passivo (SSE/polling)", async () => {
+    vi.mocked(authRepository.getAuthState).mockResolvedValue(makeAuthState());
+    const sid = "session-passive";
+    registerSession(sid, Date.now() - 10 * 60_000);
+    const expiresAtBefore = peekSessionActivity(sid)?.expiresAt;
+
+    const req = makeReq({ cookies: { session_id: makeToken({ sid }) } });
+    await nonRenewingAuthMiddleware(req, makeRes(), makeNext());
+
+    expect(req.sessionInfo?.expiresAt).toBe(expiresAtBefore);
   });
 
   it("bloqueia rotas fora de /auth/me e /auth/change-password quando must_change_password", async () => {
@@ -236,7 +294,7 @@ describe("requirePermission", () => {
   };
 
   it("libera quando o Perfil tem a chave e publica as Permissões efetivas", async () => {
-    vi.mocked(authRepository.listUserPermissions).mockResolvedValue([
+    vi.mocked(authRepository.listProfilePermissions).mockResolvedValue([
       { permission_key: "queue:read", custody: "assigned" },
     ]);
     const next = makeNext();
@@ -249,8 +307,24 @@ describe("requirePermission", () => {
     expect(req.permissions).toEqual([{ key: "queue:read", custody: "assigned" }]);
   });
 
+  it("reaproveita as Permissões do mesmo Perfil no cache", async () => {
+    vi.mocked(authRepository.listProfilePermissions).mockResolvedValue([
+      { permission_key: "queue:read", custody: "assigned" },
+    ]);
+    const firstReq = makeReq({ user: sessionUser, authScope: "session" });
+    const secondReq = makeReq({ user: sessionUser, authScope: "session" });
+
+    await requirePermission("queue:read")(firstReq, makeRes(), makeNext());
+    await requirePermission("queue:read")(secondReq, makeRes(), makeNext());
+
+    expect(authRepository.listProfilePermissions).toHaveBeenCalledTimes(1);
+    expect(authRepository.listProfilePermissions).toHaveBeenCalledWith(
+      Number(sessionUser.profileId),
+    );
+  });
+
   it("nega chave ausente, responde 403 e registra a tentativa", async () => {
-    vi.mocked(authRepository.listUserPermissions).mockResolvedValue([
+    vi.mocked(authRepository.listProfilePermissions).mockResolvedValue([
       { permission_key: "reports:read", custody: "global" },
     ]);
     const next = makeNext();
@@ -272,7 +346,7 @@ describe("requirePermission", () => {
     await requirePermission("queue:read")(req, makeRes(), next);
 
     expectNextError(next, { statusCode: 403 });
-    expect(authRepository.listUserPermissions).not.toHaveBeenCalled();
+    expect(authRepository.listProfilePermissions).not.toHaveBeenCalled();
   });
 
   it("requirePermissionIfSession libera a porta pública sem sessão", async () => {
@@ -282,7 +356,7 @@ describe("requirePermission", () => {
 
     expect(next).toHaveBeenCalledOnce();
     expect(next).toHaveBeenCalledWith();
-    expect(authRepository.listUserPermissions).not.toHaveBeenCalled();
+    expect(authRepository.listProfilePermissions).not.toHaveBeenCalled();
   });
 });
 

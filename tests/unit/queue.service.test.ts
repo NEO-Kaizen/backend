@@ -31,8 +31,8 @@ const ANALYST_PERMISSIONS = buildEffectivePermissions([
   { permission_key: "internal_note:read", custody: "assigned" },
 ]);
 
-/** Gestor: fila e notas de todas as solicitações. */
-const MANAGER_PERMISSIONS = buildEffectivePermissions([
+/** Visualizador: fila e notas de todas as solicitações. */
+const VISUALIZADOR_PERMISSIONS = buildEffectivePermissions([
   { permission_key: "queue:read", custody: "all" },
   { permission_key: "internal_note:read", custody: "all" },
 ]);
@@ -68,10 +68,10 @@ describe("listQueueService — custódia da busca por notas", () => {
     );
   });
 
-  it("não recorta nota nem fila para Gestor", async () => {
+  it("não recorta nota nem fila para Visualizador", async () => {
     await listQueueService(
       { page: 1, pageSize: 10, search: "kickoff" },
-      makeActor(MANAGER_PERMISSIONS),
+      makeActor(VISUALIZADOR_PERMISSIONS),
     );
 
     expect(repository.findQueueRequests).toHaveBeenCalledWith(
@@ -114,7 +114,7 @@ describe("listQueueService — custódia da busca por notas", () => {
         sortBy: "protocol",
         sortOrder: "asc",
       },
-      makeActor(MANAGER_PERMISSIONS),
+      makeActor(VISUALIZADOR_PERMISSIONS),
     );
 
     expect(repository.findQueueRequests).toHaveBeenCalledWith(
@@ -135,7 +135,7 @@ describe("listQueueService — custódia da busca por notas", () => {
 
     const response = await listQueueService(
       { page: 1, pageSize: 10 },
-      makeActor(MANAGER_PERMISSIONS),
+      makeActor(VISUALIZADOR_PERMISSIONS),
     );
 
     expect(repository.fetchAllDepartments).toHaveBeenCalledOnce();

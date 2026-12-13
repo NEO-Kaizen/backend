@@ -126,6 +126,74 @@ export default {
       },
     },
   },
+  "/portal-config/inactivity-threshold": {
+    patch: {
+      tags: ["Configuração do portal"],
+      summary: "Alterar limite de inatividade do dashboard",
+      description:
+        "Atualiza o limite de inatividade em milissegundos. Exige `portal_setting:manage`.",
+      operationId: "updateDashboardInactivityThreshold",
+      security: [{ cookieAuth: [] }],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: {
+              type: "object",
+              required: ["inactivityThresholdMs"],
+              properties: {
+                inactivityThresholdMs: {
+                  type: "integer",
+                  minimum: 1,
+                  example: 432000000,
+                },
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Limite de inatividade atualizado.",
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["inactivityThresholdMs"],
+                properties: {
+                  inactivityThresholdMs: { type: "integer", example: 432000000 },
+                },
+              },
+            },
+          },
+        },
+        "400": {
+          description: "Body inválido.",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ErrorResponse" },
+            },
+          },
+        },
+        "401": {
+          description: "Sem sessão ou token inválido.",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ErrorResponse" },
+            },
+          },
+        },
+        "403": {
+          description: "Sessão sem a permissão `portal_setting:manage`.",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ErrorResponse" },
+            },
+          },
+        },
+      },
+    },
+  },
   "/portal-config/theme": {
     patch: {
       tags: ["Configuração do portal"],
@@ -259,7 +327,7 @@ export default {
       tags: ["Configuração do portal"],
       summary: "Alterar categorias do portal",
       description:
-        "Substitui a lista completa de categorias de forma atômica. Exige perfil `Administrador`.",
+        "Substitui a lista completa de categorias de forma atômica. `isPubliclyListable` é obrigatório em cada item e controla a elegibilidade da Categoria para o corpus de duplicidade: alterná-lo suprime ou republica, na mesma transação, as projeções das Solicitações da Categoria. Exige perfil `Administrador`.",
       operationId: "updatePortalCategories",
       security: [{ cookieAuth: [] }],
       requestBody: {
@@ -299,7 +367,7 @@ export default {
       tags: ["Configuração do portal"],
       summary: "Alterar status do ciclo do portal",
       description:
-        "Substitui a lista completa de status do ciclo de forma atômica. `isPaused` é somente leitura nas respostas e definido por migration/seed; não pode ser enviado neste PATCH. Exige perfil `Administrador`.",
+        "Substitui a lista completa de status do ciclo de forma atômica. Statuses de núcleo são imutáveis; a elegibilidade para o corpus do 16 (ligado) e do 17 (desligado) também é fixa. `isDuplicateCorpusEligible` é obrigatório em cada item. Alterar elegibilidade, `isActive`, `isTerminal` ou `isRestricted` reavalia, na mesma transação, as projeções das Solicitações do Status. `isPaused` é somente leitura nas respostas e definido por migration/seed; não pode ser enviado neste PATCH. Exige perfil `Administrador`.",
       operationId: "updatePortalStatuses",
       security: [{ cookieAuth: [] }],
       requestBody: {
@@ -420,7 +488,7 @@ export default {
         "401": error("Sem sessão ou token inválido."),
         "403": error("Perfil sem acesso (apenas Administrador)."),
         "409": error(
-          "Violação de Status core. Códigos estáveis: `core_status_missing`, `core_status_removed`, `core_status_renamed`, `core_status_forced`, `core_status_forced_inactive`, `core_status_locked`.",
+          "Violação de Status core. Códigos estáveis: `core_status_missing`, `core_status_removed`, `core_status_renamed`, `core_status_forced`, `core_status_forced_inactive`, `core_status_locked`, `core_status_corpus_eligibility_locked`.",
         ),
       },
     },
@@ -455,6 +523,59 @@ export default {
                   },
                 },
               },
+            },
+          },
+        },
+        "400": error("Body inválido."),
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Perfil sem acesso (apenas Administrador)."),
+      },
+    },
+  },
+  "/portal-config/duplicates": {
+    get: {
+      tags: ["Configuração do portal"],
+      summary: "Consultar configuração de detecção de duplicidade",
+      description:
+        "Devolve a flag de detecção de duplicidade e a janela de conclusão (1..36 meses) vigentes. " +
+        "A seção não faz parte da projeção pública de `GET /portal-config` nem de `GET /portal-config/sections`; " +
+        "exige `portal_setting:read`.",
+      operationId: "getPortalDuplicateDetection",
+      security: [{ cookieAuth: [] }],
+      responses: {
+        "200": {
+          description: "Configuração de detecção de duplicidade vigente.",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/DuplicateDetectionSettings" },
+            },
+          },
+        },
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Sessão sem a permissão `portal_setting:read`."),
+      },
+    },
+    patch: {
+      tags: ["Configuração do portal"],
+      summary: "Alterar configuração de detecção de duplicidade",
+      description:
+        "Altera a flag de detecção de duplicidade e a janela de conclusão (1..36 meses) de forma atômica e auditada. Com a flag desligada, `POST /requests/duplicates/check` responde vazio e o índice não é construído. Exige perfil `Administrador`.",
+      operationId: "updatePortalDuplicateDetection",
+      security: [{ cookieAuth: [] }],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/DuplicateDetectionPatchBody" },
+          },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Configuração de detecção de duplicidade alterada com sucesso.",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/DuplicateDetectionSettings" },
             },
           },
         },

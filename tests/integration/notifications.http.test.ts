@@ -1,6 +1,12 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { withFakeDate } from "../helpers/clock.ts";
 import { makeAuthState, makeAuthUser, makeToken } from "../helpers/factories.ts";
-import { startTestServer, TestClient, type TestServer } from "../helpers/http.ts";
+import {
+  expectErrorEnvelope,
+  startTestServer,
+  TestClient,
+  type TestServer,
+} from "../helpers/http.ts";
 
 /**
  * Notificações são autoatendimento: sem chave no catálogo RBAC, o destinatário
@@ -31,6 +37,9 @@ const authRepository = await import("../../src/modules/auth/auth.repository.ts")
 const notificationsRepository =
   await import("../../src/modules/notifications/notifications.repository.ts");
 
+const IDLE_TEST_TIME = new Date("2026-12-03T12:00:00.000Z");
+const MINUTE_MS = 60_000;
+
 let server: TestServer;
 
 beforeAll(async () => {
@@ -45,6 +54,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.resetAllMocks();
 });
 
@@ -159,5 +169,54 @@ describe("HTTP — /notifications (self-service)", () => {
       7,
       "6f3a0c8e-1b2d-4f5a-9c7e-8d1a2b3c4d5e",
     );
+  });
+
+  it("polling de não lidas não renova a sessão", async () => {
+    await withFakeDate(IDLE_TEST_TIME, async () => {
+      const client = new TestClient(server.baseUrl);
+      const token = mockSession(7);
+      const headers = { cookie: `session_id=${token}` };
+      vi.mocked(notificationsRepository.countUnread).mockResolvedValue(0);
+      vi.mocked(notificationsRepository.listByRecipient).mockResolvedValue([]);
+
+      expect((await client.post("/auth/session/touch", undefined, headers)).status).toBe(200);
+
+      vi.setSystemTime(new Date(IDLE_TEST_TIME.getTime() + 20 * MINUTE_MS));
+      expect((await client.get("/notifications/unread-count", headers)).status).toBe(200);
+      expect((await client.get("/notifications", headers)).status).toBe(200);
+
+      // 31 minutos após o login, mas apenas 11 após o polling: se qualquer
+      // leitura tivesse renovado, o touch continuaria válido.
+      vi.setSystemTime(new Date(IDLE_TEST_TIME.getTime() + 31 * MINUTE_MS));
+      const expired = await client.post("/auth/session/touch", undefined, headers);
+      expectErrorEnvelope(expired, { statusCode: 401, code: "session_expired" });
+    });
+  });
+
+  it("SSE não renova a sessão", async () => {
+    await withFakeDate(IDLE_TEST_TIME, async () => {
+      const token = mockSession(7);
+      const cookie = `session_id=${token}`;
+      const client = new TestClient(server.baseUrl);
+
+      expect((await client.post("/auth/session/touch", undefined, { cookie })).status).toBe(200);
+
+      vi.setSystemTime(new Date(IDLE_TEST_TIME.getTime() + 20 * MINUTE_MS));
+
+      const controller = new AbortController();
+      const stream = await fetch(`${server.baseUrl}/notifications/stream`, {
+        headers: { cookie },
+        signal: controller.signal,
+      });
+      expect(stream.status).toBe(200);
+      const reader = stream.body?.getReader();
+      await reader?.read();
+      controller.abort();
+      await reader?.cancel().catch(() => undefined);
+
+      vi.setSystemTime(new Date(IDLE_TEST_TIME.getTime() + 31 * MINUTE_MS));
+      const expired = await client.post("/auth/session/touch", undefined, { cookie });
+      expectErrorEnvelope(expired, { statusCode: 401, code: "session_expired" });
+    });
   });
 });

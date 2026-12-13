@@ -15,7 +15,7 @@ import {
 } from "../helpers/http.ts";
 
 // RF09 — contrato HTTP de visualização/download de Anexos com a persistência
-// mockada na fronteira (repositories) e arquivos reais no UPLOAD_DIR de teste.
+// mockada na fronteira (repositories) e arquivos reais no ATTACHMENT_DIR de teste.
 vi.mock("../../src/database/conection.ts", async () => {
   const { createFakeDb } = await import("../helpers/fakeDb.ts");
   return { default: createFakeDb() };
@@ -24,6 +24,7 @@ vi.mock("../../src/database/conection.ts", async () => {
 vi.mock("../../src/modules/auth/auth.repository.ts", () => ({
   getAuthState: vi.fn(),
   listUserPermissions: vi.fn(),
+  listProfilePermissions: vi.fn(),
 }));
 
 // A trilha real (snapshot de Perfil do ator etc.) é provada na suíte `db`.
@@ -77,11 +78,11 @@ function makeAttachmentRow(overrides: Partial<StoredAttachmentRow> = {}): Stored
   };
 }
 
-type Profile = "solicitante" | "analista" | "gestor" | "administrador";
+type Profile = "solicitante" | "analista" | "visualizador" | "administrador";
 const LABEL_BY_PROFILE = {
   solicitante: "Solicitante",
   analista: "Analista",
-  gestor: "Gestor",
+  visualizador: "Visualizador",
   administrador: "Administrador",
 } as const;
 
@@ -101,6 +102,7 @@ function sessionAs(profile: Profile, id: string, email = "ator@neo.com"): Record
     makeAuthState({ profile_name: profile, profile_id: PROFILE_IDS[label] as number, email }),
   );
   vi.mocked(authRepository.listUserPermissions).mockResolvedValue(permissionRowsFor(label));
+  vi.mocked(authRepository.listProfilePermissions).mockResolvedValue(permissionRowsFor(label));
   return { cookie: `session_id=${makeToken({ id, email })}` };
 }
 
@@ -117,9 +119,9 @@ async function rawGet(pathname: string, headers: Record<string, string> = {}): P
 
 beforeAll(async () => {
   server = await startTestServer();
-  await mkdir(path.resolve(Config.UPLOAD_DIR), { recursive: true });
-  await writeFile(path.resolve(Config.UPLOAD_DIR, "rf09-relatorio.pdf"), PDF_CONTENT);
-  await writeFile(path.resolve(Config.UPLOAD_DIR, "rf09-print.png"), PNG_CONTENT);
+  await mkdir(path.resolve(Config.ATTACHMENT_DIR), { recursive: true });
+  await writeFile(path.resolve(Config.ATTACHMENT_DIR, "rf09-relatorio.pdf"), PDF_CONTENT);
+  await writeFile(path.resolve(Config.ATTACHMENT_DIR, "rf09-print.png"), PNG_CONTENT);
 });
 
 beforeEach(() => {
@@ -235,7 +237,7 @@ describe("E2E — GET /requests/:protocol/attachments/:attachmentId (RF09)", () 
     vi.mocked(attachmentsRepository.findRequestAttachment).mockResolvedValueOnce(null);
     const missingRow = await rawGet(
       `/requests/${PROTOCOL}/attachments/${PDF_ID}`,
-      sessionAs("gestor", "30"),
+      sessionAs("visualizador", "30"),
     );
     expect(missingRow.status).toBe(404);
 
@@ -245,7 +247,7 @@ describe("E2E — GET /requests/:protocol/attachments/:attachmentId (RF09)", () 
     const client = new TestClient(server.baseUrl);
     const missingFile = await client.get(
       `/requests/${PROTOCOL}/attachments/${PDF_ID}`,
-      sessionAs("gestor", "30"),
+      sessionAs("visualizador", "30"),
     );
     expectErrorEnvelope(missingFile, { statusCode: 404 });
     expect((missingFile.body as { code?: string }).code).toBe("attachment_file_unavailable");
@@ -256,13 +258,13 @@ describe("E2E — GET /requests/:protocol/attachments/:attachmentId (RF09)", () 
     const client = new TestClient(server.baseUrl);
     const badId = await client.get(
       `/requests/${PROTOCOL}/attachments/nao-uuid`,
-      sessionAs("gestor", "30"),
+      sessionAs("visualizador", "30"),
     );
     expectErrorEnvelope(badId, { statusCode: 400 });
 
     const badDisposition = await client.get(
       `/requests/${PROTOCOL}/attachments/${PDF_ID}?disposition=evil`,
-      sessionAs("gestor", "30"),
+      sessionAs("visualizador", "30"),
     );
     expectErrorEnvelope(badDisposition, { statusCode: 400 });
   });

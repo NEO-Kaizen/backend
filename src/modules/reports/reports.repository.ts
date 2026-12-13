@@ -1,22 +1,23 @@
 import type { Knex } from "knex";
 import db from "../../database/conection.ts";
-import { BUSINESS_TIME_ZONE, whereBusinessDayRange } from "../../shared/datetime/businessDay.ts";
+import { whereUtcDayRange } from "../../shared/datetime/businessDay.ts";
 import type { QueueExportQuery } from "../../shared/types/queue.types.ts";
 import type { DashboardQuery } from "../DTOs/reports/Dashboard.dto.ts";
 import type { QueueExportRow } from "../DTOs/reports/QueueExport.dto.ts";
 import { applyQueueFilters } from "../queue/queue.filters.ts";
 import { applyQueueSort } from "../queue/queue.sort.ts";
 
+const DASHBOARD_TIME_ZONE = "UTC";
 const OPENED_MONTH_SQL = `DATE_TRUNC(
   'month',
-  r.created_at AT TIME ZONE '${BUSINESS_TIME_ZONE}'
+  r.created_at AT TIME ZONE '${DASHBOARD_TIME_ZONE}'
 )`;
 
 interface DashboardSummaryRow {
   total: number | string;
   open: number | string;
   closed: number | string;
-  overdue: number | string;
+  overdue: null;
   unassigned: number | string;
 }
 
@@ -67,20 +68,19 @@ export interface DashboardFilterOptionRows {
 }
 
 function applyDashboardFilters(query: Knex.QueryBuilder, filters: DashboardQuery): void {
-  whereBusinessDayRange(query, "r.created_at", { from: filters.from, to: filters.to });
+  whereUtcDayRange(query, "r.created_at", { from: filters.from, to: filters.to });
 
   if (filters.situation === "open") {
     query.where("s.is_terminal", false);
   } else if (filters.situation === "closed") {
     query.where("s.is_terminal", true);
   } else if (filters.situation === "overdue") {
+    query.whereRaw("FALSE");
+  } else if (filters.situation === "unassigned") {
     query
       .where("s.is_terminal", false)
-      .whereRaw(`r.desired_deadline < (CURRENT_TIMESTAMP AT TIME ZONE ?)::date`, [
-        BUSINESS_TIME_ZONE,
-      ]);
-  } else if (filters.situation === "unassigned") {
-    query.where("s.is_terminal", false).whereNull("r.professional_id");
+      .whereNull("r.professional_id")
+      .whereNull("r.mapping_professional_id");
   }
 
   if (filters.statusId) {
@@ -98,31 +98,24 @@ function applyDashboardFilters(query: Knex.QueryBuilder, filters: DashboardQuery
   }
 }
 
-export async function fetchDashboardSummary(
-  filters: DashboardQuery,
-): Promise<DashboardSummaryRow | undefined> {
+export async function fetchDashboardSummary(): Promise<DashboardSummaryRow | undefined> {
   const query = db("requests as r")
     .join("statuses as s", "s.status_id", "r.status_id")
     .select(
       db.raw('COUNT(*)::int AS "total"'),
       db.raw('COUNT(*) FILTER (WHERE NOT s.is_terminal)::int AS "open"'),
       db.raw('COUNT(*) FILTER (WHERE s.is_terminal)::int AS "closed"'),
+      db.raw("NULL::int AS overdue"),
       db.raw(
         `COUNT(*) FILTER (
           WHERE NOT s.is_terminal
-            AND r.desired_deadline < (CURRENT_TIMESTAMP AT TIME ZONE ?)::date
-        )::int AS "overdue"`,
-        [BUSINESS_TIME_ZONE],
-      ),
-      db.raw(
-        `COUNT(*) FILTER (
-          WHERE NOT s.is_terminal AND r.professional_id IS NULL
+            AND r.professional_id IS NULL
+            AND r.mapping_professional_id IS NULL
         )::int AS "unassigned"`,
       ),
     )
     .first<DashboardSummaryRow>();
 
-  applyDashboardFilters(query, filters);
   return query;
 }
 

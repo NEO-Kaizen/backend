@@ -1,8 +1,23 @@
 import type { NextFunction, Request, Response } from "express";
 import { AppError } from "../errors/AppError.ts";
-import { buildEffectivePermissions, type PermissionKey } from "../catalog/permissionCatalog.ts";
-import { listUserPermissions } from "../../modules/auth/auth.repository.ts";
+import type { EffectivePermission, PermissionKey } from "../catalog/permissionCatalog.ts";
 import { recordAccessDeniedAttempt } from "../audit/accessDenied.ts";
+import { resolveSessionPermissions } from "../../modules/auth/auth.permissions.ts";
+
+/**
+ * Exceção consciente ao grafo `shared → modules` (CODING_STANDARDS §2): o gate
+ * é compartilhado, mas a composição e o fallback de Permissões pertencem ao
+ * domínio de autenticação. A resolução é compartilhada com o WebSocket da
+ * Conversa para que as duas bordas usem a mesma matriz e o mesmo cache.
+ */
+async function resolvePermissions(
+  user: NonNullable<Request["user"]>,
+): Promise<EffectivePermission[]> {
+  return resolveSessionPermissions({
+    id: Number(user.id),
+    profileId: Number(user.profileId),
+  });
+}
 
 async function recordDeniedPermissionAttempt(
   req: Request,
@@ -50,14 +65,9 @@ function permissionDeniedMessage(keys: readonly PermissionKey[]): string {
  * domínio, que lê o vínculo da chave em `req.permissions`. Deve ser usado após
  * o `authMiddleware`.
  *
- * Dívida deliberada: este gate lê as concessões
- * do banco a cada requisição com chave e importa o repositório de
- * `modules/auth` (direção shared → modules). Mantido assim na expansão porque
- * só as rotas com gate pagam a leitura.
- *
- * Como cada rota com gate também recebe `req.permissions`, uma evolução futura
- * pode carregar as Permissões uma vez por requisição no `authMiddleware` e
- * remover a dependência do repositório daqui.
+ * As concessões vêm do cache por Perfil (`rbac:profile:<id>`), invalidado pelas
+ * escritas de `profiles.service`. A linha continua sendo resolvida a cada
+ * operação; só a composição estática de chaves é cacheada.
  */
 export function requireAnyPermission(keys: readonly PermissionKey[]) {
   const requiredKeys = [...new Set(keys)];
@@ -77,8 +87,8 @@ export function requireAnyPermission(keys: readonly PermissionKey[]) {
       return;
     }
 
-    const grants = await listUserPermissions(Number(req.user.id));
-    const permissions = buildEffectivePermissions(grants);
+    const permissions = req.permissions ?? (await resolvePermissions(req.user));
+    req.permissions = permissions;
 
     if (!permissions.some((permission) => requiredKeys.includes(permission.key))) {
       await recordDeniedPermissionAttempt(req, Number(req.user.id), requiredKeys);
@@ -87,8 +97,6 @@ export function requireAnyPermission(keys: readonly PermissionKey[]) {
       );
       return;
     }
-
-    req.permissions = permissions;
 
     next();
   };

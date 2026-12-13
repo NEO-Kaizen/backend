@@ -120,7 +120,7 @@ export async function findActiveAdminUserIds(trx?: Knex.Transaction): Promise<nu
  * pública sem `requester_user_id` (a identidade foi verificada pelo e-mail).
  */
 export async function findUserIdByEmail(
-  trx: Knex.Transaction,
+  trx: Knex | Knex.Transaction,
   email: string,
 ): Promise<number | null> {
   // `users.email` é normalizado na aplicação, mas dados legados podem ter
@@ -131,15 +131,6 @@ export async function findUserIdByEmail(
     .first("user_id")) as { user_id: number } | undefined;
 
   return row ? Number(row.user_id) : null;
-}
-
-/** Concessões do Perfil (chave + vínculo), insumo da matriz de contas (§ 4.2). */
-export async function listProfilePermissions(
-  profileId: number,
-): Promise<Array<{ permission_key: string; custody: string }>> {
-  return db("profile_permissions")
-    .where({ profile_id: profileId })
-    .select("permission_key", "custody");
 }
 
 /**

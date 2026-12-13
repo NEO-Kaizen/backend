@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { makeAuthUser, makeUserRow } from "../helpers/factories.ts";
+import {
+  makeAuthState,
+  makeAuthUser,
+  makeUserRow,
+  type BaseProfileName,
+} from "../helpers/factories.ts";
 import { fakeDbState, resetFakeDb } from "../helpers/fakeDb.ts";
 import { BASE_PROFILES } from "../../src/shared/catalog/baseProfiles.ts";
 import {
@@ -8,6 +13,7 @@ import {
 } from "../../src/shared/catalog/permissionCatalog.ts";
 import type { ProfileLookupRow, UserProfileRow } from "../../src/modules/users/users.repository.ts";
 import type { AccountActor } from "../../src/modules/users/users.service.ts";
+import { getCachedAuthState } from "../../src/modules/auth/auth.cache.ts";
 
 vi.mock("../../src/database/conection.ts", async () => {
   const { createFakeDb } = await import("../helpers/fakeDb.ts");
@@ -21,9 +27,13 @@ vi.mock("../../src/shared/audit/auditLogger.ts", () => ({
   recordAudit: vi.fn(),
 }));
 
+vi.mock("../../src/modules/auth/auth.repository.ts", () => ({
+  getAuthState: vi.fn(),
+  listProfilePermissions: vi.fn(),
+}));
+
 vi.mock("../../src/modules/users/users.repository.ts", () => ({
   findProfileById: vi.fn(),
-  listProfilePermissions: vi.fn(),
   createUser: vi.fn(),
   createProfessionalData: vi.fn(),
   createRequesterData: vi.fn(),
@@ -48,10 +58,9 @@ vi.mock("../../src/modules/users/users.repository.ts", () => ({
 }));
 
 const repository = await import("../../src/modules/users/users.repository.ts");
+const authRepository = await import("../../src/modules/auth/auth.repository.ts");
 const usersService = await import("../../src/modules/users/users.service.ts");
 const auditLogger = await import("../../src/shared/audit/auditLogger.ts");
-
-type BaseProfileName = "Solicitante" | "Analista" | "Gestor" | "Administrador" | "Admin Root";
 
 /** Concessões reais da matriz de perfis base (`src/shared/catalog/baseProfiles.ts`). */
 function grantRowsOf(profileName: BaseProfileName): PermissionGrantSource[] {
@@ -83,30 +92,50 @@ function profileLookupRow(overrides: Partial<ProfileLookupRow> = {}): ProfileLoo
 }
 
 function arrangeProfileGrants(grantsByProfileId: Record<number, PermissionGrantSource[]>): void {
-  vi.mocked(repository.listProfilePermissions).mockImplementation(
+  vi.mocked(authRepository.listProfilePermissions).mockImplementation(
     async (profileId) => grantsByProfileId[profileId] ?? [],
   );
 }
 
 /**
- * `findUserById` serve tanto à conta-alvo quanto à autoridade do ator. Devolve
- * o ator para o seu id e o alvo para os demais.
+ * O ator vem do cache de autenticação (`getAuthState`); a conta-alvo continua
+ * sendo lida pelo repositório de usuários.
  */
 function arrangeActorAndTarget(
   actor: AccountActor,
   target: ReturnType<typeof makeAuthUser> | undefined,
   options: { actorIsRoot?: boolean } = {},
 ): void {
-  vi.mocked(repository.findUserById).mockImplementation(async (id) =>
+  vi.mocked(authRepository.getAuthState).mockImplementation(async (id) =>
     id === actor.id
-      ? makeAuthUser({
-          user_id: actor.id,
-          profile_name: options.actorIsRoot ? "admin root" : "administrador",
+      ? makeAuthState({
+          profile_name: options.actorIsRoot ? "Admin Root" : "administrador",
           profile_is_root: options.actorIsRoot ?? false,
         })
-      : target,
+      : undefined,
   );
+  vi.mocked(repository.findUserById).mockResolvedValue(target);
 }
+
+/** Leituras frescas do estado de auth disparadas para o usuário (cache miss). */
+function authStateLoadsFor(userId: number): number {
+  return vi.mocked(authRepository.getAuthState).mock.calls.filter(([id]) => id === userId).length;
+}
+
+describe("users.service.loadActorPermissions", () => {
+  it("reaproveita o estado e as Permissões do ator no cache", async () => {
+    const actor = makeAccountActor("Analista", 9);
+    vi.mocked(authRepository.getAuthState).mockResolvedValue(makeAuthState());
+    arrangeProfileGrants({ 2: grantRowsOf("Analista") });
+
+    const first = await usersService.loadActorPermissions(actor.id);
+    const second = await usersService.loadActorPermissions(actor.id);
+
+    expect(second).toEqual(first);
+    expect(authRepository.getAuthState).toHaveBeenCalledTimes(1);
+    expect(authRepository.listProfilePermissions).toHaveBeenCalledTimes(1);
+  });
+});
 
 const requesterBlock = {
   area: "Financeiro",
@@ -271,6 +300,8 @@ describe("users.service.changeUserStatus", () => {
     arrangeProfileGrants({ 2: grantRowsOf("Analista") });
     vi.mocked(repository.listOpenAssignedProtocolsForUser).mockResolvedValue([]);
     vi.mocked(repository.updateStatus).mockResolvedValue(undefined);
+    vi.mocked(authRepository.getAuthState).mockResolvedValue(makeAuthState());
+    await getCachedAuthState(9);
 
     const result = await usersService.changeUserStatus(
       "9",
@@ -280,6 +311,8 @@ describe("users.service.changeUserStatus", () => {
     );
     expect(result).toEqual({ id: "9", isActive: false });
     expect(repository.updateStatus).toHaveBeenCalledWith(expect.anything(), 9, false);
+    await getCachedAuthState(9);
+    expect(authStateLoadsFor(9)).toBe(2);
 
     expect(auditLogger.recordAudit).toHaveBeenCalledWith(
       expect.anything(),
@@ -308,11 +341,15 @@ describe("users.service.resetPassword", () => {
     arrangeActorAndTarget(actor, makeAuthUser({ user_id: 9 }));
     arrangeProfileGrants({ 2: grantRowsOf("Analista") });
     vi.mocked(repository.setTemporaryPassword).mockResolvedValue(undefined);
+    vi.mocked(authRepository.getAuthState).mockResolvedValue(makeAuthState());
+    await getCachedAuthState(9);
 
     const result = await usersService.resetPassword("9", actor, "203.0.113.50");
     expect(result.id).toBe("9");
     expect(result.temporaryPassword.length).toBeGreaterThanOrEqual(8);
     expect(repository.setTemporaryPassword).toHaveBeenCalledOnce();
+    await getCachedAuthState(9);
+    expect(authStateLoadsFor(9)).toBe(2);
 
     expect(auditLogger.recordAudit).toHaveBeenCalledWith(
       expect.anything(),
@@ -448,6 +485,8 @@ describe("users.service.updateUser", () => {
     vi.mocked(repository.findUserProfile)
       .mockResolvedValueOnce(before)
       .mockResolvedValueOnce(after);
+    vi.mocked(authRepository.getAuthState).mockResolvedValue(makeAuthState());
+    await getCachedAuthState(9);
 
     const result = await usersService.updateUser(
       "9",
@@ -462,6 +501,8 @@ describe("users.service.updateUser", () => {
       fullName: "Alvo Novo",
       corporateEmail: "novo@neo.com",
     });
+    await getCachedAuthState(9);
+    expect(authStateLoadsFor(9)).toBe(2);
     expect(fakeDbState.transactions).toBe(1);
     expect(fakeDbState.commits).toBe(1);
     expect(auditLogger.recordAudit).toHaveBeenCalledWith(
@@ -481,7 +522,13 @@ describe("users.service.updateUser", () => {
 describe("users.service.updateMyProfile", () => {
   it("opera somente sobre o próprio ator (não há alvo externo)", async () => {
     const actor = makeAccountActor("Analista", 9);
-    vi.mocked(repository.findUserById).mockResolvedValue(makeAuthUser({ user_id: 9 }));
+    vi.mocked(repository.findUserById).mockResolvedValue(
+      makeAuthUser({ user_id: 9, profile_id: 2, profile_name: "analista" }),
+    );
+    vi.mocked(authRepository.getAuthState).mockResolvedValue(
+      makeAuthState({ profile_name: "analista" }),
+    );
+    await getCachedAuthState(9);
     vi.mocked(repository.findUserProfile)
       .mockResolvedValueOnce(profileRow({ user_id: 9, profile_name: "analista", profile_id: 2 }))
       .mockResolvedValueOnce(
@@ -499,6 +546,28 @@ describe("users.service.updateMyProfile", () => {
     expect(repository.updateUserFields).toHaveBeenCalledWith(expect.anything(), 9, {
       fullName: "Novo Nome",
     });
+    await getCachedAuthState(9);
+    expect(authStateLoadsFor(9)).toBe(2);
+  });
+
+  it("recusa autoedição quando a conta ou o Perfil estão inativos", async () => {
+    const actor = makeAccountActor("Analista", 9);
+
+    vi.mocked(repository.findUserById).mockResolvedValueOnce(
+      makeAuthUser({ user_id: 9, is_active: false }),
+    );
+    await expect(
+      usersService.updateMyProfile(actor, { fullName: "Novo Nome" }),
+    ).rejects.toMatchObject({ statusCode: 401 });
+
+    vi.mocked(repository.findUserById).mockResolvedValueOnce(
+      makeAuthUser({ user_id: 9, profile_is_active: false }),
+    );
+    await expect(
+      usersService.updateMyProfile(actor, { fullName: "Novo Nome" }),
+    ).rejects.toMatchObject({ statusCode: 401 });
+
+    expect(repository.findUserProfile).not.toHaveBeenCalled();
   });
 
   it("recusa remover e enviar avatar na mesma requisição", async () => {
@@ -511,7 +580,7 @@ describe("users.service.updateMyProfile", () => {
   it("bloqueia campos administrativos para quem não tem user:manage", async () => {
     const actor = makeAccountActor("Analista", 1);
     vi.mocked(repository.findUserById).mockResolvedValue(
-      makeAuthUser({ user_id: 1, profile_name: "analista" }),
+      makeAuthUser({ user_id: 1, profile_id: 2, profile_name: "analista" }),
     );
     vi.mocked(repository.findUserProfile).mockResolvedValue(
       profileRow({ user_id: 1, profile_name: "analista", profile_id: 2 }),
@@ -542,7 +611,12 @@ describe("users.service.updateMyProfile", () => {
       full_name: "Maria Nova",
     });
     vi.mocked(repository.findUserById).mockResolvedValue(
-      makeAuthUser({ user_id: 1, profile_name: "analista", email: "maria@neo.com" }),
+      makeAuthUser({
+        user_id: 1,
+        profile_id: 2,
+        profile_name: "analista",
+        email: "maria@neo.com",
+      }),
     );
     vi.mocked(repository.findUserProfile)
       .mockResolvedValueOnce(before)

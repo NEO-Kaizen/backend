@@ -49,7 +49,12 @@ export const openapiBase = {
     { name: "Notas internas", description: "Notas internas de solicitações" },
     { name: "Pendências", description: "Pendências e verificação pública" },
     { name: "Anexos", description: "Visualização e download de Anexos da solicitação (RF09)" },
+    { name: "Conversa", description: "Conversa entre Solicitante e Responsável" },
     { name: "Notificações", description: "Notificações in-app e entrega SSE" },
+    {
+      name: "Política de SLA",
+      description: "Versão vigente da Política de SLA: metas, calendário e gatilhos",
+    },
   ],
   security: [
     {

@@ -1,5 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFile } from "node:fs/promises";
+import path from "node:path";
+import Config from "../../src/configs.ts";
 import { BASE_PROFILES } from "../../src/shared/catalog/baseProfiles.ts";
 import {
   makeAuthState,
@@ -27,7 +29,7 @@ vi.mock("../../src/database/conection.ts", async () => {
 
 vi.mock("../../src/modules/auth/auth.repository.ts", () => ({
   getAuthState: vi.fn(),
-  listUserPermissions: vi.fn(),
+  listProfilePermissions: vi.fn(),
 }));
 
 vi.mock("../../src/modules/portalConfig/portalConfig.repository.ts", () => ({
@@ -74,7 +76,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   // Sessões destes testes são do Perfil Analista: as chaves internas usadas
   // pelas rotas (request:write, request:status_change) vêm da matriz real.
-  vi.mocked(authRepository.listUserPermissions).mockResolvedValue(permissionRowsFor("Analista"));
+  vi.mocked(authRepository.listProfilePermissions).mockResolvedValue(permissionRowsFor("Analista"));
 });
 
 afterEach(() => {
@@ -230,6 +232,7 @@ describe("E2E — POST /requests (multipart real)", () => {
 
     const storagePath = attachments?.[0]?.storagePath;
     expect(storagePath).toBeTruthy();
+    expect(storagePath?.startsWith(path.resolve(Config.ATTACHMENT_DIR))).toBe(true);
     await expect(readFile(storagePath!, "utf8")).resolves.toBe(content.toString("utf8"));
   });
 

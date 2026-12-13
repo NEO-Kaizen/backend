@@ -12,8 +12,8 @@ export const DashboardSummary = {
     closed: { type: "integer", description: "Status com `is_terminal = true`.", example: 2 },
     overdue: {
       type: "integer",
-      description: "Abertas com `desired_deadline` anterior ao dia atual.",
-      example: 0,
+      nullable: true,
+      description: "Sem suporte de SLA, o valor é null.",
     },
     unassigned: {
       type: "integer",
@@ -80,6 +80,13 @@ export const DashboardResponse = {
     "byPriority",
     "byCategory",
     "openedOverTime",
+    "period",
+    "settings",
+    "overview",
+    "sla",
+    "serviceTimes",
+    "operational",
+    "strategic",
   ],
   properties: {
     filters: {
@@ -149,6 +156,113 @@ export const DashboardResponse = {
     openedOverTime: {
       type: "array",
       items: { $ref: "#/components/schemas/DashboardTrendPoint" },
+    },
+    period: {
+      type: "object",
+      required: ["startAt", "endAt", "granularity"],
+      properties: {
+        startAt: { type: "string", format: "date-time" },
+        endAt: { type: "string", format: "date-time" },
+        granularity: { type: "string", enum: ["day", "week", "month"] },
+      },
+    },
+    settings: {
+      type: "object",
+      required: ["slaAlertWindowMs", "inactivityThresholdMs"],
+      properties: {
+        slaAlertWindowMs: { type: "integer", nullable: true },
+        inactivityThresholdMs: { type: "integer", minimum: 1 },
+      },
+    },
+    overview: {
+      type: "object",
+      required: ["created", "completed", "overdue"],
+      properties: {
+        created: { type: "integer" },
+        completed: { type: "integer" },
+        overdue: { type: "integer", nullable: true },
+      },
+    },
+    sla: {
+      type: "object",
+      nullable: true,
+      description: "null enquanto os dados de SLA não estiverem disponíveis.",
+    },
+    serviceTimes: {
+      type: "object",
+      required: ["averageHandlingMs", "averageFirstResponseMs", "averageResolutionMs"],
+      properties: {
+        averageHandlingMs: { type: "integer", nullable: true },
+        averageFirstResponseMs: { type: "integer", nullable: true },
+        averageResolutionMs: { type: "integer", nullable: true },
+      },
+    },
+    operational: {
+      type: "object",
+      required: [
+        "backlog",
+        "backlogAtStart",
+        "resolutionRate",
+        "unassigned",
+        "stale",
+        "unreconstructableStatusAtStart",
+        "unreconstructableStatusAtEnd",
+      ],
+      properties: {
+        backlog: { type: "integer" },
+        backlogAtStart: { type: "integer" },
+        resolutionRate: { type: "number", nullable: true },
+        unassigned: { type: "integer" },
+        stale: { type: "integer" },
+        unreconstructableStatusAtStart: {
+          type: "integer",
+          description: "Solicitações anteriores ao período sem status inicial reconstruível.",
+        },
+        unreconstructableStatusAtEnd: {
+          type: "integer",
+          description: "Solicitações sem status reconstruível no fim do período.",
+        },
+      },
+    },
+    strategic: {
+      type: "object",
+      required: ["inflowVsCompletion", "statusAtPeriodEnd", "priorityCreated", "categoryPareto"],
+      properties: {
+        inflowVsCompletion: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["period", "created", "completed"],
+            properties: {
+              period: { type: "string" },
+              created: { type: "integer" },
+              completed: { type: "integer" },
+            },
+          },
+        },
+        statusAtPeriodEnd: {
+          type: "array",
+          items: { $ref: "#/components/schemas/DashboardStatusMetric" },
+        },
+        priorityCreated: {
+          type: "array",
+          items: { $ref: "#/components/schemas/DashboardPriorityMetric" },
+        },
+        categoryPareto: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["id", "name", "count", "share", "cumulativeShare"],
+            properties: {
+              id: { type: "integer" },
+              name: { type: "string" },
+              count: { type: "integer" },
+              share: { type: "number", minimum: 0, maximum: 1 },
+              cumulativeShare: { type: "number", minimum: 0, maximum: 1 },
+            },
+          },
+        },
+      },
     },
   },
 };

@@ -53,14 +53,16 @@ export interface AuthState {
   is_active: boolean;
   full_name: string;
   email: string;
+  avatar_url: string | null;
   profile_id: number;
   profile_is_active: boolean;
   profile_name: string;
+  profile_is_root: boolean;
   must_change_password: boolean;
   password_changed_at: Date;
 }
 
-/** Estado de autenticação em tempo real — usado pelo middleware a cada request. */
+/** Estado de autenticação em tempo real — lido pelo middleware e cacheado por usuário. */
 export async function getAuthState(id: number): Promise<AuthState | undefined> {
   return authUserQuery()
     .where("u.user_id", id)
@@ -68,11 +70,13 @@ export async function getAuthState(id: number): Promise<AuthState | undefined> {
       "u.is_active",
       "u.full_name",
       "u.email",
+      "u.avatar_url",
       "u.must_change_password",
       "u.password_changed_at",
       "u.profile_id",
       "p.is_active as profile_is_active",
       "p.name as profile_name",
+      "p.is_root as profile_is_root",
     );
 }
 
@@ -83,8 +87,18 @@ export interface UserPermissionRow {
 }
 
 /**
- * Concessões do Perfil vigente do usuário. Lida a cada requisição que devolve a
- * sessão e pelo gate de chave — o Perfil vem do banco, nunca do token.
+ * Concessões de um Perfil. É a leitura cacheada por `profile_id`: a composição
+ * é do Perfil, não da conta, então editar um Perfil invalida uma única chave.
+ */
+export async function listProfilePermissions(profileId: number): Promise<UserPermissionRow[]> {
+  return db("profile_permissions")
+    .where("profile_id", profileId)
+    .select("permission_key", "custody");
+}
+
+/**
+ * Concessões do Perfil vigente do usuário. Usada como fallback quando a request
+ * não traz o `profile_id`; o caminho normal cacheia por Perfil.
  */
 export async function listUserPermissions(userId: number): Promise<UserPermissionRow[]> {
   return db("users as u")

@@ -1,9 +1,6 @@
 import { AppError } from "../../shared/errors/AppError.ts";
 import type { Knex } from "knex";
-import {
-  isUniqueViolation,
-  getUniqueViolationConstraint,
-} from "../../shared/errors/databaseErrors.ts";
+import { isUniqueViolation, getViolationConstraint } from "../../shared/errors/databaseErrors.ts";
 import db from "../../database/conection.ts";
 import {
   ASSIGNABILITY_PREDICATES,
@@ -23,6 +20,7 @@ import type {
 } from "../DTOs/profiles/Profiles.dto.ts";
 import * as repository from "./profiles.repository.ts";
 import { recordProfileAudit } from "./profiles.audit.ts";
+import { invalidateAllAuthStates, invalidateProfilePermissions } from "../auth/auth.cache.ts";
 import {
   assertNoEscalation,
   effectivePermissionsFromGrants,
@@ -70,8 +68,7 @@ async function runProfileWrite<T>(
     return await operation();
   } catch (error) {
     const hasNameConflict =
-      isUniqueViolation(error) &&
-      PROFILE_NAME_CONSTRAINTS.has(getUniqueViolationConstraint(error) ?? "");
+      isUniqueViolation(error) && PROFILE_NAME_CONSTRAINTS.has(getViolationConstraint(error) ?? "");
 
     if (hasNameConflict) {
       throw new AppError(conflictMessage, 400, "profile_name_taken");
@@ -372,6 +369,9 @@ export async function updateProfile(
     }),
   );
 
+  invalidateProfilePermissions(id);
+  invalidateAllAuthStates();
+
   return getProfile(rawId);
 }
 
@@ -431,6 +431,9 @@ export async function changeProfileStatus(
       }),
     "Já existe um perfil ativo com esse nome. Renomeie-o antes de reativar.",
   );
+
+  invalidateProfilePermissions(id);
+  invalidateAllAuthStates();
 
   return { id: String(id), isActive: payload.isActive };
 }

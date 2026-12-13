@@ -33,14 +33,24 @@ export default {
           in: "query",
           required: false,
           description: "Filtra pelo tipo de entidade auditada.",
-          schema: { type: "string", enum: auditEntityTypes, example: "request" },
+          schema: { type: "string", enum: auditEntityTypes, example: "conversation_message" },
+        },
+        {
+          name: "protocol",
+          in: "query",
+          required: false,
+          description:
+            "Filtra os eventos vinculados a uma solicitação. Inclui os eventos da " +
+            "Conversa (`conversation`, `conversation_message`) pelo protocolo gravado " +
+            "no evento, além das entidades históricas ligadas à mesma solicitação.",
+          schema: { type: "string", example: "MAAT-8K3P-9X2M" },
         },
       ],
       responses: {
         "200": { description: "Página de eventos.", ...json("AuditHistoryListResponse") },
         "400": error("Query inválida."),
         "401": error("Sem sessão ou token inválido."),
-        "403": error("Perfil sem acesso (Administrador ou Gestor)."),
+        "403": error("Perfil sem acesso (Administrador ou Visualizador)."),
       },
     },
   },
@@ -64,8 +74,66 @@ export default {
         "200": { description: "Detalhe do evento.", ...json("AuditHistoryDetail") },
         "400": error("ID inválido (inteiro >= 1)."),
         "401": error("Sem sessão ou token inválido."),
-        "403": error("Perfil sem acesso (Administrador ou Gestor)."),
+        "403": error("Perfil sem acesso (Administrador ou Visualizador)."),
         "404": error("Registro não encontrado."),
+      },
+    },
+  },
+
+  "/audit-history/{id}/attachments/{attachmentId}": {
+    get: {
+      tags: ["Auditoria"],
+      summary: "Baixar anexo original pela Auditoria",
+      description:
+        "Serve o binário de um anexo que aparece no snapshot de um evento da Conversa, " +
+        "inclusive quando o anexo já foi removido da Conversa e do limite global. Exige " +
+        "`audit:read` + Custódia da solicitação do evento. O evento valida o vínculo: só o " +
+        "UUID presente em `previous_value` ou `new_value` é servido; evento de outra entidade, " +
+        "UUID fora do snapshot, anexo de outra Mensagem ou arquivo ausente respondem 404. " +
+        "O Solicitante não lê a Auditoria. Respostas com `Cache-Control: private, no-store`.",
+      operationId: "downloadAuditAttachment",
+      security: [{ cookieAuth: [] }],
+      parameters: [
+        {
+          name: "id",
+          in: "path",
+          required: true,
+          description: "Identificador do evento de auditoria.",
+          schema: { type: "integer", minimum: 1, example: 120 },
+        },
+        {
+          name: "attachmentId",
+          in: "path",
+          required: true,
+          description: "Identificador do anexo presente no snapshot do evento.",
+          schema: {
+            type: "string",
+            format: "uuid",
+            example: "9b2c1d8e-7f6a-4c5b-8a90-123456789abc",
+          },
+        },
+      ],
+      responses: {
+        "200": {
+          description:
+            "Conteúdo binário do anexo. O `Content-Type` é o MIME persistido e " +
+            "`Content-Disposition` usa o nome original.",
+          headers: {
+            "Content-Disposition": {
+              description: 'Sempre `attachment; filename="..."`.',
+              schema: { type: "string" },
+            },
+            "Cache-Control": { schema: { type: "string", example: "private, no-store" } },
+            "X-Content-Type-Options": { schema: { type: "string", example: "nosniff" } },
+          },
+          content: {
+            "application/octet-stream": { schema: { type: "string", format: "binary" } },
+          },
+        },
+        "400": error("Identificador de evento ou anexo inválido."),
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Sem `audit:read` ou fora da Custódia da solicitação."),
+        "404": error("Evento, vínculo do anexo ou arquivo não encontrado."),
       },
     },
   },
@@ -75,7 +143,11 @@ export default {
       tags: ["Auditoria"],
       summary: "Linha do tempo de auditoria por protocolo",
       description:
-        "Lista os eventos de auditoria de uma solicitação, com `Cache-Control: private, no-store`. Administrador e Gestor podem consultar qualquer solicitação; Analista precisa ser responsável pela triagem ou designado do mapeamento. Solicitante não tem acesso.",
+        "Lista os eventos de auditoria de uma solicitação, incluindo os eventos da " +
+        "Conversa (`conversation.unlock`/`lock` e `conversation_message.*`), com " +
+        "`Cache-Control: private, no-store`. Administrador e Visualizador podem consultar " +
+        "qualquer solicitação; Analista precisa ser responsável pela triagem ou designado " +
+        "do mapeamento. Solicitante não tem acesso.",
       operationId: "getAuditLogsByProtocol",
       security: [{ cookieAuth: [] }],
       parameters: [protocolParam],
@@ -103,7 +175,7 @@ export default {
       tags: ["Auditoria"],
       summary: "Consultar tempo por Status",
       description:
-        "Retorna intervalos e totais de tempo por Status. Administrador e Gestor podem consultar qualquer solicitação; Analista precisa ser responsável pela triagem ou designado do mapeamento. Solicitante não tem acesso.",
+        "Retorna intervalos e totais de tempo por Status. Administrador e Visualizador podem consultar qualquer solicitação; Analista precisa ser responsável pela triagem ou designado do mapeamento. Solicitante não tem acesso.",
       operationId: "getStatusTimesByProtocol",
       security: [{ cookieAuth: [] }],
       parameters: [
@@ -179,7 +251,7 @@ export default {
           },
         },
         "404": {
-          description: "Protocolo inexistente para perfil Administrador ou Gestor.",
+          description: "Protocolo inexistente para perfil Administrador ou Visualizador.",
           content: {
             "application/json": {
               schema: { $ref: "#/components/schemas/ErrorResponse" },
