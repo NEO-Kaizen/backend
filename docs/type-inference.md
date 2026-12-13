@@ -102,7 +102,7 @@ export type ConversationAttachmentSummaryRow = z.infer<
 export type RequesterAttachmentRemovalRow = z.infer<typeof requesterAttachmentRemovalRowSchema>;
 ```
 
-#### L336 — interface StoredAttachmentRow
+#### L334 — interface StoredAttachmentRow
 
 ```ts
 export interface StoredAttachmentRow {
@@ -7300,29 +7300,29 @@ interface GroupedIssues {
 - L47 — parâmetro: `value`
 - L47 — retorno da função: `<anônima>()`
 - L55 — variável: `requesterAttachmentRemovalRowSchema`
-- L65 — variável: `parsed`
-- L80 — variável: `row`
-- L111 — variável: `row`
-- L133 — variável: `rows`
-- L141 — retorno da função: `<anônima>()`
-- L171 — variável: `row`
-- L217 — parâmetro: `row`
-- L217 — retorno da função: `<anônima>()`
-- L231 — parâmetro: `attachment`
-- L231 — retorno da função: `<anônima>()`
-- L231 — variável: `rows`
-- L254 — parâmetro: `row`
-- L254 — retorno da função: `<anônima>()`
-- L267 — variável: `updated`
-- L295 — variável: `row`
-- L303 — parâmetro: `builder`
-- L303 — retorno da função: `<anônima>()`
-- L304 — parâmetro: `conversationBuilder`
-- L304 — retorno da função: `<anônima>()`
-- L324 — variável: `activeAttachments`
-- L345 — variável: `STORED_ATTACHMENT_COLUMNS`
-- L391 — parâmetro: `trx`
-- L391 — retorno da função: `<anônima>()`
+- L63 — variável: `parsed`
+- L78 — variável: `row`
+- L109 — variável: `row`
+- L131 — variável: `rows`
+- L139 — retorno da função: `<anônima>()`
+- L169 — variável: `row`
+- L215 — parâmetro: `row`
+- L215 — retorno da função: `<anônima>()`
+- L229 — parâmetro: `attachment`
+- L229 — retorno da função: `<anônima>()`
+- L229 — variável: `rows`
+- L252 — parâmetro: `row`
+- L252 — retorno da função: `<anônima>()`
+- L265 — variável: `updated`
+- L293 — variável: `row`
+- L301 — parâmetro: `builder`
+- L301 — retorno da função: `<anônima>()`
+- L302 — parâmetro: `conversationBuilder`
+- L302 — retorno da função: `<anônima>()`
+- L322 — variável: `activeAttachments`
+- L343 — variável: `STORED_ATTACHMENT_COLUMNS`
+- L389 — parâmetro: `trx`
+- L389 — retorno da função: `<anônima>()`
 
 ### [src/modules/attachments/attachments.router.ts](../src/modules/attachments/attachments.router.ts)
 
