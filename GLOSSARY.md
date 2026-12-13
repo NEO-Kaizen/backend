@@ -61,8 +61,20 @@ Grau de proximidade entre os textos de duas solicitações, usado como sinal par
 _Evitar_: score, pontuação, match.
 
 **Alerta de duplicidade**:
-Aviso ao solicitante, ao concluir a aba de Demanda, de que existem solicitações com características em comum. Não vincula registros nem altera status; é a detecção do RF16.
+Aviso ao solicitante, ao concluir a aba de Demanda, de possível duplicidade com outra solicitação. Tem dois estados: _possível duplicidade_ (modal bloqueante com até 3 itens) ou nada. Não vincula registros nem altera status; é a detecção do RF16.
 _Evitar_: sugestão, aviso de duplicata, alerta de similaridade.
+
+**Possível duplicidade**:
+Estado do Alerta de duplicidade quando o topo do ranking passa o piso calibrado. A margem limita apenas os itens exibidos no modal; não cria uma faixa intermediária nem rebaixa um par idêntico.
+_Evitar_: características em comum, confiança média, sugestão de duplicidade.
+
+**Janela de conclusão**:
+Período configurável (1 a 36 meses, padrão 3) em que uma solicitação concluída continua no corpus do alerta após a conclusão. Fora da janela, a solicitação é suprimida do corpus; ampliar a janela pode trazê-la de volta, sempre com reavaliação das regras de publicação.
+_Evitar_: validade, retenção.
+
+**Texto tarjado**:
+Título e resumo de uma solicitação aberta ou concluída publicados no alerta depois do gate de PII. Se houver suspeita de dado pessoal, os dois campos caem para o template de fallback e o texto bruto não é publicado; somente o texto tarjado entra no índice de similaridade.
+_Evitar_: texto mascarado, texto anonimizado, tarjamento parcial.
 
 **Marcação de duplicidade**:
 Ato formal do RF25 que vincula uma _Solicitação duplicada_ à _Solicitação principal_ e altera o status. Diferente do alerta, que só informa.
@@ -102,9 +114,25 @@ _Evitar_: estudo, benchmarking, viabilidade.
 Cálculo da prioridade de uma solicitação a partir de critérios ponderados.
 _Evitar_: pontuação (é o resultado da priorização), ranking, ordenação.
 
+**Calculadora de Priorização**:
+Instrumento da Triagem que transforma as Notas de critério na Priorização e na Prioridade correspondente. A Sugestão de prioridade propõe Notas para a Calculadora; não substitui a avaliação do analista.
+_Evitar_: calculadora de score, pontuador, scoring.
+
 **Critério**:
 Quesito ponderado usado no cálculo da priorização, com peso ajustável.
 _Evitar_: requisito, atributo, métrica.
+
+**Nota de critério**:
+Valor inteiro de 1 a 5 atribuído a um Critério na Calculadora de Priorização. A média ponderada das Notas de critério produz a Priorização.
+_Evitar_: score, pontuação, peso.
+
+**Sinal de priorização**:
+Campo ou conjunto de campos da Solicitação usado como evidência para propor a Nota de um Critério na Sugestão de prioridade. Não é um Critério e não entra diretamente na fórmula final da Priorização.
+_Evitar_: campo de priorização, indicador, atributo.
+
+**Sugestão de prioridade**:
+Proposta automática de Notas de critério e da Prioridade resultante, gerada por regras determinísticas a partir dos Sinais de priorização da Solicitação, exibida durante a Triagem. É não vinculativa: só vira Prioridade quando o analista a aceita, revisa e salva na Calculadora de Priorização; não é a Prioridade, o retorno ao Solicitante nem o Veredito da Triagem.
+_Evitar_: prioridade sugerida, prioridade automática, devolutiva, palpite, sugestão de IA.
 
 ## Formulário
 
@@ -191,6 +219,56 @@ _Evitar_: recibo, delivery.
 **Confirmação de leitura**:
 Sinal de que o destinatário atual leu a Mensagem. Compartilha o estado da Leitura da conversa; outros leitores internos não geram confirmação. Não é auditada.
 _Evitar_: recibo de leitura, visto.
+
+## Política de SLA
+
+**SLA**:
+Medição do atendimento de uma solicitação em horas úteis, conforme as metas e o calendário da _Política de SLA_. Não é o _Prazo desejado_, a _Previsão de conclusão_ nem o tempo por _Status_.
+_Evitar_: prazo de atendimento, tempo de resposta.
+
+**Política de SLA**:
+Conjunto versionado de regras de medição do atendimento: metas por _Etapa de SLA_ e _Prioridade_, habilitação de etapa, _Calendário oficial_, parâmetros de desenvolvimento e _Gatilhos de consumo_. Existe uma política global, com uma versão vigente por vez.
+_Evitar_: regime de SLA, configuração de SLA.
+
+**Versão da política**:
+Estado imutável da _Política de SLA_ criado para uma alteração de meta, habilitação, calendário ou gatilho. A versão vigente é ativada explicitamente e preservada para as solicitações criadas sob ela.
+_Evitar_: revisão, release, snapshot (quando usado como sinônimo de versão ativa).
+
+**Etapa de SLA**:
+Unidade estável de medição do atendimento — distribuição/atribuição, triagem, mapeamento, desenvolvimento e homologação. Não é um _Status_: vários Status podem medir a mesma etapa, e um Status pode não medir nenhuma. No texto, use o termo composto; "etapa" sozinho continua reservado como sinônimo a evitar de _Bloco_.
+_Evitar_: Trecho, Fase, Estágio.
+
+**Ciclo de SLA**:
+Uma execução de uma _Etapa de SLA_ para uma solicitação, com início, meta, _Consumo_, pausas, esperas e resultado.
+_Evitar_: rodada, período de medição.
+
+**Consumo**:
+Tempo transcorrido dentro do _Calendário oficial_ enquanto o relógio da etapa está ativo. Não inclui pausas, esperas, fora do expediente nem feriados.
+_Evitar_: tempo gasto, tempo decorrido, idade.
+
+**Calendário oficial**:
+Conjunto de dias e intervalos em que o _Consumo_ avança, com fuso, expediente e feriados cadastrados. Pertence à _Versão da política_, não a cada solicitação.
+_Evitar_: jornada, horário comercial (quando usado como sinônimo do calendário configurado).
+
+**Pausa de SLA**:
+Suspensão do _Consumo_ por uma dependência registrada. Preserva o _Ciclo de SLA_; a idade da solicitação continua.
+_Evitar_: suspensão, espera, bloqueio.
+
+**Espera**:
+Período em que a solicitação aguarda priorização, carteira ou backlog. Encerra o _Ciclo de SLA_ e não consome SLA.
+_Evitar_: pausa, suspensão, fila de espera.
+
+**Gatilho de consumo**:
+Limiar de _Consumo_ configurado na _Versão da política_. Em 70% é indicador visual de atenção; em 90% origina uma _Notificação_ interna ao responsável pelo ciclo; em 100% notifica o responsável e os Administradores e marca o vencimento. Não é o _Alerta de duplicidade_ nem escalonamento automático.
+_Evitar_: alerta de SLA, aviso de prazo, semáforo.
+
+**Prazo desejado**:
+Data informada pelo solicitante no cadastro da solicitação. É independente da meta de SLA e nunca a substitui.
+_Evitar_: prazo de SLA, deadline, SLA.
+
+**Previsão de conclusão**:
+Data estimada exibida ao solicitante, calculada a partir do calendário, das metas e do estado atual da solicitação. Não é garantia nem expõe indicadores internos.
+_Evitar_: previsão de entrega, ETA, data prometida.
 
 ## Notificações e audiência
 

@@ -80,6 +80,8 @@ function settingsRow(): SystemSettingsRow {
     platform_name: "MAAT",
     solicitation_mode: "PUBLIC",
     protocol_mask: "MAAT",
+    duplicate_detection_enabled: false,
+    duplicate_completed_window_months: 3,
     theme_id: 1,
     logo_light_url: null,
     logo_dark_url: null,

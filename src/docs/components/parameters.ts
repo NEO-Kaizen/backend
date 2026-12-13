@@ -7,13 +7,6 @@ export const protocolParam = {
   description: "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
   schema: { type: "string", example: "MAAT-8K3P-9X2M" },
 };
-
-export const appointmentIdParam = {
-  name: "appointmentId",
-  in: "path",
-  required: true,
-  description: "`mapping_id` (uuid) do agendamento de reunião.",
-  schema: { type: "string", format: "uuid" },
 };
 
 export const searchParam = {

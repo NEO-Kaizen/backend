@@ -178,12 +178,13 @@ export const PortalAssets = {
 
 export const PortalCategory = {
   type: "object",
-  required: ["id", "name", "description", "isActive"],
+  required: ["id", "name", "description", "isActive", "isPubliclyListable"],
   properties: {
     id: { type: "integer", example: 1 },
     name: { type: "string", maxLength: 40, example: "Infraestrutura" },
     description: { type: "string", maxLength: 200, example: "Solicitações de TI e infraestrutura" },
     isActive: { type: "boolean", example: true },
+    isPubliclyListable: { type: "boolean", example: true },
   },
 };
 
@@ -202,6 +203,7 @@ const portalStatusPatchRequired = [
   "isRestricted",
   "tone",
   "isActive",
+  "isDuplicateCorpusEligible",
 ];
 
 const portalStatusPatchProperties = {
@@ -219,6 +221,7 @@ const portalStatusPatchProperties = {
     example: "neutral",
   },
   isActive: { type: "boolean", example: true },
+  isDuplicateCorpusEligible: { type: "boolean", example: true },
 };
 
 export const PortalStatus = {

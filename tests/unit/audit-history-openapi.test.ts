@@ -7,7 +7,7 @@ it("GET /audit-history documents its pagination filters and response envelope", 
   const operation = auditHistoryPaths["/audit-history"].get;
   assert.deepEqual(
     operation.parameters?.map((parameter) => parameter.name),
-    ["page", "limit", "entityType"],
+    ["page", "limit", "entityType", "protocol"],
   );
   assert.equal(operation.parameters?.[0]?.schema.minimum, 1);
   assert.equal(operation.parameters?.[1]?.schema.maximum, 100);
@@ -44,6 +44,16 @@ it("status-times documents audit history divergence as a standard 409 error", ()
   );
   assert.equal(response.content["application/json"].example.code, "STATUS_HISTORY_DIVERGENCE");
   assert.equal(schemas.ErrorResponse.properties.code.type, "string");
+});
+
+it("audit attachment download is documented with binary response", () => {
+  const operation = auditHistoryPaths["/audit-history/{id}/attachments/{attachmentId}"].get;
+  assert.deepEqual(
+    operation.parameters?.map((parameter) => parameter.name),
+    ["id", "attachmentId"],
+  );
+  assert.equal(operation.operationId, "downloadAuditAttachment");
+  assert.ok(operation.responses["200"].content["application/octet-stream"]);
 });
 
 it("audit history action type enum includes request transition actions", () => {

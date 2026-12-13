@@ -42,6 +42,10 @@ export const auditCatalog = {
       "override_status_admin",
       "status_override",
       "access_denied",
+      // RF09 + RN13: visualização e download de Anexos da solicitação.
+      "view_attachment",
+      "download_attachment",
+      "download_attachments",
     ],
   },
   queue: {
@@ -75,6 +79,32 @@ export const auditCatalog = {
   profile: {
     label: "Perfis",
     actions: ["create", "update", "activate", "deactivate", "duplicate"],
+  },
+  conversation: {
+    label: "Conversas",
+    actions: ["unlock", "lock"],
+  },
+  conversation_message: {
+    label: "Mensagens da Conversa",
+    actions: ["create", "edit", "delete", "moderate"],
+  },
+  sla_policy: {
+    label: "Política de SLA",
+    actions: ["create", "activate"],
+  },
+  sla_calendar: {
+    label: "Calendário oficial",
+    actions: ["update"],
+  },
+  sla_holiday: {
+    label: "Feriados de SLA",
+    actions: ["create", "remove"],
+  },
+  // Chave de auditoria mantida como `sla_alert_rule` pela issue #293 e pela
+  // tabela `sla_alert_rules`; o termo de domínio público é Gatilho de consumo.
+  sla_alert_rule: {
+    label: "Gatilhos de consumo",
+    actions: ["update"],
   },
 } as const;
 

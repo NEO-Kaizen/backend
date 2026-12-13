@@ -15,6 +15,10 @@ vi.mock("../../src/shared/audit/auditLogger.ts", () => ({
   recordAudit: vi.fn(),
 }));
 
+vi.mock("../../src/modules/duplicates/duplicates.republish.ts", () => ({
+  republishAffectedProjections: vi.fn(),
+}));
+
 vi.mock("../../src/modules/portalConfig/portalConfig.repository.ts", () => ({
   getSolicitationMode: vi.fn(),
   lockSettings: vi.fn(),
@@ -46,6 +50,8 @@ function settingsRow(overrides: Partial<SystemSettingsRow> = {}): SystemSettings
     platform_name: "NEO",
     solicitation_mode: "PUBLIC",
     protocol_mask: "MAAT-XXXX-XXXX",
+    duplicate_detection_enabled: true,
+    duplicate_completed_window_months: 12,
     theme_id: 1,
     logo_light_url: null,
     logo_dark_url: null,
@@ -99,6 +105,7 @@ const CORE_STATUS_FIXTURES: StatusRow[] = CORE_STATUS_IDS.map((statusId, index) 
   tone: "info",
   order_number: index + 1,
   is_active: true,
+  is_duplicate_corpus_eligible: true,
 }));
 
 function toStatusPatch(row: StatusRow): PortalStatusPatch {
@@ -113,6 +120,7 @@ function toStatusPatch(row: StatusRow): PortalStatusPatch {
     isRestricted: row.is_restricted,
     tone: row.tone,
     isActive: row.is_active,
+    isDuplicateCorpusEligible: row.is_duplicate_corpus_eligible,
   };
 }
 

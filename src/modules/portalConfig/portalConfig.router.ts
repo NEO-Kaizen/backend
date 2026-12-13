@@ -7,12 +7,14 @@ import {
 } from "../../shared/middleware/requirePermission.ts";
 import { uploadAssetFields, validateAssetSizes } from "../../shared/middleware/uploadAssets.ts";
 import {
+  getDuplicateDetection,
   getSections,
   getConfig,
   updateAccess,
   updateAssets,
   updateCategories,
   updateDashboardInactivityThreshold,
+  updateDuplicateDetection,
   updateIdentity,
   updatePrioritizationWeights,
   updateStatuses,
@@ -30,6 +32,13 @@ portalConfigRoutes.use(authMiddleware);
 
 // R0 — devolve apenas as seções que o ator pode ler.
 portalConfigRoutes.get("/sections", requireAnyPermission(PORTAL_SECTION_READ_KEYS), getSections);
+// A seção de duplicidade não faz parte de `PortalSections` (nem da projeção
+// pública): tem leitura dedicada, com a mesma chave do bloco de configurações.
+portalConfigRoutes.get(
+  "/duplicates",
+  requirePermission("portal_setting:read"),
+  getDuplicateDetection,
+);
 
 portalConfigRoutes.patch("/access", requirePermission("portal_setting:manage"), updateAccess);
 portalConfigRoutes.patch(
@@ -49,6 +58,11 @@ portalConfigRoutes.patch(
 );
 portalConfigRoutes.patch("/categories", requirePermission("category:manage"), updateCategories);
 portalConfigRoutes.patch("/statuses", requirePermission("status:manage"), updateStatuses);
+portalConfigRoutes.patch(
+  "/duplicates",
+  requirePermission("portal_setting:manage"),
+  updateDuplicateDetection,
+);
 portalConfigRoutes.patch(
   "/prioritization-weights",
   requirePermission("prioritization_config:manage"),

@@ -53,6 +53,31 @@ clientes precisam atualizar o acompanhamento e enviar a referência recebida
 para cancelar. Referências ausentes nesse ciclo ou de um ciclo anterior geram
 conflito e nenhuma auditoria de cancelamento.
 
+## Edição pelo titular antes da triagem
+
+O solicitante autenticado com vínculo direto (`requester_user_id`) pode editar
+a própria solicitação enquanto o Status for `Solicitação enviada` (id 1) e não
+houver avaliação registrada em `triages`. A presença de analista atribuído não
+bloqueia a edição: apenas o Status e a triagem decidem. Solicitações anônimas
+ou legadas sem vínculo com a conta não são editáveis e recebem a mesma resposta
+de "não encontrada" (anti-enumeração).
+
+A gravação segue o padrão do cancelamento (RF07): a linha é bloqueada por
+protocolo e titular e, depois do lock, Status e `triages` são revalidados na
+mesma transação. Se a triagem vencer a disputa, a edição é recusada. Quando o
+payload não altera nenhum campo, não há `UPDATE` nem auditoria.
+
+Os blocos editáveis são os mesmos da edição interna (`requester` sem
+`fullName`/`corporateEmail`, `demand`, `operational`, `complementary`): nome e
+e-mail enviados são ignorados. A categoria (`demand.category`) viaja como nome
+e é resolvida para `category_id` ativo na gravação; nome inexistente ou inativo
+recusa a edição com 400, como no POST. A edição do titular toca também
+`last_external_update_at` — a percepção de "Última atualização" do
+acompanhamento; a edição interna não toca essa coluna. A auditoria
+`request.update` registra, na mesma transação, somente os campos alterados, com
+valor anterior e novo e origem `requester`. A rota é exclusiva do titular; a
+edição interna do Analista e do Administrador não é alterada.
+
 ## Triagem
 
 - Cada triagem é um registro novo; nunca há duas simultâneas. A vigente é a
@@ -140,10 +165,12 @@ conflito e nenhuma auditoria de cancelamento.
   Responsável; ver [`conversations.md`](conversations.md).
 - No `PATCH /status`, `Concluído` e `Cancelado` só podem transitar entre si.
   Uma saída direta ou por outro terminal recebe 409. A reabertura formal
-  volta ao status inicial e remove as custódias e projeções vigentes.
+  volta ao status inicial, limpa `requests.concluded_at` e remove as custódias
+  e projeções vigentes.
 - Após a reabertura, pendências e mapeamentos anteriores permanecem no histórico
   e ficam fora das operações do ciclo atual. A avaliação de prioridade anterior
-  também fica fora da projeção vigente.
+  também fica fora da projeção vigente, e a projeção de duplicidade volta ao
+  template de aberta.
 - A RF02 exige sessão de Solicitante, vínculo direto, justificativa e a
   referência do encerramento corrente. A capacidade aparece no acompanhamento
   autenticado. O retorno ao fluxo ativo e o evento `request.reopen` ocorrem na

@@ -7,10 +7,16 @@ import {
 import { requireAccessMode } from "../../shared/middleware/accessMode.ts";
 import { requesterDualAuth } from "../../shared/middleware/dualAuth.ts";
 import { uploadFields } from "../../shared/middleware/upload.ts";
+import { postDuplicateCheck } from "../duplicates/duplicates.controller.ts";
+import {
+  duplicateCheckRateLimit,
+  duplicateTrackingRateLimit,
+} from "../duplicates/duplicates.rateLimit.ts";
 import {
   getInternalRequestByProtocol,
   getRequestsByEmail,
   getRequestsByProtocol,
+  getRequestDuplicates,
   getTracking,
   patchInternalAssignee,
   patchRequestStatus,
@@ -21,6 +27,7 @@ import {
   patchAssignee,
   patchInternalRequestByProtocol,
 } from "./requests.controller.ts";
+import { patchRequesterRequest } from "./requests-requester-update.controller.ts";
 
 const requestsRoutes = express.Router();
 
@@ -40,6 +47,17 @@ requestsRoutes.get(
   authMiddleware,
   requirePermission("assignee_directory:read"),
   getAssignees,
+);
+
+// Alerta de duplicidade (RF16 — issue #209). Rota estática declarada antes de
+// `/:protocol`; público em PUBLIC e sessão obrigatória em AUTHENTICATED, com
+// rate limit por IP e resposta sem cache. Regras em
+// `docs/rules/duplicate-detection.md`.
+requestsRoutes.post(
+  "/duplicates/check",
+  duplicateCheckRateLimit,
+  requireAccessMode(),
+  postDuplicateCheck,
 );
 
 // Wire format em `src/docs/paths/requests.ts` (`patchInternalAssignee`): PATCH
@@ -78,6 +96,17 @@ requestsRoutes.post(
   postReopenRequest,
 );
 
+// Seção "Possíveis duplicidades" do Acompanhamento (RF16 —
+// issue #211): mesma credencial dual e mesma autorização do `tracking`, com
+// rate limit por IP e resposta sem cache. O service exclui a própria
+// Solicitação e devolve o DTO público do alerta.
+requestsRoutes.get(
+  "/:protocol/duplicates",
+  duplicateTrackingRateLimit,
+  requesterDualAuth,
+  getRequestDuplicates,
+);
+
 // Motor de Status v4 (issue #124 — ver `docs/rules/requests-lifecycle.md`,
 // seção Troca direta de status): troca de status única.
 // `request:status_change` e Custódia são resolvidos no service; alvos
@@ -96,6 +125,17 @@ requestsRoutes.post(
   authMiddleware,
   requirePermission("request:track"),
   postCancelRequest,
+);
+
+// Edição pelo titular (RF27, issue #261): rota nova, separada da edição
+// interna. A chave `request:track` é o gate grosso; a Posse da linha
+// (`requester_user_id`) e a elegibilidade são resolvidas no service (404
+// anti-enumeração e 422 para Status/triagem). Nada muda na edição interna.
+requestsRoutes.patch(
+  "/:protocol",
+  authMiddleware,
+  requirePermission("request:track"),
+  patchRequesterRequest,
 );
 
 requestsRoutes.get(

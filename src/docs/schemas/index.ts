@@ -71,6 +71,7 @@ import {
   AssignAnalystPayload,
   CancelRequestPayload,
   CancelRequestResponse,
+  RequesterUpdateResponse,
   UpdateStatusPayload,
   UpdateStatusResponse,
 } from "./request.ts";
@@ -93,7 +94,31 @@ import {
   RescheduleMappingAppointmentPayload,
 } from "./queue.ts";
 
+import {
+  DuplicateCheckRequest,
+  DuplicateCheckDemand,
+  DuplicateAlertItem,
+  DuplicateCheckResponse,
+  DuplicateDetectionSettings,
+  DuplicateDetectionPatchBody,
+} from "./duplicates.ts";
+
 import { TriageAssignee, TriagemResponse, CreateTriagePayload } from "./triage.ts";
+
+import {
+  SlaStagePolicy,
+  SlaTarget,
+  SlaDevelopmentParams,
+  SlaCalendarInterval,
+  SlaHoliday,
+  SlaCalendar,
+  SlaConsumptionTrigger,
+  SlaPolicyActiveResponse,
+  SlaPolicyVersionSummary,
+  SlaPolicyVersion,
+  CreateSlaPolicyVersionRequest,
+  SlaPolicyVersionListResponse,
+} from "./slaPolicy.ts";
 
 import {
   PendingFieldRef,
@@ -119,6 +144,24 @@ import {
   CreateInternalNoteRequest,
   MarkInternalNotesReadRequest,
 } from "./internalNotes.ts";
+
+import {
+  ConversationAuthor,
+  ConversationAttachment,
+  ConversationReference,
+  ConversationReferenceRequest,
+  ConversationMessage,
+  ConversationState,
+  ConversationResponse,
+  ConversationUnread,
+  ConversationReceipt,
+  MarkConversationReadRequest,
+  ConversationReadResponse,
+  ConversationStateResponse,
+  UpdateConversationResponseRequest,
+  CreateConversationMessageRequest,
+  UpdateConversationMessageRequest,
+} from "./conversation.ts";
 
 import {
   AuditActor,
@@ -174,6 +217,7 @@ import {
   NotificationPendingItemRespondedPayload,
   NotificationPendingItemRespondedUnassignedPayload,
   NotificationResponsibleAssignedPayload,
+  NotificationConversationPayload,
   NotificationPayload,
   NotificationItem,
   NotificationListResponse,
@@ -272,8 +316,17 @@ export const schemas = {
   AssignAnalystPayload,
   CancelRequestPayload,
   CancelRequestResponse,
+  RequesterUpdateResponse,
   UpdateStatusPayload,
   UpdateStatusResponse,
+
+  // Duplicate alert (RF16)
+  DuplicateCheckRequest,
+  DuplicateCheckDemand,
+  DuplicateAlertItem,
+  DuplicateCheckResponse,
+  DuplicateDetectionSettings,
+  DuplicateDetectionPatchBody,
 
   // Queue + mapping
   QueueMetrics,
@@ -319,6 +372,23 @@ export const schemas = {
   InternalNotesResponse,
   CreateInternalNoteRequest,
   MarkInternalNotesReadRequest,
+
+  // Conversa
+  ConversationAuthor,
+  ConversationAttachment,
+  ConversationReference,
+  ConversationReferenceRequest,
+  ConversationMessage,
+  ConversationState,
+  ConversationResponse,
+  ConversationUnread,
+  ConversationReceipt,
+  MarkConversationReadRequest,
+  ConversationReadResponse,
+  ConversationStateResponse,
+  UpdateConversationResponseRequest,
+  CreateConversationMessageRequest,
+  UpdateConversationMessageRequest,
 
   // Audit history
   AuditActor,
@@ -385,10 +455,25 @@ export const schemas = {
   NotificationPendingItemRespondedPayload,
   NotificationPendingItemRespondedUnassignedPayload,
   NotificationResponsibleAssignedPayload,
+  NotificationConversationPayload,
   NotificationPayload,
   NotificationItem,
   NotificationListResponse,
   NotificationUnreadCountResponse,
   NotificationMarkReadResponse,
   NotificationMarkAllReadResponse,
+
+  // Política de SLA
+  SlaStagePolicy,
+  SlaTarget,
+  SlaDevelopmentParams,
+  SlaCalendarInterval,
+  SlaHoliday,
+  SlaCalendar,
+  SlaConsumptionTrigger,
+  SlaPolicyActiveResponse,
+  SlaPolicyVersionSummary,
+  SlaPolicyVersion,
+  CreateSlaPolicyVersionRequest,
+  SlaPolicyVersionListResponse,
 } as const;

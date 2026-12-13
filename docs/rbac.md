@@ -89,17 +89,17 @@ Atribuibilidade não é `request:assign`: atribuir é escolher o Responsável; s
 
 O termo _Solicitante_ cobre dois casos que não são o mesmo ator:
 
-|                | Público                                                        | Autenticado                                                                                                 |
-| -------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Quem é         | pessoa sem conta                                               | conta com sessão; qualquer perfil                                                                           |
-| Perfil         | não existe                                                     | perfil vigente; o perfil `Solicitante` tem as quatro chaves de autoatendimento                              |
-| Identidade     | e-mail declarado (`X-Requester-Identity` ou query) + protocolo | e-mail da conta, vindo da sessão, + protocolo                                                               |
-| Autorização    | porta pública, sem chave                                       | `request:create`, `request:track` em `own`, `pending_item:respond` em `own` e `conversation:reply` em `own` |
-| Abertura       | `POST /requests` sem chave                                     | `POST /requests` com `request:create`                                                                       |
-| Acompanhamento | `GET /requests?email=`, `/:protocol`, `/tracking` sem chave    | as mesmas rotas com `request:track` em `own`                                                                |
-| Pendências     | leitura e resposta sem chave                                   | `pending_item:respond` em `own`                                                                             |
-| Conversa       | leitura e resposta sem chave, quando a resposta está liberada  | `request:track` em `own` para ler; `conversation:reply` em `own` para enviar                                |
-| Visão interna  | nenhuma                                                        | só com a chave interna e a custódia                                                                         |
+|                | Público                                                                    | Autenticado                                                                                                 |
+| -------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Quem é         | pessoa sem conta                                                           | conta com sessão; qualquer perfil                                                                           |
+| Perfil         | não existe                                                                 | perfil vigente; o perfil `Solicitante` tem as quatro chaves de autoatendimento                              |
+| Identidade     | e-mail declarado (`X-Requester-Identity` ou query) + protocolo             | e-mail da conta, vindo da sessão, + protocolo                                                               |
+| Autorização    | porta pública, sem chave                                                   | `request:create`, `request:track` em `own`, `pending_item:respond` em `own` e `conversation:reply` em `own` |
+| Abertura       | `POST /requests` sem chave                                                 | `POST /requests` com `request:create`                                                                       |
+| Acompanhamento | `GET /requests?email=`, `/:protocol`, `/tracking`, `/duplicates` sem chave | as mesmas rotas com `request:track` em `own`                                                                |
+| Pendências     | leitura e resposta sem chave                                               | `pending_item:respond` em `own`                                                                             |
+| Conversa       | leitura e resposta sem chave, quando a resposta está liberada              | `request:track` em `own` para ler; `conversation:reply` em `own` para enviar                                |
+| Visão interna  | nenhuma                                                                    | só com a chave interna e a custódia                                                                         |
 
 A porta pública existe apenas porque não há ator: sem sessão, não há perfil nem chave para avaliar, e ela só opera no modo `PUBLIC`. Com sessão, qualquer perfil é um Solicitante **por chaves** — o Administrador que abre uma solicitação vê a própria solicitação exatamente como o perfil Solicitante, não como a porta pública. A sessão decide qual porta o ator usa; o modo de acesso decide se a porta pública é permitida.
 
@@ -141,7 +141,7 @@ Toda chave termina em um destes verbos. O verbo é parte do contrato: `export` n
 | `reply`           | responder na Conversa da própria solicitação                    | `conversation:reply`                       |
 | `manage`          | criar, editar, ativar ou desativar uma entidade ou configuração | `user:manage`, `profile:manage`            |
 
-## 3. Catálogo das 40 chaves
+## 3. Catálogo das 42 chaves
 
 A coluna **Custódia** diz se a chave depende da linha. A coluna **O que permite** descreve a capability, não o perfil: quem recebe a chave é decisão da matriz da § 4.
 
@@ -225,7 +225,16 @@ A coluna **Custódia** diz se a chave depende da linha. A coluna **O que permite
 | `conversation:write` | conversation | write | `custodial` | Enviar, liberar/bloquear a resposta e moderar Mensagens; custódia do Responsável da fase ativa                |
 | `conversation:reply` | conversation | reply | `custodial` | Responder na própria Conversa quando a resposta está liberada; custódia fixa em `own` e exige `request:track` |
 
-**Totais:** 40 chaves em doze verbos. **22 `custodial`** e **18 `global`**. As chaves `form:read` e `form:manage` existiram até a Rodada 01 e foram removidas por não terem rota nem consumidor.
+### 3.9 Política de SLA
+
+| Chave               | Recurso    | Ação   | Custódia | O que permite                                                                            |
+| ------------------- | ---------- | ------ | -------- | ---------------------------------------------------------------------------------------- |
+| `sla_policy:read`   | sla_policy | read   | `global` | Ler a versão vigente e o histórico de versões da Política de SLA                         |
+| `sla_policy:manage` | sla_policy | manage | `global` | Criar versão, ativar, alterar o Calendário oficial e os feriados e gerenciar os Gatilhos |
+
+**Totais:** 42 chaves em doze verbos. **22 `custodial`** e **20 `global`**. As chaves `form:read` e `form:manage` existiram até a Rodada 01 e foram removidas por não terem rota nem consumidor.
+
+> O catálogo em código (`src/shared/catalog/permissionCatalog.ts`) tem as mesmas 42 chaves deste contrato, incluindo as três `conversation:*` (RF21) e as duas `sla_policy:*` (RF10), já integradas no `homolog`.
 
 Detalhes que costumam gerar bug:
 
@@ -237,7 +246,7 @@ Detalhes que costumam gerar bug:
 - `assignee_directory:read` não é `user:read`: é o diretório de quem pode receber solicitações — extensão de profissional, flag, predicado e conta ativa —, não a lista de usuários.
 - `queue:read` e `queue:export` são a própria Fila do ator: `assigned` inclui o Responsável da solicitação ou do Mapeamento corrente; `all` dispensa o filtro.
 - `audit:read` tem uma porta por domínio: `request:read` lê a solicitação; `triage:read`, `mapping:read`, `pending_item:read`, `internal_note:read` e `audit:read` leem as suas; `audit:read` também lê a Auditoria da Conversa, com o Conteúdo original e os anexos.
-- A Auditoria da Conversa usa `audit:read`; não existe chave `conversation:audit`, e os totais continuam 40 chaves em doze verbos.
+- A Auditoria da Conversa usa `audit:read`; não existe chave `conversation:audit`, e os totais continuam 42 chaves em doze verbos.
 - `theme` cobre tema e assets. `portal_setting` cobre modo de acesso e identidade (nome da plataforma e máscara do protocolo).
 - `conversation:read` lê e baixa anexos, mas não envia; `conversation:write` inclui envio, liberação/bloqueio e moderação. Edição/exclusão do autor é regra da Mensagem, não uma chave.
 - `conversation:reply` é a porta do Solicitante; a liberação da resposta é um gate separado da chave. Ter a chave não permite enviar enquanto a resposta está bloqueada.
@@ -315,6 +324,8 @@ Legenda: `—` = o perfil não tem a chave; `global` = chave global; `own` = pos
 | 38  | `conversation:read`            | —           | assigned | all          | all           | all        |
 | 39  | `conversation:write`           | —           | assigned | —            | all           | all        |
 | 40  | `conversation:reply`           | own         | own      | own          | own           | own        |
+| 41  | `sla_policy:read`              | —           | —        | global       | global        | global     |
+| 42  | `sla_policy:manage`            | —           | —        | —            | global        | global     |
 
 **Contagem por perfil**
 
@@ -322,9 +333,9 @@ Legenda: `—` = o perfil não tem a chave; `global` = chave global; `own` = pos
 | ------------- | ------ | ----------- | -------- |
 | Solicitante   | 4      | 3           | 1        |
 | Analista      | 21     | 19          | 2        |
-| Visualizador  | 16     | 13          | 3        |
-| Administrador | 40     | 22          | 18       |
-| Admin Root    | 40     | 22          | 18       |
+| Visualizador  | 17     | 13          | 4        |
+| Administrador | 42     | 22          | 20       |
+| Admin Root    | 42     | 22          | 20       |
 
 Todo perfil base recebe `request:track`, `pending_item:respond` e `conversation:reply` em `own`: qualquer usuário autenticado é também um Solicitante. `own` é posse; `assigned` é custódia; autoria nunca vira custódia interna.
 
@@ -343,22 +354,22 @@ Conceder `profile:manage` não é exclusividade do Admin Root: segue a regra com
 
 ## 5. Como a custódia é resolvida
 
-| Chave                                                            | Fonte do vínculo                                                                                                                                        |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `request:read`, `request:write`, `request:status_change`         | Responsável da triagem **ou** do mapeamento corrente                                                                                                    |
-| `request:assign`                                                 | Responsável da triagem **ou** do mapeamento corrente (na matriz base, só Administrador/Admin Root têm a chave)                                          |
-| `triage:read`                                                    | Responsável da triagem **ou** do mapeamento corrente                                                                                                    |
-| `triage:write`                                                   | Responsável da triagem                                                                                                                                  |
-| `mapping:read`                                                   | Responsável da triagem **ou** do mapeamento corrente                                                                                                    |
-| `mapping:write`                                                  | Responsável do mapeamento corrente                                                                                                                      |
-| `prioritization:write`                                           | Responsável da triagem — **comportamento anterior ao RBAC; confirmação pendente com Produto**                                                           |
-| `pending_item:read`, `pending_item:write`, `pending_item:review` | Responsável da triagem — **comportamento anterior ao RBAC; confirmação pendente com Produto**                                                           |
-| `conversation:read`, `conversation:write`                        | Responsável da fase ativa: triagem **ou** do mapeamento corrente                                                                                        |
-| `internal_note:read`, `internal_note:write`                      | Responsável da triagem **ou** do mapeamento corrente                                                                                                    |
-| `audit:read`                                                     | Responsável da triagem **ou** do mapeamento corrente, com uma porta por domínio                                                                         |
-| `queue:read`, `queue:export`                                     | Responsável da solicitação **ou** do Mapeamento aberto mais recente; antes da primeira linha, `requests.mapping_professional_id`; `all` dispensa filtro |
-| `request:track`, `pending_item:respond`, `conversation:reply`    | posse: `requests.requester_user_id`; sem vínculo, `requests.requester_email` = e-mail da conta do ator (custódia fixa em `own`)                         |
-| chaves `global`                                                  | nenhuma verificação de linha                                                                                                                            |
+| Chave                                                            | Fonte do vínculo                                                                                                                                             |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `request:read`, `request:write`, `request:status_change`         | Responsável da triagem **ou** do mapeamento corrente                                                                                                         |
+| `request:assign`                                                 | Responsável da triagem **ou** do mapeamento corrente (na matriz base, só Administrador/Admin Root têm a chave)                                               |
+| `triage:read`                                                    | Responsável da triagem **ou** do mapeamento corrente                                                                                                         |
+| `triage:write`                                                   | Responsável da triagem                                                                                                                                       |
+| `mapping:read`                                                   | Responsável da triagem **ou** do mapeamento corrente                                                                                                         |
+| `mapping:write`                                                  | Responsável do mapeamento corrente                                                                                                                           |
+| `prioritization:write`                                           | Responsável da triagem — **comportamento anterior ao RBAC; confirmação pendente com Produto**                                                                |
+| `pending_item:read`, `pending_item:write`, `pending_item:review` | Responsável da triagem — **comportamento anterior ao RBAC; confirmação pendente com Produto**                                                                |
+| `conversation:read`, `conversation:write`                        | Responsável da fase ativa: triagem **ou** do mapeamento corrente                                                                                             |
+| `internal_note:read`, `internal_note:write`                      | Responsável da triagem **ou** do mapeamento corrente                                                                                                         |
+| `audit:read`                                                     | Responsável da triagem **ou** do mapeamento corrente, com uma porta por domínio; na listagem da Conversa em `assigned`, vale a fase ativa (ver regra abaixo) |
+| `queue:read`, `queue:export`                                     | Responsável da solicitação **ou** do Mapeamento aberto mais recente; antes da primeira linha, `requests.mapping_professional_id`; `all` dispensa filtro      |
+| `request:track`, `pending_item:respond`, `conversation:reply`    | posse: `requests.requester_user_id`; sem vínculo, `requests.requester_email` = e-mail da conta do ator (custódia fixa em `own`)                              |
+| chaves `global`                                                  | nenhuma verificação de linha                                                                                                                                 |
 
 Regras de aplicação:
 
@@ -366,6 +377,7 @@ Regras de aplicação:
 - A rota tem o gate grosso: sessão válida e a chave. O serviço do domínio aplica a custódia, em um lugar só por domínio.
 - `all` dispensa o filtro de linha. `assigned` compara o Responsável corrente com o ator. `own` compara a conta do Solicitante (`requests.requester_user_id`; sem vínculo, `requests.requester_email` normalizado) com a conta do ator.
 - A Conversa usa o Responsável da fase ativa. O Responsável do mapeamento corrente amplia `conversation:read`/`conversation:write` durante o mapeamento, mas não amplia a custódia de notas.
+- Para os eventos da Conversa, a **listagem** administrativa em `assigned` usa a fase ativa (`mapping_assignee_user_id ?? responsible_user_id`): o designado do mapeamento corrente ou, sem ele, o Responsável da triagem. O **detalhe** (`GET /audit-history/:id`) e o **download do anexo** mantêm a regra de `audit:read` acima — triagem **ou** mapeamento corrente. A diferença é intencional: a listagem acompanha quem controla a Conversa agora; a prova do evento continua acessível aos dois vínculos.
 - A escrita alinha com o vínculo: `triage:write`, `pending_item:*` e `prioritization:write` são exclusivos da triagem; `mapping:write` é exclusivo do mapeamento corrente. A leitura de cada etapa (`triage:read` e `mapping:read`) vale para o Responsável da triagem **ou** do mapeamento corrente; as ações comuns valem para os dois.
 - Designar o mapeamento zera `requests.professional_id` por exclusividade. Por isso as ações comuns — `request:read`, `request:write`, `request:status_change`, `internal_note:*`, `audit:read` e `queue:*` — somam os dois vínculos. A designação de qualquer etapa exige `request:assign` com custódia da linha (na matriz base, só Administrador/Admin Root); `mapping:write` não designa.
 - `pending_item:*` e `prioritization:write` seguem o comportamento anterior ao RBAC (só triagem). **Não são decisão fechada:** precisam de confirmação do Produto antes de qualquer ampliação.
@@ -420,6 +432,7 @@ sem mudar a permissão.
 | `GET /requests?email=`                                                                                | `request:track` em `own` com sessão; porta pública sem sessão                                                                                                                                                                                                |
 | `GET /requests/:protocol`                                                                             | `request:track` em `own` com sessão; porta pública sem sessão                                                                                                                                                                                                |
 | `GET /requests/:protocol/tracking`                                                                    | `request:track` em `own` com sessão; porta pública sem sessão                                                                                                                                                                                                |
+| `GET /requests/:protocol/duplicates`                                                                  | `request:track` em `own` com sessão; porta pública sem sessão                                                                                                                                                                                                |
 | `POST /requests/:protocol/cancel`                                                                     | `request:track` em `own` com sessão; linha de terceiro retorna 404; solicitação inelegível retorna 422 `rf07_not_eligible`                                                                                                                                   |
 | `GET /requests/:protocol/internal`                                                                    | `request:read` + custódia do Responsável da triagem **ou** do Mapeamento corrente; fora dela retorna 404                                                                                                                                                     |
 | `PATCH /requests/:protocol/internal`                                                                  | `request:write` + custódia do Responsável da triagem **ou** do Mapeamento corrente; exige também `request:read`; sem custódia de leitura retorna acknowledgement                                                                                             |
@@ -441,10 +454,14 @@ sem mudar a permissão.
 | `PATCH /requests/:protocol/pending-items/review`                                                      | `pending_item:review` + custódia                                                                                                                                                                                                                             |
 | `PATCH /requests/:protocol/pending-items/:id`                                                         | `pending_item:respond` em `own` com sessão; porta pública sem sessão                                                                                                                                                                                         |
 | `POST /requests/:protocol/pending-items/:id/attachments`                                              | `pending_item:respond` em `own` com sessão; porta pública sem sessão                                                                                                                                                                                         |
+| `GET /requests/:protocol/attachments/:attachmentId`                                                   | `request:read` + custódia do Responsável da triagem **ou** do mapeamento corrente; `request:track` em `own` para o Solicitante autenticado; porta pública (protocolo + nome + e-mail) sem sessão                                                             |
 | `GET /requests/:protocol/internal-notes`                                                              | `internal_note:read` + custódia                                                                                                                                                                                                                              |
 | `POST /requests/:protocol/internal-notes`                                                             | `internal_note:write` + custódia                                                                                                                                                                                                                             |
 | `PUT /requests/:protocol/internal-notes/read`                                                         | `internal_note:read` + custódia                                                                                                                                                                                                                              |
 | `GET /audit-history`, `GET /audit-history/:id`                                                        | `audit:read` + custódia                                                                                                                                                                                                                                      |
+| `GET /audit-history/:id/attachments/:attachmentId`                                                    | `audit:read` + custódia da solicitação do evento; valida o anexo no snapshot da Auditoria                                                                                                                                                                    |
+| `GET /sla-policy`, `GET /sla-policy/versions`, `GET /sla-policy/versions/:versionId`                  | `sla_policy:read`                                                                                                                                                                                                                                            |
+| `POST /sla-policy/versions`, `POST /sla-policy/versions/:versionId/activate`                          | `sla_policy:manage`                                                                                                                                                                                                                                          |
 | `GET /audit-logs/:protocol`                                                                           | `request:read` + custódia do Responsável da triagem **ou** do mapeamento corrente (timeline da solicitação)                                                                                                                                                  |
 | `GET /users`, `GET /users/:id`, `GET /users/metrics`                                                  | `user:read`                                                                                                                                                                                                                                                  |
 | `POST /users`, `PUT /users/:id`, `PATCH /users/:id/status`, `POST /users/:id/reset-password`          | `user:manage` + matriz de contas                                                                                                                                                                                                                             |
@@ -453,17 +470,21 @@ sem mudar a permissão.
 | `POST /profiles`, `PATCH /profiles/:id`, `PATCH /profiles/:id/status`, `POST /profiles/:id/duplicate` | `profile:manage`                                                                                                                                                                                                                                             |
 | `GET /portal-config`                                                                                  | nenhuma; projeção pública                                                                                                                                                                                                                                    |
 | `GET /portal-config/sections`                                                                         | seções legíveis ao ator; devolve só as seções cujas chaves de leitura o ator tem (`theme:read`, `category:read`, `status:read`, `portal_setting:read`, `prioritization_config:read`)                                                                         |
+| `GET /portal-config/duplicates`                                                                       | `portal_setting:read`                                                                                                                                                                                                                                        |
 | `PATCH /portal-config/theme`, `/assets`                                                               | `theme:manage`                                                                                                                                                                                                                                               |
 | `PATCH /portal-config/categories`                                                                     | `category:manage`                                                                                                                                                                                                                                            |
 | `PATCH /portal-config/statuses`                                                                       | `status:manage`                                                                                                                                                                                                                                              |
-| `PATCH /portal-config/access`, `/identity`                                                            | `portal_setting:manage`                                                                                                                                                                                                                                      |
+| `PATCH /portal-config/access`, `/identity`, `/duplicates`                                             | `portal_setting:manage`                                                                                                                                                                                                                                      |
 | `PATCH /portal-config/prioritization-weights`                                                         | `prioritization_config:manage`                                                                                                                                                                                                                               |
 | rotas de formulário                                                                                   | removidas na Rodada 01; as chaves `form:read` / `form:manage` saíram do catálogo                                                                                                                                                                             |
 | `GET /auth/me`                                                                                        | sessão válida, sem chave específica                                                                                                                                                                                                                          |
 | `GET /notifications`, `GET /notifications/stream`, `GET /notifications/unread-count`                  | sessão; autoatendimento sem chave — o destinatário é sempre o usuário da sessão                                                                                                                                                                              |
 | `PATCH /notifications/:notificationId/read`, `PATCH /notifications/read-all`                          | sessão; autoatendimento sem chave — só a própria Notificação                                                                                                                                                                                                 |
-
-As rotas da Conversa (RF21) entram no contrato HTTP próprio; a autorização já é a das chaves `conversation:read`, `conversation:write` e `conversation:reply`.
+| `GET /requests/:protocol/conversation`                                                                | `conversation:read` sob a Custódia do Responsável da fase ativa ou `request:track` em `own`                                                                                                                                                                  |
+| `PUT /requests/:protocol/conversation/read`                                                           | mesma audiência da leitura; só o Solicitante ou o Responsável corrente registram checkpoint/recibo                                                                                                                                                           |
+| `PATCH /requests/:protocol/conversation/response`                                                     | `conversation:write` sob a Custódia do Responsável da fase ativa                                                                                                                                                                                             |
+| `POST`/`PATCH`/`DELETE` em `/requests/:protocol/conversation/messages...`                             | `conversation:write` ou `conversation:reply` conforme a operação e o estado da resposta                                                                                                                                                                      |
+| `GET /requests/:protocol/conversation/attachments/:attachmentId`                                      | `conversation:read`/`request:track` ou identidade pública no modo `PUBLIC`                                                                                                                                                                                   |
 
 A leitura administrativa do portal é por seção: a resposta devolve apenas as seções que o ator pode ler. A projeção pública de `GET /portal-config` continua sem chave.
 

@@ -53,6 +53,7 @@ describe("requests.service (Postgres real)", () => {
         fileName: "documento.pdf",
         mimeType: "application/pdf",
         sizeBytes: 1234,
+        contentHash: "0".repeat(64),
         storageKey: "documento.pdf",
         storagePath: "/tmp/nao-existe/documento.pdf",
       },
@@ -151,6 +152,52 @@ describe("requests.service (Postgres real)", () => {
     });
   });
 
+  it("expõe a foto do solicitante só na listagem autenticada", async () => {
+    const user = await insertUser({
+      fullName: "Maria do Cadastro",
+      email: "cadastro@neo.com",
+      profileName: "solicitante",
+    });
+    await testDb("users")
+      .where({ user_id: user.user_id })
+      .update({ avatar_url: "/uploads/avatars/1-foto.jpg" });
+    await requestsService.registerRequest(makeRequestPayload(), [], user.user_id);
+
+    const authenticatedPage = await requestsService.listRequestsByEmail(
+      { page: 1, pageSize: 10 },
+      user.user_id,
+    );
+    const anonymousPage = await requestsService.listRequestsByEmail({
+      email: "cadastro@neo.com",
+      page: 1,
+      pageSize: 10,
+    });
+
+    expect(authenticatedPage.data[0]?.requesterAvatarUrl).toBe("/uploads/avatars/1-foto.jpg");
+    expect(anonymousPage.data[0]?.requesterAvatarUrl).toBeNull();
+  });
+
+  it("lista o Designado do mapeamento da solicitação", async () => {
+    const { protocol } = await requestsService.registerRequest(makeRequestPayload(), []);
+    const mappingUser = await insertUser({
+      fullName: "Mapeador Custódia",
+      email: "mapeador.custodia@neo.com",
+    });
+    const [professional] = (await testDb("details_professional")
+      .insert({ user_id: mappingUser.user_id, job_title: "Analista" })
+      .returning("professional_id")) as Array<{ professional_id: string }>;
+
+    const query = { email: "maria@neo.com", page: 1, pageSize: 10 };
+    const before = await requestsService.listRequestsByEmail(query);
+    await testDb("requests")
+      .where({ protocol })
+      .update({ mapping_professional_id: professional?.professional_id });
+    const after = await requestsService.listRequestsByEmail(query);
+
+    expect(before.data[0]?.mappingAssignee).toBeNull();
+    expect(after.data[0]?.mappingAssignee).toBe("Mapeador Custódia");
+  });
+
   it("não grava solicitação quando a categoria não existe", async () => {
     const payload = makeRequestPayload();
     payload.demand.category = "Categoria inexistente";
@@ -174,6 +221,7 @@ describe("requests.service (Postgres real)", () => {
           fileName: "vazio.pdf",
           mimeType: "application/pdf",
           sizeBytes: 0, // CHECK size_bytes > 0 falha depois do INSERT da request
+          contentHash: "0".repeat(64),
           storageKey: "vazio.pdf",
           storagePath: "/tmp/nao-existe/vazio.pdf",
         },
@@ -207,7 +255,7 @@ describe("requests.service (Postgres real)", () => {
     ).rejects.toMatchObject({ statusCode: 400 });
   });
 
-  it("rejeita anexo com content_type fora da lista e com tamanho acima de 10 MB", async () => {
+  it("rejeita anexo com content_type fora da lista e com tamanho acima de 30 MB", async () => {
     const response = await requestsService.registerRequest(makeRequestPayload(), []);
     const request = await testDb("requests").where({ protocol: response.protocol }).first();
 
@@ -227,7 +275,7 @@ describe("requests.service (Postgres real)", () => {
         file_name: "grande.pdf",
         file_path: "grande.pdf",
         content_type: "application/pdf",
-        size_bytes: 10 * 1024 * 1024 + 1,
+        size_bytes: 30 * 1024 * 1024 + 1,
       }),
     ).rejects.toThrow(/ck_attachments_size_bytes|check constraint/i);
   });
