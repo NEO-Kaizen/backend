@@ -209,6 +209,7 @@ export const requesterUpdatePayloadSchema = z.object({
   operational: operationalSchema,
   complementary: complementarySchema.optional(),
   schedulePreferences: schedulePreferencesSchema,
+  removeAttachmentIds: z.array(z.uuid()).optional(),
 }) satisfies z.ZodType<UpdateRequesterRequestPayload>;
 
 export type UpdateRequestPayload = z.infer<typeof updateRequestPayloadSchema>;

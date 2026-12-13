@@ -82,17 +82,20 @@ O PATCH aceita `application/json` e `multipart/form-data`. No multipart, a
 parte `payload` contém o JSON e cada arquivo novo usa uma parte `attachments`.
 `schedulePreferences`, se omitido, preserva os horários; se enviado, substitui
 as preferências existentes e precisa conter de 1 a 3 horários distintos,
-válidos no formato `AAAA-MM-DDTHH:MM`. Os anexos são somente adicionados, sem
-remoção, e seguem os limites da criação: até 5 anexos no total por solicitação
-(incluindo anexos de pendências), até 10 MB por arquivo, formatos PDF, DOCX,
-XLSX, PNG ou JPG/JPEG. A elegibilidade, titularidade e limite total são
-verificados antes da gravação dos arquivos; a elegibilidade e o limite são
-revalidados na transação final. Falha na gravação de dados remove os arquivos
-recém-gravados; falhas nessa limpeza também são propagadas. Horários, anexos,
-campos editáveis e auditoria persistem na mesma transação. A auditoria inclui
-as preferências anteriores/novas quando alteradas e os nomes dos anexos
-adicionados. Sem alterações nos campos/horários e sem novos anexos, retorna
-`updated: false` sem auditoria.
+válidos no formato `AAAA-MM-DDTHH:MM`. Os anexos seguem os limites da criação:
+até 5 anexos ativos no total por solicitação (incluindo anexos de pendências),
+até 10 MB por arquivo, formatos PDF, DOCX, XLSX, PNG ou JPG/JPEG.
+`removeAttachmentIds`, quando enviado, remove logicamente ao salvar apenas
+anexos ativos da própria solicitação; anexos de Pendência, Conversa, outro
+protocolo ou já removidos são recusados. A contagem ignora linhas com
+`removed_at`. A elegibilidade, titularidade e limite total são verificados
+antes da gravação dos arquivos; a elegibilidade e o limite são revalidados na
+transação final. Falha na gravação de dados remove os arquivos recém-gravados;
+falhas nessa limpeza também são propagadas. Horários, anexos, campos editáveis
+e auditoria persistem na mesma transação. A auditoria inclui as preferências
+anteriores/novas quando alteradas, os nomes dos anexos adicionados e os IDs e
+nomes dos removidos. Sem alterações nos campos/horários e sem operações de
+anexo, retorna `updated: false` sem auditoria.
 
 ## Triagem
 

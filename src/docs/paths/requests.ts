@@ -264,7 +264,7 @@ export default {
                   maxItems: 5,
                   items: { type: "string", format: "binary" },
                   description:
-                    "Novos anexos. O limite total é 5 por solicitação, contando anexos já existentes.",
+                    "Novos anexos. O limite total é 5 por solicitação, contando anexos ativos existentes e os de Pendências.",
                 },
               },
             },
@@ -280,7 +280,7 @@ export default {
           ...json("RequesterUpdateResponse"),
         },
         "400": error(
-          "Protocolo vazio; payload multipart inválido; categoria inexistente/inativa; arquivo fora dos tipos/tamanho permitidos; ou limite total de 5 anexos excedido.",
+          "Protocolo vazio; payload multipart inválido; categoria inexistente/inativa; arquivo fora dos tipos/tamanho permitidos; ID de anexo não removível; ou limite total de 5 anexos ativos excedido.",
         ),
         "401": error("Sem sessão ou token inválido."),
         "403": error("Sem `request:track`."),

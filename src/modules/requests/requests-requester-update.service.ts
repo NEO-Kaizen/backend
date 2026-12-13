@@ -6,6 +6,11 @@ import { STATUS_IDS } from "../../shared/types/status.ts";
 import { toDateOnly, toDateTimeMinutes } from "../../shared/utils/date.ts";
 import { MAX_ATTACHMENT_COUNT } from "../../shared/middleware/upload.ts";
 import { removeFiles, saveFiles, type SavedAttachment } from "../../shared/storage/fileStorage.ts";
+import {
+  findActiveRequesterAttachmentsByIds,
+  removeRequesterAttachments,
+  type RequesterAttachmentRemovalRow,
+} from "../attachments/attachments.repository.ts";
 import type {
   ComplementaryBlock,
   YesNoDetail,
@@ -34,9 +39,45 @@ export interface RequesterUpdateAck {
 }
 
 type Leaf = string | number | boolean;
-type AuditValue = Leaf | string[] | null;
+type AttachmentAuditValue = { id: string; fileName: string };
+type AuditValue = Leaf | string[] | AttachmentAuditValue[] | null;
 type Change = { previous: AuditValue; next: AuditValue };
 type Changes = Record<string, Change>;
+
+const REQUESTER_ATTACHMENT_REMOVAL_ERROR =
+  "Um ou mais anexos não podem ser removidos desta solicitação.";
+
+async function findRemovableAttachments(
+  trx: Knex.Transaction,
+  requestId: string,
+  attachmentIds: string[],
+): Promise<RequesterAttachmentRemovalRow[]> {
+  const uniqueIds = [...new Set(attachmentIds)];
+  const rows = await findActiveRequesterAttachmentsByIds(trx, requestId, uniqueIds);
+  const rowsById = new Map(rows.map((row) => [row.attachment_id, row]));
+  const orderedRows = uniqueIds.flatMap((id) => {
+    const row = rowsById.get(id);
+    return row ? [row] : [];
+  });
+
+  if (orderedRows.length !== uniqueIds.length) {
+    throw new AppError(REQUESTER_ATTACHMENT_REMOVAL_ERROR, 400, "request_attachment_not_removable");
+  }
+  return orderedRows;
+}
+
+function assertRequesterAttachmentLimit(
+  activeCount: number,
+  removalCount: number,
+  additionCount: number,
+): void {
+  if (
+    (removalCount > 0 || additionCount > 0) &&
+    activeCount - removalCount + additionCount > MAX_ATTACHMENT_COUNT
+  ) {
+    throw new AppError("Máximo de 5 anexos por solicitação.", 400);
+  }
+}
 
 /** Elegibilidade da edição pelo titular: Status inicial e nenhuma triagem. */
 export function isRequesterUpdateEligible(request: {
@@ -187,6 +228,7 @@ function collectRequesterChanges(
   payload: RequesterUpdatePayload,
   currentPreferences: string[],
   addedAttachments: SavedAttachment[],
+  removedAttachments: RequesterAttachmentRemovalRow[],
 ): Changes {
   const changes: Changes = {};
   const nextBlocks: UpdateInternalRequestPayload = {
@@ -209,6 +251,15 @@ function collectRequesterChanges(
     changes.attachments = {
       previous: null,
       next: addedAttachments.map((attachment) => attachment.fileName),
+    };
+  }
+  if (removedAttachments.length > 0) {
+    changes.attachmentsRemoved = {
+      previous: removedAttachments.map((attachment) => ({
+        id: attachment.attachment_id,
+        fileName: attachment.file_name,
+      })),
+      next: [],
     };
   }
   return changes;
@@ -234,12 +285,21 @@ async function applyRequesterUpdate(
   const previousPreferences = sortedPreferences(
     scheduleRows.map((preference) => toDateTimeMinutes(preference.scheduled_for)),
   );
+  const removedAttachments = await findRemovableAttachments(
+    trx,
+    request.request_id,
+    payload.removeAttachmentIds ?? [],
+  );
   const existingAttachmentCount = await countAttachmentsByRequestId(request.request_id, trx);
-  if (files.length > 0 && existingAttachmentCount + files.length > MAX_ATTACHMENT_COUNT) {
-    throw new AppError("Máximo de 5 anexos por solicitação.", 400);
-  }
+  assertRequesterAttachmentLimit(existingAttachmentCount, removedAttachments.length, files.length);
 
-  const changes = collectRequesterChanges(request, payload, previousPreferences, files);
+  const changes = collectRequesterChanges(
+    request,
+    payload,
+    previousPreferences,
+    files,
+    removedAttachments,
+  );
   if (Object.keys(changes).length === 0) {
     return { protocol, updated: false };
   }
@@ -258,6 +318,20 @@ async function applyRequesterUpdate(
     );
   }
   await saveAttachments(request.request_id, files, actor.email.trim().toLowerCase(), trx);
+  if (removedAttachments.length > 0) {
+    const removedCount = await removeRequesterAttachments(
+      trx,
+      request.request_id,
+      removedAttachments.map((attachment) => attachment.attachment_id),
+    );
+    if (removedCount !== removedAttachments.length) {
+      throw new AppError(
+        REQUESTER_ATTACHMENT_REMOVAL_ERROR,
+        400,
+        "request_attachment_not_removable",
+      );
+    }
+  }
 
   const values = auditValues(changes);
   await recordAudit(trx, {
@@ -306,10 +380,17 @@ export async function updateRequesterRequest(
     if (categoryId === null) {
       throw new AppError("Categoria inválida — selecione uma opção da lista.", 400);
     }
+    const removedAttachments = await findRemovableAttachments(
+      trx,
+      request.request_id,
+      payload.removeAttachmentIds ?? [],
+    );
     const existingAttachmentCount = await countAttachmentsByRequestId(request.request_id, trx);
-    if (existingAttachmentCount + attachments.length > MAX_ATTACHMENT_COUNT) {
-      throw new AppError("Máximo de 5 anexos por solicitação.", 400);
-    }
+    assertRequesterAttachmentLimit(
+      existingAttachmentCount,
+      removedAttachments.length,
+      attachments.length,
+    );
   });
 
   const savedAttachments = await saveFiles(attachments);

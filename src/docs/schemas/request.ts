@@ -442,7 +442,7 @@ export const RequesterUpdatePayload = {
   type: "object",
   required: ["requester", "demand", "operational"],
   description:
-    "Edição do titular. `schedulePreferences` ausente preserva os horários; quando presente substitui todos. Anexos são somente adicionados.",
+    "Edição do titular. `schedulePreferences` ausente preserva os horários; quando presente substitui todos. Anexos podem ser adicionados e os da própria solicitação removidos logicamente por `removeAttachmentIds`.",
   properties: {
     requester: { $ref: "#/components/schemas/UpdateRequesterBlock" },
     demand: { $ref: "#/components/schemas/DemandBlock" },
@@ -460,6 +460,12 @@ export const RequesterUpdatePayload = {
       },
       description:
         "Se presente, substitui as preferências atuais. De 1 a 3 datas/horas distintas, reais e no formato `AAAA-MM-DDTHH:MM`.",
+    },
+    removeAttachmentIds: {
+      type: "array",
+      items: { type: "string", format: "uuid" },
+      description:
+        "IDs de anexos ativos originados na própria solicitação a remover ao salvar. Anexos de Pendência, Conversa, outra solicitação ou já removidos não são aceitos.",
     },
   },
 };

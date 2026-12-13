@@ -939,7 +939,7 @@
       "RequesterUpdatePayload": {
         "type": "object",
         "required": ["requester", "demand", "operational"],
-        "description": "Edição do titular. `schedulePreferences` ausente preserva os horários; quando presente substitui todos. Anexos são somente adicionados.",
+        "description": "Edição do titular. `schedulePreferences` ausente preserva os horários; quando presente substitui todos. Anexos podem ser adicionados e os da própria solicitação removidos logicamente por `removeAttachmentIds`.",
         "properties": {
           "requester": { "$ref": "#/components/schemas/UpdateRequesterBlock" },
           "demand": { "$ref": "#/components/schemas/DemandBlock" },
@@ -956,6 +956,11 @@
               "example": "2026-09-15T13:30"
             },
             "description": "Se presente, substitui as preferências atuais. De 1 a 3 datas/horas distintas, reais e no formato `AAAA-MM-DDTHH:MM`."
+          },
+          "removeAttachmentIds": {
+            "type": "array",
+            "items": { "type": "string", "format": "uuid" },
+            "description": "IDs de anexos ativos originados na própria solicitação a remover ao salvar. Anexos de Pendência, Conversa, outra solicitação ou já removidos não são aceitos."
           }
         }
       },
@@ -4905,7 +4910,7 @@
                     "type": "array",
                     "maxItems": 5,
                     "items": { "type": "string", "format": "binary" },
-                    "description": "Novos anexos. O limite total é 5 por solicitação, contando anexos já existentes."
+                    "description": "Novos anexos. O limite total é 5 por solicitação, contando anexos ativos existentes e os de Pendências."
                   }
                 }
               },
@@ -4923,7 +4928,7 @@
             }
           },
           "400": {
-            "description": "Protocolo vazio; payload multipart inválido; categoria inexistente/inativa; arquivo fora dos tipos/tamanho permitidos; ou limite total de 5 anexos excedido.",
+            "description": "Protocolo vazio; payload multipart inválido; categoria inexistente/inativa; arquivo fora dos tipos/tamanho permitidos; ID de anexo não removível; ou limite total de 5 anexos ativos excedido.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

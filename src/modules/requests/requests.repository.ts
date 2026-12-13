@@ -764,6 +764,7 @@ export async function countAttachmentsByRequestId(
 ): Promise<number> {
   const row = await trx("attachments")
     .where({ request_id: requestId })
+    .whereNull("removed_at")
     .count({ count: "attachment_id" })
     .first();
   return Number(row?.count ?? 0);

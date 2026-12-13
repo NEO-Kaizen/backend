@@ -36,6 +36,7 @@ export interface UpdateInternalRequestPayload {
 
 export interface UpdateRequesterRequestPayload extends UpdateInternalRequestPayload {
   schedulePreferences?: SchedulePreferences;
+  removeAttachmentIds?: string[];
 }
 
 export interface ListRequestsQuery {
