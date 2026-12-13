@@ -113,7 +113,7 @@ function applyAuditScope(builder: Knex.QueryBuilder, scope: AuditAccessScope): v
     where
       .where((requestScope) => {
         requestScope
-          .whereIn("a.entity_type", ["request", "prioritization"])
+          .whereIn("a.entity_type", ["request", "prioritization", "sla_pause"])
           .whereIn("a.entity_id", responsibleProtocols(userId));
       })
       .orWhere((mappingScope) => {
@@ -270,6 +270,7 @@ export async function findAuditTargetProtocol(
   switch (entityType) {
     case "request":
     case "prioritization":
+    case "sla_pause":
       return entityId;
 
     case "mapping": {

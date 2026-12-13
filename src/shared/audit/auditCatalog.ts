@@ -48,6 +48,10 @@ export const auditCatalog = {
       "download_attachments",
     ],
   },
+  sla_pause: {
+    label: "Pausas de SLA",
+    actions: ["pause", "resume"],
+  },
   queue: {
     label: "Fila",
     actions: ["access_denied"],

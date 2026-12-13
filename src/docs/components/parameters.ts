@@ -7,6 +7,23 @@ export const protocolParam = {
   description: "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
   schema: { type: "string", example: "MAAT-8K3P-9X2M" },
 };
+
+export const appointmentIdParam = {
+  name: "appointmentId",
+  in: "path",
+  required: true,
+  description: "`mapping_id` (uuid) do agendamento de reunião.",
+  schema: { type: "string", format: "uuid" },
+};
+
+export const requesterIdentityHeaderParam = {
+  name: "X-Requester-Identity",
+  in: "header",
+  required: false,
+  description:
+    'JSON `{"name":"...","email":"..."}` verificado previamente em `POST .../public/verify`.',
+  schema: { type: "string" },
+  example: '{"name":"Maria Silva","email":"maria.silva@empresa.com"}',
 };
 
 export const searchParam = {
