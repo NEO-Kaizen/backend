@@ -48,6 +48,10 @@ export const auditCatalog = {
       "download_attachments",
     ],
   },
+  sla_pause: {
+    label: "Pausas de SLA",
+    actions: ["pause", "resume"],
+  },
   queue: {
     label: "Fila",
     actions: ["access_denied"],
@@ -58,7 +62,15 @@ export const auditCatalog = {
   },
   mapping: {
     label: "Mapeamento",
-    actions: ["assign", "save", "complete"],
+    actions: [
+      "assign",
+      "save",
+      "complete",
+      // Ciclo de vida do agendamento de reunião (RF06 / issue #263).
+      "appointment_confirmed",
+      "appointment_cancelled",
+      "appointment_rescheduled",
+    ],
   },
   settings: {
     label: "Configuração do portal",

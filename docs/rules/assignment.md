@@ -71,6 +71,11 @@ O modal de atribuição usa a lista mais permissiva; a fila usa a de atribuívei
 - O executor do mapeamento é `mappings.professional_id` e pode ser definido na
   edição do mapeamento. Ele **não** ganha custódia na fila nem na troca de
   Status.
+- Enquanto houver mapeamento aberto no ciclo, a custódia efetiva é o executor
+  dessa linha (`mappings.professional_id`). Sem linha aberta — inclusive depois
+  da conclusão — vale `requests.mapping_professional_id`; concluir para
+  `Mapeamento agendado` mantém essa designação para operar o agendamento
+  (confirmar, cancelar e reagendar).
 
 ## Autorização
 

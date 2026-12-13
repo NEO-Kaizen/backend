@@ -8,6 +8,12 @@ import type { PermissionActor } from "../../../shared/access/permissionActor.ts"
 
 export type MappingModality = "REMOTE" | "IN_PERSON";
 
+/** Ciclo de vida do agendamento de reunião (RF06). */
+export type MappingAppointmentStatus = "SCHEDULED" | "CONFIRMED" | "CANCELLED" | "RESCHEDULED";
+
+/** Ação registrada no histórico do agendamento. */
+export type MappingAppointmentEventAction = "CREATED" | "CONFIRMED" | "CANCELLED" | "RESCHEDULED";
+
 /**
  * Participante na RESPOSTA (GET/PUT): `id` é o `users.user_id` serializado
  * como string quando cadastrado; `null` para participante externo (não há
@@ -83,6 +89,93 @@ export interface MappingResponseDTO {
   justification?: string | null;
   lastTechnicalMessage?: string | null;
   mappingAssignee: MappingAssignee | null;
+  appointmentStatus: MappingAppointmentStatus | null;
+  confirmedAt: string | null;
+  cancelledAt: string | null;
+  cancellationReason: string | null;
+  rescheduledFromId: string | null;
+  rescheduledAt: string | null;
+  rescheduleReason: string | null;
+}
+
+/**
+ * Agendamento exposto por `/mapping/appointments`. O `id` é o `mapping_id` que
+ * guarda a reunião; `status` é o ciclo do agendamento, independente do Status
+ * da solicitação.
+ */
+export interface MappingAppointment {
+  id: string;
+  status: MappingAppointmentStatus;
+  scheduledFor: string;
+  durationMinutes: number;
+  modality: MappingModality;
+  meetingLink: string | null;
+  location: string | null;
+  participants: MappingParticipant[];
+  notes: string | null;
+  mappingAssignee: MappingAssignee | null;
+  confirmedAt: string | null;
+  cancelledAt: string | null;
+  cancellationReason: string | null;
+  rescheduledFromId: string | null;
+  rescheduledAt: string | null;
+  rescheduleReason: string | null;
+  createdAt: string;
+  updatedAt: string | null;
+}
+
+/** Evento do histórico de agendamento (append-only). */
+export interface MappingAppointmentHistoryEntry {
+  id: string;
+  appointmentId: string;
+  action: MappingAppointmentEventAction;
+  scheduledFor: string | null;
+  reason: string | null;
+  actor: {
+    id: string | null;
+    name: string | null;
+  } | null;
+  occurredAt: string;
+}
+
+/** Resposta de `GET /queue/requests/:protocol/mapping/appointments`. */
+export interface MappingAppointmentsResponseDTO {
+  protocol: string;
+  appointments: MappingAppointment[];
+  history: MappingAppointmentHistoryEntry[];
+}
+
+/** Payload de criação de agendamento (reunião completa). */
+export interface CreateMappingAppointmentPayload {
+  scheduledFor: string;
+  durationMinutes: number;
+  modality: MappingModality;
+  meetingLink?: string | null;
+  location?: string | null;
+  participants?: MappingParticipantInput[];
+  notes?: string | null;
+  mappingAssigneeId?: string | null;
+}
+
+/** Payload de cancelamento — o motivo é obrigatório e fica no histórico. */
+export interface CancelMappingAppointmentPayload {
+  reason: string;
+}
+
+/**
+ * Payload de reagendamento. Campos ausentes herdam o agendamento vigente; o
+ * `scheduledFor` é sempre obrigatório.
+ */
+export interface RescheduleMappingAppointmentPayload {
+  scheduledFor: string;
+  durationMinutes?: number;
+  modality?: MappingModality;
+  meetingLink?: string | null;
+  location?: string | null;
+  participants?: MappingParticipantInput[];
+  notes?: string | null;
+  mappingAssigneeId?: string | null;
+  reason?: string;
 }
 
 /**

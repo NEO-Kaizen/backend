@@ -80,6 +80,7 @@ export const BASE_PROFILES: readonly BaseProfile[] = [
         "request:read",
         "request:write",
         "request:status_change",
+        "request:sla_pause",
         "queue:read",
         "triage:read",
         "triage:write",
