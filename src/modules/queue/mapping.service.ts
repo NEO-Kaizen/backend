@@ -33,17 +33,35 @@ import { emitMappingScheduledNotification } from "../../shared/notifications/map
 import type { CommittedNotification } from "../../shared/notifications/emitNotification.ts";
 import { publishCommittedNotifications } from "../../shared/notifications/notificationEmitter.ts";
 import type {
+  CancelMappingAppointmentPayload,
+  CreateMappingAppointmentPayload,
   MappingActor,
+  MappingAppointment,
+  MappingAppointmentHistoryEntry,
+  MappingAppointmentStatus,
+  MappingAppointmentsResponseDTO,
   MappingAssignee,
   MappingParticipantInput,
   MappingResponseDTO,
   MappingValues,
+  RescheduleMappingAppointmentPayload,
   ResolvedParticipant,
 } from "../DTOs/queue/mapping.dto.ts";
 import type { MappingPayload } from "./mapping.schemas.ts";
 import * as repository from "./mapping.repository.ts";
 import type { MappingRow } from "./mapping.repository.ts";
 import type { Knex } from "knex";
+
+/** Opções internas do upsert usadas pelo endpoint de criação de agendamento. */
+export interface UpsertMappingOptions {
+  /**
+   * Criação dedicada de agendamento (POST): exige que não exista agendamento
+   * vigente e impede que uma conclusão concorrente vire reagendamento
+   * implícito. No `PUT` legado, a conclusão para o Status 6 continua criando o
+   * agendamento e, se já existir um vigente, o anterior é reagendado.
+   */
+  createAppointment?: boolean;
+}
 
 /**
  * Conclusão do Mapeamento para o Status `Mapeamento agendado` — a única que
@@ -113,6 +131,197 @@ function hasAssignCustody(actor: MappingActor, context: repository.MappingReques
     { userId: actor.id, email: actor.email },
     [context.assignee_user_id, context.mapping_assignee_user_id],
   );
+}
+
+/**
+ * Checagens comuns de escrita do Mapeamento/agendamento. Devolve o `AppError`
+ * (em vez de lançar) para que o `recordMappingAccessDenied` seja confirmado na
+ * transação, preservando a trilha forense — mesmo padrão do `upsert`.
+ */
+async function mappingWriteAccessError(
+  trx: Knex.Transaction,
+  context: repository.MappingRequestContext,
+  actor: MappingActor,
+  ipAddress?: string,
+): Promise<AppError | null> {
+  if (!hasMappingWriteCustody(actor, context.mapping_assignee_user_id)) {
+    await recordMappingAccessDenied(
+      trx,
+      context.protocol,
+      actor.id,
+      "sem custódia para escrever no mapeamento",
+      ipAddress,
+    );
+    return new AppError(
+      "Você não tem permissão ou Custódia para alterar este Mapeamento.",
+      403,
+      "INSUFFICIENT_ROLE_PERMISSIONS",
+    );
+  }
+
+  if (context.is_terminal) {
+    await recordMappingAccessDenied(
+      trx,
+      context.protocol,
+      actor.id,
+      "demanda encerrada",
+      ipAddress,
+    );
+    return new AppError("Solicitação encerrada.", 422);
+  }
+
+  if (context.is_restricted) {
+    await recordMappingAccessDenied(
+      trx,
+      context.protocol,
+      actor.id,
+      "demanda priorizada",
+      ipAddress,
+    );
+    return new AppError(
+      "Esta solicitação está em status restrito e não pode receber alterações de mapeamento.",
+      403,
+      "INSUFFICIENT_ROLE_PERMISSIONS",
+    );
+  }
+
+  return null;
+}
+
+/**
+ * Abre a transação do fluxo de agendamento com o mesmo lock/contexto do `PUT`.
+ * O lock serializa criação, confirmação, cancelamento e reagendamento da mesma
+ * solicitação, mantendo a invariante de um único agendamento vigente.
+ */
+async function runMappingMutation<T>(
+  protocol: string,
+  actor: MappingActor,
+  ipAddress: string | undefined,
+  handler: (
+    trx: Knex.Transaction,
+    context: repository.MappingRequestContext,
+  ) => Promise<T | AppError>,
+): Promise<T> {
+  const result = await db.transaction<AppError | T>(async (trx) => {
+    await repository.lockMappingRequest(trx, protocol.trim());
+    const context = await repository.findMappingRequestContext(trx, protocol.trim());
+    if (!context) {
+      return new AppError("Solicitação não encontrada", 404);
+    }
+
+    const denied = await mappingWriteAccessError(trx, context, actor, ipAddress);
+    if (denied) {
+      return denied;
+    }
+
+    return handler(trx, context);
+  });
+
+  if (result instanceof AppError) {
+    throw result;
+  }
+
+  return result;
+}
+
+/** Resposta da ação de agendamento com os campos de reunião e ciclo já atualizados. */
+function updatedAppointmentRow(
+  appointment: MappingRow,
+  update: {
+    appointment_status: MappingAppointmentStatus;
+    confirmed_at?: Date | string | null;
+    cancelled_at?: Date | string | null;
+    cancellation_reason?: string | null;
+    rescheduled_at?: Date | string | null;
+    reschedule_reason?: string | null;
+    rescheduled_from_id?: string | null;
+  },
+): MappingRow {
+  return {
+    ...appointment,
+    ...update,
+  };
+}
+
+/**
+ * Serializa um agendamento para o endpoint de listagem. As linhas com
+ * `appointment_status` são conclusões para o Status 6, que o Motor exige
+ * completas — daí a asserção dos campos de reunião.
+ */
+function toAppointment(
+  mapping: MappingRow,
+  participants: repository.MappingParticipantRow[],
+  mappingAssignee: MappingAssignee | null,
+): MappingAppointment {
+  if (
+    mapping.appointment_status === null ||
+    mapping.scheduled_for === null ||
+    mapping.duration_minutes === null ||
+    mapping.modality === null
+  ) {
+    throw new AppError("Agendamento inconsistente.", 500);
+  }
+
+  return {
+    id: mapping.mapping_id,
+    status: mapping.appointment_status,
+    scheduledFor: toIsoSeconds(mapping.scheduled_for) as string,
+    durationMinutes: mapping.duration_minutes,
+    modality: mapping.modality,
+    meetingLink: mapping.meeting_link,
+    location: mapping.location,
+    participants: participants.map((participant) => ({
+      id: participantId(participant.userId),
+      name: participant.name,
+      email: participant.email,
+    })),
+    notes: mapping.notes,
+    mappingAssignee,
+    confirmedAt: toIsoSeconds(mapping.confirmed_at),
+    cancelledAt: toIsoSeconds(mapping.cancelled_at),
+    cancellationReason: mapping.cancellation_reason,
+    rescheduledFromId: mapping.rescheduled_from_id,
+    rescheduledAt: toIsoSeconds(mapping.rescheduled_at),
+    rescheduleReason: mapping.reschedule_reason,
+    createdAt: toIsoSeconds(mapping.created_at) as string,
+    updatedAt: toIsoSeconds(mapping.updated_at),
+  };
+}
+
+function toAppointmentHistoryEntry(
+  row: repository.MappingAppointmentEventRow,
+): MappingAppointmentHistoryEntry {
+  return {
+    id: row.event_id,
+    appointmentId: row.mapping_id,
+    action: row.action,
+    scheduledFor: toIsoSeconds(row.scheduled_for),
+    reason: row.reason,
+    actor:
+      row.actor_user_id === null ? null : { id: String(row.actor_user_id), name: row.actor_name },
+    occurredAt: toIsoSeconds(row.created_at) as string,
+  };
+}
+
+/** Valida o payload de reagendamento com os dados do agendamento vigente. */
+function mergeRescheduleValues(
+  current: MappingValues,
+  payload: RescheduleMappingAppointmentPayload,
+): MappingValues {
+  const textField = (key: "meetingLink" | "location" | "notes", value?: string | null) => {
+    if (value === undefined) return current[key];
+    if (value === null || value.trim() === "") return null;
+    return value.trim();
+  };
+
+  return {
+    scheduledFor: payload.scheduledFor,
+    durationMinutes: payload.durationMinutes ?? current.durationMinutes,
+    modality: payload.modality ?? current.modality,
+    meetingLink: textField("meetingLink", payload.meetingLink),
+    location: textField("location", payload.location),
+    notes: textField("notes", payload.notes),
+  };
 }
 
 /** Serializa instante para ISO-8601 UTC com sufixo `Z` e precisão de segundos. */
@@ -189,6 +398,35 @@ function toMappingResponse(
     })),
     notes: mapping.notes,
     mappingAssignee,
+    appointmentStatus: mapping.appointment_status,
+    confirmedAt: toIsoSeconds(mapping.confirmed_at),
+    cancelledAt: toIsoSeconds(mapping.cancelled_at),
+    cancellationReason: mapping.cancellation_reason,
+    rescheduledFromId: mapping.rescheduled_from_id,
+    rescheduledAt: toIsoSeconds(mapping.rescheduled_at),
+    rescheduleReason: mapping.reschedule_reason,
+  };
+}
+
+interface AppointmentResponseFields {
+  status: MappingAppointmentStatus | null;
+  confirmedAt: string | null;
+  cancelledAt: string | null;
+  cancellationReason: string | null;
+  rescheduledFromId: string | null;
+  rescheduledAt: string | null;
+  rescheduleReason: string | null;
+}
+
+function emptyAppointmentFields(): AppointmentResponseFields {
+  return {
+    status: null,
+    confirmedAt: null,
+    cancelledAt: null,
+    cancellationReason: null,
+    rescheduledFromId: null,
+    rescheduledAt: null,
+    rescheduleReason: null,
   };
 }
 
@@ -204,6 +442,7 @@ function mappingResponseFromValues(
   values: MappingValues,
   participants: repository.MappingParticipantRow[],
   mappingAssignee: MappingAssignee | null,
+  appointment: AppointmentResponseFields,
 ): MappingResponseDTO {
   return {
     protocol,
@@ -221,6 +460,13 @@ function mappingResponseFromValues(
     })),
     notes: values.notes,
     mappingAssignee,
+    appointmentStatus: appointment.status,
+    confirmedAt: appointment.confirmedAt,
+    cancelledAt: appointment.cancelledAt,
+    cancellationReason: appointment.cancellationReason,
+    rescheduledFromId: appointment.rescheduledFromId,
+    rescheduledAt: appointment.rescheduledAt,
+    rescheduleReason: appointment.rescheduleReason,
   };
 }
 
@@ -237,6 +483,13 @@ function emptyMappingResponse(protocol: string): MappingResponseDTO {
     participants: [],
     notes: null,
     mappingAssignee: null,
+    appointmentStatus: null,
+    confirmedAt: null,
+    cancelledAt: null,
+    cancellationReason: null,
+    rescheduledFromId: null,
+    rescheduledAt: null,
+    rescheduleReason: null,
   };
 }
 
@@ -388,6 +641,7 @@ export const upsertMappingService = async (
   payload: MappingPayload,
   actor: MappingActor,
   ipAddress?: string,
+  options: UpsertMappingOptions = {},
 ): Promise<MappingResponseDTO> => {
   const result = await db.transaction<
     | AppError
@@ -403,49 +657,19 @@ export const upsertMappingService = async (
       throw new AppError("Solicitação não encontrada", 404);
     }
 
-    if (!hasMappingWriteCustody(actor, context.mapping_assignee_user_id)) {
-      await recordMappingAccessDenied(
-        trx,
-        context.protocol,
-        actor.id,
-        "sem custódia para escrever no mapeamento",
-        ipAddress,
-      );
-      return new AppError(
-        "Você não tem permissão ou Custódia para alterar este Mapeamento.",
-        403,
-        "INSUFFICIENT_ROLE_PERMISSIONS",
-      );
+    const denied = await mappingWriteAccessError(trx, context, actor, ipAddress);
+    if (denied) {
+      return denied;
     }
 
-    // Status terminais não aceitam edição (não reabre fluxo encerrado).
-    // Motor de Status v4: guard por `isTerminal` (não por lista de nomes).
-    if (context.is_terminal) {
-      await recordMappingAccessDenied(
-        trx,
-        context.protocol,
-        actor.id,
-        "demanda encerrada",
-        ipAddress,
-      );
-      return new AppError("Solicitação encerrada.", 422);
-    }
-
-    // Status restrito bloqueia o PUT; mudanças de status ocorrem via
-    // `PATCH /status` (delta v4 §3.2: "Priorizado só via override" — ver
-    // `docs/rules/requests-lifecycle.md`, seção Restrição e status terminal).
-    if (context.is_restricted) {
-      await recordMappingAccessDenied(
-        trx,
-        context.protocol,
-        actor.id,
-        "demanda priorizada",
-        ipAddress,
-      );
+    // Criação dedicada não pode esconder um reagendamento: com agendamento
+    // vigente, o front-end precisa chamar o endpoint de reagendamento.
+    const activeAppointment = await repository.findLatestActiveAppointment(trx, context.request_id);
+    if (options.createAppointment && activeAppointment) {
       return new AppError(
-        "Esta solicitação está em status restrito e não pode receber alterações de mapeamento.",
-        403,
-        "INSUFFICIENT_ROLE_PERMISSIONS",
+        "Já existe um agendamento vigente para esta solicitação. Use o reagendamento.",
+        409,
+        "MAPPING_APPOINTMENT_ACTIVE",
       );
     }
 
@@ -593,6 +817,16 @@ export const upsertMappingService = async (
         }
       }
       concludeTarget = target;
+
+      // A criação dedicada só existe para o Status `Mapeamento agendado`; a
+      // conclusão em outros destinos continua exclusiva do `PUT` legado.
+      if (options.createAppointment && !isSchedulingConclusion(target)) {
+        throw new AppError(
+          "A criação de agendamento exige o status Mapeamento agendado.",
+          400,
+          "MAPPING_APPOINTMENT_TARGET",
+        );
+      }
     } else {
       validateModality(values);
     }
@@ -637,6 +871,56 @@ export const upsertMappingService = async (
 
     if (resolvedParticipants) {
       await repository.replaceMappingParticipants(trx, mappingId, resolvedParticipants);
+    }
+
+    // Ciclo do agendamento: toda conclusão para o Status 6 cria o agendamento
+    // vigente. No `PUT` legado, se já havia um agendamento vigente no ciclo, a
+    // nova conclusão é um reagendamento implícito (compatibilidade com o fluxo
+    // anterior, que apenas criava outro mapeamento concluído).
+    let appointment = emptyAppointmentFields();
+    if (concluding && isSchedulingConclusion(concludeTarget)) {
+      const now = new Date();
+      let rescheduledFromId: string | null = null;
+
+      if (activeAppointment) {
+        await repository.updateMappingAppointment(
+          trx,
+          activeAppointment.mapping_id,
+          { status: "RESCHEDULED", rescheduledAt: now, rescheduleReason: null },
+          actor.email,
+        );
+        await repository.insertMappingAppointmentEvent(trx, {
+          mappingId: activeAppointment.mapping_id,
+          action: "RESCHEDULED",
+          scheduledFor: activeAppointment.scheduled_for,
+          reason: null,
+          actorUserId: actor.id,
+        });
+        rescheduledFromId = activeAppointment.mapping_id;
+      }
+
+      await repository.updateMappingAppointment(
+        trx,
+        mappingId,
+        { status: "SCHEDULED", rescheduledFromId },
+        actor.email,
+      );
+      await repository.insertMappingAppointmentEvent(trx, {
+        mappingId,
+        action: "CREATED",
+        scheduledFor: values.scheduledFor,
+        actorUserId: actor.id,
+      });
+
+      appointment = {
+        status: "SCHEDULED",
+        confirmedAt: null,
+        cancelledAt: null,
+        cancellationReason: null,
+        rescheduledFromId,
+        rescheduledAt: null,
+        rescheduleReason: null,
+      };
     }
 
     const changeOrigin = hasAdministrativeAuditOrigin(actor.permissions) ? "admin" : "internal";
@@ -687,49 +971,55 @@ export const upsertMappingService = async (
     }
 
     if (concluding && concludeTarget) {
-      await applyStatusTransition(trx, {
-        requestId: context.request_id,
-        target: {
-          status_id: concludeTarget.status_id,
-          name: concludeTarget.name,
-          isPublic: concludeTarget.isPublic,
-        },
-        updatedBy: actor.email,
-        lastTechnicalMessage: concludeTarget.isPublic ? payload.lastTechnicalMessage : null,
-        expectedStatusId: context.status_id,
-      });
+      const scheduling = isSchedulingConclusion(concludeTarget);
 
-      await trx("requests")
-        .where({ request_id: context.request_id })
-        .update({
-          meeting_scheduled_for: isSchedulingConclusion(concludeTarget)
-            ? values.scheduledFor
-            : null,
-          meeting_link: isSchedulingConclusion(concludeTarget) ? values.meetingLink : null,
-          last_external_update_at: trx.fn.now(),
+      // Status já é o destino (ex.: novo agendamento depois de um
+      // cancelamento): não reescreve a transição nem duplica a auditoria.
+      if (context.status_id !== concludeTarget.status_id) {
+        await applyStatusTransition(trx, {
+          requestId: context.request_id,
+          target: {
+            status_id: concludeTarget.status_id,
+            name: concludeTarget.name,
+            isPublic: concludeTarget.isPublic,
+          },
+          updatedBy: actor.email,
+          lastTechnicalMessage: concludeTarget.isPublic ? payload.lastTechnicalMessage : null,
+          expectedStatusId: context.status_id,
         });
 
-      await recordAudit(trx, {
-        entityType: "request",
-        actionType: "request.status_change",
-        entityId: context.protocol,
-        userId: actor.id,
-        previousValue: context.status,
-        newValue: concludeTarget.name,
-        // `note` = justificativa interna (id 6 não exige); o retorno público
-        // vira snapshot dedicado apenas quando o destino é público.
-        note: isSchedulingConclusion(concludeTarget) ? null : (payload.justification ?? null),
-        lastTechnicalMessage: concludeTarget.isPublic
-          ? (payload.lastTechnicalMessage ?? null)
-          : null,
-        ipAddress,
-        changeOrigin: "system",
-      });
+        await recordAudit(trx, {
+          entityType: "request",
+          actionType: "request.status_change",
+          entityId: context.protocol,
+          userId: actor.id,
+          previousValue: context.status,
+          newValue: concludeTarget.name,
+          // `note` = justificativa interna (id 6 não exige); o retorno público
+          // vira snapshot dedicado apenas quando o destino é público.
+          note: scheduling ? null : (payload.justification ?? null),
+          lastTechnicalMessage: concludeTarget.isPublic
+            ? (payload.lastTechnicalMessage ?? null)
+            : null,
+          ipAddress,
+          changeOrigin: "system",
+        });
+      }
+
+      await repository.updateRequestMappingMeeting(
+        trx,
+        context.request_id,
+        {
+          scheduledFor: scheduling ? values.scheduledFor : null,
+          meetingLink: scheduling ? values.meetingLink : null,
+        },
+        actor.email,
+      );
 
       // Liberação automática do designado quando o mapeamento é concluído de
       // fato (`targetStatus !== 6`) — agendar (6) mantém o designado. Evento só
       // quando havia vínculo: `mapping.assign` com `newValue: null` = remoção.
-      if (!isSchedulingConclusion(concludeTarget) && context.mapping_professional_id !== null) {
+      if (!scheduling && context.mapping_professional_id !== null) {
         await repository.clearRequestMappingAssignee(trx, context.request_id, actor.email);
         await recordAudit(trx, {
           entityType: "mapping",
@@ -786,6 +1076,7 @@ export const upsertMappingService = async (
       values,
       savedParticipants,
       toMappingAssignee(assigneeCandidate),
+      appointment,
     );
 
     return { response, committed: committedNotifications };
@@ -796,5 +1087,498 @@ export const upsertMappingService = async (
   // fonte de verdade para quem reconectar via `Last-Event-ID`.
   publishCommittedNotifications(result.committed);
 
+  return result.response;
+};
+
+/**
+ * Cria um agendamento dedicado. Reutiliza a conclusão do Mapeamento para o
+ * Status `Mapeamento agendado` (id 6), que já valida reunião completa,
+ * custódia, transição e Notificação — o que muda é o contrato de entrada e a
+ * recusa de um segundo agendamento vigente (reagendamento tem endpoint próprio).
+ */
+export const createMappingAppointmentService = async (
+  protocol: string,
+  payload: CreateMappingAppointmentPayload,
+  actor: MappingActor,
+  ipAddress?: string,
+): Promise<MappingResponseDTO> => {
+  return upsertMappingService(
+    protocol,
+    {
+      ...payload,
+      completeMapping: true,
+      targetStatus: STATUS_IDS.mappingScheduled,
+    },
+    actor,
+    ipAddress,
+    { createAppointment: true },
+  );
+};
+
+/** Lista os agendamentos do ciclo atual e o histórico de ações (mais antigo primeiro). */
+export const listMappingAppointmentsService = async (
+  protocol: string,
+  actor: MappingActor,
+  ipAddress?: string,
+): Promise<MappingAppointmentsResponseDTO> => {
+  const context = await repository.findMappingRequestContext(db, protocol.trim());
+  if (!context) {
+    throw new AppError("Solicitação não encontrada", 404);
+  }
+
+  if (!hasMappingReadCustody(actor, context)) {
+    await recordAccessDeniedAttempt({
+      entityType: "request",
+      entityId: context.protocol,
+      userId: actor.id,
+      note: "Mapeamento negado: sem custódia para ler os agendamentos",
+      ipAddress,
+      deniedPermissionKeys: ["mapping:read"],
+    });
+    throw new AppError("Acesso negado a esta solicitação", 403);
+  }
+
+  const [appointments, history] = await Promise.all([
+    repository.listAppointments(db, context.request_id),
+    repository.listAppointmentHistory(db, context.request_id),
+  ]);
+
+  const professionals = appointments.flatMap((appointment) =>
+    appointment.professional_id === null ? [] : [appointment.professional_id],
+  );
+  const [participantsByMapping, assignees] = await Promise.all([
+    repository.findMappingParticipantsByMappingIds(
+      db,
+      appointments.map((appointment) => appointment.mapping_id),
+    ),
+    repository.findMappingAssigneesByProfessionalIds(db, professionals),
+  ]);
+
+  return {
+    protocol: context.protocol,
+    appointments: appointments.map((appointment) =>
+      toAppointment(
+        appointment,
+        participantsByMapping.get(appointment.mapping_id) ?? [],
+        toMappingAssignee(
+          appointment.professional_id === null
+            ? null
+            : (assignees.get(appointment.professional_id) ?? null),
+        ),
+      ),
+    ),
+    history: history.map(toAppointmentHistoryEntry),
+  };
+};
+
+/** Resposta comum das ações sobre um agendamento já persistido. */
+async function appointmentResponse(
+  trx: Knex.Transaction,
+  protocol: string,
+  appointment: MappingRow,
+  professionalId: string | null,
+): Promise<MappingResponseDTO> {
+  const [participants, assigneeCandidate] = await Promise.all([
+    repository.findMappingParticipants(trx, appointment.mapping_id),
+    repository.findMappingAssigneeCandidate(trx, professionalId),
+  ]);
+
+  return toMappingResponse(
+    protocol,
+    appointment,
+    participants,
+    toMappingAssignee(assigneeCandidate),
+  );
+}
+
+export const confirmMappingAppointmentService = async (
+  protocol: string,
+  appointmentId: string,
+  actor: MappingActor,
+  ipAddress?: string,
+): Promise<MappingResponseDTO> => {
+  return runMappingMutation<MappingResponseDTO>(
+    protocol,
+    actor,
+    ipAddress,
+    async (trx, context) => {
+      const appointment = await repository.findAppointmentById(
+        trx,
+        context.request_id,
+        appointmentId,
+        { forUpdate: true },
+      );
+      if (!appointment) {
+        return new AppError("Agendamento não encontrado.", 404, "MAPPING_APPOINTMENT_NOT_FOUND");
+      }
+
+      // Confirmação repetida é idempotente: devolve o estado atual sem duplicar
+      // histórico nem auditoria (protege o clique duplo da interface).
+      if (appointment.appointment_status === "CONFIRMED") {
+        return appointmentResponse(trx, context.protocol, appointment, appointment.professional_id);
+      }
+
+      if (appointment.appointment_status !== "SCHEDULED") {
+        return new AppError(
+          "Somente um agendamento pendente de confirmação pode ser confirmado.",
+          409,
+          "MAPPING_APPOINTMENT_STATE",
+        );
+      }
+
+      const now = new Date();
+      await repository.updateMappingAppointment(
+        trx,
+        appointment.mapping_id,
+        { status: "CONFIRMED", confirmedAt: now },
+        actor.email,
+      );
+      await repository.insertMappingAppointmentEvent(trx, {
+        mappingId: appointment.mapping_id,
+        action: "CONFIRMED",
+        scheduledFor: appointment.scheduled_for,
+        actorUserId: actor.id,
+      });
+      await recordAudit(trx, {
+        entityType: "mapping",
+        actionType: "mapping.appointment_confirmed",
+        entityId: appointment.mapping_id,
+        userId: actor.id,
+        previousValue: "SCHEDULED",
+        newValue: "CONFIRMED",
+        ipAddress,
+        changeOrigin: hasAdministrativeAuditOrigin(actor.permissions) ? "admin" : "internal",
+      });
+
+      const updated = updatedAppointmentRow(appointment, {
+        appointment_status: "CONFIRMED",
+        confirmed_at: now,
+      });
+
+      return appointmentResponse(trx, context.protocol, updated, updated.professional_id);
+    },
+  );
+};
+
+export const cancelMappingAppointmentService = async (
+  protocol: string,
+  appointmentId: string,
+  payload: CancelMappingAppointmentPayload,
+  actor: MappingActor,
+  ipAddress?: string,
+): Promise<MappingResponseDTO> => {
+  return runMappingMutation<MappingResponseDTO>(
+    protocol,
+    actor,
+    ipAddress,
+    async (trx, context) => {
+      const appointment = await repository.findAppointmentById(
+        trx,
+        context.request_id,
+        appointmentId,
+        { forUpdate: true },
+      );
+      if (!appointment) {
+        return new AppError("Agendamento não encontrado.", 404, "MAPPING_APPOINTMENT_NOT_FOUND");
+      }
+
+      if (
+        appointment.appointment_status !== "SCHEDULED" &&
+        appointment.appointment_status !== "CONFIRMED"
+      ) {
+        return new AppError(
+          "Somente um agendamento vigente pode ser cancelado.",
+          409,
+          "MAPPING_APPOINTMENT_STATE",
+        );
+      }
+
+      const reason = payload.reason.trim();
+      const now = new Date();
+      await repository.updateMappingAppointment(
+        trx,
+        appointment.mapping_id,
+        { status: "CANCELLED", cancelledAt: now, cancellationReason: reason },
+        actor.email,
+      );
+      await repository.insertMappingAppointmentEvent(trx, {
+        mappingId: appointment.mapping_id,
+        action: "CANCELLED",
+        scheduledFor: appointment.scheduled_for,
+        reason,
+        actorUserId: actor.id,
+      });
+      await recordAudit(trx, {
+        entityType: "mapping",
+        actionType: "mapping.appointment_cancelled",
+        entityId: appointment.mapping_id,
+        userId: actor.id,
+        previousValue: appointment.appointment_status,
+        newValue: "CANCELLED",
+        note: reason,
+        ipAddress,
+        changeOrigin: hasAdministrativeAuditOrigin(actor.permissions) ? "admin" : "internal",
+      });
+
+      // Não há mais reunião vigente: limpa a projeção da solicitação sem mexer
+      // no Status (o ciclo do agendamento é independente do Status atual).
+      await repository.updateRequestMappingMeeting(
+        trx,
+        context.request_id,
+        { scheduledFor: null, meetingLink: null },
+        actor.email,
+      );
+
+      const updated = updatedAppointmentRow(appointment, {
+        appointment_status: "CANCELLED",
+        cancelled_at: now,
+        cancellation_reason: reason,
+      });
+
+      return appointmentResponse(trx, context.protocol, updated, updated.professional_id);
+    },
+  );
+};
+
+export const rescheduleMappingAppointmentService = async (
+  protocol: string,
+  appointmentId: string,
+  payload: RescheduleMappingAppointmentPayload,
+  actor: MappingActor,
+  ipAddress?: string,
+): Promise<MappingResponseDTO> => {
+  const result = await runMappingMutation<{
+    response: MappingResponseDTO;
+    committed: CommittedNotification[];
+  }>(protocol, actor, ipAddress, async (trx, context) => {
+    const appointment = await repository.findAppointmentById(
+      trx,
+      context.request_id,
+      appointmentId,
+      { forUpdate: true },
+    );
+    if (!appointment) {
+      return new AppError("Agendamento não encontrado.", 404, "MAPPING_APPOINTMENT_NOT_FOUND");
+    }
+
+    if (
+      appointment.appointment_status !== "SCHEDULED" &&
+      appointment.appointment_status !== "CONFIRMED"
+    ) {
+      return new AppError(
+        "Somente um agendamento vigente pode ser reagendado.",
+        409,
+        "MAPPING_APPOINTMENT_STATE",
+      );
+    }
+
+    const currentValues = rowToValues(appointment);
+    const values = mergeRescheduleValues(currentValues, payload);
+    validateModality(values);
+    const missing = missingFieldForCompletion(values);
+    if (missing) {
+      return new AppError(`Revise os campos do agendamento: informe "${missing}".`, 422);
+    }
+
+    // Trocar o designado no reagendamento segue a mesma separação de ações do
+    // `PUT`: designação exige `request:assign` + Custódia da linha.
+    let professionalId = appointment.professional_id;
+    let designationChanged = false;
+    if (
+      payload.mappingAssigneeId !== undefined &&
+      payload.mappingAssigneeId !== appointment.professional_id
+    ) {
+      if (!hasAssignCustody(actor, context)) {
+        await recordMappingAccessDenied(
+          trx,
+          context.protocol,
+          actor.id,
+          "sem permissão para designar o mapeamento",
+          ipAddress,
+          ["request:assign"],
+        );
+        return new AppError(
+          "Você não tem permissão para designar o responsável do mapeamento.",
+          403,
+          "INSUFFICIENT_ROLE_PERMISSIONS",
+        );
+      }
+
+      if (payload.mappingAssigneeId !== null) {
+        const candidate = await repository.findMappingAssigneeCandidate(
+          trx,
+          payload.mappingAssigneeId,
+        );
+        await assertCandidateEligible(trx, candidate);
+        if (candidate !== null && candidate.userId === context.requester_user_id) {
+          await recordMappingAccessDenied(
+            trx,
+            context.protocol,
+            actor.id,
+            "criador da solicitação como responsável",
+            ipAddress,
+          );
+          return assigneeIsRequesterError();
+        }
+      }
+
+      professionalId = payload.mappingAssigneeId;
+      designationChanged = true;
+    }
+
+    const participants =
+      payload.participants !== undefined
+        ? await resolveParticipants(trx, payload.participants)
+        : (await repository.findMappingParticipants(trx, appointment.mapping_id)).map(
+            (participant): ResolvedParticipant => ({
+              userId: participant.userId,
+              name: participant.name,
+              email: participant.email,
+            }),
+          );
+
+    const now = new Date();
+    const reason = payload.reason?.trim() ? payload.reason.trim() : null;
+    const changeOrigin = hasAdministrativeAuditOrigin(actor.permissions) ? "admin" : "internal";
+
+    await repository.updateMappingAppointment(
+      trx,
+      appointment.mapping_id,
+      { status: "RESCHEDULED", rescheduledAt: now, rescheduleReason: reason },
+      actor.email,
+    );
+    await repository.insertMappingAppointmentEvent(trx, {
+      mappingId: appointment.mapping_id,
+      action: "RESCHEDULED",
+      scheduledFor: appointment.scheduled_for,
+      reason,
+      actorUserId: actor.id,
+    });
+
+    const newMappingId = await repository.insertMapping(trx, {
+      requestId: context.request_id,
+      professionalId,
+      values,
+      targetStatus: STATUS_IDS.mappingScheduled,
+      createdBy: actor.email,
+      appointmentStatus: "SCHEDULED",
+      rescheduledFromId: appointment.mapping_id,
+    });
+    await repository.replaceMappingParticipants(trx, newMappingId, participants);
+
+    const previousAuditValues = {
+      ...currentValues,
+      mappingAssigneeId: appointment.professional_id,
+      appointmentStatus: appointment.appointment_status,
+      appointmentId: appointment.mapping_id,
+    };
+    const nextAuditValues = {
+      ...values,
+      mappingAssigneeId: professionalId,
+      appointmentStatus: "SCHEDULED",
+      appointmentId: newMappingId,
+      rescheduledFromId: appointment.mapping_id,
+    };
+
+    await recordAudit(trx, {
+      entityType: "mapping",
+      actionType: "mapping.appointment_rescheduled",
+      entityId: appointment.mapping_id,
+      userId: actor.id,
+      previousValue: JSON.stringify(previousAuditValues),
+      newValue: JSON.stringify(nextAuditValues),
+      note: reason,
+      ipAddress,
+      changeOrigin,
+    });
+
+    // `mapping.complete` no novo registro mantém a proveniência usada pela
+    // Linha do tempo interna e fornece o `eventKey` da nova Notificação.
+    const mappingAuditId = await recordAudit(trx, {
+      entityType: "mapping",
+      actionType: "mapping.complete",
+      entityId: newMappingId,
+      userId: actor.id,
+      previousValue: JSON.stringify(previousAuditValues),
+      newValue: JSON.stringify(nextAuditValues),
+      ipAddress,
+      changeOrigin,
+    });
+
+    if (designationChanged) {
+      await recordAudit(trx, {
+        entityType: "mapping",
+        actionType: "mapping.assign",
+        entityId: newMappingId,
+        userId: actor.id,
+        previousValue: appointment.professional_id,
+        newValue: professionalId,
+        ipAddress,
+        changeOrigin,
+      });
+    }
+
+    await repository.insertMappingAppointmentEvent(trx, {
+      mappingId: newMappingId,
+      action: "CREATED",
+      scheduledFor: values.scheduledFor,
+      actorUserId: actor.id,
+    });
+
+    await repository.updateRequestMappingMeeting(
+      trx,
+      context.request_id,
+      { scheduledFor: values.scheduledFor, meetingLink: values.meetingLink },
+      actor.email,
+    );
+
+    const scheduledAt = toIsoSeconds(values.scheduledFor);
+    const committed =
+      scheduledAt === null
+        ? []
+        : await emitMappingScheduledNotification(trx, {
+            auditId: mappingAuditId,
+            requestId: context.request_id,
+            protocol: context.protocol,
+            title: context.title,
+            scheduledAt,
+            actorUserId: actor.id,
+            requesterUserId: context.requester_user_id,
+            requestMappingAssigneeUserId: context.mapping_assignee_user_id,
+          });
+
+    const created: MappingRow = {
+      ...appointment,
+      mapping_id: newMappingId,
+      professional_id: professionalId,
+      target_status_id: STATUS_IDS.mappingScheduled,
+      justification: null,
+      last_technical_message: null,
+      scheduled_for: values.scheduledFor,
+      duration_minutes: values.durationMinutes,
+      modality: values.modality,
+      meeting_link: values.meetingLink,
+      location: values.location,
+      notes: values.notes,
+      is_concluded: true,
+      concluded_at: now,
+      appointment_status: "SCHEDULED",
+      confirmed_at: null,
+      cancelled_at: null,
+      cancellation_reason: null,
+      rescheduled_from_id: appointment.mapping_id,
+      rescheduled_at: null,
+      reschedule_reason: null,
+      created_at: now,
+      updated_at: now,
+    };
+
+    return {
+      response: await appointmentResponse(trx, context.protocol, created, professionalId),
+      committed,
+    };
+  });
+
+  publishCommittedNotifications(result.committed);
   return result.response;
 };
