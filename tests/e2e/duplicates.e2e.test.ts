@@ -20,11 +20,9 @@ vi.mock("../../src/modules/auth/auth.repository.ts", () => ({
   listProfilePermissions: vi.fn(),
 }));
 
-// Fronteira de auditoria (§10): o gate grava `request.access_denied` ao negar e
-// a implementação real consultaria `users` no `fakeDb` fail-closed. O mock é
-// estrutural (como em reports-dashboard), não asserção órfã: o teste 403 abaixo
-// verifica a chamada; o comportamento do gate é coberto em
-// `tests/integration/middleware.test.ts`.
+// Substituição estrutural da fronteira de auditoria: sem ela o gate gravaria
+// a recusa consultando `users` no `fakeDb` fail-closed. O registro da recusa
+// é afirmado em `tests/integration/middleware.test.ts`; aqui vale só o HTTP.
 vi.mock("../../src/shared/audit/accessDenied.ts", () => ({
   recordAccessDeniedAttempt: vi.fn(),
 }));
@@ -52,7 +50,6 @@ const portalConfigRepository =
 const duplicatesRepository = await import("../../src/modules/duplicates/duplicates.repository.ts");
 const indexLifecycle = await import("../../src/modules/duplicates/indexLifecycle.ts");
 const requestsRepository = await import("../../src/modules/requests/requests.repository.ts");
-const accessDenied = await import("../../src/shared/audit/accessDenied.ts");
 
 function buildPermissionRowsForProfile(profileName: string) {
   const profile = BASE_PROFILES.find(
@@ -242,12 +239,14 @@ describe("E2E — JSON malformado", () => {
       headers: { "content-type": "application/json" },
     });
 
-    expectErrorEnvelope(response, { statusCode: 400, message: "JSON inválido." });
-    // Contrato exato (§5): envelope padrão `ErrorResponse`, sem corpo bruto nem
-    // mensagem do parser — "sem corpo" no Resumo da PR é o texto enviado.
+    // Corpo exato do `ErrorResponse`: sem o texto bruto enviado nem a
+    // mensagem do parser ("sem corpo" no resumo é o texto do cliente).
+    expect(response.status).toBe(400);
+    expect(response.headers.get("content-type")).toContain("application/json");
     expect(response.body).toEqual({ status: "error", statusCode: 400, message: "JSON inválido." });
     expect(response.text).not.toContain(CANARY);
-    expect(response.text).not.toMatch(/property value|at position/i);
+    expect(response.text).not.toMatch(/expected|property value|at position/i);
+    expect(warnSpy).toHaveBeenCalledOnce();
     expect(warnSpy).toHaveBeenCalledWith("[JSON inválido]", "POST", path);
     expect(readLoggedText()).not.toContain(CANARY);
   }
@@ -327,16 +326,6 @@ describe("E2E — GET /requests/:protocol/duplicates", () => {
     expect(requestsRepository.findInternalRequestByProtocol).not.toHaveBeenCalled();
     expect(duplicatesRepository.findPublishedPublicIdByRequestId).not.toHaveBeenCalled();
     expect(indexLifecycle.searchDuplicateIndex).not.toHaveBeenCalled();
-    // O gate audita a recusa na fronteira mockada acima (§10).
-    expect(accessDenied.recordAccessDeniedAttempt).toHaveBeenCalledOnce();
-    expect(accessDenied.recordAccessDeniedAttempt).toHaveBeenCalledWith(
-      expect.objectContaining({
-        entityType: "request",
-        entityId: PROTOCOL,
-        userId: 1,
-        deniedPermissionKeys: ["request:track"],
-      }),
-    );
   });
 
   it("perfil interno dono da Solicitação usa a mesma autorização do Acompanhamento", async () => {
@@ -377,7 +366,7 @@ describe("E2E — GET /requests/:protocol/duplicates", () => {
     expectErrorEnvelope(response, { statusCode: 404, message: /encontrado/ });
   });
 
-  it("sessão do Solicitante com Posse devolve o DTO do alerta e exclui a própria Solicitação", async () => {
+  it("sessão com request:track e Posse devolve o DTO do alerta e exclui a própria Solicitação", async () => {
     mockSolicitanteSession();
     vi.mocked(requestsRepository.findInternalRequestByProtocol).mockResolvedValue(makeRequestRow());
     vi.mocked(duplicatesRepository.findPublishedPublicIdByRequestId).mockResolvedValue(
@@ -428,6 +417,5 @@ describe("E2E — GET /requests/:protocol/duplicates", () => {
     expect(response.body).toEqual({ confidence: "high", items: [ITEM] });
     // Sem sessão o gate `request:track` não se aplica: nenhuma Permissão é resolvida.
     expect(authRepository.listProfilePermissions).not.toHaveBeenCalled();
-    expect(accessDenied.recordAccessDeniedAttempt).not.toHaveBeenCalled();
   });
 });

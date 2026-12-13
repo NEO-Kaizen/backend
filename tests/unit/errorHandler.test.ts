@@ -65,8 +65,8 @@ describe("errorHandler — JSON malformado", () => {
 });
 
 describe("errorHandler — erro genérico", () => {
-  it("loga só nome, mensagem e stack, sem a propriedade body do erro", () => {
-    const { readLoggedText } = captureConsole();
+  it("loga só nome, mensagem e stack com o path, sem método, query nem body", () => {
+    const { errorSpy, readLoggedText } = captureConsole();
     const err = Object.assign(new Error("boom"), { body: CANARY, status: 500 });
 
     const res = makeRes();
@@ -78,9 +78,14 @@ describe("errorHandler — erro genérico", () => {
       statusCode: 500,
       message: "Erro interno do servidor",
     });
+    expect(errorSpy).toHaveBeenCalledOnce();
+    expect(errorSpy).toHaveBeenCalledWith("[Erro não tratado]", "/requests/duplicates/check", {
+      name: "Error",
+      message: "boom",
+      stack: err.stack,
+    });
     const logged = readLoggedText();
     expect(logged).not.toContain(CANARY);
-    expect(logged).not.toContain("body");
-    expect(logged).toContain("/requests/duplicates/check");
+    expect(logged).not.toContain("termo=");
   });
 });
