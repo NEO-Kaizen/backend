@@ -7284,8 +7284,8 @@ interface GroupedIssues {
 - L259 — retorno da função: `<anônima>()`
 - L279 — variável: `activeAttachments`
 - L300 — variável: `STORED_ATTACHMENT_COLUMNS`
-- L342 — parâmetro: `trx`
-- L342 — retorno da função: `<anônima>()`
+- L346 — parâmetro: `trx`
+- L346 — retorno da função: `<anônima>()`
 
 ### [src/modules/attachments/attachments.router.ts](../src/modules/attachments/attachments.router.ts)
 
