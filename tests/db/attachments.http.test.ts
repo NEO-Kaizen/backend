@@ -312,11 +312,9 @@ describe("GET /requests/:protocol/attachments/:attachmentId", () => {
         "attachments",
         new File(["%PDF-1.4 novo"], "novo.pdf", { type: "application/pdf" }),
       );
-      const response = await client.request(
-        "PATCH",
-        `/requests/${encodeURIComponent(protocol)}`,
-        { rawBody: form },
-      );
+      const response = await client.request("PATCH", `/requests/${encodeURIComponent(protocol)}`, {
+        rawBody: form,
+      });
 
       expect(response.status).toBe(200);
       expect(response.body).toEqual({ protocol, updated: true });
@@ -389,9 +387,12 @@ describe("GET /requests/:protocol/attachments/:attachmentId", () => {
       ).toBe(5);
 
       const pendingId = await createPendingAttachment(requestId);
-      const anotherRequest = await createRequest(client, "Dono da Solicitação", "dono-invalido@neo.com", [
-        ["outro-protocolo.pdf", "application/pdf", "%PDF-1.4 outro protocolo"],
-      ]);
+      const anotherRequest = await createRequest(
+        client,
+        "Dono da Solicitação",
+        "dono-invalido@neo.com",
+        [["outro-protocolo.pdf", "application/pdf", "%PDF-1.4 outro protocolo"]],
+      );
       const otherRequestAttachment = await testDb("attachments")
         .where({ request_id: anotherRequest.requestId })
         .first();

@@ -57,9 +57,7 @@ const requesterAttachmentRemovalRowSchema = z.object({
   file_name: z.string().min(1),
 });
 
-export type RequesterAttachmentRemovalRow = z.infer<
-  typeof requesterAttachmentRemovalRowSchema
->;
+export type RequesterAttachmentRemovalRow = z.infer<typeof requesterAttachmentRemovalRowSchema>;
 
 function parseRow<Row>(schema: z.ZodType<Row>, row: Record<string, unknown>): Row {
   const parsed = schema.safeParse(row);
