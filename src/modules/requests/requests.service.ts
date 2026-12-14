@@ -239,6 +239,7 @@ export async function listRequestsByEmail(
     status: input.status,
     page: input.page,
     pageSize: input.pageSize,
+    includeRequesterAvatar: authenticatedUserId !== undefined,
   });
 }
 
@@ -671,7 +672,12 @@ export async function cancelRequest(
     const lastTechnicalMessage = "Solicitação cancelada pelo titular.";
     await applyStatusTransition(trx, {
       requestId: request.request_id,
-      target: { status_id: STATUS_IDS.canceled, name: "Cancelado", isPublic: true },
+      target: {
+        status_id: STATUS_IDS.canceled,
+        name: "Cancelado",
+        isPublic: true,
+        isTerminal: true,
+      },
       updatedBy: actor.email,
       lastTechnicalMessage,
       expectedStatusId: STATUS_IDS.requestSent,
@@ -1692,6 +1698,7 @@ export async function updateRequestStatus(
         status_id: target.status_id,
         name: target.name,
         isPublic: target.isPublic,
+        isTerminal: target.isTerminal,
       },
       updatedBy: actor.email,
       lastTechnicalMessage: payload.lastTechnicalMessage,

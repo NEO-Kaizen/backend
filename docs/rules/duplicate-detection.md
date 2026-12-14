@@ -334,9 +334,10 @@ registra as regras de negócio.
 
 `GET /requests/:protocol/duplicates` (issue #211):
 
-- exige a mesma credencial do Acompanhamento — sessão do Solicitante com Posse
-  ou identidade pública no modo `PUBLIC` — e recusa perfis internos com o mesmo
-  erro do Acompanhamento;
+- exige a mesma credencial e a mesma autorização do Acompanhamento — sessão do
+  Solicitante com Posse (com sessão, a permissão `request:track` gate a
+  operação) ou identidade pública no modo `PUBLIC` — e recusa perfis internos
+  com o mesmo erro do Acompanhamento;
 - usa o mesmo corpus, índice, regra de confiança e DTO do alerta, com no máximo
   3 itens;
 - exclui a própria Solicitação pelo `public_id` da projeção publicada; se ela

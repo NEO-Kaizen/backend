@@ -101,8 +101,11 @@ Antes dos testes, o `globalSetup` aplica as migrations reais. Entre testes, o
 helper trunca apenas dados mutáveis (`users`, `requesters`, `requests`,
 `details_professional`, `audit_history`) e preserva os dados de referência das
 migrations (profiles, categories, statuses, priorities, criteria, settings).
-Como `audit_history` é append-only por trigger, o reset desabilita triggers de
-usuário somente dentro da transação de limpeza
+A versão de fábrica da Política de SLA é a exceção: o reset apaga
+`sla_policy_versions` (os filhos caem em cascata) e reexecuta a migration de
+dados `20261205120200_seed_default_sla_policy.js`, porque um teste de `404` pode
+remover a versão ativa. Como `audit_history` é append-only por trigger, o reset
+desabilita triggers de usuário somente dentro da transação de limpeza
 (`SET LOCAL session_replication_role = replica`).
 
 ## Estratégia de isolamento

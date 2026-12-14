@@ -434,7 +434,9 @@ interface RequestSummaryRow {
   priority: RequestPriority | null;
   status: RequestStatus;
   assignee: string | null;
+  mapping_assignee: string | null;
   requester_name: string;
+  requester_avatar_url: string | null;
   created_at: Date;
 }
 
@@ -457,6 +459,17 @@ function baseSummaryQuery(query: ListRequestsQuery) {
       "requests.professional_id",
     )
     .leftJoin("users as assignee_user", "assignee_user.user_id", "details_professional.user_id")
+    .leftJoin("users as requester_user", "requester_user.user_id", "requesters.user_id")
+    .leftJoin(
+      "details_professional as mapping_custodian",
+      "mapping_custodian.professional_id",
+      "requests.mapping_professional_id",
+    )
+    .leftJoin(
+      "users as mapping_custodian_user",
+      "mapping_custodian_user.user_id",
+      "mapping_custodian.user_id",
+    )
     .where("requesters.corporate_email", query.email)
     .modify((builder) => {
       if (query.status) {
@@ -483,7 +496,9 @@ export async function findRequestsByRequesterEmail(
       priority: "priorities.level",
       status: db.raw(PUBLIC_STATUS_SUMMARY_SQL),
       assignee: "assignee_user.full_name",
+      mapping_assignee: "mapping_custodian_user.full_name",
       requester_name: "requesters.full_name",
+      requester_avatar_url: "requester_user.avatar_url",
       created_at: "requests.created_at",
     })
     .orderBy("requests.created_at", "desc")
@@ -498,7 +513,9 @@ export async function findRequestsByRequesterEmail(
       priority: row.priority,
       status: row.status,
       assignee: row.assignee,
+      mappingAssignee: row.mapping_assignee,
       requesterName: row.requester_name,
+      requesterAvatarUrl: query.includeRequesterAvatar ? row.requester_avatar_url : null,
     })),
     page: query.page,
     pageSize: query.pageSize,
@@ -945,7 +962,7 @@ export async function updateStatus(
   // atualiza `concluded_at` e reavalia a projeção de duplicidade.
   await applyStatusTransition(trx, {
     requestId,
-    target: { status_id: statusId, name: statusName, isPublic: false },
+    target: { status_id: statusId, name: statusName, isPublic: false, isTerminal: false },
     updatedBy,
     expectedStatusId,
   });
@@ -1023,6 +1040,8 @@ export interface RequestStatusTarget {
   is_restricted: boolean;
   /** Alias camelCase mantido para os guards do serviço (projeção `is_public`). */
   isPublic: boolean;
+  /** Status encerra a solicitação; dispara o fechamento da pausa de SLA. */
+  isTerminal: boolean;
   triage_mode: StatusMode;
   mapping_mode: StatusMode;
 }
@@ -1086,6 +1105,7 @@ export async function findRequestStatusTarget(
       "is_active",
       "is_restricted",
       "is_public",
+      "is_terminal",
       "triage_mode",
       "mapping_mode",
     )
@@ -1098,6 +1118,7 @@ export async function findRequestStatusTarget(
               is_active: boolean;
               is_restricted: boolean;
               is_public: boolean;
+              is_terminal: boolean;
               triage_mode: StatusMode;
               mapping_mode: StatusMode;
             }
@@ -1110,6 +1131,7 @@ export async function findRequestStatusTarget(
               is_active: row.is_active,
               is_restricted: row.is_restricted,
               isPublic: row.is_public,
+              isTerminal: row.is_terminal,
               triage_mode: row.triage_mode,
               mapping_mode: row.mapping_mode,
             }

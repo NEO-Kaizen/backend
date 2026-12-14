@@ -86,6 +86,12 @@ import {
   MappingAssignee,
   MappingResponse,
   MappingPayload,
+  MappingAppointment,
+  MappingAppointmentHistoryEntry,
+  MappingAppointmentsResponse,
+  CreateMappingAppointmentPayload,
+  CancelMappingAppointmentPayload,
+  RescheduleMappingAppointmentPayload,
 } from "./queue.ts";
 
 import {
@@ -98,6 +104,21 @@ import {
 } from "./duplicates.ts";
 
 import { TriageAssignee, TriagemResponse, CreateTriagePayload } from "./triage.ts";
+
+import {
+  SlaStagePolicy,
+  SlaTarget,
+  SlaDevelopmentParams,
+  SlaCalendarInterval,
+  SlaHoliday,
+  SlaCalendar,
+  SlaConsumptionTrigger,
+  SlaPolicyActiveResponse,
+  SlaPolicyVersionSummary,
+  SlaPolicyVersion,
+  CreateSlaPolicyVersionRequest,
+  SlaPolicyVersionListResponse,
+} from "./slaPolicy.ts";
 
 import {
   PendingFieldRef,
@@ -226,6 +247,16 @@ import {
   ProfileDuplicateRequest,
 } from "./profile.ts";
 
+import {
+  SlaPauseActor,
+  SlaPauseStatusSnapshot,
+  SlaCurrentPause,
+  SlaPauseHistoryEntry,
+  SlaPauseStateResponse,
+  PauseSlaPayload,
+  ResumeSlaPayload,
+} from "./sla.ts";
+
 export const schemas = {
   ErrorResponse,
   ValidationErrorResponse,
@@ -322,6 +353,12 @@ export const schemas = {
   MappingAssignee,
   MappingResponse,
   MappingPayload,
+  MappingAppointment,
+  MappingAppointmentHistoryEntry,
+  MappingAppointmentsResponse,
+  CreateMappingAppointmentPayload,
+  CancelMappingAppointmentPayload,
+  RescheduleMappingAppointmentPayload,
 
   // Triage
   TriageAssignee,
@@ -431,6 +468,15 @@ export const schemas = {
   ProfileDuplicateRequest,
   RequestMutationAcknowledgement,
 
+  // SLA
+  SlaPauseActor,
+  SlaPauseStatusSnapshot,
+  SlaCurrentPause,
+  SlaPauseHistoryEntry,
+  SlaPauseStateResponse,
+  PauseSlaPayload,
+  ResumeSlaPayload,
+
   // Notifications
   NotificationStatusChangedPayload,
   NotificationMappingScheduledPayload,
@@ -445,4 +491,18 @@ export const schemas = {
   NotificationUnreadCountResponse,
   NotificationMarkReadResponse,
   NotificationMarkAllReadResponse,
+
+  // Política de SLA
+  SlaStagePolicy,
+  SlaTarget,
+  SlaDevelopmentParams,
+  SlaCalendarInterval,
+  SlaHoliday,
+  SlaCalendar,
+  SlaConsumptionTrigger,
+  SlaPolicyActiveResponse,
+  SlaPolicyVersionSummary,
+  SlaPolicyVersion,
+  CreateSlaPolicyVersionRequest,
+  SlaPolicyVersionListResponse,
 } as const;

@@ -123,6 +123,7 @@ Este documento define **como escrever código** neste repositório. Ele não red
 
 - Nunca edite uma migration já aplicada; crie outra.
 - Toda migration tem `up` e `down` reversível.
+- Migrations não importam código da aplicação: o artefato de release não inclui `src/`; duplique no arquivo o helper necessário.
 - Seeds devem ser idempotentes e não apagar dados fora do escopo que criam.
 - Alteração de schema atualiza a documentação correspondente em `docs/database/` no mesmo PR.
 - O histórico de auditoria é append-only; não o atualize nem apague fora de um bypass controlado de seed.

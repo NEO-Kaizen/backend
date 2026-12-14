@@ -1,9 +1,36 @@
-import fs from "node:fs/promises";
 import { createHash } from "node:crypto";
-import {
-  resolveAttachmentDir,
-  resolvePrivateStoragePath,
-} from "../src/shared/storage/storagePaths.ts";
+import fs from "node:fs/promises";
+import path from "node:path";
+
+// A migration roda a partir do artefato de release, que não inclui `src/`.
+// Estes helpers são o snapshot de `src/shared/storage/storagePaths.ts` que esta
+// migration usa; mantenha-os locais em vez de importar a aplicação.
+function resolveUploadDir(env = process.env) {
+  return env.UPLOAD_DIR ?? "uploads";
+}
+
+function resolveAttachmentDir(env = process.env) {
+  return env.ATTACHMENT_DIR ?? path.join(resolveUploadDir(env), "private");
+}
+
+function resolvePrivateStoragePath(root, storageKey) {
+  const privateRoot = path.resolve(root);
+  const normalizedKey = storageKey.replace(/\\/g, "/").replace(/^\/+/, "");
+  const resolved = path.resolve(privateRoot, normalizedKey);
+  const relative = path.relative(privateRoot, resolved);
+
+  if (
+    normalizedKey === "" ||
+    relative === "" ||
+    relative === ".." ||
+    relative.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relative)
+  ) {
+    return null;
+  }
+
+  return resolved;
+}
 
 /**
  * Infraestrutura da Auditoria da Conversa (RF21, issue #262).

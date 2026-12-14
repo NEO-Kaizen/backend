@@ -33,6 +33,43 @@ describe("matriz de perfis base — atribuição", () => {
   });
 });
 
+describe("matriz de perfis base — Política de SLA", () => {
+  it("expõe apenas as duas chaves sla_policy no catálogo", () => {
+    expect(PERMISSION_CATALOG.filter((entry) => entry.key.startsWith("sla:"))).toEqual([]);
+    expect(PERMISSION_CATALOG.filter((entry) => entry.key.startsWith("sla_policy:"))).toHaveLength(
+      2,
+    );
+  });
+
+  it("o Visualizador lê a política sem gerenciá-la", () => {
+    expect(grantOf("Visualizador", "sla_policy:read")).toEqual({
+      key: "sla_policy:read",
+      custody: "global",
+    });
+    expect(grantOf("Visualizador", "sla_policy:manage")).toBeUndefined();
+  });
+
+  it("Administrador e Admin Root leem e gerenciam a política", () => {
+    for (const name of ["Administrador", "Admin Root"]) {
+      expect(grantOf(name, "sla_policy:read")).toEqual({
+        key: "sla_policy:read",
+        custody: "global",
+      });
+      expect(grantOf(name, "sla_policy:manage")).toEqual({
+        key: "sla_policy:manage",
+        custody: "global",
+      });
+    }
+  });
+
+  it("Solicitante e Analista não recebem chave de política", () => {
+    for (const name of ["Solicitante", "Analista"]) {
+      expect(grantOf(name, "sla_policy:read")).toBeUndefined();
+      expect(grantOf(name, "sla_policy:manage")).toBeUndefined();
+    }
+  });
+});
+
 describe("matriz de perfis base — composição", () => {
   it("cobre exatamente o catálogo para os perfis com todas as chaves", () => {
     for (const name of ["Administrador", "Admin Root"]) {
@@ -51,6 +88,17 @@ describe("matriz de perfis base — composição", () => {
     expect(grantOf("Analista", "request:status_change")?.custody).toBe("assigned");
     expect(grantOf("Analista", "triage:write")?.custody).toBe("assigned");
     expect(grantOf("Analista", "pending_item:review")?.custody).toBe("assigned");
+  });
+
+  it("a pausa de SLA fica com o Analista (assigned) e os administradores (all)", () => {
+    expect(grantOf("Analista", "request:sla_pause")).toEqual({
+      key: "request:sla_pause",
+      custody: "assigned",
+    });
+    expect(grantOf("Administrador", "request:sla_pause")?.custody).toBe("all");
+    expect(grantOf("Admin Root", "request:sla_pause")?.custody).toBe("all");
+    expect(grantOf("Visualizador", "request:sla_pause")).toBeUndefined();
+    expect(grantOf("Solicitante", "request:sla_pause")).toBeUndefined();
   });
 
   it("distribui as chaves da Conversa conforme a fase ativa", () => {

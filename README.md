@@ -128,6 +128,7 @@ A documentação da persistência (autenticação, pedidos e configuração glob
 - [Persistência para autenticação](docs/database/authentication-persistence.md)
 - [Persistência dos pedidos (solicitações)](docs/database/requests-persistence.md)
 - [Persistência da configuração global](docs/database/system-settings-persistence.md)
+- [Persistência da pausa de SLA](docs/database/sla-pause-persistence.md)
 
 As regras de negócio ficam em [`docs/rules/`](docs/rules/README.md), as decisões
 difíceis de reverter em [`docs/adr/`](docs/adr/), e o contrato HTTP na
@@ -151,7 +152,7 @@ npm run db:setup
 
 > Se o histórico de migrations estiver inválido (por exemplo, após migrations renomeadas ou removidas), recrie o banco de desenvolvimento com `npm run docker:db:reset` (remove o volume) e depois `npm run docker:db:setup`.
 
-Os perfis iniciais da aplicação são inseridos automaticamente pela migration `insert_initial_profiles`; a composição de Permissões, a marca de Admin Root e as flags de Atribuibilidade são aplicadas de forma idempotente pelo seed `014_base_profile_permissions.js`. A conta Admin Root nasce do seed `015_admin_root_account.js` a partir de `ADMIN_ROOT_EMAIL`/`ADMIN_ROOT_PASSWORD`/`ADMIN_ROOT_NAME` (sem essas variáveis, o seed apenas avisa e não cria a conta); ela nasce com troca de senha obrigatória no primeiro login.
+Os perfis iniciais da aplicação são inseridos automaticamente pela migration `insert_initial_profiles`; a composição de Permissões, a marca de Admin Root e as flags de Atribuibilidade são aplicadas de forma idempotente pelo seed `014_base_profile_permissions.js`. A conta Admin Root nasce do seed `015_admin_root_account.js` a partir de `ADMIN_ROOT_EMAIL`/`ADMIN_ROOT_PASSWORD`/`ADMIN_ROOT_NAME` (sem essas variáveis, o seed apenas avisa e não cria a conta); ela nasce com troca de senha obrigatória no primeiro login. A Política de SLA de fábrica (versão 1 ativa) nasce da migration de dados `20261205120200_seed_default_sla_policy.js`, que garante as quatro prioridades da matriz de forma não destrutiva antes de inserir a versão.
 
 Para desfazer o último lote de migrations:
 

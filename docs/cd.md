@@ -271,10 +271,26 @@ scp deploy/neo-backend-staging.service deploy@<deploy-host>:.config/systemd/user
 ssh deploy@<deploy-host> 'systemctl --user daemon-reload && systemctl --user enable neo-backend-staging'
 ```
 
-No Nginx (uma vez, com sudo), um server block em `<deploy-host>:4193` com
-`location /api/ { proxy_pass http://127.0.0.1:3001/; }`, no mesmo formato do vhost
-de produção. O proxy externo precisa encaminhar o prefixo de staging para essa
-porta, do mesmo jeito que faz com produção.
+No Nginx (uma vez, com sudo), um server block em `<deploy-host>:4193` com a location
+do backend repassando o upgrade do WebSocket da Conversa (RF21, `GET /ws/conversation`),
+no mesmo formato do vhost de produção (`:4189`, porta `3000`):
+
+```nginx
+location /api/ {
+    proxy_pass http://127.0.0.1:3001/;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+}
+```
+
+O `map` é definido **uma única vez**, no contexto `http` (por exemplo em
+`/etc/nginx/conf.d/websocket-upgrade-map.conf`): `default upgrade; '' close;`. Sem
+`Upgrade`/`Connection: upgrade` o Node nunca emite o evento `upgrade` e o handshake
+recebe 404 do Express; o mesmo padrão vale para as locations de backend do vhost
+público `:80` (produção e `/staging/api/`). O proxy externo precisa encaminhar o
+prefixo de staging para essa porta, do mesmo jeito que faz com produção. Diagnóstico
+completo, com evidências por camada: #335.
 
 A primeira publicação é um `workflow_dispatch` com `target=staging`, disparado a
 partir da `homolog`; as migrations rodam no banco de staging.

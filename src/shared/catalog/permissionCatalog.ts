@@ -78,6 +78,12 @@ export const PERMISSION_CATALOG = [
     allowedCustodies: ["global"],
     dependencies: ["request:status_change"],
   },
+  {
+    key: "request:sla_pause",
+    custodyType: "custodial",
+    allowedCustodies: ["assigned", "all"],
+    dependencies: ["request:read"],
+  },
   // § 3.2 — Fila e relatórios
   {
     key: "queue:read",
@@ -282,6 +288,19 @@ export const PERMISSION_CATALOG = [
     custodyType: "custodial",
     allowedCustodies: ["own"],
     dependencies: ["request:track"],
+  },
+  // § 3.9 — Política de SLA
+  {
+    key: "sla_policy:read",
+    custodyType: "global",
+    allowedCustodies: ["global"],
+    dependencies: [],
+  },
+  {
+    key: "sla_policy:manage",
+    custodyType: "global",
+    allowedCustodies: ["global"],
+    dependencies: ["sla_policy:read"],
   },
 ] as const satisfies readonly PermissionDefinition[];
 
