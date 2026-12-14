@@ -1,0 +1,94 @@
+import type { Conhecimento, Referencia } from "./foundation.ts";
+
+/** Meta candidata da matriz de SLA. A prioridade vem qualificada de fora (D08). */
+export type MetaCandidata = Readonly<{
+  identidade: string;
+  versaoDaPolitica: string;
+  etapa: string;
+  contexto?: string;
+  prioridade: number;
+  minutos: number;
+  referencia: Referencia;
+  aplicabilidade: "aplicavel" | "exterior" | "desconhecida";
+}>;
+
+/** Prazo manual ou override: aplicabilidade e prevalência não são presumidas. */
+export type SubstitutoDeMeta = Readonly<{
+  tipo: "prazo-manual" | "override";
+  minutos: number;
+  estado: "aplicavel" | "ausente-comprovado" | "desconhecido";
+  referencia: Referencia;
+}>;
+
+/** Vínculo recebido de FND-004; a prioridade aplicável é qualificada externamente. */
+export type VinculoQualificado = Readonly<{
+  versaoDaPolitica: string;
+  etapa: string;
+  contexto?: string;
+  prioridade?: number;
+  /** A aplicabilidade histórica é qualificada externamente (D08). */
+  prioridadeQualificada?: boolean;
+  referencia: Referencia;
+}>;
+
+export type EntradaAlvo = Readonly<{
+  solicitacao: string;
+  ciclo?: string;
+  corte: Referencia;
+  vinculo: VinculoQualificado;
+  metas: readonly MetaCandidata[];
+  substitutos?: readonly SubstitutoDeMeta[];
+  /** Completude do conjunto de metas é qualificação externa, não inferida. */
+  completudeDasMetas: "comprovada" | "nao-demonstrada";
+  /** Cobertura dos substitutos (prazo manual/override) também é externa. */
+  coberturaDeSubstitutos: "comprovada" | "nao-demonstrada";
+}>;
+
+export type AlvoDeterminado = Readonly<{
+  solicitacao: string;
+  versaoDaPolitica: string;
+  etapa: string;
+  contexto: string | null;
+  prioridade: number;
+  meta: Readonly<{ identidade: string; minutos: number; referencia: Referencia }>;
+  alvoEmMs: number;
+}>;
+
+export type ResultadoAlvo = Readonly<{
+  conhecimento: Conhecimento<AlvoDeterminado>;
+  entrada: EntradaAlvo;
+  candidatas: readonly string[];
+  limitacoes: readonly string[];
+}>;
+
+export type CompatibilidadeConsumoAlvo = Readonly<{
+  solicitacao: boolean;
+  ciclo: boolean;
+  politica: boolean;
+  versao: boolean;
+  prioridade: boolean;
+  unidade: boolean;
+  calendario: boolean;
+  duracao: boolean;
+  corte: boolean;
+  proveniencia: boolean;
+  /** Declaração externa; não substitui verificação estrutural. */
+  autoridade: string;
+}>;
+
+export type SaldoCondicionado = Readonly<{
+  conhecimento: Conhecimento<null>["estado"];
+  alvoEmMs?: number;
+  consumoEmMs?: number;
+  saldoEmMs?: number;
+  comparacao?: "inferior" | "igual" | "superior";
+  limitacoes: readonly string[];
+  proveniencia: Readonly<{
+    alvo: string;
+    versao?: string;
+    prioridade?: number;
+    meta?: string;
+    consumo: string;
+    compatibilidade: string;
+  }>;
+}>;
