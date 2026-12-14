@@ -1,4 +1,4 @@
-import type { Operacao } from "../contracts/foundation.ts";
+import type { Janela, Operacao } from "../contracts/foundation.ts";
 import type {
   Normalizacao, ObservacaoOperacional, Precedencia,
 } from "../contracts/operationalFacts.ts";
@@ -6,7 +6,7 @@ import type { ContextoTemporalStatus, ClassificacaoConsume } from "../contracts/
 import type { Trajeto } from "../contracts/statusTrajectory.ts";
 import type {
   ProvenienciaDaNormalizacao, ProvenienciaDeInterpretacao, ProvenienciaDeMudanca,
-  ProvenienciaDePrecedencia, ProvenienciaDoTrajeto,
+  ProvenienciaDePrecedencia, ProvenienciaDeSustentacao, ProvenienciaDoTrajeto,
 } from "../contracts/provenance.ts";
 
 /** Par versão → acontecimento declarado externamente. Não consolida identidade. */
@@ -51,6 +51,45 @@ export function provenienciaDeInterpretacao(
     referencia: r.corte,
     provas: r.provas.map((l) => l.identidade),
     classificacao: classificacao(r),
+  };
+}
+
+function assinaturaClassificacao(c: ClassificacaoConsume): string {
+  return JSON.stringify([c.etapa, c.contexto]);
+}
+
+function sobrepoe(a: Janela, b: Janela): boolean {
+  return a.inicio < b.fim && b.inicio < a.fim;
+}
+
+function cobre(segmentos: readonly Readonly<{ intervalo: Janela }>[], alvo: Janela): boolean {
+  const ordenados = [...segmentos].map((s) => s.intervalo)
+    .sort((a, b) => a.inicio - b.inicio || a.fim - b.fim);
+  let cursor = alvo.inicio;
+  for (const j of ordenados) {
+    if (j.fim <= cursor) continue;
+    if (j.inicio > cursor) break;
+    cursor = j.fim;
+    if (cursor >= alvo.fim) return true;
+  }
+  return cursor >= alvo.fim;
+}
+
+/**
+ * Projeta a sustentação por segmento de 05 para o contrato de proveniência.
+ * Não decide vigência nem estabilidade oficiais: copia a partição demonstrada.
+ */
+export function provenienciaDeSustentacao(
+  r: ContextoTemporalStatus,
+  evidencia: string,
+): ProvenienciaDeSustentacao {
+  return {
+    evidencia,
+    status: r.observacao.conteudo.status,
+    segmentos: r.sustentacao.segmentos.map((s) => ({
+      intervalo: s.intervalo, classificacao: s.classificacao, provas: [...s.provas],
+    })),
+    excluidos: r.sustentacao.excluidos.map((e) => ({ intervalo: e.intervalo, motivo: e.motivo })),
   };
 }
 
@@ -105,6 +144,7 @@ export function transportarProveniencia(
     mudancas: readonly ProvenienciaDeMudanca[];
     precedencias: readonly ProvenienciaDePrecedencia[];
     interpretacoes: readonly ProvenienciaDeInterpretacao[];
+    sustentacoes?: readonly ProvenienciaDeSustentacao[];
   }>,
 ): ProvenienciaDoTrajeto {
   const naoTransportadas: string[] = [];
@@ -118,6 +158,26 @@ export function transportarProveniencia(
       if (!provas.has(prova)) naoTransportadas.push("prova:" + prova);
     }
   }
+  const sustentacoes = fontes.sustentacoes ?? [];
+  for (const trecho of trajeto.trechos) {
+    const s = sustentacoes.find((x) => trecho.provas.includes(x.evidencia));
+    if (!s) {
+      if (sustentacoes.length) {
+        naoTransportadas.push("sustentacao:" + trecho.intervalo.inicio + "-" + trecho.intervalo.fim);
+      }
+      continue;
+    }
+    if (s.segmentos.some((x) => x.provas.length === 0)) {
+      naoTransportadas.push("provas-vazias:" + s.evidencia);
+    }
+    if (!cobre(s.segmentos, trecho.intervalo)) {
+      naoTransportadas.push("sustentacao-incompleta:" + s.evidencia);
+    }
+    if (s.segmentos.some((x) => sobrepoe(x.intervalo, trecho.intervalo)
+      && assinaturaClassificacao(x.classificacao) !== assinaturaClassificacao(trecho.classificacao))) {
+      naoTransportadas.push("classificacao-incompativel:" + s.evidencia);
+    }
+  }
   return {
     solicitacao: trajeto.solicitacao,
     janela: trajeto.janela,
@@ -125,6 +185,7 @@ export function transportarProveniencia(
     mudancas: fontes.mudancas,
     precedencias: fontes.precedencias,
     interpretacoes: fontes.interpretacoes,
+    sustentacoes,
     naoTransportadas,
   };
 }

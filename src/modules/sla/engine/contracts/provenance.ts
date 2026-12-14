@@ -1,5 +1,5 @@
 import type { Janela, Referencia } from "./foundation.ts";
-import type { ClassificacaoConsume } from "./statusMetadata.ts";
+import type { ClassificacaoConsume, MotivoExclusao } from "./statusMetadata.ts";
 
 /**
  * Proveniência transportada. Cada registro mantém a identidade da evidência de
@@ -44,6 +44,26 @@ export type ProvenienciaDaNormalizacao = Readonly<{
   naoTransportadas: readonly string[];
 }>;
 
+export type ProvenienciaDeSegmento = Readonly<{
+  intervalo: Janela;
+  classificacao: ClassificacaoConsume;
+  provas: readonly string[];
+}>;
+
+export type ProvenienciaDeExclusao = Readonly<{
+  intervalo: Janela;
+  motivo: MotivoExclusao;
+}>;
+
+/** Sustentação por segmento de uma interpretação; não é vigência oficial. */
+export type ProvenienciaDeSustentacao = Readonly<{
+  /** Identidade da evidência de interpretação no consumidor (06). */
+  evidencia: string;
+  status: string;
+  segmentos: readonly ProvenienciaDeSegmento[];
+  excluidos: readonly ProvenienciaDeExclusao[];
+}>;
+
 export type ProvenienciaDoTrajeto = Readonly<{
   solicitacao: string;
   janela: Janela;
@@ -51,5 +71,6 @@ export type ProvenienciaDoTrajeto = Readonly<{
   mudancas: readonly ProvenienciaDeMudanca[];
   precedencias: readonly ProvenienciaDePrecedencia[];
   interpretacoes: readonly ProvenienciaDeInterpretacao[];
+  sustentacoes: readonly ProvenienciaDeSustentacao[];
   naoTransportadas: readonly string[];
 }>;

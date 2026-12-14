@@ -31,6 +31,31 @@ export type ClassificacaoConsume =
   | Readonly<{ etapa: "assignment"; contexto: "triage" | "mapping" }>
   | Readonly<{ etapa: "triage" | "mapping" | "development" | "homologation"; contexto: null }>;
 
+export type MotivoExclusao =
+  | "fronteira-indeterminada"
+  | "sem-evidencia"
+  | "modo-exterior"
+  | "classificacao-nao-demonstrada"
+  | "evidencia-contraditoria";
+
+// Segmento elementar máximo com classificação e provas constantes.
+export type SegmentoDeSustentacao = Readonly<{
+  intervalo: Janela;
+  classificacao: ClassificacaoConsume;
+  provas: readonly string[];
+}>;
+
+export type RegiaoExcluida = Readonly<{
+  intervalo: Janela;
+  motivo: MotivoExclusao;
+}>;
+
+// Partição do horizonte examinado: segmentos sustentados e regiões excluídas.
+export type SustentacaoIntervalar = Readonly<{
+  segmentos: readonly SegmentoDeSustentacao[];
+  excluidos: readonly RegiaoExcluida[];
+}>;
+
 export type ContextoTemporalStatus = ClassificacaoConsume & Readonly<{
   modo: "consume";
   observacao: ObservacaoStatus;
@@ -44,6 +69,9 @@ export type ContextoTemporalStatus = ClassificacaoConsume & Readonly<{
   componente: Janela;
   suporte: Janela;
   uniforme: boolean;
+  // Sustentação por segmento: preserva quais provas sustentam cada trecho e por
+  // que os demais foram excluídos. Não declara vigência nem estabilidade oficiais.
+  sustentacao: SustentacaoIntervalar;
 }>;
 
 export type ResultadoStatus = Operacao<Readonly<{

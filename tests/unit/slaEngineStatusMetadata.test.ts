@@ -104,7 +104,13 @@ it("STA-09 prova pontual completa, corroboração, pureza e determinismo", () =>
     // Evolução aditiva de 08: mesmas propriedades anteriores, mais a extensão
     // demonstrada. Ambas as provas cobrem [0,8) com a mesma classificação.
     extensao: [{ inicio: 0, fim: 8 }], componente: { inicio: 0, fim: 8 },
-    suporte: { inicio: 0, fim: 8 }, uniforme: true } };
+    suporte: { inicio: 0, fim: 8 }, uniforme: true,
+    // 10: partição por classificação e provas constantes; sem exclusões.
+    sustentacao: {
+      segmentos: [{ intervalo: { inicio: 0, fim: 8 },
+        classificacao: { etapa: "assignment", contexto: "triage" }, provas: [a, z].map((l) => l.identidade) }],
+      excluidos: [],
+    } } };
   expect(avaliar(x).conhecimento).toEqual(esperado);
   expect(avaliar(lote([a, z])).conhecimento).toEqual(esperado);
   expect(x).toEqual(copia);
