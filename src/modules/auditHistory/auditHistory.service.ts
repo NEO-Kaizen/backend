@@ -11,7 +11,8 @@ import type {
 import * as repository from "./auditHistory.repository.ts";
 import { auditCatalog, type AuditEntityName } from "../../shared/audit/auditCatalog.ts";
 import { findRequestStatusContext } from "../requests/requests.repository.ts";
-import { buildXlsx } from "../../shared/utils/xlsx.ts";
+import { buildXlsx, pruneEmptyColumns } from "../../shared/utils/xlsx.ts";
+import { resolveExportLogo } from "../../shared/export/exportLogo.ts";
 import {
   auditLogExportFields,
   parseFieldsParam,
@@ -159,7 +160,13 @@ export async function exportAuditLogsXlsx(
     change_origin: row.change_origin,
   }));
 
-  const buffer = await buildXlsx("Histórico de Logs", columns, rows);
+  // Remove colunas sem nenhum valor para evitar planilhas "brancas".
+  const effectiveColumns = pruneEmptyColumns(columns, rows);
+  const logo = await resolveExportLogo();
+  const buffer = await buildXlsx("Histórico de Logs", effectiveColumns, rows, {
+    title: "Histórico de Logs",
+    logo,
+  });
 
   await db.transaction(async (trx) => {
     await recordAudit(trx, {
@@ -170,7 +177,7 @@ export async function exportAuditLogsXlsx(
       newValue: JSON.stringify({
         format: "xlsx",
         rowCount: rows.length,
-        fields: columns.map((c) => c.key),
+        fields: effectiveColumns.map((c) => c.key),
         filters,
         presetId,
       }),

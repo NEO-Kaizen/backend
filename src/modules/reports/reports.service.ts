@@ -9,7 +9,8 @@ import type { QueueFilterQuery } from "../../shared/types/queue.types.ts";
 import type { RequestPriority } from "../../shared/types/requests.ts";
 import type { StatusTone } from "../../shared/types/systemTheme.ts";
 import type { Role } from "../../shared/types/role.ts";
-import { buildXlsx } from "../../shared/utils/xlsx.ts";
+import { buildXlsx, pruneEmptyColumns } from "../../shared/utils/xlsx.ts";
+import { resolveExportLogo } from "../../shared/export/exportLogo.ts";
 import { parseFieldsParam, queueExportFields, resolveFields } from "../../shared/export/exportPolicy.ts";
 import { recordAudit } from "../../shared/audit/auditLogger.ts";
 import * as repository from "./reports.repository.ts";
@@ -212,7 +213,13 @@ export async function exportQueueXlsx(
 
   const rows = (await repository.fetchQueueExportRows(filters)).map(formatQueueRow);
 
-  const buffer = await buildXlsx("Solicitações", columns, rows);
+  // Remove colunas sem nenhum valor para evitar planilhas "brancas".
+  const effectiveColumns = pruneEmptyColumns(columns, rows);
+  const logo = await resolveExportLogo();
+  const buffer = await buildXlsx("Solicitações", effectiveColumns, rows, {
+    title: "Fila Centralizada",
+    logo,
+  });
 
   await db.transaction(async (trx) => {
     await recordAudit(trx, {
@@ -223,7 +230,7 @@ export async function exportQueueXlsx(
       newValue: JSON.stringify({
         format: "xlsx",
         rowCount: rows.length,
-        fields: columns.map((c) => c.key),
+        fields: effectiveColumns.map((c) => c.key),
         filters,
         presetId,
       }),
