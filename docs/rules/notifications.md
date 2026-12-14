@@ -61,7 +61,8 @@ segundos após o commit.
   triagem ↔ mapeamento.
 - Sem troca de designado não há Notificação duplicada; na troca de papel do
   mesmo analista a exclusividade apenas move o vínculo, sem novo Evento.
-- O Status no Payload é o pós-RN-010 quando a Designação avança a solicitação.
+- O Status no Payload é o pós-RN09 quando a Designação do mapeamento avança a
+  solicitação.
 
 ## Eventos da Conversa (RF21)
 

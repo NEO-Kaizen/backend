@@ -1034,11 +1034,52 @@ export async function listAssignees(): Promise<AssigneeSummary[]> {
   return repository.findActiveAssignees();
 }
 
-// RN-010 — ao salvar o responsável de uma demanda em triagem já aprovada como
-// elegível, o status avança automaticamente para "Aguardando mapeamento".
-const RN010_FROM_STATUS: RequestStatus = "Em triagem";
-const RN010_TO_STATUS: RequestStatus = "Aguardando mapeamento";
-const RN010_ELIGIBLE_SCREENING = "elegivel";
+// RN09 — quando a solicitação já foi aprovada como elegível (Status `Elegível`)
+// e recebe o designado do mapeamento, o Status avança automaticamente para
+// "Aguardando mapeamento". Substitui a antiga RN-010, que disparava na
+// atribuição do responsável de triagem.
+const RN09_FROM_STATUS: RequestStatus = "Elegível";
+const RN09_TO_STATUS: RequestStatus = "Aguardando mapeamento";
+
+/**
+ * Transição automática da RN09, idempotente: só grava quando o Status corrente
+ * ainda é `Elegível` e a designação resultou em um responsável de mapeamento.
+ * O próprio Status é o marcador de elegibilidade — `screening_result` fica
+ * para histórico/relatórios e não bloqueia solicitações legadas.
+ */
+async function maybeAdvanceToAwaitingMapping(
+  trx: Knex.Transaction,
+  request: AssignmentContextRow,
+  mappingProfessionalId: string | null,
+  actor: RequestActor,
+  ipAddress: string | undefined,
+): Promise<RequestStatus> {
+  if (mappingProfessionalId === null || request.status !== RN09_FROM_STATUS) {
+    return request.status;
+  }
+
+  await repository.updateStatus(
+    trx,
+    request.request_id,
+    RN09_TO_STATUS,
+    RN09_FROM_STATUS,
+    actor.email,
+  );
+
+  await recordAudit(trx, {
+    entityType: "request",
+    entityId: request.protocol,
+    actionType: "request.status_change",
+    userId: actor.id,
+    previousValue: RN09_FROM_STATUS,
+    newValue: RN09_TO_STATUS,
+    note: "RN-09",
+    ipAddress,
+    changeOrigin: "system",
+  });
+
+  return RN09_TO_STATUS;
+}
 
 async function validateAssigneeCandidate(
   candidate: AssignmentCandidateRow | undefined,
@@ -1164,11 +1205,6 @@ export async function assignResponsible(
     : null;
   const action = auditNext === null ? "unassign" : auditPrev === null ? "assign" : "reassign";
 
-  const shouldAdvanceStatus =
-    auditNext !== null &&
-    request.status === RN010_FROM_STATUS &&
-    request.screening_result === RN010_ELIGIBLE_SCREENING;
-
   // Exclusividade triagem/mapeamento (issue #161): designar Responsável na
   // triagem desatribui o designado do mapeamento — mesmo contrato da rota
   // interna. Sem isso a rota legada deixaria os dois lados preenchidos.
@@ -1210,27 +1246,6 @@ export async function assignResponsible(
       });
     }
 
-    if (shouldAdvanceStatus) {
-      await repository.updateStatus(
-        trx,
-        request.request_id,
-        RN010_TO_STATUS,
-        RN010_FROM_STATUS,
-        actor.email,
-      );
-
-      await recordAudit(trx, {
-        entityType: "request",
-        entityId: request.protocol,
-        actionType: "request.status_change",
-        userId: actor.id,
-        previousValue: RN010_FROM_STATUS,
-        newValue: RN010_TO_STATUS,
-        note: "RN-010",
-        changeOrigin: "system",
-      });
-    }
-
     // Designação de Responsável (issue #161): notifica o analista designado —
     // o ator que designou não recebe. Sem troca de designado, não há
     // Notificação duplicada.
@@ -1245,7 +1260,7 @@ export async function assignResponsible(
         protocol: request.protocol,
         title: request.title,
         category: request.category,
-        status: shouldAdvanceStatus ? RN010_TO_STATUS : request.status,
+        status: request.status,
       });
     }
   });
@@ -1257,7 +1272,7 @@ export async function assignResponsible(
   return {
     protocol: request.protocol,
     assignee,
-    status: shouldAdvanceStatus ? RN010_TO_STATUS : request.status,
+    status: request.status,
   };
 }
 
@@ -1325,9 +1340,6 @@ export async function assignAnalyst(
         ? ((await repository.findAssignmentCandidateById(previousMapping))?.user_id ?? null)
         : null;
       const action = auditPrev === null ? "assign" : "reassign";
-      const shouldAdvance =
-        request.status === RN010_FROM_STATUS &&
-        request.screening_result === RN010_ELIGIBLE_SCREENING;
       await db.transaction(async (trx) => {
         await assertAssignmentIsCurrent(trx, request, actor);
         await repository.updateAssignee(
@@ -1362,25 +1374,6 @@ export async function assignAnalyst(
         } else {
           await repository.updateMappingAssignee(trx, request.request_id, null, actor.email);
         }
-        if (shouldAdvance) {
-          await repository.updateStatus(
-            trx,
-            request.request_id,
-            RN010_TO_STATUS,
-            RN010_FROM_STATUS,
-            actor.email,
-          );
-          await recordAudit(trx, {
-            entityType: "request",
-            entityId: request.protocol,
-            actionType: "request.status_change",
-            userId: actor.id,
-            previousValue: RN010_FROM_STATUS,
-            newValue: RN010_TO_STATUS,
-            note: "RN-010",
-            changeOrigin: "system",
-          });
-        }
 
         // Designação de Responsável (issue #161): notifica o analista
         // designado — o ator que designou não recebe.
@@ -1394,7 +1387,7 @@ export async function assignAnalyst(
           protocol: request.protocol,
           title: request.title,
           category: request.category,
-          status: shouldAdvance ? RN010_TO_STATUS : request.status,
+          status: request.status,
         });
       });
     }
@@ -1470,6 +1463,16 @@ export async function assignAnalyst(
           await repository.updateAssignee(trx, request.request_id, null, actor.email);
         }
 
+        // RN09: a designação do mapeamento em uma solicitação `Elegível`
+        // avança o Status interno para `Aguardando mapeamento`.
+        const resultingStatus = await maybeAdvanceToAwaitingMapping(
+          trx,
+          request,
+          resolved.professionalId,
+          actor,
+          ipAddress,
+        );
+
         // Designação de Responsável (issue #161): notifica o analista
         // designado do mapeamento — o ator que designou não recebe.
         committedNotifications = await notifyResponsibleAssignedIfNeeded(trx, {
@@ -1482,7 +1485,7 @@ export async function assignAnalyst(
           protocol: request.protocol,
           title: request.title,
           category: request.category,
-          status: request.status,
+          status: resultingStatus,
         });
       });
     }
