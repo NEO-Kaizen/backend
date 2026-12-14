@@ -240,3 +240,19 @@ it("CAL-20 nenhuma jornada, cobertura ou instante é fabricado", () => {
   const sabado = avaliar({ inicio: Date.UTC(2026, 0, 10), fim: Date.UTC(2026, 0, 11) });
   expect(sabado.intervalos).toEqual([]);
 });
+
+it("CAL-21 fronteira histórica com segundos preserva o início exato do minuto", () => {
+  const r = converterHorarioCivil({ ano: 1900, mes: 1, dia: 1, hora: 8, minuto: 53 }, "America/Sao_Paulo");
+  // Contraexemplo registrado: o comportamento anterior devolvia -2208945600000.
+  expect(r).toEqual({ ok: true, valor: -2208945632000 });
+  const p = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date(-2208945632000));
+  const g = (tipo: string) => p.find((x) => x.type === tipo)?.value;
+  expect(`${g("year")}-${g("month")}-${g("day")} ${g("hour")}:${g("minute")}:${g("second")}`)
+    .toBe("1900-01-01 08:53:00");
+  // Deslocamento moderno fracionário em horas (Nepal, +05:45).
+  const k = converterHorarioCivil({ ano: 2026, mes: 1, dia: 5, hora: 9, minuto: 0 }, "Asia/Kathmandu");
+  expect(k).toEqual({ ok: true, valor: Date.UTC(2026, 0, 5, 3, 15) });
+});

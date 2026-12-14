@@ -8,6 +8,7 @@ import type {
 import { intersectar, normalizar, subtrair } from "./intervals.ts";
 
 type Civil = Readonly<{ ano: number; mes: number; dia: number; hora: number; minuto: number }>;
+type CivilComSegundos = Civil & Readonly<{ segundo: number }>;
 
 function texto(x: unknown): x is string {
   return typeof x === "string" && x.length > 0 && x.trim() === x;
@@ -61,14 +62,14 @@ function formatador(timezone: string): Intl.DateTimeFormat | undefined {
   try {
     return new Intl.DateTimeFormat("en-CA", {
       timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit",
-      hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
     });
   } catch {
     return undefined;
   }
 }
 
-function partes(t: number, f: Intl.DateTimeFormat): Civil | undefined {
+function partes(t: number, f: Intl.DateTimeFormat): CivilComSegundos | undefined {
   if (!Number.isSafeInteger(t)) return undefined;
   const data = new Date(t);
   // Date representa até ±8.64e15 ms; instantes seguros maiores não são conversíveis.
@@ -83,19 +84,21 @@ function partes(t: number, f: Intl.DateTimeFormat): Civil | undefined {
   const dia = valor("day");
   const hora = valor("hour");
   const minuto = valor("minute");
+  const segundo = valor("second");
   if (ano === undefined || mes === undefined || dia === undefined
-    || hora === undefined || minuto === undefined) return undefined;
-  if (![ano, mes, dia, hora, minuto].every(Number.isInteger)) return undefined;
-  return { ano, mes, dia, hora, minuto };
+    || hora === undefined || minuto === undefined || segundo === undefined) return undefined;
+  if (![ano, mes, dia, hora, minuto, segundo].every(Number.isInteger)) return undefined;
+  return { ano, mes, dia, hora, minuto, segundo };
 }
 
-function comoUtc(c: Civil): number {
-  return Date.UTC(c.ano, c.mes - 1, c.dia, c.hora, c.minuto, 0, 0);
+function comoUtc(c: Civil | CivilComSegundos): number {
+  return Date.UTC(c.ano, c.mes - 1, c.dia, c.hora, c.minuto,
+    "segundo" in c ? c.segundo : 0, 0);
 }
 
-function igual(a: Civil, b: Civil): boolean {
+function igual(a: CivilComSegundos, b: CivilComSegundos): boolean {
   return a.ano === b.ano && a.mes === b.mes && a.dia === b.dia
-    && a.hora === b.hora && a.minuto === b.minuto;
+    && a.hora === b.hora && a.minuto === b.minuto && a.segundo === b.segundo;
 }
 
 function deslocamento(t: number, f: Intl.DateTimeFormat): number | undefined {
@@ -113,13 +116,14 @@ export function converterHorarioCivil(c: Civil, timezone: string): Operacao<numb
   if (!f) return { ok: false, motivo: "fuso inválido" };
   const alvo = comoUtc(c);
   if (!Number.isSafeInteger(alvo)) return { ok: false, motivo: "data civil inválida" };
+  const esperado: CivilComSegundos = { ...c, segundo: 0 };
   const antes = deslocamento(alvo - 86_400_000, f);
   const depois = deslocamento(alvo + 86_400_000, f);
   if (antes === undefined || depois === undefined) return { ok: false, motivo: "conversão indisponível" };
   const candidatos = [...new Set([alvo - antes, alvo - depois])].filter((x) => {
     if (!Number.isSafeInteger(x)) return false;
     const p = partes(x, f);
-    return p !== undefined && igual(p, c);
+    return p !== undefined && igual(p, esperado);
   });
   if (candidatos.length === 0) return { ok: false, motivo: "horário civil inexistente" };
   if (candidatos.length > 1) return { ok: false, motivo: "horário civil ambíguo" };
