@@ -1,8 +1,9 @@
-import type { Conhecimento } from "../contracts/foundation.ts";
+import type { Conhecimento, Janela } from "../contracts/foundation.ts";
 import {
   consultaValida, type ClassificacaoConsume, type ConsultaStatus, type ContextoTemporalStatus,
   type LinhaStatus, type ResultadoStatus,
 } from "../contracts/statusMetadata.ts";
+import { normalizar } from "./intervals.ts";
 
 type Dados = LinhaStatus["conteudo"];
 const externos = new Set(["pause", "wait", "close_cycle_wait", "close_cycle", "close_terminal", "none"]);
@@ -36,6 +37,99 @@ function conflito(a: Dados, b: Dados): boolean {
   const x = classificar(a);
   const y = classificar(b);
   return !!x && !!y && (x.etapa !== y.etapa || x.contexto !== y.contexto);
+}
+
+// Converte os extremos declarados em um intervalo semiaberto de inteiros.
+// (inicio, ...] vira [inicio+1, ...]; a inclusão incerta é tratada fora.
+function intervaloEfetivo(l: LinhaStatus): Readonly<{ a: number; b: number }> | undefined {
+  const { inicio, fim } = l.conteudo;
+  const a = inicio.incluido === true ? inicio.instante : inicio.instante + 1;
+  const b = fim.incluido === false ? fim.instante : fim.instante + 1;
+  if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b) || a >= b) return undefined;
+  return { a, b };
+}
+
+type Qualificacao = Pick<ContextoTemporalStatus, "extensao" | "componente" | "suporte" | "uniforme">;
+
+// Varre as fronteiras das linhas disponíveis. Uma célula [p, q) só é sustentada
+// quando há prova vigente, modo consume interpretável e nenhum par contraditório.
+// Fronteiras com inclusão incerta nunca são cruzadas: o instante fica fora.
+function qualificarSuporte(
+  linhas: readonly LinhaStatus[],
+  status: string,
+  grade: string,
+  t: number,
+): Qualificacao {
+  const relevantes: Array<Readonly<{ l: LinhaStatus; a: number; b: number }>> = [];
+  const pontos = new Set<number>([t]);
+  const indeterminados = new Set<number>();
+  const ordenadas = [...linhas].sort((x, y) =>
+    x.identidade < y.identidade ? -1 : x.identidade > y.identidade ? 1 : 0);
+  for (const l of ordenadas) {
+    if (l.conteudo.grade !== grade || l.conteudo.status !== status) continue;
+    const { inicio, fim } = l.conteudo;
+    if (inicio.incluido === null) {
+      indeterminados.add(inicio.instante);
+      pontos.add(inicio.instante);
+      pontos.add(inicio.instante + 1);
+    }
+    if (fim.incluido === null) {
+      indeterminados.add(fim.instante);
+      pontos.add(fim.instante);
+      pontos.add(fim.instante + 1);
+    }
+    const iv = intervaloEfetivo(l);
+    if (!iv) continue;
+    relevantes.push({ l, a: iv.a, b: iv.b });
+    pontos.add(iv.a);
+    pontos.add(iv.b);
+  }
+  const cortes = [...pontos].filter(Number.isSafeInteger).sort((x, y) => x - y);
+  const celulas: Array<Readonly<{ inicio: number; fim: number; classe: string }>> = [];
+  for (let i = 0; i + 1 < cortes.length; i++) {
+    const inicio = cortes[i]!;
+    const fim = cortes[i + 1]!;
+    if (inicio >= fim || indeterminados.has(inicio)) continue;
+    const ativos = relevantes.filter((r) => r.a <= inicio && inicio < r.b).map((r) => r.l);
+    if (!ativos.length) continue;
+    if (ativos.some((l) => l.conteudo.modoTemporal !== "consume" || !classificar(l.conteudo))) continue;
+    let contraditorio = false;
+    for (const x of ativos) {
+      for (const y of ativos) if (conflito(x.conteudo, y.conteudo)) contraditorio = true;
+    }
+    if (contraditorio) continue;
+    const c = classificar(ativos[0]!.conteudo)!;
+    celulas.push({ inicio, fim, classe: JSON.stringify([c.etapa, c.contexto]) });
+  }
+
+  const regioes: Janela[] = [];
+  for (const c of celulas) {
+    const ultima = regioes.at(-1);
+    if (ultima && ultima.fim === c.inicio) regioes[regioes.length - 1] = { inicio: ultima.inicio, fim: c.fim };
+    else regioes.push({ inicio: c.inicio, fim: c.fim });
+  }
+  const uniformes: Janela[] = [];
+  let classeAnterior: string | undefined;
+  for (const c of celulas) {
+    const ultima = uniformes.at(-1);
+    if (ultima && classeAnterior === c.classe && ultima.fim === c.inicio) {
+      uniformes[uniformes.length - 1] = { inicio: ultima.inicio, fim: c.fim };
+    } else {
+      uniformes.push({ inicio: c.inicio, fim: c.fim });
+    }
+    classeAnterior = c.classe;
+  }
+  const normal = normalizar(regioes);
+  const extensao = normal.ok ? normal.valor : [];
+  const ponto: Janela = { inicio: t, fim: Math.min(t + 1, Number.MAX_SAFE_INTEGER) };
+  const componente = extensao.find((j) => j.inicio <= t && t < j.fim) ?? ponto;
+  const suporte = uniformes.find((j) => j.inicio <= t && t < j.fim) ?? ponto;
+  return {
+    extensao,
+    componente,
+    suporte,
+    uniforme: componente.inicio === suporte.inicio && componente.fim === suporte.fim,
+  };
 }
 
 export function interpretarStatus(entrada: ConsultaStatus): ResultadoStatus {
@@ -86,5 +180,6 @@ export function interpretarStatus(entrada: ConsultaStatus): ResultadoStatus {
   if (!classe || provas.some(l => !classificar(l.conteudo))) return falta("etapa ou destino sem interpretação");
   return saida({ estado: "determinado", valor: {
     ...classe, modo, observacao, corte, provas,
+    ...qualificarSuporte(linhas, status, catalogo.grade, instante),
   } });
 }

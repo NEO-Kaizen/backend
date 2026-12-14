@@ -1,5 +1,5 @@
 import {
-  fato, instante, referencia, type Conhecimento, type Fato, type Instante,
+  fato, instante, referencia, type Conhecimento, type Fato, type Instante, type Janela,
   type Operacao, type Referencia,
 } from "./foundation.ts";
 
@@ -36,6 +36,14 @@ export type ContextoTemporalStatus = ClassificacaoConsume & Readonly<{
   observacao: ObservacaoStatus;
   corte: Referencia;
   provas: readonly LinhaStatus[];
+  // Extensão temporal demonstrada pelas provas disponíveis. Não é vigência oficial.
+  // extensao reúne todas as regiões conexas sustentadas; componente é a que contém
+  // o instante consultado; suporte é o maior subintervalo uniforme dentro dela;
+  // uniforme só é falso quando há variação demonstrada, nunca por desconhecimento.
+  extensao: readonly Janela[];
+  componente: Janela;
+  suporte: Janela;
+  uniforme: boolean;
 }>;
 
 export type ResultadoStatus = Operacao<Readonly<{

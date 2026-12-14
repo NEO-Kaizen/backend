@@ -100,7 +100,11 @@ it("STA-09 prova pontual completa, corroboração, pureza e determinismo", () =>
   const x = lote([z, a]);
   const copia = structuredClone(x);
   const esperado = { estado: "determinado", valor: { observacao: copia.observacao, corte: copia.corte,
-    modo: "consume", etapa: "assignment", contexto: "triage", provas: [a, z] } };
+    modo: "consume", etapa: "assignment", contexto: "triage", provas: [a, z],
+    // Evolução aditiva de 08: mesmas propriedades anteriores, mais a extensão
+    // demonstrada. Ambas as provas cobrem [0,8) com a mesma classificação.
+    extensao: [{ inicio: 0, fim: 8 }], componente: { inicio: 0, fim: 8 },
+    suporte: { inicio: 0, fim: 8 }, uniforme: true } };
   expect(avaliar(x).conhecimento).toEqual(esperado);
   expect(avaliar(lote([a, z])).conhecimento).toEqual(esperado);
   expect(x).toEqual(copia);
