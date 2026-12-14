@@ -5468,7 +5468,7 @@
       "post": {
         "tags": ["Triagem"],
         "summary": "Criar triagem da solicitação",
-        "description": "Cria uma nova triagem (append — cada chamada gera um novo registro). A troca de categoria e a transição de status acontecem na mesma transação. Perfis: Administrador ou Analista responsável; Visualizador é somente leitura.",
+        "description": "Cria uma nova triagem (append — cada chamada gera um novo registro). A troca de categoria e a transição de status acontecem na mesma transação. A conclusão exige priorização vigente no ciclo (avaliação posterior à última reabertura): a ordem é triagem → priorização → mapeamento. Saída `Elegível` grava `screening_result = 'elegivel'`, saída `Não elegível` grava `nao_elegivel` e as demais conclusões gravam `NULL`. Solicitação não aderente ao escopo não pode ter saída `Elegível`. Perfis: Administrador ou Analista responsável; Visualizador é somente leitura.",
         "operationId": "saveTriage",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -5518,13 +5518,13 @@
             }
           },
           "409": {
-            "description": "Conflito de estado (ex.: transição concorrente).",
+            "description": "Conflito de estado (`request_triage_conflict`): transição concorrente, ciclo/custódia alterados ou priorização ausente/vencida.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "422": {
-            "description": "Erro de validação da triagem; pode conter `fields`.",
+            "description": "Erro de validação da triagem; pode conter `fields` (ex.: `fields.exitStatus` para não aderente com saída `Elegível`).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -5951,7 +5951,7 @@
       "patch": {
         "tags": ["Solicitações"],
         "summary": "Atribuir responsável interno",
-        "description": "Define/remove o responsável de triagem (`assigneeId`) ou o designado do mapeamento (`mappingAssigneeId`) — exatamente um por chamada. Nesta rota ambos são `users.user_id` numérico em string. Exige `request:assign` + Custódia do Responsável da triagem ou do mapeamento corrente; na matriz base, só Administrador e Admin Root atribuem.",
+        "description": "Define/remove o responsável de triagem (`assigneeId`) ou o designado do mapeamento (`mappingAssigneeId`) — exatamente um por chamada. Nesta rota ambos são `users.user_id` numérico em string. Exige `request:assign` + Custódia do Responsável da triagem ou do mapeamento corrente; na matriz base, só Administrador e Admin Root atribuem. É o único gatilho da RN09: designar o mapeamento em uma solicitação `Elegível` avança o Status interno para `Aguardando mapeamento`, na mesma transação, com auditoria `system`. Atribuir o responsável de triagem não altera o Status.",
         "operationId": "patchInternalAssignee",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -5973,7 +5973,7 @@
         },
         "responses": {
           "200": {
-            "description": "Responsável atualizado.",
+            "description": "Responsável atualizado. O `status` reflete a RN09 quando a designação do mapeamento avança a solicitação.",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/InternalRequestDetail" }
@@ -7196,7 +7196,7 @@
       "put": {
         "tags": ["Fila de atendimento"],
         "summary": "Criar ou atualizar mapeamento",
-        "description": "Campo ausente mantém o valor atual; `null` limpa; `participants` substitui a lista por completo. `completeMapping: true` exige `targetStatus`; quando o destino é `Mapeamento agendado` (id 6), exige reunião válida (modalidade, data, duração e link/local); para os demais destinos exige `justification` e, se o destino for público, `lastTechnicalMessage`. Conteúdo exige `mapping:write` + Custódia do mapeamento corrente; designação (`mappingAssigneeId`) exige `request:assign` + Custódia do Responsável da triagem ou do mapeamento corrente.",
+        "description": "Campo ausente mantém o valor atual; `null` limpa; `participants` substitui a lista por completo. `completeMapping: true` exige `targetStatus`; quando o destino é `Mapeamento agendado` (id 6), exige reunião válida (modalidade, data, duração e link/local); para os demais destinos exige `justification` e, se o destino for público, `lastTechnicalMessage`. Conteúdo exige `mapping:write` + Custódia do mapeamento corrente; designação (`mappingAssigneeId`) exige `request:assign` + Custódia do Responsável da triagem ou do mapeamento corrente. A designação feita aqui não dispara a RN09: o avanço automático de `Elegível` para `Aguardando mapeamento` é exclusivo de `PATCH /requests/{protocol}/internal/assignee`.",
         "operationId": "putMapping",
         "security": [{ "cookieAuth": [] }],
         "parameters": [

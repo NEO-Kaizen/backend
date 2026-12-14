@@ -86,21 +86,32 @@ O modal de atribuição usa a lista mais permissiva; a fila usa a de atribuívei
   `mapping:write`.
 - Analista sem custódia é recusado com código de permissão insuficiente.
 
-## RN-010 — avanço automático de status
+## RN09 — avanço automático para `Aguardando mapeamento`
 
-Ao atribuir o responsável de triagem, se **simultaneamente**:
+Ao designar o **mapeamento** (`mappingAssigneeId` em
+`PATCH /requests/{protocol}/internal/assignee`), se **simultaneamente**:
 
-- o Status atual é `Em triagem`;
-- `requests.screening_result = 'elegivel'`;
-- a atribuição resultou em um responsável (não é remoção);
+- o Status atual é `Elegível` (marcador de triagem aprovada);
+- a designação resultou em um designado do mapeamento (não é remoção);
 
 então o Status avança para `Aguardando mapeamento`, na mesma transação, com
-auditoria de mudança de Status e origem `system`.
+auditoria de mudança de Status (`request.status_change`), origem `system` e
+nota `RN-09`. A notificação `responsible_assigned` usa o Status resultante.
 
-> **Limitação atual:** nenhum fluxo da aplicação escreve
-> `requests.screening_result`, nem a triagem. A coluna só é populada por
-> seeds/legado; em base nova a RN-010 não dispara. A condição acima descreve o
-> código, não o comportamento desejado.
+A RN09 é interna: `Aguardando mapeamento` não é publicado ao solicitante (o
+retrato público mantém o último Status público). Designações repetidas são
+idempotentes — só a primeira transição gera auditoria. Atribuir o **responsável
+de triagem** não altera o Status.
+
+A designação feita por `PUT /queue/requests/{protocol}/mapping` **não** dispara
+a RN09; o gatilho é exclusivo da rota interna de atribuição.
+
+A elegibilidade é medida pelo Status `Elegível`, não por
+`requests.screening_result`: solicitações legadas com a coluna nula continuam
+podendo avançar. A triagem atual grava a coluna para histórico/relatórios.
+
+> A unificação dos dois caminhos de designação de mapeamento é dívida
+> registrada; ver [`README.md`](README.md).
 
 ## Liberação automática na conclusão
 

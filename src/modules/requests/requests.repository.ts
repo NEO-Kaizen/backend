@@ -766,8 +766,9 @@ export async function findSchedulePreferencesByRequestId(
 
 export async function findEvaluationByProtocol(
   protocol: string,
+  source: Knex | Knex.Transaction = db,
 ): Promise<{ score: number; classification: string } | undefined> {
-  const row = await db("prioritization_evaluations")
+  const row = await source("prioritization_evaluations")
     .join("requests", "requests.protocol", "prioritization_evaluations.protocol")
     .where("requests.protocol", protocol)
     .andWhere((query) => {
@@ -958,7 +959,7 @@ export async function updateStatus(
   const statusId = await findStatusId(statusName, trx);
   const expectedStatusId = await findStatusId(expectedStatusName, trx);
 
-  // A RN-010 mantém a projeção pública anterior; o helper compartilhado
+  // A RN09 mantém a projeção pública anterior; o helper compartilhado
   // atualiza `concluded_at` e reavalia a projeção de duplicidade.
   await applyStatusTransition(trx, {
     requestId,

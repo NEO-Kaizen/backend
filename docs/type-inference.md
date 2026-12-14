@@ -5,8 +5,8 @@
 ## Resumo
 
 - Arquivos-fonte analisados: **297**.
-- Tipos nomeados: **610** — 430 interfaces, 176 aliases `type`, 4 classes e 0 enums.
-- Declarações sem anotação explícita: **4128** — 2947 variáveis, 602 parâmetros e 579 retornos de funções/métodos.
+- Tipos nomeados: **611** — 430 interfaces, 177 aliases `type`, 4 classes e 0 enums.
+- Declarações sem anotação explícita: **4129** — 2948 variáveis, 602 parâmetros e 579 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **62**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **238**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -2077,7 +2077,7 @@ export interface AssigneeSummary {
 export interface AssignRequestResponse {
   protocol: string;
   assignee: { id: string; name: string; email: string } | null;
-  /** Status após a operação — muda para "Aguardando mapeamento" quando a RN-010 dispara. */
+  /** Status após a operação — atribuir responsável de triagem não altera o Status (RN09). */
   status: RequestStatus;
 }
 ```
@@ -4120,7 +4120,7 @@ export interface SchedulePreferenceRow {
 }
 ```
 
-#### L971 — interface CancellationContext
+#### L972 — interface CancellationContext
 
 ```ts
 interface CancellationContext {
@@ -4133,7 +4133,7 @@ interface CancellationContext {
 }
 ```
 
-#### L1017 — interface RequestStatusContext
+#### L1018 — interface RequestStatusContext
 
 ```ts
 export interface RequestStatusContext {
@@ -4155,7 +4155,7 @@ export interface RequestStatusContext {
 }
 ```
 
-#### L1036 — interface RequestStatusTarget
+#### L1037 — interface RequestStatusTarget
 
 ```ts
 export interface RequestStatusTarget {
@@ -4172,7 +4172,7 @@ export interface RequestStatusTarget {
 }
 ```
 
-#### L1180 — interface RequestBlocksUpdateOptions
+#### L1181 — interface RequestBlocksUpdateOptions
 
 ```ts
 export interface RequestBlocksUpdateOptions {
@@ -4330,7 +4330,13 @@ export interface StatusTransitionInput {
 
 ### [src/modules/requests/triage/triage.repository.ts](../src/modules/requests/triage/triage.repository.ts)
 
-#### L8 — interface StatusRow
+#### L9 — alias ScreeningResult
+
+```ts
+export type ScreeningResult = "elegivel" | "nao_elegivel";
+```
+
+#### L11 — interface StatusRow
 
 ```ts
 export interface StatusRow {
@@ -4341,7 +4347,7 @@ export interface StatusRow {
 }
 ```
 
-#### L15 — interface CategoryRow
+#### L18 — interface CategoryRow
 
 ```ts
 interface CategoryRow {
@@ -4350,7 +4356,7 @@ interface CategoryRow {
 }
 ```
 
-#### L20 — interface RequestContextRow
+#### L23 — interface RequestContextRow
 
 ```ts
 export interface RequestContextRow {
@@ -4370,7 +4376,7 @@ export interface RequestContextRow {
 }
 ```
 
-#### L61 — interface TriageRow
+#### L64 — interface TriageRow
 
 ```ts
 interface TriageRow {
@@ -4393,7 +4399,7 @@ interface TriageRow {
 }
 ```
 
-#### L197 — interface ApplyRequestOutcomeInput
+#### L200 — interface ApplyRequestOutcomeInput
 
 ```ts
 export interface ApplyRequestOutcomeInput {
@@ -4404,6 +4410,8 @@ export interface ApplyRequestOutcomeInput {
   lastTechnicalMessage: string | null;
   expectedStatusId: number;
   updatedBy: string;
+  /** Veredito da triagem; `NULL` nas saídas que não carregam elegibilidade. */
+  screeningResult: ScreeningResult | null;
   trx?: Knex.Transaction;
 }
 ```
@@ -4454,7 +4462,7 @@ export type CreateTriagePayload = Omit<
 
 ### [src/modules/requests/triage/triage.service.ts](../src/modules/requests/triage/triage.service.ts)
 
-#### L65 — interface CommitTriageDecisionInput
+#### L74 — interface CommitTriageDecisionInput
 
 ```ts
 interface CommitTriageDecisionInput {
@@ -4463,6 +4471,7 @@ interface CommitTriageDecisionInput {
   triage: TriageAssessment;
   categoryId: number | null;
   exitStatus: StatusRow;
+  screeningResult: ScreeningResult | null;
   actor: NamedPermissionActor;
   ipAddress?: string;
 }
@@ -10475,26 +10484,26 @@ interface GroupedIssues {
 - L622 — variável: `query`
 - L650 — variável: `baseSelect`
 - L721 — variável: `mappingSelect`
-- L770 — variável: `row`
-- L773 — parâmetro: `query`
-- L773 — retorno da função: `<anônima>()`
-- L798 — variável: `profileIds`
-- L824 — variável: `numericId`
-- L876 — variável: `hasMapping`
-- L898 — variável: `query`
-- L910 — variável: `row`
-- L958 — variável: `statusId`
-- L959 — variável: `expectedStatusId`
-- L992 — variável: `triages`
-- L1053 — variável: `hasMappingColumn`
-- L1072 — variável: `query`
-- L1084 — variável: `row`
-- L1113 — retorno da função: `<anônima>()`
-- L1192 — variável: `manualControls`
-- L1193 — variável: `processDocumentation`
-- L1194 — variável: `similarSolution`
-- L1195 — variável: `otherAreas`
-- L1196 — variável: `restrictedInfo`
+- L771 — variável: `row`
+- L774 — parâmetro: `query`
+- L774 — retorno da função: `<anônima>()`
+- L799 — variável: `profileIds`
+- L825 — variável: `numericId`
+- L877 — variável: `hasMapping`
+- L899 — variável: `query`
+- L911 — variável: `row`
+- L959 — variável: `statusId`
+- L960 — variável: `expectedStatusId`
+- L993 — variável: `triages`
+- L1054 — variável: `hasMappingColumn`
+- L1073 — variável: `query`
+- L1085 — variável: `row`
+- L1114 — retorno da função: `<anônima>()`
+- L1193 — variável: `manualControls`
+- L1194 — variável: `processDocumentation`
+- L1195 — variável: `similarSolution`
+- L1196 — variável: `otherAreas`
+- L1197 — variável: `restrictedInfo`
 
 ### [src/modules/requests/requests.router.ts](../src/modules/requests/requests.router.ts)
 
@@ -10615,81 +10624,79 @@ interface GroupedIssues {
 - L1000 — parâmetro: `trx`
 - L1000 — retorno da função: `<anônima>()`
 - L1019 — variável: `updatedRequest`
-- L1041 — variável: `RN010_ELIGIBLE_SCREENING`
-- L1078 — variável: `candidate`
-- L1079 — variável: `assignable`
-- L1093 — variável: `candidate`
-- L1094 — variável: `assignable`
-- L1111 — variável: `error`
-- L1135 — variável: `request`
-- L1141 — parâmetro: `row`
-- L1141 — retorno da função: `<anônima>()`
-- L1151 — variável: `assignee`
-- L1154 — retorno da função: `<anônima>()`
-- L1158 — variável: `previousId`
-- L1159 — variável: `nextId`
-- L1161 — variável: `auditNext`
-- L1162 — variável: `auditPrev`
-- L1165 — variável: `action`
-- L1167 — variável: `shouldAdvanceStatus`
-- L1175 — variável: `previousMapping`
-- L1176 — variável: `auditPrevMapping`
-- L1182 — parâmetro: `trx`
+- L1119 — variável: `candidate`
+- L1120 — variável: `assignable`
+- L1134 — variável: `candidate`
+- L1135 — variável: `assignable`
+- L1152 — variável: `error`
+- L1176 — variável: `request`
+- L1182 — parâmetro: `row`
 - L1182 — retorno da função: `<anônima>()`
-- L1186 — variável: `auditId`
-- L1270 — variável: `request`
-- L1276 — parâmetro: `row`
-- L1276 — retorno da função: `<anônima>()`
-- L1286 — variável: `hasAssignee`
-- L1287 — variável: `hasMapping`
-- L1292 — variável: `raw`
-- L1294 — variável: `previous`
-- L1295 — variável: `auditPrev`
-- L1298 — parâmetro: `trx`
-- L1298 — retorno da função: `<anônima>()`
-- L1316 — retorno da função: `<anônima>()`
-- L1316 — variável: `resolved`
-- L1319 — variável: `previous`
-- L1320 — variável: `auditPrev`
-- L1323 — variável: `previousMapping`
-- L1324 — variável: `auditPrevMapping`
-- L1327 — variável: `action`
-- L1328 — variável: `shouldAdvance`
-- L1331 — parâmetro: `trx`
+- L1192 — variável: `assignee`
+- L1195 — retorno da função: `<anônima>()`
+- L1199 — variável: `previousId`
+- L1200 — variável: `nextId`
+- L1202 — variável: `auditNext`
+- L1203 — variável: `auditPrev`
+- L1206 — variável: `action`
+- L1211 — variável: `previousMapping`
+- L1212 — variável: `auditPrevMapping`
+- L1218 — parâmetro: `trx`
+- L1218 — retorno da função: `<anônima>()`
+- L1222 — variável: `auditId`
+- L1285 — variável: `request`
+- L1291 — parâmetro: `row`
+- L1291 — retorno da função: `<anônima>()`
+- L1301 — variável: `hasAssignee`
+- L1302 — variável: `hasMapping`
+- L1307 — variável: `raw`
+- L1309 — variável: `previous`
+- L1310 — variável: `auditPrev`
+- L1313 — parâmetro: `trx`
+- L1313 — retorno da função: `<anônima>()`
 - L1331 — retorno da função: `<anônima>()`
-- L1339 — variável: `auditId`
-- L1402 — variável: `raw`
-- L1404 — variável: `previous`
-- L1405 — variável: `auditPrev`
-- L1408 — parâmetro: `trx`
-- L1408 — retorno da função: `<anônima>()`
-- L1426 — retorno da função: `<anônima>()`
-- L1426 — variável: `resolved`
-- L1429 — variável: `previous`
-- L1430 — variável: `auditPrev`
-- L1433 — variável: `previousAssignee`
-- L1434 — variável: `auditPrevAssignee`
-- L1437 — variável: `action`
-- L1438 — parâmetro: `trx`
-- L1438 — retorno da função: `<anônima>()`
-- L1446 — variável: `auditId`
-- L1494 — variável: `updatedRequest`
-- L1564 — variável: `current`
-- L1598 — variável: `request`
-- L1604 — parâmetro: `row`
-- L1604 — retorno da função: `<anônima>()`
-- L1612 — variável: `target`
-- L1640 — variável: `requiresOverride`
-- L1642 — variável: `hasStatusOverride`
-- L1665 — variável: `changeOrigin`
-- L1667 — parâmetro: `trx`
-- L1667 — retorno da função: `<anônima>()`
-- L1667 — variável: `{ lastUpdate, committed }`
-- L1668 — variável: `locked`
-- L1682 — variável: `current`
-- L1695 — variável: `persistedAt`
-- L1708 — variável: `auditId`
-- L1733 — variável: `committedNotifications`
+- L1331 — variável: `resolved`
+- L1334 — variável: `previous`
+- L1335 — variável: `auditPrev`
+- L1338 — variável: `previousMapping`
+- L1339 — variável: `auditPrevMapping`
+- L1342 — variável: `action`
+- L1343 — parâmetro: `trx`
+- L1343 — retorno da função: `<anônima>()`
+- L1351 — variável: `auditId`
+- L1395 — variável: `raw`
+- L1397 — variável: `previous`
+- L1398 — variável: `auditPrev`
+- L1401 — parâmetro: `trx`
+- L1401 — retorno da função: `<anônima>()`
+- L1419 — retorno da função: `<anônima>()`
+- L1419 — variável: `resolved`
+- L1422 — variável: `previous`
+- L1423 — variável: `auditPrev`
+- L1426 — variável: `previousAssignee`
+- L1427 — variável: `auditPrevAssignee`
+- L1430 — variável: `action`
+- L1431 — parâmetro: `trx`
+- L1431 — retorno da função: `<anônima>()`
+- L1439 — variável: `auditId`
+- L1468 — variável: `resultingStatus`
+- L1497 — variável: `updatedRequest`
+- L1567 — variável: `current`
+- L1601 — variável: `request`
+- L1607 — parâmetro: `row`
+- L1607 — retorno da função: `<anônima>()`
+- L1615 — variável: `target`
+- L1643 — variável: `requiresOverride`
+- L1645 — variável: `hasStatusOverride`
+- L1668 — variável: `changeOrigin`
+- L1670 — parâmetro: `trx`
+- L1670 — retorno da função: `<anônima>()`
+- L1670 — variável: `{ lastUpdate, committed }`
+- L1671 — variável: `locked`
+- L1685 — variável: `current`
+- L1698 — variável: `persistedAt`
+- L1711 — variável: `auditId`
+- L1736 — variável: `committedNotifications`
 
 ### [src/modules/requests/statusTransition.ts](../src/modules/requests/statusTransition.ts)
 
@@ -10715,13 +10722,13 @@ interface GroupedIssues {
 
 ### [src/modules/requests/triage/triage.repository.ts](../src/modules/requests/triage/triage.repository.ts)
 
-- L80 — variável: `TRIAGE_COLUMNS`
-- L133 — variável: `row`
-- L167 — retorno da função: `<anônima>()`
-- L189 — variável: `raw`
-- L209 — variável: `{ protocol, categoryId, statusId, isStatusPublic, lastTechnicalMessage, expectedStatusId, updatedBy, trx, }`
-- L219 — variável: `source`
-- L247 — variável: `updatedRows`
+- L83 — variável: `TRIAGE_COLUMNS`
+- L136 — variável: `row`
+- L170 — retorno da função: `<anônima>()`
+- L192 — variável: `raw`
+- L214 — variável: `{ protocol, categoryId, statusId, isStatusPublic, lastTechnicalMessage, expectedStatusId, updatedBy, screeningResult, trx, }`
+- L225 — variável: `source`
+- L256 — variável: `updatedRows`
 
 ### [src/modules/requests/triage/triage.router.ts](../src/modules/requests/triage/triage.router.ts)
 
@@ -10739,19 +10746,22 @@ interface GroupedIssues {
 
 ### [src/modules/requests/triage/triage.service.ts](../src/modules/requests/triage/triage.service.ts)
 
-- L83 — variável: `{ protocol, request, triage, categoryId, exitStatus, actor, ipAddress }`
-- L85 — parâmetro: `trx`
-- L85 — retorno da função: `<anônima>()`
-- L86 — variável: `current`
-- L110 — variável: `triageAuditId`
-- L178 — variável: `request`
-- L183 — variável: `canAccess`
-- L200 — variável: `request`
-- L223 — variável: `canAccess`
-- L240 — variável: `exitStatus`
-- L261 — variável: `categoryName`
-- L263 — variável: `newCategory`
-- L298 — variável: `committedNotifications`
+- L31 — variável: `ELIGIBLE_EXIT_STATUS`
+- L32 — variável: `NOT_ELIGIBLE_EXIT_STATUS`
+- L93 — variável: `{ protocol, request, triage, categoryId, exitStatus, screeningResult, actor, ipAddress }`
+- L96 — parâmetro: `trx`
+- L96 — retorno da função: `<anônima>()`
+- L97 — variável: `current`
+- L112 — variável: `evaluation`
+- L137 — variável: `triageAuditId`
+- L205 — variável: `request`
+- L210 — variável: `canAccess`
+- L227 — variável: `request`
+- L250 — variável: `canAccess`
+- L267 — variável: `exitStatus`
+- L307 — variável: `categoryName`
+- L309 — variável: `newCategory`
+- L344 — variável: `committedNotifications`
 
 ### [src/modules/sla/sla.audit.ts](../src/modules/sla/sla.audit.ts)
 
@@ -12153,9 +12163,9 @@ interface GroupedIssues {
 - L209 — variável: `row`
 - L426 — variável: `row`
 - L537 — variável: `response`
-- L770 — variável: `row`
-- L910 — variável: `row`
-- L1084 — variável: `row`
+- L771 — variável: `row`
+- L911 — variável: `row`
+- L1085 — variável: `row`
 
 ### [src/modules/requests/requests.service.ts](../src/modules/requests/requests.service.ts)
 
@@ -12163,7 +12173,7 @@ interface GroupedIssues {
 
 ### [src/modules/requests/triage/triage.repository.ts](../src/modules/requests/triage/triage.repository.ts)
 
-- L133 — variável: `row`
+- L136 — variável: `row`
 
 ### [src/modules/sla/sla.repository.ts](../src/modules/sla/sla.repository.ts)
 

@@ -125,6 +125,17 @@ async function loginAdmin(client: TestClient): Promise<void> {
   expect(login.status).toBe(200);
 }
 
+async function insertEvaluation(protocol: string): Promise<void> {
+  const admin = await insertAdmin();
+  await testDb("prioritization_evaluations").insert({
+    protocol,
+    notes: {},
+    score: 30,
+    classification: "Alta",
+    calculated_by: admin.user_id,
+  });
+}
+
 async function concludeByPatch(protocol: string): Promise<void> {
   const client = new TestClient(server.baseUrl);
   await loginAdmin(client);
@@ -216,6 +227,7 @@ describe("DB — concluídas com texto tarjado e janela", () => {
 
   it("conclusão via POST de triagem grava concluded_at e republica a projeção", async () => {
     const created = await createRequest();
+    await insertEvaluation(created.protocol);
     const client = new TestClient(server.baseUrl);
     await loginAdmin(client);
 

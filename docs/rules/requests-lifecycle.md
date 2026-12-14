@@ -183,7 +183,7 @@ edição interna do Analista e do Administrador não é alterada.
   transação com auditoria.
 - A notificação do solicitante só é emitida na troca direta de status, quando o
   destino é público e não restrito. Triagem e mapeamento não notificam.
-- Mudanças diretas de status fora do Motor (RN-010, pendências) atualizam apenas
+- Mudanças diretas de status fora do Motor (RN09, pendências) atualizam apenas
   o estado atual, sem notificação e sem atualizar o retrato público.
 - O retorno ao solicitante é **snapshot da transição**: fica na auditoria e
   nunca é concatenado à justificativa interna.

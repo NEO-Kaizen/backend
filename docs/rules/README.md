@@ -24,7 +24,7 @@ OpenAPI deve ser corrigida se descrever o comportamento errado.
 | -------------------------------------------------------- | --------------------------------------------------------------------- |
 | [`requests-lifecycle.md`](requests-lifecycle.md)         | Ciclo de vida da solicitação, catálogo de Status e transições         |
 | [`triage.md`](triage.md)                                 | Triagem sequencial, campos condicionais e status de saída             |
-| [`assignment.md`](assignment.md)                         | Responsável de triagem, designado de mapeamento e RN-010              |
+| [`assignment.md`](assignment.md)                         | Responsável de triagem, designado de mapeamento e RN09                |
 | [`pending-items.md`](pending-items.md)                   | Pendências por campo, respostas, revisão e anexos                     |
 | [`conversations.md`](conversations.md)                   | Conversa da solicitação, estados, mensagens e tempo real              |
 | [`conversation-websocket.md`](conversation-websocket.md) | Protocolo do WebSocket da Conversa (eventos, assinatura e reconexão)  |
@@ -53,8 +53,9 @@ vez de inventar uma regra nova:
 - Identificador público do responsável (`professional_id` × `user_id`).
 - Código único para erro de validação (`400` × `422`).
 - Escopo de autoatendimento de `PUT /users/me`.
-- RN-010 depende de `requests.screening_result`, coluna que o fluxo atual de
-  triagem não escreve.
+- Unificação dos dois caminhos de designação de mapeamento
+  (`PATCH /requests/{protocol}/internal/assignee` × `PUT /queue/requests/{protocol}/mapping`);
+  hoje só o primeiro dispara a RN09.
 - Saída de Status terminal via `PATCH /status` (o código não bloqueia hoje).
 - Fechamento do fluxo público de pendências no modo `AUTHENTICATED`.
 - `protocolMask` é apenas exibição; a geração do protocolo usa `MAAT-` fixo.

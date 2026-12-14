@@ -20,6 +20,29 @@ Criar exige `triage:write` + Custódia da solicitação; ler exige `triage:read`
 comportamento anterior ao RBAC. A ampliação para o Designado do mapeamento
 depende de confirmação do Produto.
 
+A priorização vem **antes** do mapeamento: a conclusão da triagem exige uma
+avaliação de priorização vigente no ciclo. Sem ela, a criação responde
+`409 request_triage_conflict` e nada é gravado. A checagem roda na mesma
+transação e depois do lock da solicitação; uma avaliação anterior à última
+reabertura (`requests.last_reopened_at`) não conta como vigente.
+
+## Elegibilidade
+
+A aderência ao escopo é condição necessária, mas não suficiente, para a saída
+`Elegível`:
+
+- `adherentToScope = 'Não'` com saída `Elegível` é recusado com
+  `422 fields.exitStatus` — nada é gravado;
+- `adherentToScope = 'Sim'` ainda pode concluir como `Backlog` ou
+  `Direcionado para outra área`;
+- a saída `Elegível` grava `requests.screening_result = 'elegivel'`;
+- a saída `Não elegível` grava `requests.screening_result = 'nao_elegivel'`;
+- qualquer outra conclusão grava `NULL`.
+
+O Status `Elegível` é o marcador usado pela RN09; `screening_result` fica para
+histórico e relatórios e não bloqueia solicitações legadas (que podem ter a
+coluna nula).
+
 ## Regras condicionais
 
 - Solicitação em Status terminal não recebe triagem (`422 Solicitação
@@ -49,10 +72,13 @@ O destino precisa ser, ao mesmo tempo:
 
 Na mesma transação:
 
+- exige a priorização vigente (ver acima); sem ela, nada é gravado;
 - persiste o registro da triagem;
 - se houver troca de categoria, substitui a categoria da solicitação pelo nome
   ativo;
 - resolve o Status de saída e atualiza o estado atual;
+- grava o veredito em `requests.screening_result` (`elegivel`, `nao_elegivel`
+  ou `NULL`);
 - atualiza o retrato público quando o destino é público;
 - **libera o responsável de triagem**, mantendo o snapshot do responsável no
   registro da triagem;

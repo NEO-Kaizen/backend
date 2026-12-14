@@ -131,6 +131,17 @@ async function reopen(f: Fixture) {
   });
 }
 
+/**
+ * A conclusão da triagem exige priorização vigente no ciclo: os cenários que
+ * triam precisam avaliar antes.
+ */
+async function prioritize(f: Fixture): Promise<void> {
+  const notes: Record<string, number> = Object.fromEntries(
+    (await testDb("criteria").where({ active: true }).pluck("criterion_id")).map((id) => [id, 3]),
+  );
+  await evaluateScore(f.protocol, { notes }, f.admin);
+}
+
 async function openPending(f: Fixture) {
   const batch = await pendencies.createPendingItems(
     f.protocol,
@@ -353,6 +364,7 @@ it("A02 legado: preserva a única informação da reunião na auditoria de reabe
 
 it("A01/P02: volta à fila, conserva a avaliação anterior e aceita novo cálculo e nova triagem", async () => {
   const f = await fixture();
+  await prioritize(f);
   await triage.createTriage(f.protocol, TRIAGE, f.admin);
   const notes: Record<string, number> = Object.fromEntries(
     (await testDb("criteria").where({ active: true }).pluck("criterion_id")).map((id) => [id, 3]),
@@ -628,6 +640,7 @@ it.each(["legado", "interno", "mapeamento"] as const)(
       f.admin,
       undefined,
     );
+    await prioritize(f);
     await expect(triage.createTriage(f.protocol, TRIAGE, f.analyst)).resolves.toMatchObject({
       exitStatus: 5,
     });
@@ -826,6 +839,7 @@ it("P02: triagem iniciada no primeiro status 1 não conclui o status 1 do novo c
     f.admin,
     undefined,
   );
+  await prioritize(f);
   await expect(triage.createTriage(f.protocol, TRIAGE, f.analyst)).resolves.toMatchObject({
     exitStatus: 5,
   });
