@@ -21,7 +21,7 @@ as telas de auditoria derivam dela.
 | `prioritization` | `evaluate`                                                                                                      |
 | `request`        | `assign`, `reassign`, `unassign`, `status_change`, `update`, `triage`, `override_status_admin`, `access_denied` |
 | `mapping`        | `assign`, `save`, `complete`                                                                                    |
-| `settings`       | `update`                                                                                                        |
+| `settings`       | `update`, `export_sql`                                                                                          |
 | `pending_item`   | `create`, `respond`, `attach`, `validate`, `reopen`                                                             |
 
 Entidade nova exige atualização do catálogo em código **e** do `CHECK` do banco
