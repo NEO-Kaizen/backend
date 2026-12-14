@@ -350,4 +350,41 @@ export default {
       },
     },
   },
+  "/portal-config/export.sql": {
+    get: {
+      tags: ["Configuração do portal"],
+      summary: "Exportar schema do banco em SQL",
+      description:
+        "Gera um arquivo `.sql` com as definições de tipos enumerados, sequências, tabelas, restrições, chaves estrangeiras, índices e views do schema `public`. " +
+        "Exige perfil `Administrador`. Cada exportação é registrada na auditoria como `settings.export_sql`.\n\n" +
+        "**Formato:** `application/sql; charset=utf-8`, arquivo `schema-AAAA-MM-DD.sql` com `Content-Disposition: attachment`, `Cache-Control: no-store` e `X-Content-Type-Options: nosniff`.",
+      operationId: "exportDatabaseSchema",
+      security: [{ cookieAuth: [] }],
+      responses: {
+        "200": {
+          description: "Arquivo SQL com o schema do banco.",
+          headers: {
+            "Content-Disposition": {
+              schema: { type: "string" },
+              description: '`attachment; filename="schema-AAAA-MM-DD.sql"`.',
+            },
+            "Cache-Control": {
+              schema: { type: "string", enum: ["no-store"] },
+            },
+            "X-Content-Type-Options": {
+              schema: { type: "string", enum: ["nosniff"] },
+            },
+          },
+          content: {
+            "application/sql": {
+              schema: { type: "string", format: "binary" },
+            },
+          },
+        },
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Perfil sem acesso (apenas Administrador)."),
+        "500": error("Falha ao gerar o schema do banco."),
+      },
+    },
+  },
 };

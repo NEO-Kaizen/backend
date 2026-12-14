@@ -47,6 +47,15 @@ As regras de transição estão em
 O objeto é completo: todos os critérios ativos precisam de peso. O peso é
 inteiro e alimenta diretamente o cálculo de priorização.
 
+## Exportação de schema
+
+- Administrador baixa um `.sql` com tipos enumerados, sequências, tabelas,
+  restrições, chaves estrangeiras, índices e views do schema `public`.
+- O arquivo é gerado a partir do catálogo do PostgreSQL, sem depender de
+  `pg_dump`; reflete um único snapshot do banco.
+- Cada exportação grava a ação `settings.export_sql` na auditoria com as
+  contagens do que foi exportado e o tamanho do arquivo.
+
 ## Persistência
 
 Ver

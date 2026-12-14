@@ -421,6 +421,7 @@ As rotas abaixo são a referência de contrato. O que vale é a chave; a rota po
 | `PATCH /portal-config/statuses`                                                                       | `status:manage`                                                                                          |
 | `PATCH /portal-config/access`, `/identity`                                                            | `portal_setting:manage`                                                                                  |
 | `PATCH /portal-config/prioritization-weights`                                                         | `prioritization_config:manage`                                                                           |
+| `GET /portal-config/export.sql`                                                                       | perfil `Administrador`; ação registrada na auditoria como `settings.export_sql`                          |
 | rotas de formulário                                                                                   | `form:read` / `form:manage`                                                                              |
 | `GET /auth/me`                                                                                        | sessão válida, sem chave específica                                                                      |
 
