@@ -170,3 +170,34 @@ it("CT-COOP EXE-001 → FND-015/016 → CT-001 com resultados reais", () => {
   expect(outraExecucao.valor.estado).toBe("divergente");
   expect(alvo24.proveniencia.join(",")).toContain("matriz:");
 });
+
+
+it("C vinculação das referências aos resultados efetivamente avaliados", () => {
+  const base = referencias();
+  const evid = (origem: "consumo" | "alvo", execucao: string | null | undefined,
+    referenciaExecucao = execucao) => ({
+    origem, proveniencia: [origem], conhecimento: "determinado" as const,
+    referencia: { ...base, ...(referenciaExecucao === null || referenciaExecucao === undefined ? {} : { execucao: referenciaExecucao }) },
+    ...(execucao === undefined ? {} : { execucao }),
+  });
+  const estado = (ec: string | null | undefined, ea: string | null | undefined,
+    rc = ec, ra = ea) => {
+    const r = validarCompatibilidade({ consumo: evid("consumo", ec, rc), alvo: evid("alvo", ea, ra) });
+    if (!r.ok) throw new Error(r.motivo);
+    return r.valor.estado;
+  };
+  expect(estado("E1", "E1")).toBe("determinado");                 // C01
+  expect(estado("E1", "E2")).toBe("divergente");                  // C02
+  expect(estado("E1", "E1", "E3", "E3")).toBe("divergente");      // C03
+  expect(estado(null, "E1")).not.toBe("determinado");             // C04
+  expect(estado("E1", "E1", "E2", "E2")).toBe("divergente");      // C05
+  // C06: declaração positiva não supera a vinculação estrutural.
+  const declarado = validarCompatibilidade({
+    consumo: evid("consumo", "E1", "E2"), alvo: evid("alvo", "E1", "E2"),
+    declaracao: declaracao({ execucao: "demonstrada" }),
+  });
+  if (!declarado.ok) throw new Error(declarado.motivo);
+  expect(declarado.valor.estado).toBe("divergente");
+  // C07: proveniência preservada.
+  expect(avaliar(entrada()).proveniencia).toEqual({ consumo: ["consumo-p"], alvo: ["alvo-p"], declaracao: null });
+});

@@ -9,6 +9,7 @@ import { intersectar } from "./intervals.ts";
 import { medir } from "./measure.ts";
 import { produzirEfeitos } from "./temporalEffects.ts";
 import { calcularJornadaUtil } from "./usefulTime.ts";
+import { derivarIdentidadeDeExecucao } from "./deriveExecutionIdentity.ts";
 
 function recortar(js: readonly Janela[], alvo: Janela): Operacao<readonly Janela[]> {
   return intersectar(js, [alvo]);
@@ -62,6 +63,33 @@ function mapearTrechos(
   return { trechos, perdas, trechosProveniencia };
 }
 
+function qualificarExecucao(
+  entrada: EntradaCooperacao, w: Janela,
+): ProvenienciaDaCooperacao["execucao"] {
+  if (entrada.identidade === undefined) {
+    return { identidade: null, pertencimento: "insuficiente", evidencias: ["identidade-nao-fornecida"] };
+  }
+  const r = derivarIdentidadeDeExecucao(entrada.identidade);
+  if (!r.ok) return { identidade: null, pertencimento: "contraditorio", evidencias: ["identidade-invalida"] };
+  if (r.valor.conhecimento === "divergente") {
+    return { identidade: null, pertencimento: "contraditorio", evidencias: ["derivacao-divergente"] };
+  }
+  if (r.valor.conhecimento !== "determinado") {
+    return { identidade: null, pertencimento: "insuficiente", evidencias: ["derivacao-" + r.valor.conhecimento] };
+  }
+  const aplicaveis = r.valor.execucoes.filter((e) =>
+    e.solicitacao === entrada.trajeto.solicitacao
+    && e.inicio < w.fim && w.inicio < (e.fim ?? entrada.trajeto.corte.asOf));
+  if (aplicaveis.length === 0) {
+    return { identidade: null, pertencimento: "insuficiente", evidencias: ["nenhuma-execucao-no-intervalo"] };
+  }
+  if (aplicaveis.length > 1) {
+    return { identidade: null, pertencimento: "contraditorio", evidencias: aplicaveis.map((e) => e.execucao) };
+  }
+  const e = aplicaveis[0]!;
+  return { identidade: e.execucao, pertencimento: "demonstrado", evidencias: e.proveniencia };
+}
+
 /**
  * Coopera 06 → 14 → 13 → 02 usando resultados reais. Aplica N6-D04 recortando
  * pela janela de medida, sem deslocar fronteiras. Compatibilidade entre
@@ -102,6 +130,7 @@ export function cooperar(entrada: EntradaCooperacao): Operacao<ResultadoCooperac
       corte: entrada.trajeto.corte },
     trechos: mapeado.trechosProveniencia,
     perdas: mapeado.perdas,
+    execucao: qualificarExecucao(entrada, w.valor),
     qualificacoes: [
       "compatibilidade-declarada:" + entrada.compatibilidade.id,
       "modo-de-05",

@@ -21,6 +21,8 @@ export type EvidenciaDaCompatibilidade = Readonly<{
   referencia: ReferenciasDaAvaliacao;
   proveniencia: readonly string[];
   conhecimento: Conhecimento<null>["estado"];
+  /** Identidade da execução que produziu o resultado. null = insuficiente; ausente = não fornecida. */
+  execucao?: string | null;
 }>;
 
 export type QualificacaoDaDimensao = "demonstrada" | "declarada" | "desconhecida" | "incompativel";

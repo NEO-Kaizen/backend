@@ -63,7 +63,19 @@ export function validarCompatibilidade(entrada: EntradaCompatibilidade): Operaca
 
   comparar("solicitacao", c.referencia.solicitacao, a.referencia.solicitacao);
   comparar("ciclo", c.referencia.ciclo, a.referencia.ciclo);
-  comparar("execucao", c.referencia.execucao, a.referencia.execucao);
+  const ec = c.execucao;
+  const ea = a.execucao;
+  if (ec === null || ea === null) {
+    registrar("execucao", "insuficiente", "resultado-sem-execucao-qualificada");
+  } else if (ec !== undefined && ea !== undefined && ec !== ea) {
+    registrar("execucao", "incompativel", "resultados-de-execucoes-distintas");
+  } else if (ec !== undefined && c.referencia.execucao !== undefined && c.referencia.execucao !== ec) {
+    registrar("execucao", "incompativel", "referencia-do-consumo-nao-pertence-ao-resultado");
+  } else if (ea !== undefined && a.referencia.execucao !== undefined && a.referencia.execucao !== ea) {
+    registrar("execucao", "incompativel", "referencia-do-alvo-nao-pertence-ao-resultado");
+  } else {
+    comparar("execucao", c.referencia.execucao, a.referencia.execucao);
+  }
   comparar("politica", c.referencia.politica, a.referencia.politica);
   comparar("versao", c.referencia.versao, a.referencia.versao);
   comparar("instante", String(c.referencia.instanteDeAvaliacao), String(a.referencia.instanteDeAvaliacao), false);

@@ -229,3 +229,21 @@ it("COR-COOP-15 N6 literal: [0,6), corte 5, medida [0,5)", () => {
   expect(com.valor.medida?.duracao).toBe(4);
   expect(traj.trechos.some((t) => t.intervalo.inicio <= 5 && 5 < t.intervalo.fim)).toBe(true);
 });
+
+
+it("B: identidade qualificada da execução é transportada a partir de EXE-001", () => {
+  const evid = (over: Record<string, unknown> = {}) => ({
+    solicitacao: "P", corte: ref(100), coberturaDeAcontecimentos: "comprovada" as const,
+    acontecimentos: [
+      { identidade: "c", tipo: "criacao" as const, instante: 0, referencia: ref(100) },
+      { identidade: "f", tipo: "encerramento" as const, instante: 10, referencia: ref(100) },
+    ], ...over });
+  expect(cooperarCom({ identidade: evid() }).proveniencia.execucao).toEqual({
+    identidade: "P:ciclo:c:execucao:c", pertencimento: "demonstrado", evidencias: ["c", "f"] });
+  const fora = cooperarCom({ identidade: evid({ acontecimentos: [
+    { identidade: "c", tipo: "criacao" as const, instante: 10 * H, referencia: ref(100) }] }) });
+  expect(fora.proveniencia.execucao.pertencimento).toBe("insuficiente");
+  const contra = cooperarCom({ identidade: evid({ ultimaReabertura: 99 }) });
+  expect(contra.proveniencia.execucao.pertencimento).toBe("contraditorio");
+  expect(cooperarCom().proveniencia.execucao.pertencimento).toBe("insuficiente");
+});

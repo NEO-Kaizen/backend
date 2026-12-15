@@ -46,6 +46,12 @@ export type EntradaAlvo = Readonly<{
   completudeDasMetas: "comprovada" | "nao-demonstrada";
   /** Cobertura dos substitutos (prazo manual/override) também é externa. */
   coberturaDeSubstitutos: "comprovada" | "nao-demonstrada";
+  /** Identidade qualificada da execução (EXE-001), quando disponível. */
+  execucao?: string;
+  /** Camadas substitutivas qualificadas (override, prazo manual). */
+  camadas?: readonly CamadaDeMeta[];
+  /** Limites da meta manual, quando aplicáveis. */
+  limitesDaManual?: LimitesDaManual;
 }>;
 
 export type AlvoDeterminado = Readonly<{

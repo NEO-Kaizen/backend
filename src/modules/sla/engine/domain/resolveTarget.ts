@@ -150,7 +150,10 @@ export function calcularSaldoCondicionado(
   if (!objeto(compatibilidade) || !texto(compatibilidade.autoridade)) {
     return { ok: false, motivo: "compatibilidade inválida" };
   }
-  const alvo = resolverMetaEfetiva({ alvo: entradaAlvo });
+  const alvo = resolverMetaEfetiva({ alvo: entradaAlvo,
+    ...(entradaAlvo.execucao === undefined ? {} : { execucao: entradaAlvo.execucao }),
+    ...(entradaAlvo.camadas === undefined ? {} : { camadas: entradaAlvo.camadas }),
+    ...(entradaAlvo.limitesDaManual === undefined ? {} : { limitesDaManual: entradaAlvo.limitesDaManual }) });
   if (!alvo.ok) return alvo;
   const alvoDeterminado = alvo.valor.conhecimento.estado === "determinado" ? alvo.valor.conhecimento.valor : undefined;
   const proveniencia = {

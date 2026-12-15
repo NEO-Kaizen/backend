@@ -4,6 +4,17 @@ import type { Trajeto } from "./statusTrajectory.ts";
 import type { CalendarioQualificado, JornadaUtil } from "./calendar.ts";
 import type { EfeitosQualificados, JanelaDeCiclo, SuspensaoQualificada } from "./temporalEffects.ts";
 import type { Medida } from "./temporalMeasure.ts";
+import type { AcontecimentoDeExecucao } from "./executionIdentity.ts";
+
+/** Evidência qualificada de identidade da execução, derivável por EXE-001. */
+export type EvidenciaDeIdentidade = Readonly<{
+  solicitacao: string;
+  corte: Referencia;
+  acontecimentos: readonly AcontecimentoDeExecucao[];
+  referenciaDeReabertura?: string;
+  ultimaReabertura?: number;
+  coberturaDeAcontecimentos: "comprovada" | "nao-demonstrada";
+}>;
 
 /** Compatibilidade entre produtores é premissa externa declarada, nunca inferida. */
 export type CompatibilidadeDeclarada = Readonly<{
@@ -23,6 +34,8 @@ export type EntradaCooperacao = Readonly<{
   calendario: CalendarioQualificado;
   janelaDeMedida: Janela;
   compatibilidade: CompatibilidadeDeclarada;
+  /** Identidade qualificada da execução; ausente não é pertencimento presumido. */
+  identidade?: EvidenciaDeIdentidade;
 }>;
 
 export type ProvenienciaDaCooperacao = Readonly<{
@@ -35,6 +48,11 @@ export type ProvenienciaDaCooperacao = Readonly<{
   }>[];
   perdas: readonly string[];
   qualificacoes: readonly string[];
+  execucao: Readonly<{
+    identidade: string | null;
+    pertencimento: "demonstrado" | "insuficiente" | "contraditorio";
+    evidencias: readonly string[];
+  }>;
 }>;
 
 export type ResultadoCooperacao = Readonly<{
