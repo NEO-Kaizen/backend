@@ -58,65 +58,6 @@ async function valoresObrigatorios(
   return valores;
 }
 
-// RF14 ainda não integra esta base. Definição de 20261204120000_create_sla_pauses.js
-// (homolog b846990), restrita ao schema transacional da fixture.
-async function criarLedger(knex: Knex.Transaction): Promise<void> {
-  await knex.raw(`CREATE TYPE "sla_pause_reason" AS ENUM ('requester', 'third_party')`);
-
-  await knex.schema.createTable("sla_pauses", (table) => {
-    table.uuid("pause_id").primary().defaultTo(knex.raw("gen_random_uuid()"));
-
-    table
-      .bigInteger("request_id")
-      .notNullable()
-      .references("request_id")
-      .inTable("requests")
-      .onDelete("CASCADE");
-
-    table.specificType("reason", "sla_pause_reason").notNullable();
-    table.text("justification").notNullable();
-    table.text("dependency_description").notNullable();
-    table.string("supplier_name", 150);
-    table.string("external_protocol", 100);
-
-    table
-      .integer("status_id_at_pause")
-      .references("status_id")
-      .inTable("statuses")
-      .onDelete("SET NULL");
-    table.string("status_name_at_pause", 100);
-
-    table.timestamp("started_at", { useTz: true }).notNullable().defaultTo(knex.fn.now());
-    table.timestamp("ended_at", { useTz: true });
-
-    table.integer("created_by_user_id").references("user_id").inTable("users").onDelete("SET NULL");
-    table.integer("ended_by_user_id").references("user_id").inTable("users").onDelete("SET NULL");
-
-    table.text("resume_note");
-    table.timestamp("created_at", { useTz: true }).notNullable().defaultTo(knex.fn.now());
-
-    table.check("ended_at IS NULL OR ended_at > started_at", [], "ck_sla_pauses_period");
-    table.check(
-      "reason <> 'third_party' OR (supplier_name IS NOT NULL AND btrim(supplier_name) <> '')",
-      [],
-      "ck_sla_pauses_third_party_supplier",
-    );
-    table.check("resume_note IS NULL OR ended_at IS NOT NULL", [], "ck_sla_pauses_resume_note");
-    table.check(
-      "status_id_at_pause IS NULL OR status_name_at_pause IS NOT NULL",
-      [],
-      "ck_sla_pauses_status_snapshot",
-    );
-  });
-
-  await knex.raw(
-    `CREATE UNIQUE INDEX "uk_sla_pauses_open" ON "sla_pauses" ("request_id") WHERE "ended_at" IS NULL`,
-  );
-  await knex.raw(
-    `CREATE INDEX "idx_sla_pauses_request_started" ON "sla_pauses" ("request_id", "started_at" DESC)`,
-  );
-}
-
 async function criarSolicitacao(
   trx: Knex.Transaction,
   protocolo: string,
@@ -159,18 +100,13 @@ async function inserirPausa(
 
 it("SUS-INT-01 a 07 e 09 a 14 • aquisição física, associação e efeitos", async () => {
   const id = randomUUID();
-  const schema = "sus_" + id.replaceAll("-", "");
   const solicitacao = "S-" + id.slice(0, 10);
   const outro = "T-" + id.slice(0, 10);
   const email = id + "@teste.invalid";
   const rollback = new Error("Fim da fixture");
   await testDb
     .transaction(async (trx) => {
-      if (!(await trx.schema.hasTable("sla_pauses"))) {
-        await trx.raw("CREATE SCHEMA ??", [schema]);
-        await trx.raw("SET LOCAL search_path TO ??, public", [schema]);
-        await criarLedger(trx);
-      }
+      expect(await trx.schema.hasTable("sla_pauses")).toBe(true);
       const perfil = await trx("profiles")
         .whereRaw("lower(name) = ?", ["analista"])
         .first("profile_id");
@@ -370,5 +306,10 @@ it("SUS-INT-01 a 07 e 09 a 14 • aquisição física, associação e efeitos", 
   expect(
     await testDb("requests").whereIn("protocol", [solicitacao, outro]).first(),
   ).toBeUndefined();
-  expect(await testDb("pg_namespace").where({ nspname: schema }).first()).toBeUndefined();
+  expect(
+    await testDb("sla_pauses as p")
+      .join("requests as r", "p.request_id", "r.request_id")
+      .where("r.protocol", solicitacao)
+      .first(),
+  ).toBeUndefined();
 });

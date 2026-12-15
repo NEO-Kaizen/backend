@@ -163,7 +163,18 @@ async function processar(db: Knex, l: Lease, fontes: Fontes): Promise<Resultado>
     p.solicitacao !== l.solicitacao
   )
     throw new Error("Evidências incompatíveis com o lease");
-  const r = await avaliarOperacao(db, entrada);
+  const r = await avaliarOperacao(
+    db,
+    estado.reuso && !estado.reuso.previsao
+      ? {
+          ...entrada,
+          projetarAte: Math.min(
+            estado.reuso.validoAte,
+            entrada.corte.asOf + estado.selecao.horizonteEmMs,
+          ),
+        }
+      : entrada,
+  );
   if (!r.ok) throw new Error(r.motivo);
   const { conhecimento, avaliacao, fontes: origens, limitacoes } = r.valor;
   const valor = conhecimento.estado === "determinado" ? conhecimento.valor : undefined;
@@ -197,10 +208,27 @@ async function processar(db: Knex, l: Lease, fontes: Fontes): Promise<Resultado>
       : {}),
     proveniencia: {
       ...(estado.reuso && estado.reuso.validoAte >= entrada.corte.asOf && valor
-        ? { reuso: estado.reuso }
+        ? {
+            reuso: { ...estado.reuso, ...(r.valor.previsao ? { previsao: r.valor.previsao } : {}) },
+          }
         : {}),
       origens,
       prova: entrada.provas?.identidade,
+      autoridade: entrada.provas?.referencia,
+      prioridade: p.prioridade,
+      acontecimentos: p.identidade?.acontecimentos?.map((a) => ({
+        tipo: a.tipo,
+        id: a.identidade,
+        instante: a.instante,
+        referencia: a.referencia,
+      })),
+      registros: p.registros?.map(({ fato, ocorridoEm, registradoEm, disponivelEm }) => ({
+        fato,
+        ocorridoEm,
+        registradoEm,
+        disponivelEm,
+      })),
+      meta: valor?.meta,
       eventos: l.eventos.map((e) => e.identidade),
     },
     payload: { conhecimento, limitacoes },

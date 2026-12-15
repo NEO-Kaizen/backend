@@ -119,21 +119,6 @@ export function planejarAtualizacao(i: Item, p: Estrategias, r?: Vigencia) {
   const atual = pagina?.visualizadas.includes(i.solicitacao);
   const seguinte = pagina?.proximaPagina.includes(i.solicitacao);
   const interativa = !!(atual || seguinte);
-  const marco = i.candidato.proximaTransicaoTemporal;
-  const devido = marco !== undefined && marco <= i.acionamento.corte;
-  const antes =
-    p.recursos === "ocioso" &&
-    marco !== undefined &&
-    marco > agora &&
-    marco <= agora + horizonteEmMs &&
-    !expediente?.some((j) => j.inicio <= agora && agora < j.fim) &&
-    expediente?.some(
-      (j) =>
-        agora < j.inicio &&
-        j.inicio - agora <= p.antecedenciaEmMs &&
-        j.inicio <= marco &&
-        marco < j.fim,
-    );
   const assinatura = hash([
     i.solicitacao,
     i.politica,
@@ -162,6 +147,23 @@ export function planejarAtualizacao(i: Item, p: Estrategias, r?: Vigencia) {
     r.corte.getTime() <= i.acionamento.corte &&
     r.instante_avaliacao.getTime() <= i.acionamento.corte;
   const t = cache?.previsao;
+  // Não deixar um marco mais distante mascarar a transição já ligada a PER.
+  const informado = i.candidato.proximaTransicaoTemporal;
+  const marco = compativel && t ? Math.min(informado ?? t.instante, t.instante) : informado;
+  const devido = marco !== undefined && marco <= i.acionamento.corte;
+  const antes =
+    p.recursos === "ocioso" &&
+    marco !== undefined &&
+    marco > agora &&
+    marco <= agora + horizonteEmMs &&
+    !expediente?.some((j) => j.inicio <= agora && agora < j.fim) &&
+    expediente?.some(
+      (j) =>
+        agora < j.inicio &&
+        j.inicio - agora <= p.antecedenciaEmMs &&
+        j.inicio <= marco &&
+        marco < j.fim,
+    );
   const prevista =
     compativel &&
     t &&
@@ -188,6 +190,7 @@ export function planejarAtualizacao(i: Item, p: Estrategias, r?: Vigencia) {
         : i.prioridade;
   // Um marco sem prova não encurta por si só a validade do resultado presente.
   const candidato = { ...i.candidato };
+  if (marco !== undefined) candidato.proximaTransicaoTemporal = marco;
   if (!usarTransicao && ((!devido && !antes) || valido)) delete candidato.proximaTransicaoTemporal;
   const anterior =
     reutilizar && r

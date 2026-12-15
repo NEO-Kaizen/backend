@@ -131,11 +131,16 @@ async function insertStatusAudit(input: {
 
 describe("DB — backfill de concluded_at pela Auditoria", () => {
   it("reconstrói a entrada no Status 16 por request.status_change", async () => {
+    // A elegibilidade da projeção usa now() do PostgreSQL.
+    const { evento } = (
+      await testDb.raw("select date_trunc('milliseconds',now()-interval '1 day') as evento")
+    ).rows[0];
     const created = await createRequest();
     await markCompletedWithoutConcludedAt(created.protocol);
     await insertStatusAudit({
       protocol: created.protocol,
       actionType: "request.status_change",
+      occurredAt: evento,
       previousValue: "Em triagem",
       newValue: "Concluído",
     });
@@ -153,7 +158,7 @@ describe("DB — backfill de concluded_at pela Auditoria", () => {
     const request = await requestRow(created.protocol);
     const projection = await projectionRow(created.protocol);
 
-    expect(request.concluded_at).toEqual(OCCURRED_AT);
+    expect(request.concluded_at).toEqual(evento);
     expect(request.updated_at).toEqual(LEGACY_UPDATED_AT);
     expect(request.updated_by).toBe("legacy@neo.com");
     expect(projection).toMatchObject({
@@ -162,7 +167,32 @@ describe("DB — backfill de concluded_at pela Auditoria", () => {
       public_status: "Concluída",
       redaction_version: "v1-regex",
     });
-    expect(projection.public_concluded_at).toEqual(OCCURRED_AT);
+    expect(projection.public_concluded_at).toEqual(evento);
+  });
+
+  it("preserva a conclusão e suprime a projeção fora da janela do corpus", async () => {
+    const created = await createRequest();
+    await markCompletedWithoutConcludedAt(created.protocol);
+    const { evento } = (
+      await testDb.raw(
+        "select date_trunc('milliseconds',now()-make_interval(months=>duplicate_completed_window_months)-interval '1 day') as evento from system_settings where settings_id=1",
+      )
+    ).rows[0];
+    await insertStatusAudit({
+      protocol: created.protocol,
+      actionType: "request.status_change",
+      previousValue: "Em triagem",
+      newValue: "Concluído",
+      occurredAt: evento,
+    });
+    expect((await backfillConcludedAt()).updated).toEqual([created.protocol]);
+    expect((await requestRow(created.protocol)).concluded_at).toEqual(evento);
+    expect(await projectionRow(created.protocol)).toMatchObject({
+      publication_status: "suppressed",
+      suppression_reason: "outside_window",
+      redaction_version: "v1-template",
+      public_concluded_at: evento,
+    });
   });
 
   it("usa exitStatus do evento request.triage", async () => {

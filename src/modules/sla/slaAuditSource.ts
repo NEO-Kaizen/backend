@@ -1,6 +1,10 @@
 import type { Knex } from "knex";
 import type { Janela, Operacao, Referencia } from "./engine/contracts/foundation.ts";
-import { adaptarRegistrosDeStatus, type RegistroDeStatus, type ResultadoAdaptacao } from "./slaFactsAdapter.ts";
+import {
+  adaptarRegistrosDeStatus,
+  type RegistroDeStatus,
+  type ResultadoAdaptacao,
+} from "./slaFactsAdapter.ts";
 import { parseAuditedStatusName } from "../../shared/audit/statusTransition.ts";
 
 /** Colunas efetivamente existentes em `audit_history` (sem presumir PK não recuperada). */
@@ -22,8 +26,12 @@ export type EntradaAuditoria = Readonly<{
   janela: Janela;
   /** Instante da leitura, fornecido explicitamente; não se usa relógio implícito. */
   instanteDaAquisicao: number;
-  cobertura?: Readonly<{ evidencia: string; referencia: Referencia;
-    conhecida: readonly Janela[]; completa: readonly Janela[] }>;
+  cobertura?: Readonly<{
+    evidencia: string;
+    referencia: Referencia;
+    conhecida: readonly Janela[];
+    completa: readonly Janela[];
+  }>;
 }>;
 
 const acaoDeSla = (action: string): "transicao" | "reabertura" | undefined => {
@@ -33,14 +41,22 @@ const acaoDeSla = (action: string): "transicao" | "reabertura" | undefined => {
 
 /**
  * Mapeia uma linha real de auditoria para o registro do adaptador.
- * A identidade de representação é derivada de campos confirmados, pois a PK
- * física não foi certificada nesta atividade.
+ * audit_id identifica o registro. A leitura prova visibilidade somente no
+ * snapshot observado. occurred_at não informa o instante de commit.
  */
-export function mapearLinhaDeAuditoria(l: LinhaDeAuditoria): RegistroDeStatus | undefined {
+export function mapearLinhaDeAuditoria(
+  l: LinhaDeAuditoria,
+  observadoEm: number,
+): RegistroDeStatus | undefined {
   const acao = acaoDeSla(l.action_type);
   if (!acao) return undefined;
   const ocorridoEm = new Date(l.occurred_at).getTime();
-  if (!Number.isSafeInteger(ocorridoEm)) return undefined;
+  if (
+    !Number.isSafeInteger(ocorridoEm) ||
+    !Number.isSafeInteger(observadoEm) ||
+    ocorridoEm > observadoEm
+  )
+    return undefined;
   const protocolo = l.request_protocol ?? l.entity_id;
   // O escritor do registro é o serviço de auditoria; user_id é o ator da ação.
   const escritor = "audit_history";
@@ -48,9 +64,16 @@ export function mapearLinhaDeAuditoria(l: LinhaDeAuditoria): RegistroDeStatus | 
   const statusNovo = parseAuditedStatusName(l.new_value) ?? undefined;
   return {
     auditoria: String(l.audit_id),
-    protocolo, acao, ocorridoEm, disponivelEm: ocorridoEm, referencia: {
-      origem: "audit_history", revisao: String(l.audit_id), asOf: ocorridoEm,
-      precisao: "ms", fusoDeclarado: "UTC",
+    protocolo,
+    acao,
+    ocorridoEm,
+    disponivelEm: observadoEm,
+    referencia: {
+      origem: "audit_history",
+      revisao: String(l.audit_id),
+      asOf: observadoEm,
+      precisao: "ms",
+      fusoDeclarado: "UTC",
     },
     ...(escritor === undefined ? {} : { escritor }),
     ...(statusAnterior === undefined ? {} : { statusAnterior }),
@@ -61,30 +84,46 @@ export function mapearLinhaDeAuditoria(l: LinhaDeAuditoria): RegistroDeStatus | 
 /** Consulta única, delimitada por solicitação e corte; sem N+1 e sem varredura global. */
 export function construirConsultaDeAuditoria(db: Knex, entrada: EntradaAuditoria) {
   return db("audit_history as a")
-    .select("a.audit_id", "a.user_id", "a.entity_type", "a.entity_id", "a.action_type",
-      "a.request_protocol", "a.previous_value", "a.new_value", "a.occurred_at")
+    .select(
+      "a.audit_id",
+      "a.user_id",
+      "a.entity_type",
+      "a.entity_id",
+      "a.action_type",
+      "a.request_protocol",
+      "a.previous_value",
+      "a.new_value",
+      "a.occurred_at",
+    )
     .where("a.entity_type", "request")
     .where("a.occurred_at", "<=", new Date(entrada.corte.asOf))
     .andWhere((b) => {
-      b.where("a.request_protocol", entrada.solicitacao).orWhere("a.entity_id", entrada.solicitacao);
+      b.where("a.request_protocol", entrada.solicitacao).orWhere(
+        "a.entity_id",
+        entrada.solicitacao,
+      );
     })
-    .orderBy([{ column: "a.occurred_at", order: "asc" }, { column: "a.entity_id", order: "asc" }]);
+    .orderBy([
+      { column: "a.occurred_at", order: "asc" },
+      { column: "a.entity_id", order: "asc" },
+    ]);
 }
 
 /** Lê a fonte existente e a entrega ao adaptador certificado. Sem banco em testes. */
 export async function adquirirFatosDeAuditoria(
-  db: Knex, entrada: EntradaAuditoria,
+  db: Knex,
+  entrada: EntradaAuditoria,
 ): Promise<Operacao<ResultadoAdaptacao>> {
   let linhas: LinhaDeAuditoria[];
   try {
-    linhas = await construirConsultaDeAuditoria(db, entrada) as unknown as LinhaDeAuditoria[];
+    linhas = (await construirConsultaDeAuditoria(db, entrada)) as unknown as LinhaDeAuditoria[];
   } catch {
     return { ok: false, motivo: "falha de leitura da fonte" };
   }
   const registros: RegistroDeStatus[] = [];
   const ignoradas: string[] = [];
   for (const l of linhas) {
-    const r = mapearLinhaDeAuditoria(l);
+    const r = mapearLinhaDeAuditoria(l, entrada.instanteDaAquisicao);
     if (r) registros.push(r);
     else ignoradas.push("linha-nao-mapeavel:" + l.entity_id + ":" + String(l.occurred_at));
   }
@@ -92,17 +131,41 @@ export async function adquirirFatosDeAuditoria(
   // (corte anterior à leitura), a visibilidade no corte não está demonstrada:
   // occurred_at não prova disponibilidade naquele instante.
   const seguro = entrada.corte.asOf === entrada.instanteDaAquisicao;
-  const cobertura = entrada.cobertura === undefined ? undefined
-    : (ignoradas.length || !seguro) ? { ...entrada.cobertura, completa: [] } : entrada.cobertura;
-  const adaptado = adaptarRegistrosDeStatus({ solicitacao: entrada.solicitacao,
-    corte: entrada.corte, janela: entrada.janela, registros,
-    ...(cobertura === undefined ? {} : { cobertura }) });
+  const cobertura =
+    entrada.cobertura === undefined
+      ? undefined
+      : ignoradas.length || !seguro
+        ? { ...entrada.cobertura, completa: [] }
+        : entrada.cobertura;
+  // Preserva também observações posteriores para diagnóstico. Na normalização
+  // o corte original exclui-as e a cobertura histórica permanece incompleta.
+  const observado = { ...entrada.corte, asOf: entrada.instanteDaAquisicao };
+  const adaptado = adaptarRegistrosDeStatus({
+    solicitacao: entrada.solicitacao,
+    corte: observado,
+    janela: entrada.janela,
+    registros,
+    ...(cobertura === undefined ? {} : { cobertura }),
+  });
   if (!adaptado.ok) return adaptado;
   const extra = [
-    ...(!seguro ? [entrada.corte.asOf < entrada.instanteDaAquisicao
-      ? "disponibilidade-historica-nao-demonstrada:occurred_at" : "corte-posterior-a-aquisicao"] : []),
-    ...(ignoradas.length && entrada.cobertura ? ["completude-nao-atestada:linhas-nao-mapeaveis"] : []),
+    ...(!seguro
+      ? [
+          entrada.corte.asOf < entrada.instanteDaAquisicao
+            ? "disponibilidade-historica-nao-demonstrada:occurred_at"
+            : "corte-posterior-a-aquisicao",
+        ]
+      : []),
+    ...(ignoradas.length && entrada.cobertura
+      ? ["completude-nao-atestada:linhas-nao-mapeaveis"]
+      : []),
   ];
-  return { ok: true, valor: { ...adaptado.valor,
-    limitacoes: [...adaptado.valor.limitacoes, ...ignoradas, ...extra].sort() } };
+  return {
+    ok: true,
+    valor: {
+      ...adaptado.valor,
+      lote: { ...adaptado.valor.lote, corte: entrada.corte },
+      limitacoes: [...adaptado.valor.limitacoes, ...ignoradas, ...extra].sort(),
+    },
+  };
 }

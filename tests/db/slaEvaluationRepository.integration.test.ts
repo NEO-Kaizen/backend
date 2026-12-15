@@ -1,3 +1,8 @@
+import {
+  activateVersionRow,
+  getNextVersionNumber,
+  insertVersion,
+} from "../../src/modules/sla/sla.repository.ts";
 import { afterAll, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import type { Knex } from "knex";
@@ -163,117 +168,135 @@ it("PER persistência, idempotência, substituição, histórico, consolidação
         motivo: "avaliação antiga ou concorrente",
       });
     }
-    const politica = await testDb("sla_policy_versions")
-      .where({ state: "active" })
-      .first("policy_version_id");
-    const prioridade = await testDb("priorities").first("priority_id");
-    const determinada: EntradaDeAvaliacao = {
-      ...base,
-      corte: 60,
-      instanteAvaliacao: 110,
-      policyVersionId: politica.policy_version_id,
-      priorityId: prioridade.priority_id,
-      stageKey: "assignment",
-      context: "triage",
-      payload: { classificacao: "cumprido", saldoEmMs: 3 },
-      knowledgeState: "determinado",
-      publicavel: true,
-      classification: "cumprido",
-      targetMs: 8,
-      consumedMs: 5,
-      balanceMs: 3,
-      percentual: 62.5,
-    };
-    const nova = await registrar(testDb, determinada);
-    if (!nova.ok) throw new Error(nova.motivo);
-    expect(nova.valor.substituida).toBe(id1);
-    const historico = await listar(testDb, requestId);
-    if (!historico.ok) throw new Error(historico.motivo);
-    expect(historico.valor).toHaveLength(2);
-    const corrente = await listar(testDb, requestId, { somenteCorrente: true });
-    if (!corrente.ok) throw new Error(corrente.motivo);
-    expect(corrente.valor[0]?.evaluation_id).toBe(nova.valor.evaluationId);
-    expect(corrente.valor[0]?.superseded_by).toBeNull();
-    const cons = await consolidar(testDb, nova.valor.evaluationId, 120);
-    expect(cons.ok && cons.valor).toBe(true);
-    expect(historico.valor[1]).toEqual({ ...original, superseded_by: nova.valor.evaluationId });
-    expect(corrente.valor).toHaveLength(1);
-    expect(corrente.valor[0]).toMatchObject({
-      target_ms: "8",
-      consumed_ms: "5",
-      balance_ms: "3",
-      percentual: "62.500000",
-      classification: "cumprido",
-      publicavel: true,
-      policy_version_id: determinada.policyVersionId,
-      priority_id: determinada.priorityId,
-      payload: determinada.payload,
-      ciclo_ref: "C1",
-      stage_key: "assignment",
-      context: "triage",
-    });
-    expect(valor(await consolidar(testDb, id1, 130))).toBe(false);
-    expect(valor(await consolidar(testDb, nova.valor.evaluationId, 130))).toBe(false);
-    expect(valor(await registrar(testDb, determinada))).toEqual({
-      evaluationId: nova.valor.evaluationId,
-      idempotente: true,
-    });
-    expect(valor(await listar(testDb, requestId, { inicio: 110, fim: 111 }))).toEqual([
-      { ...corrente.valor[0], consolidado_em: new Date(120) },
-    ]);
-    expect(valor(await listar(testDb, requestId, { inicio: 100, fim: 110 }))).toEqual([
-      historico.valor[1],
-    ]);
-    const posterior = valor(
-      await registrar(testDb, {
-        ...determinada,
-        instanteAvaliacao: 111,
-        percentual: 100 / 3,
-        targetMs: 9,
-        consumedMs: 3,
-        balanceMs: 6,
-        payload: { saldoEmMs: 6 },
-      }),
-    );
-    expect(posterior.substituida).toBe(nova.valor.evaluationId);
-    expect(valor(await listar(testDb, requestId))[1]).toEqual({
-      ...corrente.valor[0],
-      consolidado_em: new Date(120),
-      superseded_by: posterior.evaluationId,
-    });
-    expect(
-      valor(
-        await registrar(testDb, {
-          ...determinada,
-          instanteAvaliacao: 111,
-          percentual: 100 / 3,
-          targetMs: 9,
-          consumedMs: 3,
-          balanceMs: 6,
-          payload: { saldoEmMs: 6 },
-        }),
-      ),
-    ).toEqual({ evaluationId: posterior.evaluationId, idempotente: true });
-    const outro = await registrar(testDb, { ...base, requestId: outroId });
-    if (!outro.ok) throw new Error(outro.motivo);
-    const listaOutro = await listar(testDb, outroId);
-    if (!listaOutro.ok) throw new Error(listaOutro.motivo);
-    expect(listaOutro.valor).toHaveLength(1);
-    // Resultado não determinado não pode ser publicado.
-    expect(
-      (
-        await registrar(testDb, {
+    // Ativação e gravações posteriores pertencem à mesma transação descartável.
+    const anteriores = await testDb("sla_policy_versions").orderBy("policy_version_id");
+    const rollback = new Error("fim da política de ensaio");
+    await expect(
+      testDb.transaction(async (trx) => {
+        const v = await insertVersion(trx, {
+          versionNumber: await getNextVersionNumber(trx),
+          createdBy: "fixture",
+          justification: "PER",
+        });
+        const politica = await activateVersionRow(trx, v.policy_version_id, 1, {
+          effectiveFrom: "1970-01-01",
+          cutoverAt: new Date(0),
+        });
+        expect(politica.state).toBe("active");
+        const prioridade = await trx("priorities").first("priority_id");
+        const determinada: EntradaDeAvaliacao = {
           ...base,
-          requestId: outroId,
-          execucaoRef: "E2",
+          corte: 60,
+          instanteAvaliacao: 110,
+          policyVersionId: politica.policy_version_id,
+          priorityId: prioridade.priority_id,
+          stageKey: "assignment",
+          context: "triage",
+          payload: { classificacao: "cumprido", saldoEmMs: 3 },
+          knowledgeState: "determinado",
           publicavel: true,
-        })
-      ).ok,
-    ).toBe(false);
-    expect(
-      valor(await listar(testDb, requestId, { somenteCorrente: true })).map((r) => r.evaluation_id),
-    ).toEqual([posterior.evaluationId]);
-    expect(listaOutro.valor[0]?.evaluation_id).toEqual(outro.valor.evaluationId);
+          classification: "cumprido",
+          targetMs: 8,
+          consumedMs: 5,
+          balanceMs: 3,
+          percentual: 62.5,
+        };
+        const nova = await registrar(trx, determinada);
+        if (!nova.ok) throw new Error(nova.motivo);
+        expect(nova.valor.substituida).toBe(id1);
+        const historico = await listar(trx, requestId);
+        if (!historico.ok) throw new Error(historico.motivo);
+        expect(historico.valor).toHaveLength(2);
+        const corrente = await listar(trx, requestId, { somenteCorrente: true });
+        if (!corrente.ok) throw new Error(corrente.motivo);
+        expect(corrente.valor[0]?.evaluation_id).toBe(nova.valor.evaluationId);
+        expect(corrente.valor[0]?.superseded_by).toBeNull();
+        const cons = await consolidar(trx, nova.valor.evaluationId, 120);
+        expect(cons.ok && cons.valor).toBe(true);
+        expect(historico.valor[1]).toEqual({ ...original, superseded_by: nova.valor.evaluationId });
+        expect(corrente.valor).toHaveLength(1);
+        expect(corrente.valor[0]).toMatchObject({
+          target_ms: "8",
+          consumed_ms: "5",
+          balance_ms: "3",
+          percentual: "62.500000",
+          classification: "cumprido",
+          publicavel: true,
+          policy_version_id: determinada.policyVersionId,
+          priority_id: determinada.priorityId,
+          payload: determinada.payload,
+          ciclo_ref: "C1",
+          stage_key: "assignment",
+          context: "triage",
+        });
+        expect(valor(await consolidar(trx, id1, 130))).toBe(false);
+        expect(valor(await consolidar(trx, nova.valor.evaluationId, 130))).toBe(false);
+        expect(valor(await registrar(trx, determinada))).toEqual({
+          evaluationId: nova.valor.evaluationId,
+          idempotente: true,
+        });
+        expect(valor(await listar(trx, requestId, { inicio: 110, fim: 111 }))).toEqual([
+          { ...corrente.valor[0], consolidado_em: new Date(120) },
+        ]);
+        expect(valor(await listar(trx, requestId, { inicio: 100, fim: 110 }))).toEqual([
+          historico.valor[1],
+        ]);
+        const posterior = valor(
+          await registrar(trx, {
+            ...determinada,
+            instanteAvaliacao: 111,
+            percentual: 100 / 3,
+            targetMs: 9,
+            consumedMs: 3,
+            balanceMs: 6,
+            payload: { saldoEmMs: 6 },
+          }),
+        );
+        expect(posterior.substituida).toBe(nova.valor.evaluationId);
+        expect(valor(await listar(trx, requestId))[1]).toEqual({
+          ...corrente.valor[0],
+          consolidado_em: new Date(120),
+          superseded_by: posterior.evaluationId,
+        });
+        expect(
+          valor(
+            await registrar(trx, {
+              ...determinada,
+              instanteAvaliacao: 111,
+              percentual: 100 / 3,
+              targetMs: 9,
+              consumedMs: 3,
+              balanceMs: 6,
+              payload: { saldoEmMs: 6 },
+            }),
+          ),
+        ).toEqual({ evaluationId: posterior.evaluationId, idempotente: true });
+        const outro = await registrar(trx, { ...base, requestId: outroId });
+        if (!outro.ok) throw new Error(outro.motivo);
+        const listaOutro = await listar(trx, outroId);
+        if (!listaOutro.ok) throw new Error(listaOutro.motivo);
+        expect(listaOutro.valor).toHaveLength(1);
+        // Resultado não determinado não pode ser publicado.
+        expect(
+          (
+            await registrar(trx, {
+              ...base,
+              requestId: outroId,
+              execucaoRef: "E2",
+              publicavel: true,
+            })
+          ).ok,
+        ).toBe(false);
+        expect(
+          valor(await listar(trx, requestId, { somenteCorrente: true })).map(
+            (r) => r.evaluation_id,
+          ),
+        ).toEqual([posterior.evaluationId]);
+        expect(listaOutro.valor[0]?.evaluation_id).toEqual(outro.valor.evaluationId);
+        throw rollback;
+      }),
+    ).rejects.toBe(rollback);
+    expect(await testDb("sla_policy_versions").orderBy("policy_version_id")).toEqual(anteriores);
   }));
 
 it("PER todos os estados negativos permanecem não publicáveis, inclusive no banco", () =>

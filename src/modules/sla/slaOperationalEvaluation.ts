@@ -1,3 +1,4 @@
+import { projetarMarco, type MarcoProjetado } from "./slaTemporalProjection.ts";
 import type { Knex } from "knex";
 import {
   adquirirContextoDaSolicitacao,
@@ -85,6 +86,7 @@ type Provas = Readonly<{
 export type EntradaOperacional = EntradaContexto &
   Readonly<{
     provas?: Fato<Provas>;
+    projetarAte?: number;
     configuracao?: Pick<EntradaConfiguracao, "criacao" | "reabertura" | "territorio" | "lerGrade">;
   }>;
 type Config = Extract<ResultadoConfiguracao["conhecimento"], { estado: "determinado" }>["valor"];
@@ -93,6 +95,7 @@ export type ResultadoOperacional = Pick<ResultadoAvaliacao, "conhecimento" | "li
     entrada: EntradaOperacional;
     avaliacao?: ResultadoAvaliacao;
     fatos?: FatosNormalizados;
+    previsao?: MarcoProjetado;
     fontes?: Readonly<{
       solicitacao: readonly string[];
       politica: Referencia;
@@ -241,6 +244,7 @@ function interpretar(
     entradas.push({ status: c.destino, inicio: c.efetivo });
   }
   entradas.sort((a, b) => a.inicio - b.inicio);
+  let suporteAte = janela.fim;
   const interpretacoes: EntradaCooperacao["interpretacoes"][number][] = [];
   for (const [i, { status, inicio }] of entradas.entries()) {
     const fim = entradas[i + 1]?.inicio ?? janela.fim;
@@ -282,6 +286,12 @@ function interpretar(
     );
     if (contexto.suporte.inicio > inicio || contexto.suporte.fim < fim)
       bloquear(e, "classificação sem suporte contínuo");
+    if (fim === janela.fim) {
+      suporteAte = Math.min(modo.vigencia.fim, contexto.suporte.fim);
+      for (const l of modos.grade)
+        if (l.status === status && l.vigencia.inicio >= fim)
+          suporteAte = Math.min(suporteAte, l.vigencia.inicio);
+    }
     interpretacoes.push({ evidencia, contexto });
     evidencias.push({
       identidade: evidencia,
@@ -301,7 +311,7 @@ function interpretar(
     exigir(reconstruirTrajeto({ solicitacao, corte, janela, evidencias })).conhecimento,
     "trajeto",
   );
-  return { trajeto, interpretacoes, grade: grade.referencia };
+  return { trajeto, interpretacoes, grade: grade.referencia, suporteAte };
 }
 
 function identificar(e: EntradaOperacional, ctx: ContextoDaSolicitacao) {
@@ -443,7 +453,12 @@ async function associar(
   if (associacao.conhecimento === "divergente") divergir(e, "RF14", exec.execucao);
   if (associacao.conhecimento !== "determinado")
     bloquear(e, "associação ou cobertura de pausas insuficiente");
-  return associacao;
+  return {
+    ...associacao,
+    pausaEmAberto:
+      adquiridas.some((a) => a.suspensao.aberta) ||
+      pausas.limitacoes.some((l) => l.startsWith("futura:")),
+  };
 }
 
 async function compor(
@@ -476,7 +491,7 @@ async function compor(
     divergir(e, p.versao, config.versao);
   const calendario = determinado(e, config.calendario, "calendário");
   const fatos = await normalizar(trx, e, p, janela);
-  const { trajeto, interpretacoes, grade } = interpretar(e, p, janela, fatos, config);
+  const { trajeto, interpretacoes, grade, suporteAte } = interpretar(e, p, janela, fatos, config);
   const ultimo = trajeto.trechos.at(-1);
   if (!ultimo) return bloquear(e, "sem etapa");
   if (!fechamento && ultimo.status !== String(ctx.statusCorrente))
@@ -561,11 +576,33 @@ async function compor(
         : {}),
     }),
   );
+  const previsao =
+    !fechamento &&
+    !associacao.pausaEmAberto &&
+    instante(e.projetarAte) &&
+    avaliacao.conhecimento.estado === "determinado"
+      ? projetarMarco(
+          corte.asOf,
+          Math.min(e.projetarAte, suporteAte),
+          avaliacao.conhecimento.valor.saldoEmMs,
+          calendario,
+          JSON.stringify([
+            exec.execucao,
+            corte.asOf,
+            p.versao,
+            p.prioridade.evento,
+            grade.revisao,
+            calendario.identidade,
+            e.provas?.identidade,
+          ]),
+        )
+      : undefined;
   return {
     ok: true,
     valor: {
       entrada: e,
       fatos,
+      ...(previsao ? { previsao } : {}),
       fontes: {
         solicitacao: ctx.proveniencia,
         politica: config.referencia,

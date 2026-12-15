@@ -205,65 +205,6 @@ async function valoresObrigatorios(
   return valores;
 }
 
-// RF14 ainda não integra esta base. Definição de 20261204120000_create_sla_pauses.js
-// (homolog b846990), restrita ao schema transacional da fixture.
-async function criarLedger(knex: Knex.Transaction): Promise<void> {
-  await knex.raw(`CREATE TYPE "sla_pause_reason" AS ENUM ('requester', 'third_party')`);
-
-  await knex.schema.createTable("sla_pauses", (table) => {
-    table.uuid("pause_id").primary().defaultTo(knex.raw("gen_random_uuid()"));
-
-    table
-      .bigInteger("request_id")
-      .notNullable()
-      .references("request_id")
-      .inTable("requests")
-      .onDelete("CASCADE");
-
-    table.specificType("reason", "sla_pause_reason").notNullable();
-    table.text("justification").notNullable();
-    table.text("dependency_description").notNullable();
-    table.string("supplier_name", 150);
-    table.string("external_protocol", 100);
-
-    table
-      .integer("status_id_at_pause")
-      .references("status_id")
-      .inTable("statuses")
-      .onDelete("SET NULL");
-    table.string("status_name_at_pause", 100);
-
-    table.timestamp("started_at", { useTz: true }).notNullable().defaultTo(knex.fn.now());
-    table.timestamp("ended_at", { useTz: true });
-
-    table.integer("created_by_user_id").references("user_id").inTable("users").onDelete("SET NULL");
-    table.integer("ended_by_user_id").references("user_id").inTable("users").onDelete("SET NULL");
-
-    table.text("resume_note");
-    table.timestamp("created_at", { useTz: true }).notNullable().defaultTo(knex.fn.now());
-
-    table.check("ended_at IS NULL OR ended_at > started_at", [], "ck_sla_pauses_period");
-    table.check(
-      "reason <> 'third_party' OR (supplier_name IS NOT NULL AND btrim(supplier_name) <> '')",
-      [],
-      "ck_sla_pauses_third_party_supplier",
-    );
-    table.check("resume_note IS NULL OR ended_at IS NOT NULL", [], "ck_sla_pauses_resume_note");
-    table.check(
-      "status_id_at_pause IS NULL OR status_name_at_pause IS NOT NULL",
-      [],
-      "ck_sla_pauses_status_snapshot",
-    );
-  });
-
-  await knex.raw(
-    `CREATE UNIQUE INDEX "uk_sla_pauses_open" ON "sla_pauses" ("request_id") WHERE "ended_at" IS NULL`,
-  );
-  await knex.raw(
-    `CREATE INDEX "idx_sla_pauses_request_started" ON "sla_pauses" ("request_id", "started_at" DESC)`,
-  );
-}
-
 async function criarSolicitacao(
   trx: Knex.Transaction,
   protocolo: string,
@@ -321,7 +262,7 @@ beforeAll(async () => {
     ])
       await trx.raw("CREATE TABLE ?? (LIKE public.?? INCLUDING ALL)", [t, t]);
     await (await migration("20261205120000_create_sla_policy_schema")).up(trx);
-    await criarLedger(trx);
+    await (await migration("20261204120000_create_sla_pauses")).up(trx);
     await (await migration("20261215120000_create_sla_evaluations")).up(trx);
     await (await migration(nomeFila)).up(trx);
     await (await migration(nomePub)).up(trx);
@@ -384,13 +325,13 @@ async function um() {
 async function expirar(l: Lease) {
   await db("sla_evaluation_work").where({ work_id: l.id }).update({ lease_until_ms: 1 });
 }
-function evidencias(): EntradaOperacional {
-  const ref = { ...corte, asOf: CORTE };
-  const janela = { inicio: criacao, fim: CORTE };
+function evidencias(instante = CORTE): EntradaOperacional {
+  const ref = { ...corte, asOf: instante };
+  const janela = { inicio: criacao, fim: instante };
   return {
     solicitacao: protocolo,
     corte: ref,
-    instanteDaAquisicao: CORTE,
+    instanteDaAquisicao: instante,
     configuracao: {
       lerGrade,
       criacao: {
@@ -1129,3 +1070,158 @@ it("PUB-004 entrega ao fim de 60 segundos reais sem novo acontecimento", async (
     o.fechar();
   }
 }, 75000);
+
+it("RES-001 RF14, jornada, projeção derivada, publicação, invalidação e histórico no mesmo percurso", async () => {
+  await acessoPub();
+  const inicio = dia(8, 13),
+    marco = dia(8, 17) + 1800000;
+  const pausa = randomUUID();
+  await db("sla_pauses").insert({
+    pause_id: pausa,
+    request_id: requestId,
+    reason: "requester",
+    justification: "aguarda retorno",
+    dependency_description: "documentação",
+    created_at: new Date(dia(8, 12)),
+    started_at: new Date(dia(8, 12) + 900000),
+    ended_at: new Date(dia(8, 12) + 2700000),
+  });
+  try {
+    let agora = inicio;
+    function candidato(): Item {
+      const a = item(agora - CORTE);
+      return {
+        ...a,
+        previsao: undefined,
+        candidato: { ...a.candidato, proximaTransicaoTemporal: undefined },
+        validoAte: dia(8, 19),
+        selecao: {
+          agora,
+          horizonteEmMs: 6 * 3600000,
+          pagina: { visualizadas: [protocolo], proximaPagina: [] },
+        },
+      };
+    }
+    const preparar = vi.fn(async () => {
+      const e = evidencias(agora);
+      const provas = e.provas!;
+      return {
+        ...e,
+        provas: {
+          ...provas,
+          conteudo: {
+            ...provas.conteudo,
+            pausas: [
+              {
+                id: pausa,
+                pertenca: {
+                  solicitacao: protocolo,
+                  ciclo,
+                  execucao,
+                  evidencia: ["registro-de-pertenca"] as const,
+                },
+              },
+            ],
+          },
+        },
+      };
+    });
+    const rodada = (worker: string) =>
+      processarAtualizacoes(db, worker, limites, estrategias, {
+        verificar: async () => candidato(),
+        preparar,
+        ceder: () => false,
+      });
+    await solicitarAtualizacoes(db, [candidato()], estrategias);
+    const lotes = await Promise.all([rodada("A"), rodada("B")]);
+    expect(lotes.flatMap((l) => l.resultados)).toMatchObject([
+      { status: "fulfilled", value: { estado: "recalculo" } },
+    ]);
+    const primeira = await db("sla_evaluations").first();
+    // Feriado no dia 7. Dia 8, 12–13 UTC menos pausa de 30 min.
+    // Restam 3h30 úteis, com almoço 15–16. Igualdade às 17:30.
+    expect(primeira).toMatchObject({
+      publicavel: true,
+      consumed_ms: "1800000",
+      target_ms: "14400000",
+      classification: "em-curso",
+      proveniencia: {
+        prioridade: { id: 1, evento: "c" },
+        reuso: { previsao: { instante: marco, validaAte: marco, classificacao: "no-limite" } },
+      },
+    });
+    const amb = ambiente();
+    const abrir = () =>
+      abrirPublicacao(db, { ...visao, classes: ["em-curso", "no-limite", "violado"] }, amb.porta);
+    let pub = abrir();
+    const ler = () => pub.publicar(consultaPub(agora - CORTE), async () => [candidato()]);
+    expect((await ler()).linhas[0]?.classificacao).toBe("em-curso");
+    agora = marco;
+    await solicitarAtualizacoes(db, [candidato()], estrategias);
+    expect((await rodada("B")).indicadores["transicao-prevista"]).toBe(1);
+    expect((await ler()).linhas[0]?.classificacao).toBe("no-limite");
+    expect(preparar).toHaveBeenCalledTimes(1);
+    pub.fechar();
+    pub = abrir();
+    await pub.retomar();
+    await amb.avancar(60000);
+    const aviso = amb.comunicar.mock.calls[0]![0];
+    expect(aviso.quantidadeDeSolicitacoes).toBe(1);
+    expect(aviso.alteracoes).toHaveLength(2);
+    agora = marco + 1;
+    await solicitarAtualizacoes(
+      db,
+      [
+        {
+          ...candidato(),
+          eventos: [
+            {
+              identidade: "retorno",
+              tipo: "pausa",
+              solicitacao: protocolo,
+              instante: dia(8, 12),
+              disponivelEm: agora,
+            },
+          ],
+        },
+      ],
+      estrategias,
+    );
+    expect((await ler()).total).toBe(0);
+    expect((await rodada("C")).indicadores.recalculo).toBe(1);
+    expect((await ler()).linhas[0]?.classificacao).toBe("violado");
+    expect(await pub.confirmar(aviso.recibo)).toBe(true);
+    await amb.avancar(120000);
+    expect(amb.comunicar).toHaveBeenCalledTimes(2);
+    const historico = await recuperarAvaliacoes(db, requestId);
+    if (!historico.ok) throw new Error(historico.motivo);
+    expect(historico.valor).toHaveLength(2);
+    expect(historico.valor[1]).toMatchObject({
+      evaluation_id: primeira.evaluation_id,
+      classification: "em-curso",
+      superseded_by: historico.valor[0]?.evaluation_id,
+    });
+    expect(historico.valor[0]?.consumed_ms).toBe("14400001");
+    pub.fechar();
+  } finally {
+    await db("sla_pauses").where({ pause_id: pausa }).del();
+  }
+});
+it("RES-001 migration original RF14 reverte no schema isolado preservando o ledger público", async () => {
+  const m = await migration("20261204120000_create_sla_pauses");
+  const local = "rf14_" + randomUUID().replaceAll("-", "");
+  const oid = async () =>
+    (await db.raw("SELECT 'public.sla_pauses'::regclass::oid as id")).rows[0].id;
+  const antes = await oid();
+  await db.transaction(async (trx) => {
+    await trx.raw("CREATE SCHEMA ??", [local]);
+    await trx.raw("SET LOCAL search_path TO ??, ??, public", [local, esquema]);
+    await m.up(trx);
+    expect(
+      await trx("pg_tables").where({ schemaname: local, tablename: "sla_pauses" }),
+    ).toHaveLength(1);
+    await m.down(trx);
+    await trx.raw("DROP SCHEMA ??", [local]);
+  });
+  expect(await oid()).toEqual(antes);
+});
