@@ -40,7 +40,8 @@ vi.mock(
   },
 );
 
-const OCCURRED_AT = new Date("2026-09-15T12:00:00.000Z");
+const BACKFILL_OCCURRED_AT_OFFSET_MS = 30 * 24 * 60 * 60 * 1000;
+const OCCURRED_AT = new Date(Date.now() - BACKFILL_OCCURRED_AT_OFFSET_MS);
 const LEGACY_UPDATED_AT = new Date("2020-01-01T00:00:00.000Z");
 
 let server: TestServer;

@@ -494,6 +494,21 @@ export async function getDuplicateCompletedWindow({
   return DEFAULT_DUPLICATE_COMPLETED_WINDOW;
 }
 
+/** Filtro comum de indexabilidade: publicação, versão aprovada e janela. */
+function filterIndexableProjections(
+  query: Knex.QueryBuilder,
+  window: DuplicateCompletedWindow,
+): Knex.QueryBuilder {
+  return query
+    .where(PUBLISHED_PROJECTION_FILTER)
+    .whereIn("redaction_version", INDEXABLE_REDACTION_VERSIONS)
+    .andWhere((builder) => {
+      builder
+        .whereNull("public_concluded_at")
+        .orWhereRaw("public_concluded_at >= now() - make_interval(months => ?)", [window.months]);
+    });
+}
+
 /**
  * Projeções que entram no índice: publicadas, listáveis e com texto aprovado
  * (#277). Templates de fallback ficam de fora. Concluídas ainda são filtradas
@@ -509,18 +524,44 @@ export async function listIndexableProjections(
     onFallback: warnDuplicateCompletedWindowFallback,
   });
 
-  const rows: Record<string, unknown>[] = await source("request_public_projections")
-    .where(PUBLISHED_PROJECTION_FILTER)
-    .whereIn("redaction_version", INDEXABLE_REDACTION_VERSIONS)
-    .andWhere((builder) => {
-      builder
-        .whereNull("public_concluded_at")
-        .orWhereRaw("public_concluded_at >= now() - make_interval(months => ?)", [window.months]);
-    })
+  const rows: Record<string, unknown>[] = await filterIndexableProjections(
+    source("request_public_projections"),
+    window,
+  )
     .orderBy("updated_at", "asc")
     .select(...PROJECTION_COLUMNS);
 
   return rows.map(parsePublicProjectionRow);
+}
+
+/**
+ * Revalidação na leitura (#354): dos `public_id`s candidatos, quais ainda são
+ * indexáveis na projeção. Consulta apenas `request_public_projections` e a
+ * janela em `system_settings`, sem tocar em `requests`.
+ */
+export async function findIndexablePublicIds(publicIds: readonly string[]): Promise<Set<string>> {
+  const uniquePublicIds = [...new Set(publicIds)];
+
+  if (uniquePublicIds.length === 0) return new Set();
+
+  const window = await getDuplicateCompletedWindow({
+    onFallback: warnDuplicateCompletedWindowFallback,
+  });
+
+  const rows: Record<string, unknown>[] = await filterIndexableProjections(
+    db("request_public_projections").whereIn("public_id", uniquePublicIds),
+    window,
+  ).select("public_id");
+
+  return new Set(
+    rows.map((row) => {
+      const { public_id } = row;
+      if (typeof public_id !== "string") {
+        throw new Error("Linha inválida em request_public_projections.");
+      }
+      return public_id;
+    }),
+  );
 }
 
 /**

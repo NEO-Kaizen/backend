@@ -81,6 +81,22 @@ export function searchDuplicateIndex(query: string, limit: number): SimilarityHi
   }
 }
 
+/**
+ * Remove do índice os `public_id`s que a revalidação na leitura descartou
+ * (#354). É best-effort: falha não muda `ready` nem a resposta, e o poll de
+ * 30 s continua reconciliando o índice. A remoção em lote limpa os postings
+ * de forma síncrona para a próxima busca não pontuar com referências obsoletas.
+ */
+export function removeDuplicateIndexDocuments(publicIds: readonly string[]): void {
+  if (publicIds.length === 0) return;
+
+  try {
+    index.removeMany(publicIds);
+  } catch {
+    console.warn("[duplicates] index removal failed");
+  }
+}
+
 /** Inicia o poll incremental; idempotente. */
 export function startDuplicateIndexPolling(): void {
   if (poller) return;

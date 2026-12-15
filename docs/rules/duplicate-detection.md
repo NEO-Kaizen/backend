@@ -22,9 +22,11 @@ gerar um alerta (#277).
 
 O corpus da busca lê **somente** `request_public_projections` e
 `system_settings`; ele nunca consulta `requests`. A projeção é a fronteira de
-privacidade (RN04). A seção do Acompanhamento (issue #211) lê a Demanda da
-própria Solicitação em `requests` apenas para montar os termos da consulta —
-os itens devolvidos continuam vindo só da projeção.
+privacidade (RN04). A revalidação na leitura (#354) também consulta apenas a
+projeção, por `public_id`, e a janela de concluídas em `system_settings`. A
+seção do Acompanhamento (issue #211) lê a Demanda da própria Solicitação em
+`requests` apenas para montar os termos da consulta — os itens devolvidos
+continuam vindo só da projeção.
 
 ### Abertas
 
@@ -220,7 +222,11 @@ publicação, supressão e republicação.
 
 A publicação roda na mesma transação da criação, edição, transição de Status,
 desfecho da Triagem, pendências/RN-010 e revisão de campos. A atualização do
-índice é best-effort: o poll reconcilia a defasagem de 30–60 s.
+índice é best-effort: o poll reconcilia a defasagem de 30–60 s para inclusão e
+edição, enquanto a revalidação na leitura (#354) retira imediatamente da
+resposta qualquer projeção que tenha deixado de ser indexável — inclusive
+cancelamento, restrição e mudança de janela/allowlist — e remove os
+`public_id`s descartados do índice em memória.
 
 ## Flag e allowlists
 
@@ -278,6 +284,16 @@ projeção está no
   não loga texto de consulta. Falha transitória de poll mantém o último snapshot
   bom, com a defasagem limitada pelo próximo poll; a busca degrada para vazio
   apenas quando a flag está desligada ou o índice nunca foi construído.
+- **Revalidação na leitura (#354):** `POST /requests/duplicates/check` e
+  `GET /requests/:protocol/duplicates` consultam os `public_id`s dos hits do
+  índice, em lote único de até 20, contra a projeção. Permanecem apenas linhas
+  publicadas, listáveis, com `redaction_version` aprovada e, para concluídas,
+  dentro da janela vigente. Os hits descartados não participam da classificação
+  de confiança nem do DTO; os `public_id`s descartados saem do índice em
+  memória de forma best-effort, com limpeza síncrona dos postings para a busca
+  seguinte não pontuar com referências obsoletas. Se a revalidação falhar, a
+  resposta degrada para `{ confidence: "none", items: [] }`, sem texto de
+  consulta no log. O poll continua reconciliando o índice.
 - Flag desligada limpa o índice e não o constrói.
 
 ## Regra de confiança
@@ -329,8 +345,9 @@ registra as regras de negócio.
   Prioridade, Responsável, Anexos ou PII de terceiros;
 - a faixa de confiança (`high` ou `none`) aplica o piso da configuração
   `calibrated-v3`; a margem limita os itens de `high` a 3;
-- flag desligada, índice indisponível ou falha de busca degradam para `none`
-  com lista vazia; o limite de requisições por IP segue a especificação.
+- flag desligada, índice indisponível, falha de busca ou falha na revalidação
+  da projeção degradam para `none` com lista vazia; o limite de requisições por
+  IP segue a especificação.
 
 `GET /requests/:protocol/duplicates` (issue #211):
 
@@ -344,11 +361,13 @@ registra as regras de negócio.
   não estiver publicada, responde com lista vazia;
 - a seção do Acompanhamento só é renderizada quando há `high`; o frontend a
   apresenta como seção recolhível, no mesmo padrão das demais seções;
-- flag desligada ou índice indisponível também degradam para lista vazia.
+- flag desligada, índice indisponível ou falha na revalidação da projeção
+  também degradam para lista vazia.
 
 ## Privacidade
 
-- A busca só lê a projeção pública; a base interna fica fora do caminho.
+- A busca e a revalidação na leitura só leem a projeção pública e
+  `system_settings`; a base interna fica fora do caminho.
 - O `public_id` não é derivado do Protocolo.
 - O texto de aberta e de concluída passa pelo mesmo gate de PII; qualquer
   suspeita derruba os dois campos para o template do respectivo Status, sem
@@ -428,5 +447,6 @@ ADR 0006. Produção permanece desligada até o piloto.
   canário é obrigatório.
 - O conjunto rotulado da calibração é uma amostra realista, porém pequena, do
   staging; as métricas são indicativas do mecanismo, não da qualidade final.
-- A defasagem do índice é de 30–60 s; alertas podem não refletir Solicitações
-  recém-criadas.
+- A defasagem do índice é de 30–60 s para Solicitações recém-criadas ou
+  editadas; Solicitações que deixam de ser indexáveis saem na leitura pela
+  revalidação (#354), sem esperar o poll.

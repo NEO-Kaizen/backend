@@ -6,7 +6,7 @@
 
 - Arquivos-fonte analisados: **299**.
 - Tipos nomeados: **630** — 442 interfaces, 184 aliases `type`, 4 classes e 0 enums.
-- Declarações sem anotação explícita: **4351** — 3070 variáveis, 656 parâmetros e 625 retornos de funções/métodos.
+- Declarações sem anotação explícita: **4368** — 3079 variáveis, 660 parâmetros e 629 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **64**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **241**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -3131,9 +3131,25 @@ export class MiniSearchIndex implements SimilarityIndex {
     }
   }
 
+  removeMany(publicIds: readonly string[]): void {
+    for (const publicId of publicIds) {
+      this.remove(publicId);
+    }
+
+    // Sem o vacuum, postings obsoletos fazem o BM25 contar df maior que o
+    // número de documentos e pontuar o documento restante com score negativo.
+    this.vacuum();
+  }
+
   maintain(): void {
     if (this.engine.dirtCount < MAINTENANCE_MIN_DIRT_COUNT) return;
     if (this.engine.dirtFactor < MAINTENANCE_MIN_DIRT_FACTOR) return;
+
+    this.vacuum();
+  }
+
+  private vacuum(): void {
+    if (this.engine.dirtCount === 0) return;
 
     // Uma única batch: o trabalho termina de forma síncrona, antes do próximo
     // await, então nenhum add/replace concorrente invalida o iterador.
@@ -3231,6 +3247,12 @@ export interface SimilarityIndex {
   search(query: string, limit: number): SimilarityHit[];
   upsert(document: SimilarityDocument): void;
   remove(publicId: string): void;
+  /**
+   * Remove um lote e deixa o índice pronto para a próxima busca. Usado pela
+   * revalidação na leitura (#354); a remoção simples do poll não precisa
+   * limpar postings a cada item porque o lote termina com `maintain`.
+   */
+  removeMany(publicIds: readonly string[]): void;
   rebuild(documents: readonly SimilarityDocument[]): void;
   /**
    * Recolhe referências obsoletas deixadas por `upsert`/`remove`. Roda após o
@@ -8805,23 +8827,28 @@ interface GroupedIssues {
 - L441 — variável: `source`
 - L481 — variável: `source`
 - L486 — variável: `window`
-- L506 — variável: `source`
-- L507 — variável: `window`
-- L515 — parâmetro: `builder`
-- L515 — retorno da função: `<anônima>()`
-- L537 — variável: `part`
-- L562 — variável: `source`
-- L590 — variável: `source`
-- L601 — parâmetro: `row`
-- L601 — retorno da função: `<anônima>()`
-- L602 — variável: `{ request_id }`
-- L619 — variável: `source`
-- L630 — parâmetro: `row`
-- L630 — retorno da função: `<anônima>()`
-- L631 — variável: `{ request_id }`
-- L653 — parâmetro: `builder`
-- L653 — retorno da função: `<anônima>()`
-- L670 — variável: `source`
+- L505 — parâmetro: `builder`
+- L505 — retorno da função: `<anônima>()`
+- L521 — variável: `source`
+- L522 — variável: `window`
+- L543 — variável: `uniquePublicIds`
+- L547 — variável: `window`
+- L557 — parâmetro: `row`
+- L557 — retorno da função: `<anônima>()`
+- L558 — variável: `{ public_id }`
+- L578 — variável: `part`
+- L603 — variável: `source`
+- L631 — variável: `source`
+- L642 — parâmetro: `row`
+- L642 — retorno da função: `<anônima>()`
+- L643 — variável: `{ request_id }`
+- L660 — variável: `source`
+- L671 — parâmetro: `row`
+- L671 — retorno da função: `<anônima>()`
+- L672 — variável: `{ request_id }`
+- L694 — parâmetro: `builder`
+- L694 — retorno da função: `<anônima>()`
+- L711 — variável: `source`
 
 ### [src/modules/duplicates/duplicates.republish.ts](../src/modules/duplicates/duplicates.republish.ts)
 
@@ -8863,35 +8890,46 @@ interface GroupedIssues {
 
 ### [src/modules/duplicates/duplicates.service.ts](../src/modules/duplicates/duplicates.service.ts)
 
-- L51 — parâmetro: `hit`
-- L51 — retorno da função: `<anônima>()`
-- L51 — variável: `confidence`
-- L73 — variável: `query`
-- L94 — variável: `query`
-- L100 — variável: `ownPublicId`
-- L106 — variável: `hits`
-- L107 — parâmetro: `hit`
-- L107 — retorno da função: `<anônima>()`
+- L52 — parâmetro: `hit`
+- L52 — retorno da função: `<anônima>()`
+- L52 — variável: `confidence`
+- L81 — variável: `candidates`
+- L85 — parâmetro: `hit`
+- L85 — retorno da função: `<anônima>()`
+- L85 — variável: `publicIds`
+- L95 — parâmetro: `hit`
+- L95 — retorno da função: `<anônima>()`
+- L95 — variável: `kept`
+- L96 — parâmetro: `publicId`
+- L96 — retorno da função: `<anônima>()`
+- L96 — variável: `discarded`
+- L106 — variável: `query`
+- L112 — variável: `hits`
+- L129 — variável: `query`
+- L135 — variável: `ownPublicId`
+- L141 — variável: `hits`
+- L143 — parâmetro: `hit`
+- L143 — retorno da função: `<anônima>()`
 
 ### [src/modules/duplicates/indexLifecycle.ts](../src/modules/duplicates/indexLifecycle.ts)
 
 - L24 — variável: `ready`
 - L51 — variável: `enabled`
 - L62 — variável: `projections`
-- L91 — retorno da função: `<anônima>()`
-- L92 — variável: `projections`
-- L95 — parâmetro: `since`
-- L95 — retorno da função: `<anônima>()`
-- L96 — variável: `changes`
-- L97 — parâmetro: `change`
-- L97 — retorno da função: `<anônima>()`
-- L107 — parâmetro: `document`
 - L107 — retorno da função: `<anônima>()`
-- L110 — parâmetro: `publicId`
-- L110 — retorno da função: `<anônima>()`
+- L108 — variável: `projections`
+- L111 — parâmetro: `since`
+- L111 — retorno da função: `<anônima>()`
+- L112 — variável: `changes`
+- L113 — parâmetro: `change`
 - L113 — retorno da função: `<anônima>()`
-- L117 — retorno da função: `<anônima>()`
-- L121 — retorno da função: `<anônima>()`
+- L123 — parâmetro: `document`
+- L123 — retorno da função: `<anônima>()`
+- L126 — parâmetro: `publicId`
+- L126 — retorno da função: `<anônima>()`
+- L129 — retorno da função: `<anônima>()`
+- L133 — retorno da função: `<anônima>()`
+- L137 — retorno da função: `<anônima>()`
 
 ### [src/modules/duplicates/indexPoller.ts](../src/modules/duplicates/indexPoller.ts)
 
@@ -8930,7 +8968,8 @@ interface GroupedIssues {
 - L110 — retorno da função: `<anônima>()`
 - L111 — variável: `publicId`
 - L129 — variável: `indexedDocument`
-- L151 — retorno da função: `<anônima>()`
+- L146 — variável: `publicId`
+- L167 — retorno da função: `<anônima>()`
 
 ### [src/modules/duplicates/normalize.ts](../src/modules/duplicates/normalize.ts)
 

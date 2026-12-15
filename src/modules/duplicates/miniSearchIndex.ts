@@ -142,9 +142,25 @@ export class MiniSearchIndex implements SimilarityIndex {
     }
   }
 
+  removeMany(publicIds: readonly string[]): void {
+    for (const publicId of publicIds) {
+      this.remove(publicId);
+    }
+
+    // Sem o vacuum, postings obsoletos fazem o BM25 contar df maior que o
+    // número de documentos e pontuar o documento restante com score negativo.
+    this.vacuum();
+  }
+
   maintain(): void {
     if (this.engine.dirtCount < MAINTENANCE_MIN_DIRT_COUNT) return;
     if (this.engine.dirtFactor < MAINTENANCE_MIN_DIRT_FACTOR) return;
+
+    this.vacuum();
+  }
+
+  private vacuum(): void {
+    if (this.engine.dirtCount === 0) return;
 
     // Uma única batch: o trabalho termina de forma síncrona, antes do próximo
     // await, então nenhum add/replace concorrente invalida o iterador.
