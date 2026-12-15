@@ -4,7 +4,7 @@ import {
   requireAnyPermission,
   requirePermission,
 } from "../../shared/middleware/requirePermission.ts";
-import { evaluateScore, listCriteria } from "./prioritization.controller.ts";
+import { evaluateScore, listCriteria, suggestPriority } from "./prioritization.controller.ts";
 
 const prioritizationRoutes = express.Router();
 
@@ -22,6 +22,12 @@ prioritizationRoutes.put(
   "/:protocol/score",
   requirePermission("prioritization:write"),
   evaluateScore,
+);
+// Sugestão: mesma chave e Custódia; somente leitura, sem auditoria de exibição.
+prioritizationRoutes.post(
+  "/:protocol/suggestion",
+  requirePermission("prioritization:write"),
+  suggestPriority,
 );
 
 export default prioritizationRoutes;

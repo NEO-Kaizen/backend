@@ -209,6 +209,11 @@ import {
   PrioritizationCriteriaList,
   EvaluatePrioritizationRequest,
   EvaluatePrioritizationResponse,
+  SuggestPrioritizationRequest,
+  SuggestPrioritizationResponse,
+  PrioritySuggestion,
+  PrioritizationSuggestedCriterion,
+  PrioritizationSuggestionSource,
 } from "./prioritization.ts";
 
 import { StatusTimeInterval, StatusTimeByStatus, StatusTimeResponse } from "./audit.ts";
@@ -447,6 +452,11 @@ export const schemas = {
   PrioritizationCriteriaList,
   EvaluatePrioritizationRequest,
   EvaluatePrioritizationResponse,
+  SuggestPrioritizationRequest,
+  SuggestPrioritizationResponse,
+  PrioritySuggestion,
+  PrioritizationSuggestedCriterion,
+  PrioritizationSuggestionSource,
 
   // Perfis
   Profile,
