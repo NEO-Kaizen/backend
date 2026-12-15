@@ -236,7 +236,8 @@ export default {
         "Edição do Solicitante titular (Posse por `requester_user_id`), separada da edição interna. " +
         "Somente com Status `Solicitação enviada` e sem avaliação registrada em `triages`; a elegibilidade é revalidada na gravação, sob lock, no padrão do cancelamento (RF07). " +
         "Analista atribuído não bloqueia a edição. `fullName`/`corporateEmail` enviados são ignorados. " +
-        "Quando o payload é idêntico ao estado atual, não há gravação nem auditoria.",
+        "`schedulePreferences`, quando presente, substitui os horários; ausente preserva os atuais. Anexos são somente adicionados, com máximo total de 5 por solicitação (10 MB por arquivo; PDF, DOCX, XLSX, PNG ou JPG/JPEG). " +
+        "Aceita JSON ou multipart com uma parte JSON `payload` e até 5 partes `attachments`. Quando nada muda, não há gravação nem auditoria.",
       operationId: "patchRequesterRequest",
       security: [{ cookieAuth: [] }],
       parameters: [
@@ -250,7 +251,26 @@ export default {
         required: true,
         content: {
           "application/json": {
-            schema: { $ref: "#/components/schemas/UpdateInternalRequestPayload" },
+            schema: { $ref: "#/components/schemas/RequesterUpdatePayload" },
+          },
+          "multipart/form-data": {
+            schema: {
+              type: "object",
+              required: ["payload"],
+              properties: {
+                payload: { $ref: "#/components/schemas/RequesterUpdatePayload" },
+                attachments: {
+                  type: "array",
+                  maxItems: 5,
+                  items: { type: "string", format: "binary" },
+                  description:
+                    "Novos anexos. O limite total é 5 por solicitação, contando anexos ativos existentes e os de Pendências.",
+                },
+              },
+            },
+            encoding: {
+              payload: { contentType: "application/json" },
+            },
           },
         },
       },
@@ -260,7 +280,7 @@ export default {
           ...json("RequesterUpdateResponse"),
         },
         "400": error(
-          "Protocolo vazio ou composto apenas por espaços em branco; ou categoria inexistente/inativa em `demand.category`.",
+          "Protocolo vazio; payload multipart inválido; categoria inexistente/inativa; arquivo fora dos tipos/tamanho permitidos; ID de anexo não removível; ou limite total de 5 anexos ativos excedido.",
         ),
         "401": error("Sem sessão ou token inválido."),
         "403": error("Sem `request:track`."),
@@ -548,7 +568,7 @@ export default {
       summary: "Possíveis duplicidades no Acompanhamento",
       description:
         "Seção do Acompanhamento (RF16 — issue #211). Usa a mesma credencial dual do `tracking`: cookie de sessão do Solicitante ou `X-Requester-Identity` no modo `PUBLIC`. " +
-        "Espelha a autorização do Acompanhamento (Posse, modo de acesso e perfil interno recusado) e exclui a própria Solicitação. " +
+        "Espelha a autorização do Acompanhamento (Posse, modo de acesso e, com sessão, a permissão `request:track`) e exclui a própria Solicitação. " +
         "Se a própria Solicitação não estiver publicada, a resposta é vazia. " +
         "Usa o mesmo corpus de abertas e concluídas com texto tarjado e exige match em título/resumo, ignorando match apenas de Categoria/período (issue #277). " +
         "Sujeito a rate limit por IP e com `Cache-Control: no-store`, porque a resposta varia por chamador. " +
@@ -564,7 +584,9 @@ export default {
         },
         "400": error("Protocolo inválido."),
         "401": error("Identidade ausente/divergente ou sessão inválida."),
-        "403": error("Perfil interno ou verificação indisponível no modo AUTHENTICATED."),
+        "403": error(
+          "Sessão sem `request:track` ou verificação indisponível no modo AUTHENTICATED.",
+        ),
         "404": error("Protocolo não encontrado ou de terceiro."),
       },
     },

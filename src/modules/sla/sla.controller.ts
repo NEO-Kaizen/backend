@@ -4,6 +4,7 @@ import { AppError } from "../../shared/errors/AppError.ts";
 import { formatZodIssues } from "../../shared/validation/zodErrors.ts";
 import * as service from "./sla.service.ts";
 import {
+  activateSlaPolicyVersionSchema,
   createSlaPolicyVersionSchema,
   listSlaPolicyVersionsQuerySchema,
   slaVersionIdParamSchema,
@@ -25,6 +26,10 @@ function parseVersionId(req: Request): number {
 export const getActivePolicy = async (_req: Request, res: Response): Promise<Response> => {
   const response = await service.getActivePolicy();
   return res.status(200).json(response);
+};
+
+export const listTimezones = async (_req: Request, res: Response): Promise<Response> => {
+  return res.status(200).json(service.listTimezones());
 };
 
 export const createVersion = async (req: Request, res: Response): Promise<Response> => {
@@ -54,6 +59,15 @@ export const getVersion = async (req: Request, res: Response): Promise<Response>
 };
 
 export const activateVersion = async (req: Request, res: Response): Promise<Response> => {
-  const activated = await service.activateVersion(parseVersionId(req), actorIdFromRequest(req));
+  const parsedBody = activateSlaPolicyVersionSchema.safeParse(req.body ?? undefined);
+  if (!parsedBody.success) {
+    throw new AppError(formatZodIssues(parsedBody.error), 400, "validation_error");
+  }
+
+  const activated = await service.activateVersion(
+    parseVersionId(req),
+    actorIdFromRequest(req),
+    parsedBody.data,
+  );
   return res.status(200).json(activated);
 };

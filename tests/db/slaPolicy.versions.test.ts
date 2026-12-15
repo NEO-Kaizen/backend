@@ -264,7 +264,7 @@ describe("POST /sla-policy/versions/{versionId}/activate", () => {
     expect(audit?.new_value).toContain('"versionNumber":2');
   });
 
-  it("devolve 409 para versão já vigente ou substituída", async () => {
+  it("devolve 409 para versão já vigente", async () => {
     const { client } = await loginAs("Administrador", "admin@neo.com");
 
     const created = await client.post("/sla-policy/versions", await createPayload());
@@ -276,15 +276,108 @@ describe("POST /sla-policy/versions/{versionId}/activate", () => {
     const repeated = await client.post(`/sla-policy/versions/${versionId}/activate`);
     expect(repeated.status).toBe(409);
     expect(repeated.body).toMatchObject({ code: "sla_policy_version_already_active" });
+  });
 
-    const factoryVersion = await testDb("sla_policy_versions")
+  it("reativa versão substituída com justificativa própria e audita o retorno", async () => {
+    const { client, user } = await loginAs("Administrador", "admin@neo.com");
+
+    const payload = await createPayload();
+    const created = await client.post("/sla-policy/versions", payload);
+    const versionId = (created.body as { versionId: number }).versionId;
+    expect((await client.post(`/sla-policy/versions/${versionId}/activate`)).status).toBe(200);
+
+    const factoryVersion = (await testDb("sla_policy_versions")
       .where({ version_number: 1 })
-      .first("policy_version_id");
-    const immutable = await client.post(
-      `/sla-policy/versions/${factoryVersion?.policy_version_id}/activate`,
+      .first("policy_version_id", "state")) as { policy_version_id: number; state: string };
+    expect(factoryVersion.state).toBe("superseded");
+
+    const reactivationStartedAt = Date.now();
+    const reactivated = await client.post(
+      `/sla-policy/versions/${factoryVersion.policy_version_id}/activate`,
+      {
+        justification: "Retorno às metas de fábrica",
+      },
     );
-    expect(immutable.status).toBe(409);
-    expect(immutable.body).toMatchObject({ code: "sla_policy_version_immutable" });
+    expect(reactivated.status).toBe(200);
+    expect(reactivated.body).toMatchObject({
+      versionNumber: 1,
+      state: "active",
+      activatedBy: String(user.user_id),
+    });
+    const reactivatedBody = reactivated.body as {
+      activatedAt: string;
+      effectiveFrom: string;
+      cutoverAt: string;
+    };
+    expect(new Date(reactivatedBody.activatedAt).getTime()).toBeGreaterThanOrEqual(
+      reactivationStartedAt - 1000,
+    );
+    expect(reactivatedBody.effectiveFrom).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(reactivatedBody.cutoverAt).toContain("T");
+
+    const active = await client.get("/sla-policy");
+    expect(active.status).toBe(200);
+    expect(active.body).toMatchObject({ versionNumber: 1, state: "active" });
+
+    const supersededDetail = await client.get(`/sla-policy/versions/${versionId}`);
+    expect(supersededDetail.body).toMatchObject({ versionNumber: 2, state: "superseded" });
+
+    const audit = await testDb("audit_history")
+      .where({
+        entity_type: "sla_policy",
+        entity_id: String(factoryVersion.policy_version_id),
+        action_type: "sla_policy.activate",
+      })
+      .orderBy("audit_id", "desc")
+      .first();
+    expect(audit).toMatchObject({ user_id: user.user_id, note: "Retorno às metas de fábrica" });
+    expect(audit?.previous_value).toContain('"versionNumber":2');
+    expect(audit?.new_value).toContain('"versionNumber":1');
+
+    const repeated = await client.post(
+      `/sla-policy/versions/${factoryVersion.policy_version_id}/activate`,
+    );
+    expect(repeated.status).toBe(409);
+    expect(repeated.body).toMatchObject({ code: "sla_policy_version_already_active" });
+
+    // Sem justificativa própria, a reativação da v2 volta à justificativa da
+    // criação da própria versão na nota de auditoria.
+    const reactivatedWithoutJustification = await client.post(
+      `/sla-policy/versions/${versionId}/activate`,
+    );
+    expect(reactivatedWithoutJustification.status).toBe(200);
+    expect(reactivatedWithoutJustification.body).toMatchObject({
+      versionNumber: 2,
+      state: "active",
+    });
+
+    const fallbackAudit = await testDb("audit_history")
+      .where({
+        entity_type: "sla_policy",
+        entity_id: String(versionId),
+        action_type: "sla_policy.activate",
+      })
+      .orderBy("audit_id", "desc")
+      .first();
+    expect(fallbackAudit).toMatchObject({ note: payload.justification });
+  });
+
+  it("rejeita corpo de ativação inválido", async () => {
+    const { client } = await loginAs("Administrador", "admin@neo.com");
+
+    const created = await client.post("/sla-policy/versions", await createPayload());
+    const versionId = (created.body as { versionId: number }).versionId;
+
+    for (const body of [{ justification: "   " }, { motivo: "campo desconhecido" }]) {
+      const response = await client.post(`/sla-policy/versions/${versionId}/activate`, body);
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({ code: "validation_error" });
+    }
+
+    // Corpo vazio é o mesmo que nenhum corpo: a justificativa é opcional.
+    const emptyBody = await client.post(`/sla-policy/versions/${versionId}/activate`, {});
+    expect(emptyBody.status).toBe(200);
+    expect(emptyBody.body).toMatchObject({ versionNumber: 2, state: "active" });
   });
 
   it("devolve 404 para versão inexistente e 403 sem manage", async () => {

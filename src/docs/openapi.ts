@@ -48,6 +48,8 @@ export const openapiBase = {
     { name: "Auditoria", description: "Trilha de auditoria" },
     { name: "Notas internas", description: "Notas internas de solicitações" },
     { name: "Pendências", description: "Pendências e verificação pública" },
+    { name: "SLA", description: "Pausa e retomada do SLA de uma solicitação" },
+    { name: "Anexos", description: "Visualização e download de Anexos da solicitação (RF09)" },
     { name: "Conversa", description: "Conversa entre Solicitante e Responsável" },
     { name: "Notificações", description: "Notificações in-app e entrega SSE" },
     {

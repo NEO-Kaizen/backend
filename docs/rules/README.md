@@ -24,6 +24,7 @@ OpenAPI deve ser corrigida se descrever o comportamento errado.
 | -------------------------------------------------------- | --------------------------------------------------------------------- |
 | [`requests-lifecycle.md`](requests-lifecycle.md)         | Ciclo de vida da solicitação, catálogo de Status e transições         |
 | [`triage.md`](triage.md)                                 | Triagem sequencial, campos condicionais e status de saída             |
+| [`prioritization.md`](prioritization.md)                 | Calculadora de Priorização e Sugestão de prioridade (RF30)            |
 | [`assignment.md`](assignment.md)                         | Responsável de triagem, designado de mapeamento e RN-010              |
 | [`pending-items.md`](pending-items.md)                   | Pendências por campo, respostas, revisão e anexos                     |
 | [`conversations.md`](conversations.md)                   | Conversa da solicitação, estados, mensagens e tempo real              |
@@ -39,6 +40,7 @@ OpenAPI deve ser corrigida se descrever o comportamento errado.
 | [`request-search.md`](request-search.md)                 | Busca por conteúdo, filtros de data/departamento e ordenação          |
 | [`duplicate-detection.md`](duplicate-detection.md)       | Alerta de duplicidade, corpus, texto tarjado, janela e confiança      |
 | [`sla.md`](sla.md)                                       | Política de SLA parametrizável, versões, metas, calendário e gatilhos |
+| [`sla-pause-resume.md`](sla-pause-resume.md)             | Pausa e retomada do SLA: motivos, invariantes e fronteira             |
 
 ## Decisões pendentes
 

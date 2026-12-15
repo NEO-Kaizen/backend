@@ -4,6 +4,7 @@ import db from "../../database/conection.ts";
 import { MAX_REQUEST_ATTACHMENTS } from "../../shared/attachments/attachmentRules.ts";
 import type { SavedAttachment } from "../../shared/storage/fileStorage.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
+import { recordAudit, type AuditEntry } from "../../shared/audit/auditLogger.ts";
 
 const requestAccessRowSchema = z.object({
   request_id: z.union([z.string().min(1), z.number().int()]).transform((value) => String(value)),
@@ -50,6 +51,13 @@ const conversationAttachmentSummaryRowSchema = z.object({
 export type ConversationAttachmentSummaryRow = z.infer<
   typeof conversationAttachmentSummaryRowSchema
 >;
+
+const requesterAttachmentRemovalRowSchema = z.object({
+  attachment_id: z.string().uuid(),
+  file_name: z.string().min(1),
+});
+
+export type RequesterAttachmentRemovalRow = z.infer<typeof requesterAttachmentRemovalRowSchema>;
 
 function parseRow<Row>(schema: z.ZodType<Row>, row: Record<string, unknown>): Row {
   const parsed = schema.safeParse(row);
@@ -111,6 +119,42 @@ export async function findAttachmentByRequest(
     );
 
   return row ? parseRow(attachmentRowSchema, row) : null;
+}
+
+export async function findActiveRequesterAttachmentsByIds(
+  trx: Knex.Transaction,
+  requestId: string,
+  attachmentIds: string[],
+): Promise<RequesterAttachmentRemovalRow[]> {
+  if (attachmentIds.length === 0) return [];
+
+  const rows = await trx("attachments")
+    .where({ request_id: requestId })
+    .whereIn("attachment_id", attachmentIds)
+    .whereNull("pending_item_id")
+    .whereNull("conversation_message_id")
+    .whereNull("removed_at")
+    .select("attachment_id", "file_name");
+
+  return rows.map((row: Record<string, unknown>) =>
+    parseRow(requesterAttachmentRemovalRowSchema, row),
+  );
+}
+
+export async function removeRequesterAttachments(
+  trx: Knex.Transaction,
+  requestId: string,
+  attachmentIds: string[],
+): Promise<number> {
+  if (attachmentIds.length === 0) return 0;
+
+  return trx("attachments")
+    .where({ request_id: requestId })
+    .whereIn("attachment_id", attachmentIds)
+    .whereNull("pending_item_id")
+    .whereNull("conversation_message_id")
+    .whereNull("removed_at")
+    .update({ removed_at: trx.fn.now() });
 }
 
 /**
@@ -284,4 +328,65 @@ export async function assertRequestAttachmentCapacity(
       "attachment_limit_reached",
     );
   }
+}
+
+/** Projeção de `attachments` necessária para servir o arquivo (RF09). */
+export interface StoredAttachmentRow {
+  attachment_id: string;
+  file_name: string;
+  file_path: string;
+  content_type: string;
+  size_bytes: string; // bigint do pg
+  uploaded_at: Date | string;
+}
+
+const STORED_ATTACHMENT_COLUMNS = [
+  "attachment_id",
+  "file_name",
+  "file_path",
+  "content_type",
+  "size_bytes",
+  "uploaded_at",
+] as const;
+
+/**
+ * Anexo de uma solicitação pelo id. O filtro por `request_id` impede ler o
+ * Anexo de outra solicitação trocando só o id na URL (anti-IDOR).
+ */
+export async function findRequestAttachment(
+  requestId: string,
+  attachmentId: string,
+): Promise<StoredAttachmentRow | null> {
+  const row: StoredAttachmentRow | undefined = await db("attachments")
+    .where({ request_id: requestId, attachment_id: attachmentId })
+    .whereNull("conversation_message_id")
+    .whereNull("removed_at")
+    .first(...STORED_ATTACHMENT_COLUMNS);
+  return row ?? null;
+}
+
+/** Todos os Anexos da solicitação (originais e de Pendências), em ordem de envio. */
+export async function listRequestAttachments(requestId: string): Promise<StoredAttachmentRow[]> {
+  const rows: StoredAttachmentRow[] = await db("attachments")
+    .where({ request_id: requestId })
+    .whereNull("conversation_message_id")
+    .whereNull("removed_at")
+    .select(...STORED_ATTACHMENT_COLUMNS)
+    .orderBy([
+      { column: "uploaded_at", order: "asc" },
+      { column: "attachment_id", order: "asc" },
+    ]);
+  return rows;
+}
+
+/** Registra o acesso ao Anexo na trilha de auditoria (RN13). */
+export async function recordAttachmentAccess(
+  entry: AuditEntry<
+    "request",
+    "request.view_attachment" | "request.download_attachment" | "request.download_attachments"
+  >,
+): Promise<void> {
+  await db.transaction(async (trx) => {
+    await recordAudit(trx, entry);
+  });
 }

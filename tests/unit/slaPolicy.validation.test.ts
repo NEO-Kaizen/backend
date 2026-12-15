@@ -155,12 +155,97 @@ describe("validação da Versão da política", () => {
   it("rejeita feriado duplicado na mesma data e escopo", () => {
     const input = factoryInput();
     input.calendar.holidays.push(
-      { date: "2026-12-25", scope: "national", scopeValue: null, description: "Natal" },
-      { date: "2026-12-25", scope: "national", scopeValue: null, description: "Natal" },
+      { date: "2026-12-25", name: "Natal", scope: "national", scopeValue: null },
+      { date: "2026-12-25", name: "Natal", scope: "national", scopeValue: null },
     );
     expect(() => toWrite(input)).toThrow(
       expect.objectContaining({ code: "sla_holiday_duplicate" }),
     );
+  });
+
+  it("aceita feriado sem descrição e a normaliza para null", () => {
+    const input = factoryInput();
+    input.calendar.holidays.push({
+      date: "2026-12-25",
+      name: "Natal",
+      scope: "national",
+      scopeValue: null,
+    });
+
+    expect(toWrite(input).calendar.holidays[0]).toMatchObject({
+      name: "Natal",
+      description: null,
+    });
+  });
+
+  it("rejeita fuso desconhecido já na criação da versão", () => {
+    const input = factoryInput();
+    input.calendar.timezone = "Marte/Olympus_Mons";
+
+    expect(() => toWrite(input)).toThrow(expect.objectContaining({ code: "validation_error" }));
+  });
+
+  it("canonicaliza alias de fuso para a forma IANA vigente", () => {
+    const input = factoryInput();
+    input.calendar.timezone = "US/Eastern";
+
+    expect(toWrite(input).calendar.timezone).toBe("America/New_York");
+  });
+
+  it("exige UF válida no feriado estadual e normaliza maiúsculas", () => {
+    const valid = factoryInput();
+    valid.calendar.holidays.push({
+      date: "2026-07-09",
+      name: "Revolução Constitucionalista",
+      scope: "state",
+      scopeValue: "sp",
+    });
+    expect(toWrite(valid).calendar.holidays[0]?.scopeValue).toBe("SP");
+
+    for (const scopeValue of [null, "XX", "São Paulo"]) {
+      const input = factoryInput();
+      input.calendar.holidays.push({
+        date: "2026-07-09",
+        name: "Feriado estadual",
+        scope: "state",
+        scopeValue,
+      });
+      expect(() => toWrite(input)).toThrow(expect.objectContaining({ code: "validation_error" }));
+    }
+  });
+
+  it("exige código IBGE de 7 dígitos com prefixo de UF no feriado municipal", () => {
+    const valid = factoryInput();
+    valid.calendar.holidays.push({
+      date: "2027-01-25",
+      name: "Aniversário da cidade de São Paulo",
+      scope: "municipal",
+      scopeValue: "3550308",
+    });
+    expect(toWrite(valid).calendar.holidays[0]?.scopeValue).toBe("3550308");
+
+    for (const scopeValue of [null, "São Paulo", "355030", "9950308"]) {
+      const input = factoryInput();
+      input.calendar.holidays.push({
+        date: "2027-01-25",
+        name: "Aniversário da cidade",
+        scope: "municipal",
+        scopeValue,
+      });
+      expect(() => toWrite(input)).toThrow(expect.objectContaining({ code: "validation_error" }));
+    }
+  });
+
+  it("rejeita abrangência informada em feriado nacional", () => {
+    const input = factoryInput();
+    input.calendar.holidays.push({
+      date: "2026-12-25",
+      name: "Natal",
+      scope: "national",
+      scopeValue: "SP",
+    });
+
+    expect(() => toWrite(input)).toThrow(expect.objectContaining({ code: "validation_error" }));
   });
 
   it("rejeita intervalo de expediente duplicado", () => {
@@ -202,9 +287,9 @@ describe("validação da Versão da política", () => {
     const input = factoryInput();
     input.calendar.holidays.push({
       date: "2026-12-25",
+      name: "Natal",
       scope: "global",
       scopeValue: null,
-      description: "Natal",
     });
     expect(() => toWrite(input)).toThrow(expect.objectContaining({ code: "validation_error" }));
   });

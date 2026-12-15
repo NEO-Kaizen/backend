@@ -78,6 +78,25 @@ acompanhamento; a edição interna não toca essa coluna. A auditoria
 valor anterior e novo e origem `requester`. A rota é exclusiva do titular; a
 edição interna do Analista e do Administrador não é alterada.
 
+O PATCH aceita `application/json` e `multipart/form-data`. No multipart, a
+parte `payload` contém o JSON e cada arquivo novo usa uma parte `attachments`.
+`schedulePreferences`, se omitido, preserva os horários; se enviado, substitui
+as preferências existentes e precisa conter de 1 a 3 horários distintos,
+válidos no formato `AAAA-MM-DDTHH:MM`. Os anexos seguem os limites da criação:
+até 5 anexos ativos no total por solicitação (incluindo anexos de pendências),
+até 10 MB por arquivo, formatos PDF, DOCX, XLSX, PNG ou JPG/JPEG.
+`removeAttachmentIds`, quando enviado, remove logicamente ao salvar apenas
+anexos ativos da própria solicitação; anexos de Pendência, Conversa, outro
+protocolo ou já removidos são recusados. A contagem ignora linhas com
+`removed_at`. A elegibilidade, titularidade e limite total são verificados
+antes da gravação dos arquivos; a elegibilidade e o limite são revalidados na
+transação final. Falha na gravação de dados remove os arquivos recém-gravados;
+falhas nessa limpeza também são propagadas. Horários, anexos, campos editáveis
+e auditoria persistem na mesma transação. A auditoria inclui as preferências
+anteriores/novas quando alteradas, os nomes dos anexos adicionados e os IDs e
+nomes dos removidos. Sem alterações nos campos/horários e sem operações de
+anexo, retorna `updated: false` sem auditoria.
+
 ## Triagem
 
 - Cada triagem é um registro novo; nunca há duas simultâneas. A vigente é a
@@ -106,6 +125,39 @@ edição interna do Analista e do Administrador não é alterada.
 - Ao criar sem executor, o mapeamento herda o responsável de triagem.
 - Concluir sempre atualiza a data de atualização externa, inclusive no destino
   interno 6.
+
+### Agendamento de reunião (RF06 / issue #263)
+
+- A conclusão para **Mapeamento agendado** (id 6) registra um agendamento com
+  ciclo próprio (`SCHEDULED`, `CONFIRMED`, `CANCELLED`, `RESCHEDULED`),
+  independente do Status corrente da solicitação.
+- No máximo um agendamento vigente (`SCHEDULED`/`CONFIRMED`) por solicitação no
+  ciclo atual. As mutações serializam pelo lock da linha de `requests`.
+- Criar agendamento (`POST /mapping/appointments`) reutiliza a conclusão para o
+  Status 6 e recusa com `409` quando já existe agendamento vigente; nesse caso o
+  caminho é o reagendamento. O `PUT /mapping` legado continua aceitando concluir
+  para o Status 6 e, se havia agendamento vigente, trata a nova conclusão como
+  reagendamento implícito.
+- Confirmar é idempotente: um agendamento já `CONFIRMED` devolve o estado atual
+  sem duplicar histórico nem auditoria. Só `SCHEDULED` pode ser confirmado.
+- Cancelar exige motivo e só vale para agendamento vigente. Limpa
+  `requests.meeting_scheduled_for`/`meeting_link` e **não** altera o Status da
+  solicitação.
+- Reagendar marca o agendamento vigente como `RESCHEDULED` e cria um novo
+  agendamento `SCHEDULED` (novo `mapping_id`, `rescheduled_from_id` ligando os
+  dois). Campos ausentes herdam o agendamento anterior; a reunião resultante
+  precisa continuar completa. O novo registro emite `mapping.complete` e a
+  Notificação de Agendamento.
+- O histórico é append-only (`mapping_appointment_events`) e cobre criação,
+  confirmação, cancelamento e reagendamento, com ator, motivo e data/hora.
+  `appointments` é exposto do mais recente para o mais antigo; `history` em ordem
+  cronológica.
+- Escrita exige `mapping:write` + Custódia do mapeamento corrente; designar no
+  agendamento exige também `request:assign`. Leitura exige `mapping:read` +
+  Custódia do Responsável da triagem ou do mapeamento corrente.
+- A reabertura arquiva o ciclo anterior: agendamentos e histórico de antes de
+  `requests.last_reopened_at` permanecem persistidos, mas ficam fora da listagem
+  e das mutações do ciclo atual.
 
 ## Troca direta de status
 

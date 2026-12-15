@@ -98,12 +98,14 @@ requestsRoutes.post(
 
 // Seção "Possíveis duplicidades" do Acompanhamento (RF16 —
 // issue #211): mesma credencial dual e mesma autorização do `tracking`, com
-// rate limit por IP e resposta sem cache. O service exclui a própria
-// Solicitação e devolve o DTO público do alerta.
+// rate limit por IP e resposta sem cache. Com sessão, `request:track` gate a
+// operação. O service exclui a própria Solicitação e devolve o DTO público
+// do alerta.
 requestsRoutes.get(
   "/:protocol/duplicates",
   duplicateTrackingRateLimit,
   requesterDualAuth,
+  requirePermissionIfSession("request:track"),
   getRequestDuplicates,
 );
 
@@ -135,6 +137,7 @@ requestsRoutes.patch(
   "/:protocol",
   authMiddleware,
   requirePermission("request:track"),
+  uploadFields,
   patchRequesterRequest,
 );
 

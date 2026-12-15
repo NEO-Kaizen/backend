@@ -55,3 +55,21 @@ solicitações conservam a versão vigente na criação; reabertura usa a vigent
   quando este existir.
 - A data de corte precisa ser registrada na ativação para que a futura
   implementação do motor não classifique retroativamente solicitações antigas.
+
+## Adendo — reativação de versão substituída, 13/12/2026
+
+- A imutabilidade decidida acima é do **conteúdo** da versão (metas,
+  habilitação, calendário, feriados, parâmetros e gatilhos nunca mudam).
+  O ponteiro de vigência, porém, pode retornar a uma versão `superseded`
+  (**reativação**): a versão anterior vigente passa a `superseded` e a
+  reativada registra novo autor, momento, vigência e data de corte. Os
+  campos `activated_*`/`effective_from`/`cutover_at` da linha refletem a
+  ativação mais recente; o histórico completo de ativações permanece nos
+  eventos `sla_policy.activate` da auditoria append-only.
+- A alternativa considerada foi "restaurar como nova versão" (clonar os
+  valores da antiga num número seguinte, preservando a máquina de estados
+  atual). Foi preterida: o comportamento esperado na gestão de versões é
+  tornar aquela versão vigente de novo, e o grandfathering já protege quem
+  foi criado sob as versões intermediárias (RN-SLA-06).
+- A ativação aceita justificativa opcional própria, registrada como motivo
+  do ato na auditoria; sem ela, vale a justificativa da criação da versão.

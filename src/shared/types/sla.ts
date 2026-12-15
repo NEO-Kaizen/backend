@@ -42,6 +42,50 @@ export const SLA_HOLIDAY_SCOPES = ["national", "state", "municipal"] as const;
 
 export type SlaHolidayScope = (typeof SLA_HOLIDAY_SCOPES)[number];
 
+/**
+ * Unidades federativas e seus prefixos de dois dígitos na codificação de
+ * municípios do IBGE (ex.: São Paulo = 35). O `scopeValue` de feriado
+ * estadual é a UF; o de feriado municipal é o código IBGE de 7 dígitos,
+ * cujo prefixo precisa ser o de uma UF conhecida. A fonte dos nomes de
+ * município é a tabela do IBGE consumida pelo front — o backend guarda só
+ * o código e valida formato e prefixo.
+ */
+export const SLA_FEDERATION_UNITS = {
+  RO: "11",
+  AC: "12",
+  AM: "13",
+  RR: "14",
+  PA: "15",
+  AP: "16",
+  TO: "17",
+  MA: "21",
+  PI: "22",
+  CE: "23",
+  RN: "24",
+  PB: "25",
+  PE: "26",
+  AL: "27",
+  SE: "28",
+  BA: "29",
+  MG: "31",
+  ES: "32",
+  RJ: "33",
+  SP: "35",
+  PR: "41",
+  SC: "42",
+  RS: "43",
+  MS: "50",
+  MT: "51",
+  GO: "52",
+  DF: "53",
+} as const satisfies Record<string, string>;
+
+export type SlaFederationUnit = keyof typeof SLA_FEDERATION_UNITS;
+
+export const SLA_IBGE_UF_PREFIXES: ReadonlySet<string> = new Set(
+  Object.values(SLA_FEDERATION_UNITS),
+);
+
 /** Fuso da medição e do cálculo da vigência (RN-SLA-16). */
 export const SLA_TIMEZONE = "America/Sao_Paulo";
 
