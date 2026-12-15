@@ -45,6 +45,18 @@ O destino precisa ser, ao mesmo tempo:
 > [`README.md`](README.md). O Administrador pode triar uma solicitação que já
 > está em Status restrito, mas o destino continua não podendo ser restrito.
 
+O catálogo canônico inclui o Status **19 (`Duplicada`)** como saída de Triagem
+(restaurado pela issue #351): não-core, interno, tom neutro, não terminal, sem
+pausa operacional, com `triageMode = conclusion_only` e `mappingMode = none`.
+Ele é um Veredito configurável como qualquer Status não-core — renomear ou
+desativar no catálogo reflete nas opções e na validação sem deploy, e a decisão
+nunca compara o nome. O 19 nasce inelegível ao corpus do Alerta de duplicidade
+(`is_duplicate_corpus_eligible = false`).
+
+O Status 19 **não é a Marcação de duplicidade do RF25**: não cria vínculo
+persistido entre Solicitação duplicada e Solicitação principal nem operação
+nova. Registros antigos de Triagem com resultado `Duplicada` continuam legíveis.
+
 ## Efeitos atômicos
 
 Na mesma transação:

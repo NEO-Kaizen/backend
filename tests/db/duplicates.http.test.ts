@@ -545,45 +545,16 @@ describe("DB — projeção pública e Alerta de duplicidade", () => {
   });
 
   it("status 19 (Duplicada) fica fora do corpus pela allowlist", async () => {
-    // O catálogo atual do banco vai até o status 17; o 19 ("Duplicada") é
-    // criado aqui para provar a allowlist prevista para a fatia.
-    await testDb("statuses").insert({
-      status_id: 19,
-      order_number: 19,
-      name: "Duplicada",
-      description: "Solicitação duplicada de outra demanda",
-      tone: "neutral",
-      is_active: true,
-      is_core: false,
-      is_restricted: false,
-      is_terminal: false,
-      triage_mode: "none",
-      mapping_mode: "none",
-      is_public: false,
-      is_duplicate_corpus_eligible: false,
+    const created = await createRequest(makeRequestPayload());
+    await setStatusAndPublish(created.protocol, 19);
+
+    const body = await checkDuplicates(DEMAND);
+
+    expect(body).toEqual({ confidence: "none", items: [] });
+    await expect(projectionRow(created.protocol)).resolves.toMatchObject({
+      publication_status: "suppressed",
+      suppression_reason: "ineligible_status",
     });
-
-    let requestId: string | null = null;
-
-    try {
-      const created = await createRequest(makeRequestPayload());
-      const request = await requestRow(created.protocol);
-      requestId = request.request_id;
-      await setStatusAndPublish(created.protocol, 19);
-
-      const body = await checkDuplicates(DEMAND);
-
-      expect(body).toEqual({ confidence: "none", items: [] });
-      await expect(projectionRow(created.protocol)).resolves.toMatchObject({
-        publication_status: "suppressed",
-        suppression_reason: "ineligible_status",
-      });
-    } finally {
-      if (requestId) {
-        await testDb("requests").where({ request_id: requestId }).del();
-      }
-      await testDb("statuses").where({ status_id: 19 }).del();
-    }
   });
 
   it("flag desligada e índice resetado degradam para 200 vazio", async () => {

@@ -6,7 +6,7 @@ const nullableString = { type: "string", nullable: true } as const;
 export const RequestStatus = {
   type: "string",
   description:
-    "Nome do Status do ciclo de vida (`statuses.name`). O catálogo é administrável em `PATCH /portal-config/statuses`; os 17 valores semeados são a referência base.",
+    "Nome do Status do ciclo de vida (`statuses.name`). O catálogo é administrável em `PATCH /portal-config/statuses`; os 18 valores semeados (ids 1–17 e 19; o id 18 não existe) são a referência base.",
   example: "Em triagem",
 };
 

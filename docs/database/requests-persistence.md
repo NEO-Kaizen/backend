@@ -27,7 +27,7 @@ O domínio de solicitações é composto por estas tabelas:
 
 - `requesters`: dados do solicitante do pedido;
 - `categories`: categorias da demanda (referência);
-- `statuses`: matriz de status (referência; 17 status canônicos desde o motor v4);
+- `statuses`: matriz de status (referência; 18 status canônicos — ids 1–17 e 19, com o 18 ausente);
 - `priorities`: faixas de priorização (referência);
 - `details_professional`: responsáveis técnicos (1:1 com `users`);
 - `requests`: a solicitação e seus blocos de formulário e fluxo;
@@ -129,8 +129,8 @@ Tabela de referência administrável pelo módulo de configurações.
 ## Tabela `statuses`
 
 Armazena o catálogo de Status do Motor v4. Apenas parte dos Status é pública
-(`is_public = true`); os 17 valores semeados são a referência base, não uma
-lista fechada. A semântica das flags e modos (`is_core`, `is_public`,
+(`is_public = true`); os 18 valores semeados (ids 1–17 e 19, com o id 18
+ausente) são a referência base, não uma lista fechada. A semântica das flags e modos (`is_core`, `is_public`,
 `is_terminal`, `is_restricted`, `is_paused`, `triage_mode`, `mapping_mode`)
 está em [`Pausa de Status`](../rules/requests-lifecycle.md#pausa-de-status) e
 nas regras de [ciclo de vida](../rules/requests-lifecycle.md);
@@ -189,6 +189,15 @@ Valores semeados (referência, não invariante):
 | 15  | Em homologação              | não  | não     | não      | free            | none            | não      |
 | 16  | Concluído                   | sim  | sim     | sim      | conclusion_only | conclusion_only | não      |
 | 17  | Cancelado                   | sim  | sim     | sim      | conclusion_only | conclusion_only | não      |
+| 19  | Duplicada                   | não  | não     | não      | conclusion_only | none            | não      |
+
+O id 19 (`Duplicada`) foi restaurado pela migration
+`20261215120000_restore_duplicate_triage_status` (issue #351) como saída de
+Triagem: não-core, interno, tom neutro, não terminal, sem pausa operacional e
+inelegível ao corpus do RF16 (`is_duplicate_corpus_eligible = false`). O id 18
+permanece ausente. O 19 não implementa a Marcação de duplicidade do RF25 nem
+cria vínculo persistido; registros antigos de Triagem com resultado `Duplicada`
+continuam legíveis.
 
 As regras de transição estão em
 [`docs/rules/requests-lifecycle.md`](../rules/requests-lifecycle.md).
@@ -902,6 +911,8 @@ Marcos relevantes do domínio:
 13. `20261203120000`: ciclo de vida do agendamento de reunião (RF06/#263) —
     colunas e CHECKs em `mappings`, tabela `mapping_appointment_events` e
     backfill dos mapeamentos legados concluídos para o Status 6.
+14. `20261215120000`: restauração do Status 19 `Duplicada` como saída de
+    Triagem (issue #351), sem renumerar 1–17 nem recriar o id 18.
 
 ### Execução
 
