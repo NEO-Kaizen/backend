@@ -55,6 +55,7 @@ import {
   InternalRequestDetail,
   UpdateRequesterBlock,
   UpdateInternalRequestPayload,
+  RequesterUpdatePayload,
   PublicOperationalImpacts,
   RequesterOperational,
   RequesterAttachment,
@@ -117,7 +118,9 @@ import {
   SlaPolicyVersionSummary,
   SlaPolicyVersion,
   CreateSlaPolicyVersionRequest,
+  ActivateSlaPolicyVersionRequest,
   SlaPolicyVersionListResponse,
+  SlaTimezoneListResponse,
 } from "./slaPolicy.ts";
 
 import {
@@ -315,6 +318,7 @@ export const schemas = {
   InternalRequestDetail,
   UpdateRequesterBlock,
   UpdateInternalRequestPayload,
+  RequesterUpdatePayload,
   PublicOperationalImpacts,
   RequesterOperational,
   RequesterAttachment,
@@ -504,5 +508,7 @@ export const schemas = {
   SlaPolicyVersionSummary,
   SlaPolicyVersion,
   CreateSlaPolicyVersionRequest,
+  ActivateSlaPolicyVersionRequest,
   SlaPolicyVersionListResponse,
+  SlaTimezoneListResponse,
 } as const;

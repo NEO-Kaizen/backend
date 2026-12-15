@@ -952,6 +952,34 @@
           "complementary": { "$ref": "#/components/schemas/ComplementaryBlock" }
         }
       },
+      "RequesterUpdatePayload": {
+        "type": "object",
+        "required": ["requester", "demand", "operational"],
+        "description": "Edição do titular. `schedulePreferences` ausente preserva os horários; quando presente substitui todos. Anexos podem ser adicionados e os da própria solicitação removidos logicamente por `removeAttachmentIds`.",
+        "properties": {
+          "requester": { "$ref": "#/components/schemas/UpdateRequesterBlock" },
+          "demand": { "$ref": "#/components/schemas/DemandBlock" },
+          "operational": { "$ref": "#/components/schemas/OperationalBlock" },
+          "complementary": { "$ref": "#/components/schemas/ComplementaryBlock" },
+          "schedulePreferences": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])T([01]\\d|2[0-3]):[0-5]\\d$",
+              "example": "2026-09-15T13:30"
+            },
+            "description": "Se presente, substitui as preferências atuais. De 1 a 3 datas/horas distintas, reais e no formato `AAAA-MM-DDTHH:MM`."
+          },
+          "removeAttachmentIds": {
+            "type": "array",
+            "items": { "type": "string", "format": "uuid" },
+            "description": "IDs de anexos ativos originados na própria solicitação a remover ao salvar. Anexos de Pendência, Conversa, outra solicitação ou já removidos não são aceitos."
+          }
+        }
+      },
       "PublicOperationalImpacts": {
         "type": "object",
         "required": [
@@ -4646,7 +4674,7 @@
       },
       "SlaHoliday": {
         "type": "object",
-        "required": ["date", "scope", "scopeValue", "description"],
+        "required": ["date", "name", "scope", "scopeValue"],
         "properties": {
           "date": {
             "type": "string",
@@ -4654,21 +4682,30 @@
             "example": "2026-12-25",
             "description": "Data concreta do feriado; não há recorrência automática."
           },
+          "name": {
+            "type": "string",
+            "maxLength": 500,
+            "example": "Natal",
+            "description": "Nome do feriado."
+          },
           "scope": {
             "type": "string",
             "enum": ["national", "state", "municipal"],
-            "example": "national"
+            "example": "national",
+            "description": "Classificação da abrangência. Hoje o feriado cadastrado vale para todas as solicitações da versão (calendário global); o escopo não filtra por localidade."
           },
           "scopeValue": {
             "type": "string",
             "nullable": true,
-            "description": "Estado ou município quando aplicável; `null` para feriado nacional.",
+            "description": "Parâmetro do escopo: `null` no feriado nacional; UF de duas letras (ex.: `SP`) no estadual; código IBGE de 7 dígitos do município (ex.: `3550308` = São Paulo) no municipal. A tabela de municípios é a do IBGE; a UI monta o seletor a partir dela e envia o código — o backend valida formato e prefixo de UF, e a existência do código é garantida pela origem IBGE do seletor.",
             "example": null
           },
           "description": {
             "type": "string",
-            "example": "Natal",
-            "description": "Motivo do feriado."
+            "nullable": true,
+            "maxLength": 500,
+            "example": "Feriado nacional",
+            "description": "Descrição opcional do feriado; `null` quando não informada."
           }
         }
       },
@@ -4679,7 +4716,7 @@
           "timezone": {
             "type": "string",
             "example": "America/Sao_Paulo",
-            "description": "Fuso da medição. O valor de fábrica é `America/Sao_Paulo`; a grade é livre e o fuso é um dado explícito da versão."
+            "description": "Fuso IANA da medição, validado e canonicalizado na criação (um alias é gravado na forma canônica); valor inválido responde `400` com `validation_error`. O valor de fábrica é `America/Sao_Paulo`; a grade é livre e o fuso é um dado explícito da versão. Lista de fusos aceitos em `GET /sla-policy/timezones`."
           },
           "intervals": {
             "type": "array",
@@ -4689,7 +4726,7 @@
           "holidays": {
             "type": "array",
             "items": { "$ref": "#/components/schemas/SlaHoliday" },
-            "description": "Feriados de datas concretas. Ponto facultativo conta como dia útil salvo se cadastrado aqui."
+            "description": "Feriados de datas concretas, válidos para todas as solicitações da versão (calendário global): cadastre apenas feriados que devam suspender o SLA para todos. Ponto facultativo conta como dia útil salvo se cadastrado aqui."
           }
         }
       },
@@ -4903,6 +4940,18 @@
           }
         }
       },
+      "ActivateSlaPolicyVersionRequest": {
+        "type": "object",
+        "properties": {
+          "justification": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "example": "Retorno à versão anterior das metas",
+            "description": "Motivo deste ato de ativação, registrado na auditoria. Opcional: sem ele, vale a justificativa da criação da versão. Na reativação de uma versão substituída, registra o motivo do retorno."
+          }
+        }
+      },
       "SlaPolicyVersionListResponse": {
         "type": "object",
         "required": ["data", "page", "pageSize", "total", "totalPages"],
@@ -4915,6 +4964,18 @@
           "pageSize": { "type": "integer", "minimum": 1, "maximum": 100, "example": 20 },
           "total": { "type": "integer", "minimum": 0, "example": 3 },
           "totalPages": { "type": "integer", "minimum": 0, "example": 1 }
+        }
+      },
+      "SlaTimezoneListResponse": {
+        "type": "object",
+        "required": ["data"],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": { "type": "string" },
+            "example": ["America/Sao_Paulo", "America/Manaus", "UTC"],
+            "description": "Formas canônicas de fuso IANA aceitas no `calendar.timezone`, derivadas do runtime. Um alias IANA que canonicaliza para uma forma desta lista também é aceito na criação e gravado já na forma canônica."
+          }
         }
       }
     }
@@ -5336,7 +5397,7 @@
       "patch": {
         "tags": ["Solicitações"],
         "summary": "Editar a própria solicitação enviada",
-        "description": "Edição do Solicitante titular (Posse por `requester_user_id`), separada da edição interna. Somente com Status `Solicitação enviada` e sem avaliação registrada em `triages`; a elegibilidade é revalidada na gravação, sob lock, no padrão do cancelamento (RF07). Analista atribuído não bloqueia a edição. `fullName`/`corporateEmail` enviados são ignorados. Quando o payload é idêntico ao estado atual, não há gravação nem auditoria.",
+        "description": "Edição do Solicitante titular (Posse por `requester_user_id`), separada da edição interna. Somente com Status `Solicitação enviada` e sem avaliação registrada em `triages`; a elegibilidade é revalidada na gravação, sob lock, no padrão do cancelamento (RF07). Analista atribuído não bloqueia a edição. `fullName`/`corporateEmail` enviados são ignorados. `schedulePreferences`, quando presente, substitui os horários; ausente preserva os atuais. Anexos são somente adicionados, com máximo total de 5 por solicitação (10 MB por arquivo; PDF, DOCX, XLSX, PNG ou JPG/JPEG). Aceita JSON ou multipart com uma parte JSON `payload` e até 5 partes `attachments`. Quando nada muda, não há gravação nem auditoria.",
         "operationId": "patchRequesterRequest",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -5352,7 +5413,23 @@
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/UpdateInternalRequestPayload" }
+              "schema": { "$ref": "#/components/schemas/RequesterUpdatePayload" }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["payload"],
+                "properties": {
+                  "payload": { "$ref": "#/components/schemas/RequesterUpdatePayload" },
+                  "attachments": {
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": { "type": "string", "format": "binary" },
+                    "description": "Novos anexos. O limite total é 5 por solicitação, contando anexos ativos existentes e os de Pendências."
+                  }
+                }
+              },
+              "encoding": { "payload": { "contentType": "application/json" } }
             }
           }
         },
@@ -5366,7 +5443,7 @@
             }
           },
           "400": {
-            "description": "Protocolo vazio ou composto apenas por espaços em branco; ou categoria inexistente/inativa em `demand.category`.",
+            "description": "Protocolo vazio; payload multipart inválido; categoria inexistente/inativa; arquivo fora dos tipos/tamanho permitidos; ID de anexo não removível; ou limite total de 5 anexos ativos excedido.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -10767,6 +10844,37 @@
         }
       }
     },
+    "/sla-policy/timezones": {
+      "get": {
+        "tags": ["Política de SLA"],
+        "summary": "Listar fusos aceitos no calendário",
+        "description": "Devolve as formas canônicas de fuso IANA aceitas em `calendar.timezone`, derivadas do runtime (ICU) no servidor, para a UI montar o seletor sem manter catálogo próprio. Um alias IANA que canonicaliza para uma forma desta lista também é aceito na criação de versão e gravado já na forma canônica. Exige a permissão `sla_policy:read`.",
+        "operationId": "listSlaTimezones",
+        "security": [{ "cookieAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Fusos IANA aceitos.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SlaTimezoneListResponse" }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil sem a permissão `sla_policy:read`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
     "/sla-policy/versions": {
       "get": {
         "tags": ["Política de SLA"],
@@ -10936,8 +11044,8 @@
     "/sla-policy/versions/{versionId}/activate": {
       "post": {
         "tags": ["Política de SLA"],
-        "summary": "Ativar versão da Política de SLA",
-        "description": "Ativa explicitamente a versão, marca a anterior como substituída e registra autor, momento, vigência e data de corte na mesma transação. Exige `sla_policy:manage`. O cache da versão vigente é invalidado após o commit.",
+        "summary": "Ativar ou reativar versão da Política de SLA",
+        "description": "Ativa explicitamente a versão — rascunho na primeira ativação ou substituída, em reativação —, marca a anterior como substituída e registra autor, momento, vigência e data de corte na mesma transação. O conteúdo da versão nunca muda; `activatedAt`/`effectiveFrom`/`cutoverAt` passam a refletir esta ativação, e o histórico completo fica na auditoria. O corpo é opcional: sem `justification`, a auditoria usa a justificativa da criação da versão. Exige `sla_policy:manage`. O cache da versão vigente é invalidado após o commit.",
         "operationId": "activateSlaPolicyVersion",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -10948,6 +11056,14 @@
             "schema": { "type": "integer", "minimum": 1, "example": 2 }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ActivateSlaPolicyVersionRequest" }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Versão vigente após a ativação.",
@@ -10958,7 +11074,7 @@
             }
           },
           "400": {
-            "description": "Id de versão inválido.",
+            "description": "Id de versão ou corpo inválido (`validation_error`).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -10982,7 +11098,7 @@
             }
           },
           "409": {
-            "description": "Versão já vigente (`sla_policy_version_already_active`) ou substituída (`sla_policy_version_immutable`).",
+            "description": "Versão já vigente (`sla_policy_version_already_active`).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

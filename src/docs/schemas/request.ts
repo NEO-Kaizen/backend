@@ -452,6 +452,38 @@ export const UpdateInternalRequestPayload = {
   },
 };
 
+export const RequesterUpdatePayload = {
+  type: "object",
+  required: ["requester", "demand", "operational"],
+  description:
+    "Edição do titular. `schedulePreferences` ausente preserva os horários; quando presente substitui todos. Anexos podem ser adicionados e os da própria solicitação removidos logicamente por `removeAttachmentIds`.",
+  properties: {
+    requester: { $ref: "#/components/schemas/UpdateRequesterBlock" },
+    demand: { $ref: "#/components/schemas/DemandBlock" },
+    operational: { $ref: "#/components/schemas/OperationalBlock" },
+    complementary: { $ref: "#/components/schemas/ComplementaryBlock" },
+    schedulePreferences: {
+      type: "array",
+      minItems: 1,
+      maxItems: 3,
+      uniqueItems: true,
+      items: {
+        type: "string",
+        pattern: "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])T([01]\\d|2[0-3]):[0-5]\\d$",
+        example: "2026-09-15T13:30",
+      },
+      description:
+        "Se presente, substitui as preferências atuais. De 1 a 3 datas/horas distintas, reais e no formato `AAAA-MM-DDTHH:MM`.",
+    },
+    removeAttachmentIds: {
+      type: "array",
+      items: { type: "string", format: "uuid" },
+      description:
+        "IDs de anexos ativos originados na própria solicitação a remover ao salvar. Anexos de Pendência, Conversa, outra solicitação ou já removidos não são aceitos.",
+    },
+  },
+};
+
 export const PublicOperationalImpacts = {
   type: "object",
   required: [

@@ -208,9 +208,10 @@ describe("persistência da Política de SLA", () => {
     const holiday = {
       calendar_version_id: versionId,
       holiday_date: "2026-12-25",
+      name: "Natal",
       scope: "national",
       scope_value: null,
-      description: "Natal",
+      description: null,
       created_by: "test",
     };
 
@@ -219,6 +220,37 @@ describe("persistência da Política de SLA", () => {
     await expect(testDb("sla_holidays").insert(holiday)).rejects.toThrow(
       /uk_sla_holidays_date|duplicate key/,
     );
+  });
+
+  it("rejeita scope_value fora do formato do escopo direto no banco", async () => {
+    const versionId = await factoryVersionId();
+    const base = {
+      calendar_version_id: versionId,
+      holiday_date: "2026-12-25",
+      name: "Feriado",
+      created_by: "test",
+    };
+
+    // Nacional com abrangência, UF desconhecida, UF em caixa baixa, texto
+    // livre no municipal e prefixo IBGE inexistente: todos fora do CHECK,
+    // mesmo contornando a validação da aplicação.
+    for (const scopeValue of [
+      { scope: "national", scope_value: "SP" },
+      { scope: "state", scope_value: "XX" },
+      { scope: "state", scope_value: "sp" },
+      { scope: "municipal", scope_value: "São Paulo" },
+      { scope: "municipal", scope_value: "9950308" },
+    ]) {
+      await expect(testDb("sla_holidays").insert({ ...base, ...scopeValue })).rejects.toThrow(
+        /ck_sla_holidays_scope_value|check constraint/,
+      );
+    }
+
+    await testDb("sla_holidays").insert({
+      ...base,
+      scope: "municipal",
+      scope_value: "3550308",
+    });
   });
 
   it("remove os filhos em cascata ao apagar a versão", async () => {

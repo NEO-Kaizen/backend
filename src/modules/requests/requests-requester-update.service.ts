@@ -1,17 +1,29 @@
+import type { Knex } from "knex";
 import db from "../../database/conection.ts";
 import { recordAudit } from "../../shared/audit/auditLogger.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { STATUS_IDS } from "../../shared/types/status.ts";
-import { toDateOnly } from "../../shared/utils/date.ts";
+import { toDateOnly, toDateTimeMinutes } from "../../shared/utils/date.ts";
+import { MAX_ATTACHMENT_COUNT } from "../../shared/middleware/upload.ts";
+import { removeFiles, saveFiles, type SavedAttachment } from "../../shared/storage/fileStorage.ts";
+import {
+  findActiveRequesterAttachmentsByIds,
+  removeRequesterAttachments,
+  type RequesterAttachmentRemovalRow,
+} from "../attachments/attachments.repository.ts";
 import type {
   ComplementaryBlock,
   YesNoDetail,
 } from "../DTOs/requests/RequestInternalDetail.dto.ts";
 import type { UpdateInternalRequestPayload } from "../DTOs/requests/RequestRequests.dto.ts";
-import { assertRequesterUpdateDeadline, type UpdateRequestPayload } from "./requests.schema.ts";
+import { assertRequesterUpdateDeadline, type RequesterUpdatePayload } from "./requests.schema.ts";
 import {
+  countAttachmentsByRequestId,
   findActiveCategoryId,
+  findSchedulePreferencesByRequestId,
   lockRequestByDirectOwner,
+  replaceTimePreferences,
+  saveAttachments,
   updateRequestBlocks,
   updateRequesterEditable,
 } from "./requests.repository.ts";
@@ -27,8 +39,45 @@ export interface RequesterUpdateAck {
 }
 
 type Leaf = string | number | boolean;
-type Change = { previous: Leaf | null; next: Leaf | null };
+type AttachmentAuditValue = { id: string; fileName: string };
+type AuditValue = Leaf | string[] | AttachmentAuditValue[] | null;
+type Change = { previous: AuditValue; next: AuditValue };
 type Changes = Record<string, Change>;
+
+const REQUESTER_ATTACHMENT_REMOVAL_ERROR =
+  "Um ou mais anexos não podem ser removidos desta solicitação.";
+
+async function findRemovableAttachments(
+  trx: Knex.Transaction,
+  requestId: string,
+  attachmentIds: string[],
+): Promise<RequesterAttachmentRemovalRow[]> {
+  const uniqueIds = [...new Set(attachmentIds)];
+  const rows = await findActiveRequesterAttachmentsByIds(trx, requestId, uniqueIds);
+  const rowsById = new Map(rows.map((row) => [row.attachment_id, row]));
+  const orderedRows = uniqueIds.flatMap((id) => {
+    const row = rowsById.get(id);
+    return row ? [row] : [];
+  });
+
+  if (orderedRows.length !== uniqueIds.length) {
+    throw new AppError(REQUESTER_ATTACHMENT_REMOVAL_ERROR, 400, "request_attachment_not_removable");
+  }
+  return orderedRows;
+}
+
+function assertRequesterAttachmentLimit(
+  activeCount: number,
+  removalCount: number,
+  additionCount: number,
+): void {
+  if (
+    (removalCount > 0 || additionCount > 0) &&
+    activeCount - removalCount + additionCount > MAX_ATTACHMENT_COUNT
+  ) {
+    throw new AppError("Máximo de 5 anexos por solicitação.", 400);
+  }
+}
 
 /** Elegibilidade da edição pelo titular: Status inicial e nenhuma triagem. */
 export function isRequesterUpdateEligible(request: {
@@ -144,8 +193,8 @@ function collectChanges(previous: unknown, next: unknown, path: string, changes:
 }
 
 function auditValues(changes: Changes): { previous: string; next: string } {
-  const previous: Record<string, Leaf | null> = {};
-  const next: Record<string, Leaf | null> = {};
+  const previous: Record<string, AuditValue> = {};
+  const next: Record<string, AuditValue> = {};
   for (const [path, change] of Object.entries(changes)) {
     previous[path] = change.previous;
     next[path] = change.next;
@@ -153,72 +202,212 @@ function auditValues(changes: Changes): { previous: string; next: string } {
   return { previous: JSON.stringify(previous), next: JSON.stringify(next) };
 }
 
+async function lockEligibleRequest(
+  trx: Knex.Transaction,
+  protocol: string,
+  requesterUserId: number,
+): Promise<RequesterUpdateContext> {
+  const locked = await lockRequestByDirectOwner(trx, protocol, requesterUserId);
+  const request = locked && (await findRequesterUpdateContext(locked.request_id, trx));
+
+  if (!request || request.requester_user_id !== requesterUserId) {
+    throw new AppError("Protocolo não encontrado", 404);
+  }
+  if (!isRequesterUpdateEligible(request)) {
+    throw new AppError("Esta solicitação não pode mais ser editada.", 422, "rf27_not_eligible");
+  }
+  return request;
+}
+
+function sortedPreferences(preferences: string[]): string[] {
+  return [...preferences].sort();
+}
+
+function collectRequesterChanges(
+  request: RequesterUpdateContext,
+  payload: RequesterUpdatePayload,
+  currentPreferences: string[],
+  addedAttachments: SavedAttachment[],
+  removedAttachments: RequesterAttachmentRemovalRow[],
+): Changes {
+  const changes: Changes = {};
+  const nextBlocks: UpdateInternalRequestPayload = {
+    requester: payload.requester,
+    demand: payload.demand,
+    operational: payload.operational,
+    ...(payload.complementary !== undefined ? { complementary: payload.complementary } : {}),
+  };
+  collectChanges(previousEditableBlocks(request), nextBlocks, "", changes);
+
+  if (payload.schedulePreferences !== undefined) {
+    const previous = sortedPreferences(currentPreferences);
+    const next = sortedPreferences(payload.schedulePreferences);
+    if (JSON.stringify(previous) !== JSON.stringify(next)) {
+      changes.schedulePreferences = { previous, next };
+    }
+  }
+
+  if (addedAttachments.length > 0) {
+    changes.attachments = {
+      previous: null,
+      next: addedAttachments.map((attachment) => attachment.fileName),
+    };
+  }
+  if (removedAttachments.length > 0) {
+    changes.attachmentsRemoved = {
+      previous: removedAttachments.map((attachment) => ({
+        id: attachment.attachment_id,
+        fileName: attachment.file_name,
+      })),
+      next: [],
+    };
+  }
+  return changes;
+}
+
+async function applyRequesterUpdate(
+  trx: Knex.Transaction,
+  protocol: string,
+  payload: RequesterUpdatePayload,
+  files: SavedAttachment[],
+  actor: { id: number; email: string },
+  ipAddress: string | undefined,
+): Promise<RequesterUpdateAck> {
+  const request = await lockEligibleRequest(trx, protocol, actor.id);
+  assertRequesterUpdateDeadline(payload, toDateOnly(request.desired_deadline));
+
+  const categoryId = await findActiveCategoryId(payload.demand.category, trx);
+  if (categoryId === null) {
+    throw new AppError("Categoria inválida — selecione uma opção da lista.", 400);
+  }
+
+  const scheduleRows = await findSchedulePreferencesByRequestId(request.request_id, trx);
+  const previousPreferences = sortedPreferences(
+    scheduleRows.map((preference) => toDateTimeMinutes(preference.scheduled_for)),
+  );
+  const removedAttachments = await findRemovableAttachments(
+    trx,
+    request.request_id,
+    payload.removeAttachmentIds ?? [],
+  );
+  const existingAttachmentCount = await countAttachmentsByRequestId(request.request_id, trx);
+  assertRequesterAttachmentLimit(existingAttachmentCount, removedAttachments.length, files.length);
+
+  const changes = collectRequesterChanges(
+    request,
+    payload,
+    previousPreferences,
+    files,
+    removedAttachments,
+  );
+  if (Object.keys(changes).length === 0) {
+    return { protocol, updated: false };
+  }
+
+  await updateRequestBlocks(trx, request.request_id, payload, actor.email, {
+    categoryId,
+    touchLastExternalUpdate: true,
+  });
+  await updateRequesterEditable(trx, request.requester_id, payload.requester);
+
+  if (payload.schedulePreferences !== undefined && changes.schedulePreferences) {
+    await replaceTimePreferences(
+      request.request_id,
+      sortedPreferences(payload.schedulePreferences),
+      trx,
+    );
+  }
+  await saveAttachments(request.request_id, files, actor.email.trim().toLowerCase(), trx);
+  if (removedAttachments.length > 0) {
+    const removedCount = await removeRequesterAttachments(
+      trx,
+      request.request_id,
+      removedAttachments.map((attachment) => attachment.attachment_id),
+    );
+    if (removedCount !== removedAttachments.length) {
+      throw new AppError(
+        REQUESTER_ATTACHMENT_REMOVAL_ERROR,
+        400,
+        "request_attachment_not_removable",
+      );
+    }
+  }
+
+  const values = auditValues(changes);
+  await recordAudit(trx, {
+    entityType: "request",
+    actionType: "request.update",
+    entityId: request.protocol,
+    userId: actor.id,
+    previousValue: values.previous,
+    newValue: values.next,
+    ipAddress,
+    changeOrigin: "requester",
+  });
+
+  return { protocol, updated: true };
+}
+
 /**
  * `PATCH /requests/:protocol` (RF27, issue #261) — edição do titular,
  * separada da edição interna. Só a Posse por `requester_user_id` autoriza;
  * solicitações anônimas/legadas sem vínculo não são editáveis.
  *
- * Elegibilidade e gravação acontecem na mesma transação: o lock
- * `FOR NO KEY UPDATE` por protocolo+dono é adquirido antes da releitura de
- * `status_id`/`has_triage` (padrão RF07). A atribuição de analista não entra
- * na decisão — apenas o Status e a existência de avaliação em `triages`.
+ * A elegibilidade é validada antes de gravar arquivos e revalidada na
+ * transação que grava os dados: o lock `FOR NO KEY UPDATE` por protocolo+dono
+ * precede a releitura de `status_id`/`has_triage` (padrão RF07). A atribuição
+ * de analista não entra na decisão — apenas o Status e `triages`.
  */
 export async function updateRequesterRequest(
   protocol: string,
-  payload: UpdateRequestPayload,
+  payload: RequesterUpdatePayload,
+  attachments: Express.Multer.File[],
   actor: { id: number; email: string },
   ipAddress: string | undefined,
 ): Promise<RequesterUpdateAck> {
-  return db.transaction(async (trx) => {
-    const locked = await lockRequestByDirectOwner(trx, protocol, actor.id);
-    // Releia em um comando novo DEPOIS de esperar pelo lock: uma triagem que
-    // tenha cometido enquanto esperávamos precisa ser vista como inelegível.
-    const request = locked && (await findRequesterUpdateContext(locked.request_id, trx));
+  if (attachments.length === 0) {
+    return db.transaction((trx) =>
+      applyRequesterUpdate(trx, protocol, payload, [], actor, ipAddress),
+    );
+  }
 
-    if (!request || request.requester_user_id !== actor.id) {
-      throw new AppError("Protocolo não encontrado", 404);
-    }
-    if (!isRequesterUpdateEligible(request)) {
-      throw new AppError("Esta solicitação não pode mais ser editada.", 422, "rf27_not_eligible");
-    }
+  // Validar posse, elegibilidade e limite total antes de gravar qualquer
+  // arquivo. A transação final repete as verificações para cobrir concorrência.
+  await db.transaction(async (trx) => {
+    const request = await lockEligibleRequest(trx, protocol, actor.id);
     assertRequesterUpdateDeadline(payload, toDateOnly(request.desired_deadline));
-
-    // A categoria viaja como nome e vira `category_id` aqui, com o mesmo erro
-    // 400 do POST (`createRequest`). Sem resolução a edição descartava o campo.
     const categoryId = await findActiveCategoryId(payload.demand.category, trx);
     if (categoryId === null) {
       throw new AppError("Categoria inválida — selecione uma opção da lista.", 400);
     }
-
-    const changes: Changes = {};
-    collectChanges(previousEditableBlocks(request), payload, "", changes);
-
-    // Sem alteração efetiva: nem UPDATE nem evento de auditoria.
-    if (Object.keys(changes).length === 0) {
-      return { protocol, updated: false };
-    }
-
-    await updateRequestBlocks(trx, request.request_id, payload, actor.email, {
-      categoryId,
-      // O acompanhamento do titular usa `last_external_update_at` como
-      // "Última atualização" (requests.service.ts, buildPublicDetails); sem
-      // isto o painel mostrava a data antiga após a edição.
-      touchLastExternalUpdate: true,
-    });
-    await updateRequesterEditable(trx, request.requester_id, payload.requester);
-
-    const values = auditValues(changes);
-    await recordAudit(trx, {
-      entityType: "request",
-      actionType: "request.update",
-      entityId: request.protocol,
-      userId: actor.id,
-      previousValue: values.previous,
-      newValue: values.next,
-      ipAddress,
-      changeOrigin: "requester",
-    });
-
-    return { protocol, updated: true };
+    const removedAttachments = await findRemovableAttachments(
+      trx,
+      request.request_id,
+      payload.removeAttachmentIds ?? [],
+    );
+    const existingAttachmentCount = await countAttachmentsByRequestId(request.request_id, trx);
+    assertRequesterAttachmentLimit(
+      existingAttachmentCount,
+      removedAttachments.length,
+      attachments.length,
+    );
   });
+
+  const savedAttachments = await saveFiles(attachments);
+  try {
+    return await db.transaction((trx) =>
+      applyRequesterUpdate(trx, protocol, payload, savedAttachments, actor, ipAddress),
+    );
+  } catch (error) {
+    try {
+      await removeFiles(savedAttachments);
+    } catch (cleanupError) {
+      throw new AggregateError(
+        [error, cleanupError],
+        "A atualização falhou e não foi possível remover os arquivos gravados.",
+        { cause: cleanupError },
+      );
+    }
+    throw error;
+  }
 }

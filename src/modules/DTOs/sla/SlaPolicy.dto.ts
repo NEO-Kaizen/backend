@@ -32,9 +32,15 @@ export interface SlaCalendarIntervalDTO {
 
 export interface SlaHolidayDTO {
   readonly date: string;
+  readonly name: string;
   readonly scope: SlaHolidayScope;
   readonly scopeValue: string | null;
-  readonly description: string;
+  readonly description: string | null;
+}
+
+/** Lista de fusos IANA aceitos no calendário, para montar o seletor da UI. */
+export interface SlaTimezoneListResponseDTO {
+  readonly data: readonly string[];
 }
 
 export interface SlaCalendarDTO {

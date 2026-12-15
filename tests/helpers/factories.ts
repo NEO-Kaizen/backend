@@ -442,15 +442,17 @@ export function makeSlaPolicyFreeCalendar(): CreateSlaPolicyVersionInput["calend
     holidays: [
       {
         date: "2026-12-25",
+        name: "Natal",
         scope: "national",
         scopeValue: null,
-        description: "Natal",
+        description: "Feriado nacional",
       },
       {
         date: "2027-01-25",
+        name: "Aniversário da cidade de São Paulo",
         scope: "municipal",
-        scopeValue: "São Paulo",
-        description: "Aniversário da cidade",
+        scopeValue: "3550308",
+        description: null,
       },
     ],
   };

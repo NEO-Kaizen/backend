@@ -39,7 +39,10 @@ RN-SLA-13, RN-SLA-16 e RN-SLA-19.
 **RN-SLA-05**: versão é imutável. Toda alteração de meta, habilitação de etapa,
 calendário, feriados, parâmetros de desenvolvimento ou gatilhos cria uma nova
 versão; corrigir uma versão existente é criar outra versão, nunca editar a
-anterior.
+anterior. A imutabilidade é do **conteúdo**: o ponteiro de vigência pode
+retornar a uma versão substituída (**reativação**, adendo ao ADR 0014), que
+registra nova ativação — autor, momento, vigência e data de corte — sem tocar
+nos blocos da versão.
 
 **RN-SLA-06**: uma versão só passa a valer quando ativada explicitamente.
 A ativação registra autor, momento e vigência, além da data de corte usada pelo
@@ -49,6 +52,9 @@ vigente na criação** para todo o seu ciclo de vida; a data de corte separa
 solicitações criadas antes e depois e não troca a versão de quem já está aberta.
 Reabertura usa a versão vigente no momento da reabertura. A regra exata permanece
 pendente de Produto (v2.2 §9, pendência 8) e não é implementada nesta fatia.
+Na reativação valem as mesmas garantias: a nova data de corte separa quem foi
+criado antes e depois dela, e solicitações criadas sob as versões
+intermediárias conservam a versão que as mediu.
 
 **RN-SLA-07**: alteração de calendário com vigência futura não apaga consumo já
 acumulado, não reinicia ciclos e não altera metas das versões anteriores.
@@ -61,10 +67,10 @@ registra na _Auditoria_ autor, momento, justificativa e valores anterior e novo,
 na mesma transação da alteração. Na criação de uma versão, os blocos de
 calendário, feriados e gatilhos que divergem da versão vigente geram eventos
 próprios (`sla_calendar.update`, `sla_holiday.create`/`remove` e
-`sla_alert_rule.update`), além de `sla_policy.create`. A ativação não aceita
-corpo próprio: a justificativa registrada no evento `sla_policy.activate` é a
-da versão imutável que está sendo ativada — o mesmo motivo da criação, agora
-com autor, vigência e data de corte da ativação.
+`sla_alert_rule.update`), além de `sla_policy.create`. A ativação aceita
+justificativa opcional própria: informada, ela é a registrada no evento
+`sla_policy.activate` (em especial o motivo de uma reativação); sem ela, vale
+a justificativa da criação da versão que está sendo ativada.
 
 ## Etapas e metas
 
@@ -119,12 +125,26 @@ Fora do expediente, fins de semana e feriados não consomem. A versão persiste 
 grade informada no payload com `timezone`, `intervals` e `holidays`; a grade é
 livre (dia da semana 1–7 e horários `HH:mm`), desde que íntegra, com
 `startTime < endTime` e sem intervalos duplicados. Os valores de fábrica são
-default, não uma restrição de configuração.
+default, não uma restrição de configuração. O `timezone` é um nome IANA
+validado e gravado na forma canônica na criação da versão — fuso inválido é
+rejeitado com `400` na criação, nunca descoberto na ativação — e a lista de
+fusos aceitos é servida por `GET /sla-policy/timezones`, derivada do runtime
+(Intl/ICU), sem catálogo próprio no backend.
 
 **RN-SLA-17**: feriados nacionais, estaduais e municipais são cadastrados
-manualmente como datas concretas, com escopo e descrição. Não há recorrência
-automática: um feriado anual precisa ser cadastrado para cada data. Ponto
-facultativo conta como dia útil, salvo se cadastrado como feriado.
+manualmente como datas concretas, com nome obrigatório e descrição opcional.
+Não há recorrência automática: um feriado anual precisa ser cadastrado para
+cada data. Ponto facultativo conta como dia útil, salvo se cadastrado como
+feriado. O escopo é classificatório e tem formato fechado por tipo: feriado
+nacional tem `scopeValue` nulo; estadual, a UF de duas letras validada;
+municipal, o código de 7 dígitos do município na tabela do IBGE (a UI monta
+o seletor a partir da tabela do IBGE e envia o código; o backend valida
+formato e prefixo de UF). O calendário é **global**: um feriado cadastrado na
+versão vale para todas as solicitações, independentemente do escopo — hoje a
+solicitação não tem localidade, então não há filtro por abrangência; filtrar
+o feriado pela localidade da solicitação é consideração futura do motor,
+quando existir campo de localidade/unidade para casar com a UF ou o código
+IBGE. Até lá, só se cadastra como feriado o que deve suspender o SLA de todos.
 
 **RN-SLA-18**: calendário e feriados pertencem à versão da política. A leitura
 acompanha a versão para quem tem `sla_policy:read`; a alteração exige
@@ -180,6 +200,10 @@ versão criada e distinguem calendário, feriado e gatilho pelo tipo e pela aç�
 
 - Motor de SLA: ciclos, relógio, pausa, espera, decisão, reabertura,
   classificação e cálculo de horas úteis em execução.
+- Filtro de feriado por localidade/unidade da solicitação: depende de um campo
+  de localidade na Solicitação, que hoje não existe; o `scope`/`scopeValue`
+  do feriado (UF ou código IBGE) já fica gravado em formato fechado para esse
+  futuro encaixe (RN-SLA-17).
 - Override manual de meta por solicitação, escalonamento automático, e-mail ou
   mensageria externa.
 - Cálculo e exibição da _Previsão de conclusão_ em produção.
