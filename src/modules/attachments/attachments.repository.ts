@@ -52,6 +52,13 @@ export type ConversationAttachmentSummaryRow = z.infer<
   typeof conversationAttachmentSummaryRowSchema
 >;
 
+const requesterAttachmentRemovalRowSchema = z.object({
+  attachment_id: z.string().uuid(),
+  file_name: z.string().min(1),
+});
+
+export type RequesterAttachmentRemovalRow = z.infer<typeof requesterAttachmentRemovalRowSchema>;
+
 function parseRow<Row>(schema: z.ZodType<Row>, row: Record<string, unknown>): Row {
   const parsed = schema.safeParse(row);
   if (!parsed.success) {
@@ -112,6 +119,42 @@ export async function findAttachmentByRequest(
     );
 
   return row ? parseRow(attachmentRowSchema, row) : null;
+}
+
+export async function findActiveRequesterAttachmentsByIds(
+  trx: Knex.Transaction,
+  requestId: string,
+  attachmentIds: string[],
+): Promise<RequesterAttachmentRemovalRow[]> {
+  if (attachmentIds.length === 0) return [];
+
+  const rows = await trx("attachments")
+    .where({ request_id: requestId })
+    .whereIn("attachment_id", attachmentIds)
+    .whereNull("pending_item_id")
+    .whereNull("conversation_message_id")
+    .whereNull("removed_at")
+    .select("attachment_id", "file_name");
+
+  return rows.map((row: Record<string, unknown>) =>
+    parseRow(requesterAttachmentRemovalRowSchema, row),
+  );
+}
+
+export async function removeRequesterAttachments(
+  trx: Knex.Transaction,
+  requestId: string,
+  attachmentIds: string[],
+): Promise<number> {
+  if (attachmentIds.length === 0) return 0;
+
+  return trx("attachments")
+    .where({ request_id: requestId })
+    .whereIn("attachment_id", attachmentIds)
+    .whereNull("pending_item_id")
+    .whereNull("conversation_message_id")
+    .whereNull("removed_at")
+    .update({ removed_at: trx.fn.now() });
 }
 
 /**

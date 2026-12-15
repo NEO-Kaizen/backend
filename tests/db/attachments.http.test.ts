@@ -162,6 +162,36 @@ async function createPendingAttachment(
   return attachmentId;
 }
 
+function requesterUpdatePayload() {
+  const payload = makeRequestPayload();
+  return {
+    requester: {
+      area: payload.requester.area,
+      department: payload.requester.department,
+      manager: payload.requester.manager,
+      additionalContact: payload.requester.additionalContact,
+    },
+    demand: payload.demand,
+    operational: payload.operational,
+    complementary: payload.complementary,
+    schedulePreferences: payload.schedulePreferences,
+  };
+}
+
+async function createOwnedRequest(
+  client: TestClient,
+  email: string,
+  files: Array<[string, string, string]> = [],
+): Promise<{ protocol: string; requestId: string }> {
+  await insertUser({
+    email,
+    fullName: "Dono da Solicitação",
+    profileName: "Solicitante",
+  });
+  await login(client, email);
+  return createRequest(client, "Dono da Solicitação", email, files);
+}
+
 describe("GET /requests/:protocol/attachments/:attachmentId", () => {
   it("libera o download para o Responsável da triagem e barra quem não tem custódia", async () => {
     const publicClient = new TestClient(server.baseUrl);
@@ -207,6 +237,208 @@ describe("GET /requests/:protocol/attachments/:attachmentId", () => {
     expectErrorEnvelope(denied, {
       statusCode: 404,
       message: "Solicitação não encontrada",
+    });
+  });
+
+  describe("PATCH /requests/:protocol: remoção de anexos do Solicitante", () => {
+    it("remove logicamente um anexo da solicitação via JSON e audita id e nome", async () => {
+      const client = new TestClient(server.baseUrl);
+      const { protocol, requestId } = await createOwnedRequest(client, "dono-json@neo.com", [
+        ["original.pdf", "application/pdf", "%PDF-1.4 original"],
+      ]);
+      const attachment = await testDb("attachments").where({ request_id: requestId }).first();
+      expect(attachment).toBeTruthy();
+
+      const response = await client.patch(`/requests/${encodeURIComponent(protocol)}`, {
+        ...requesterUpdatePayload(),
+        removeAttachmentIds: [attachment.attachment_id],
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ protocol, updated: true });
+
+      const removed = await testDb("attachments")
+        .where({ attachment_id: attachment.attachment_id })
+        .first();
+      expect(removed?.removed_at).toBeTruthy();
+
+      const audit = await testDb("audit_history")
+        .where({ entity_id: protocol, action_type: "request.update" })
+        .first();
+      expect(audit?.change_origin).toBe("requester");
+      expect(JSON.parse(String(audit?.previous_value))).toMatchObject({
+        attachmentsRemoved: [{ id: attachment.attachment_id, fileName: "original.pdf" }],
+      });
+      expect(JSON.parse(String(audit?.new_value))).toMatchObject({ attachmentsRemoved: [] });
+    });
+
+    it("conta pendências no limite e aceita substituir um anexo via multipart", async () => {
+      const client = new TestClient(server.baseUrl);
+      const { protocol, requestId } = await createOwnedRequest(client, "dono-multipart@neo.com", [
+        ["request-1.pdf", "application/pdf", "%PDF-1.4 request 1"],
+        ["request-2.pdf", "application/pdf", "%PDF-1.4 request 2"],
+        ["request-3.pdf", "application/pdf", "%PDF-1.4 request 3"],
+        ["request-4.pdf", "application/pdf", "%PDF-1.4 request 4"],
+      ]);
+      await createPendingAttachment(requestId);
+      const existing = await testDb("attachments")
+        .where({ request_id: requestId, pending_item_id: null })
+        .whereNull("conversation_message_id")
+        .first();
+      expect(existing).toBeTruthy();
+
+      const exceedingLimit = new FormData();
+      exceedingLimit.append("payload", JSON.stringify(requesterUpdatePayload()));
+      exceedingLimit.append(
+        "attachments",
+        new File(["%PDF-1.4 excedente"], "excedente.pdf", { type: "application/pdf" }),
+      );
+      expectErrorEnvelope(
+        await client.request("PATCH", `/requests/${encodeURIComponent(protocol)}`, {
+          rawBody: exceedingLimit,
+        }),
+        { statusCode: 400, message: "Máximo de 5 anexos por solicitação." },
+      );
+
+      const form = new FormData();
+      form.append(
+        "payload",
+        JSON.stringify({
+          ...requesterUpdatePayload(),
+          removeAttachmentIds: [existing.attachment_id, existing.attachment_id],
+        }),
+      );
+      form.append(
+        "attachments",
+        new File(["%PDF-1.4 novo"], "novo.pdf", { type: "application/pdf" }),
+      );
+      const response = await client.request("PATCH", `/requests/${encodeURIComponent(protocol)}`, {
+        rawBody: form,
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ protocol, updated: true });
+      expect(
+        await testDb("attachments")
+          .where({ request_id: requestId })
+          .whereNull("removed_at")
+          .count({ count: "attachment_id" })
+          .first()
+          .then((row) => Number(row?.count)),
+      ).toBe(5);
+      expect(
+        await testDb("attachments")
+          .where({ attachment_id: existing.attachment_id })
+          .whereNull("removed_at")
+          .first(),
+      ).toBeUndefined();
+    });
+
+    it("recusa o sexto, ignora removidos e recusa IDs de origem, solicitação ou estado inválidos", async () => {
+      const client = new TestClient(server.baseUrl);
+      const { protocol, requestId } = await createOwnedRequest(client, "dono-invalido@neo.com", [
+        ["request-1.pdf", "application/pdf", "%PDF-1.4 request 1"],
+        ["request-2.pdf", "application/pdf", "%PDF-1.4 request 2"],
+        ["request-3.pdf", "application/pdf", "%PDF-1.4 request 3"],
+        ["request-4.pdf", "application/pdf", "%PDF-1.4 request 4"],
+        ["request-5.pdf", "application/pdf", "%PDF-1.4 request 5"],
+      ]);
+      const sixth = new FormData();
+      sixth.append("payload", JSON.stringify(requesterUpdatePayload()));
+      sixth.append(
+        "attachments",
+        new File(["%PDF-1.4 sexto"], "sexto.pdf", { type: "application/pdf" }),
+      );
+      expectErrorEnvelope(
+        await client.request("PATCH", `/requests/${encodeURIComponent(protocol)}`, {
+          rawBody: sixth,
+        }),
+        { statusCode: 400, message: "Máximo de 5 anexos por solicitação." },
+      );
+
+      const removedRequestAttachment = await testDb("attachments")
+        .where({ request_id: requestId, pending_item_id: null })
+        .first();
+      const removedId = String(removedRequestAttachment?.attachment_id);
+      await testDb("attachments")
+        .where({ attachment_id: removedId })
+        .update({ removed_at: new Date() });
+
+      const replacement = new FormData();
+      replacement.append("payload", JSON.stringify(requesterUpdatePayload()));
+      replacement.append(
+        "attachments",
+        new File(["%PDF-1.4 substituto"], "substituto.pdf", { type: "application/pdf" }),
+      );
+      expect(
+        (
+          await client.request("PATCH", `/requests/${encodeURIComponent(protocol)}`, {
+            rawBody: replacement,
+          })
+        ).status,
+      ).toBe(200);
+      expect(
+        await testDb("attachments")
+          .where({ request_id: requestId })
+          .whereNull("removed_at")
+          .count({ count: "attachment_id" })
+          .first()
+          .then((row) => Number(row?.count)),
+      ).toBe(5);
+
+      const pendingId = await createPendingAttachment(requestId);
+      const anotherRequest = await createRequest(
+        client,
+        "Dono da Solicitação",
+        "dono-invalido@neo.com",
+        [["outro-protocolo.pdf", "application/pdf", "%PDF-1.4 outro protocolo"]],
+      );
+      const otherRequestAttachment = await testDb("attachments")
+        .where({ request_id: anotherRequest.requestId })
+        .first();
+      const conversation = await testDb("request_conversations")
+        .where({ request_id: requestId })
+        .first("conversation_id");
+      if (!conversation) throw new Error("Conversa não encontrada.");
+      const [message] = await testDb("conversation_messages")
+        .insert({
+          conversation_id: conversation.conversation_id,
+          author_user_id: 1,
+          author_kind: "requester",
+          content: "Mensagem com anexo.",
+        })
+        .returning("message_id");
+      const conversationId = randomUUID();
+      await testDb("attachments").insert({
+        attachment_id: conversationId,
+        request_id: requestId,
+        conversation_message_id: message.message_id,
+        file_name: "conversa.pdf",
+        file_path: "conversa.pdf",
+        content_type: "application/pdf",
+        size_bytes: 10,
+        uploaded_by: "dono-invalido@neo.com",
+      });
+
+      for (const attachmentId of [
+        pendingId,
+        conversationId,
+        String(otherRequestAttachment?.attachment_id),
+        removedId,
+        randomUUID(),
+      ]) {
+        expectErrorEnvelope(
+          await client.patch(`/requests/${encodeURIComponent(protocol)}`, {
+            ...requesterUpdatePayload(),
+            removeAttachmentIds: [attachmentId],
+          }),
+          {
+            statusCode: 400,
+            code: "request_attachment_not_removable",
+            message: "Um ou mais anexos não podem ser removidos desta solicitação.",
+          },
+        );
+      }
     });
   });
 
