@@ -13,6 +13,13 @@ import {
 
 export type Condicoes = Pick<Oferta, "candidato" | "anterior" | "selecao" | "acionamento"> &
   Readonly<{
+    demandaGlobal?: boolean;
+    reuso?: {
+      assinatura: string;
+      politica: number;
+      validoAte: number;
+      previsao?: { instante: number; prova: string; validaAte: number };
+    };
     avaliacaoId?: string;
     transicao?: { avaliacaoId: string; instante: number; prova: string };
   }>;
@@ -145,6 +152,7 @@ async function processar(db: Knex, l: Lease, fontes: Fontes): Promise<Resultado>
     entrada.corte.asOf !== estado.acionamento.corte ||
     entrada.instanteDaAquisicao !== entrada.corte.asOf ||
     !p ||
+    (estado.reuso && Number(p.versao) !== estado.reuso.politica) ||
     p.ciclo !== l.ciclo ||
     p.execucao !== l.execucao ||
     p.solicitacao !== l.solicitacao
@@ -183,6 +191,9 @@ async function processar(db: Knex, l: Lease, fontes: Fontes): Promise<Resultado>
         }
       : {}),
     proveniencia: {
+      ...(estado.reuso && estado.reuso.validoAte >= entrada.corte.asOf && valor
+        ? { reuso: estado.reuso }
+        : {}),
       origens,
       prova: entrada.provas?.identidade,
       eventos: l.eventos.map((e) => e.identidade),

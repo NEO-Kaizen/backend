@@ -24,6 +24,9 @@ export type Oferta = Escopo &
   Readonly<{
     prioridade: number;
     prioridadeHerdada?: number;
+    // Identidade da necessidade entre páginas e usuários, independente do acesso.
+    revisaoDaDemanda?: string;
+    demandaGlobal?: boolean;
     selecao: ParametrosDeSelecao;
     acionamento: ParametrosDeAcionamento;
     candidato: SolicitacaoParaProcessar;
@@ -112,7 +115,11 @@ export function planejarOferta(o: Oferta) {
   }
   const avaliacoes = anterior ? { [solicitacao]: anterior } : {};
   const s = selecionarCandidaturas({
-    parametros: o.selecao,
+    // Uma demanda explícita fora da página usa a seleção sob demanda,
+    // sem ocupar a reserva interativa.
+    parametros: o.demandaGlobal
+      ? { ...o.selecao, pagina: { visualizadas: [solicitacao], proximaPagina: [] } }
+      : o.selecao,
     solicitacoes: [o.candidato],
     avaliacoes,
     eventos: modificadores,
@@ -138,7 +145,7 @@ export function planejarOferta(o: Oferta) {
     anterior.condicoes.every((x) => o.candidato.condicoesAtuais.includes(x));
   return {
     modalidade: valida ? a.modalidade : ("recalculo" as const),
-    interativo: c.relevancia === "interativa",
+    interativo: !o.demandaGlobal && c.relevancia === "interativa",
     fontes:
       c.motivo === "evento-modificador"
         ? fontes
@@ -177,7 +184,14 @@ export async function enfileirar(
     const l = await trx<Linha>(fila).where(chave).forUpdate().first();
     if (!l || l.protocol !== o.solicitacao) throw new Error("Fila inconsistente");
     const geracao = (BigInt(l.generation) + 1n).toString();
-    const fontes = plano.fontes.map((f) => ({ ...f, work_id: l.work_id, generation: geracao }));
+    const demanda = "demanda:" + l.completed_generation + ":" + o.revisaoDaDemanda;
+    const fontes = plano.fontes.map((f) => ({
+      ...f,
+      source_id:
+        o.revisaoDaDemanda && f.source_id.startsWith("candidatura:") ? demanda : f.source_id,
+      work_id: l.work_id,
+      generation: geracao,
+    }));
     const novas = await trx(recibos)
       .insert(fontes)
       .onConflict(["work_id", "source_id"])
@@ -206,6 +220,19 @@ export async function enfileirar(
     if (!novas.length) {
       if (l.pending) await trx(fila).where({ work_id: l.work_id }).update(atributos);
       return "duplicado";
+    }
+    // Se o fato chegou primeiro, uma página equivalente deve herdar o
+    // trabalho, sem invalidar a geração já em cálculo.
+    if (o.revisaoDaDemanda && fontes.every((f) => f.source_id.startsWith("evento:"))) {
+      await trx(recibos)
+        .insert({
+          work_id: l.work_id,
+          generation: geracao,
+          source_id: demanda,
+          source: { revisao: o.revisaoDaDemanda },
+        })
+        .onConflict(["work_id", "source_id"])
+        .ignore();
     }
     const modo = l.pending && l.mode === "recalculo" ? "recalculo" : plano.modalidade;
     await trx(fila)
@@ -239,7 +266,12 @@ function trabalho(l: Linha): TrabalhoDeAvaliacao {
 }
 
 // Somente a admissão é serializada. O limite é compartilhado entre processos.
-export async function adquirirLote(db: Knex, executor: string, limites: Limites): Promise<Lease[]> {
+export async function adquirirLote(
+  db: Knex,
+  executor: string,
+  limites: Limites,
+  apenasInterativas = false,
+): Promise<Lease[]> {
   if (
     db.isTransaction ||
     !executor.trim() ||
@@ -264,7 +296,7 @@ export async function adquirirLote(db: Knex, executor: string, limites: Limites)
     if (vagas <= 0) return [];
     const disponiveis = () =>
       trx<Linha>(fila)
-        .where({ pending: true })
+        .where(apenasInterativas ? { pending: true, interactive: true } : { pending: true })
         .where((q) => q.whereNull("lease_token").orWhere("lease_until_ms", "<=", agora))
         .forUpdate()
         .skipLocked();
@@ -413,4 +445,37 @@ export async function concluir(
     if (erro === expirou) return false;
     throw erro;
   }
+}
+
+// Leitura coletiva de metadados. O executor confirma a identidade corrente
+// antes de encerrar o trabalho, inclusive diante de substituição concorrente.
+export async function consultarVigencia(db: Knex, ids: readonly number[]) {
+  return db("sla_evaluations")
+    .whereIn("request_id", ids)
+    .whereNull("superseded_by")
+    .select(
+      "request_id",
+      "ciclo_ref",
+      "execucao_ref",
+      "evaluation_id",
+      "policy_version_id",
+      "publicavel",
+      "knowledge_state",
+      "instante_avaliacao",
+      "corte",
+      db.raw("proveniencia->'reuso' as reuso"),
+    );
+}
+export async function situacaoDaFila(db: Knex) {
+  const r = await db(fila)
+    .where({ pending: true })
+    .select(
+      db.raw(
+        "count(*) as pendentes, count(*) filter(where lease_until_ms <= " +
+          relogio +
+          ") as interrompidos",
+      ),
+    )
+    .first();
+  return { pendentes: Number(r.pendentes), interrompidos: Number(r.interrompidos) };
 }

@@ -1,3 +1,12 @@
+import * as contexto from "../../src/modules/sla/slaRequestContext.ts";
+import * as composicao from "../../src/modules/sla/slaOperationalEvaluation.ts";
+import * as consumo from "../../src/modules/sla/engine/domain/temporalCooperation.ts";
+import {
+  solicitarAtualizacoes,
+  processarAtualizacoes,
+  type Item,
+  type Estrategias,
+} from "../../src/modules/sla/slaEvaluationStrategies.ts";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import knex, { type Knex } from "knex";
 import { closeTestDb, testDb, TEST_DB_CONFIG } from "../helpers/testDb.ts";
@@ -645,4 +654,184 @@ it("prioridade herdada em duplicata e revalidação sem composição", async () 
   ).toEqual({ estado: "inelegivel" });
   expect(preparar).not.toHaveBeenCalled();
   expect((await um()).execucao).toBe("outra");
+});
+
+const estrategias: Estrategias = {
+  antecedenciaEmMs: 200,
+  prioridades: { atual: 30, seguinte: 20, externa: 10 },
+  reconciliar: false,
+  recursos: "ocioso",
+};
+function item(delta = 0): Item {
+  const a = oferta("x");
+  const agora = CORTE + delta;
+  return {
+    ...a,
+    eventos: [],
+    politica: Number(antiga.conteudo.versao),
+    tecnologia: "v1",
+    calendario: "j1",
+    revisaoDasEvidencias: "r1",
+    validoAte: CORTE + 800,
+    impactoGlobal: false,
+    selecao: { ...a.selecao, agora, expediente: [{ inicio: CORTE + 100, fim: CORTE + 1000 }] },
+    acionamento: { ...a.acionamento, agora, corte: agora },
+    candidato: { ...a.candidato, proximaTransicaoTemporal: CORTE + 500 },
+    previsao: { instante: CORTE + 500, validaAte: CORTE + 700, prova: "projeção qualificada" },
+  };
+}
+it("OPS-004 compartilha uma única composição entre antecipação, acessos concorrentes e transição", async () => {
+  const aquisicao = vi.spyOn(contexto, "adquirirContextoDaSolicitacao");
+  const compor = vi.spyOn(composicao, "avaliarOperacao");
+  const calcular = vi.spyOn(consumo, "cooperar");
+  try {
+    let x = item();
+    const preparar = vi.fn(async () => evidencias());
+    const fontes = { verificar: async () => x, preparar, ceder: () => false };
+    const executar = () => processarAtualizacoes(db, "A", limites, estrategias, fontes);
+    const oferecer = () => solicitarAtualizacoes(db, [x], estrategias);
+    expect((await oferecer()).antecipados).toBe(1);
+    const pagina = { visualizadas: [protocolo], proximaPagina: [] };
+    x = { ...x, selecao: { ...x.selecao, pagina } };
+    const acessos = await Promise.all([oferecer(), oferecer(), oferecer()]);
+    expect(acessos.map((a) => a.duplicado)).toEqual([1, 1, 1]);
+    const lotes = await Promise.all([executar(), executar()]);
+    expect(lotes.flatMap((l) => l.resultados)).toMatchObject([
+      { status: "fulfilled", value: { estado: "recalculo" } },
+    ]);
+    for (const [delta, horizonteEmMs, estado] of [
+      [1, 10, "recuperacao"],
+      [2, 1000, "previsao"],
+      [500, 1000, "transicao-prevista"],
+    ] as const) {
+      const y = item(delta);
+      x = { ...y, previsao: undefined, selecao: { ...y.selecao, horizonteEmMs, pagina } };
+      expect((await oferecer()).pendente).toBe(1);
+      const r = await executar();
+      expect(r.resultados).toMatchObject([{ status: "fulfilled", value: { estado } }]);
+      expect(r.indicadores[estado]).toBe(1);
+    }
+    for (const f of [preparar, aquisicao, compor, calcular]) expect(f).toHaveBeenCalledTimes(1);
+    const linhas = await db("sla_evaluations");
+    expect(linhas).toHaveLength(1);
+    expect(linhas[0].corte.getTime()).toBe(CORTE);
+    expect(linhas[0].proveniencia.reuso.previsao.instante).toBe(CORTE + 500);
+    const vencida = item(900);
+    expect(
+      (await solicitarAtualizacoes(db, [vencida], { ...estrategias, reconciliar: true })).residuais,
+    ).toBe(1);
+    expect((await um()).modalidade).toBe("recalculo");
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+it("OPS-004 preserva o lote silencioso sob pressão, cessão, falha e interrupção", async () => {
+  const a = item();
+  const interativa = {
+    ...a,
+    execucao: "visivel",
+    selecao: { ...a.selecao, pagina: { visualizadas: [protocolo], proximaPagina: [] } },
+  };
+  await solicitarAtualizacoes(db, [a, interativa], estrategias);
+  const fontes = {
+    verificar: async () => a,
+    preparar: async () => evidencias(),
+    ceder: () => true,
+  };
+  const r = await processarAtualizacoes(
+    db,
+    "A",
+    limites,
+    { ...estrategias, recursos: "interativo" },
+    fontes,
+  );
+  expect(r.indicadores).toMatchObject({ pendentes: 2, cedido: 1 });
+  expect(
+    (await db("sla_evaluation_work").where({ execution_ref: "visivel" }).first()).lease_token,
+  ).toBeNull();
+  const [l] = await adquirirLote(db, "B", { ...limites, tamanhoDoLote: 1 });
+  if (!l) throw new Error("Sem trabalho");
+  expect(l.execucao).toBe("visivel");
+  await expirar(l);
+  const pausa = await processarAtualizacoes(
+    db,
+    "C",
+    limites,
+    { ...estrategias, recursos: "pausado" },
+    fontes,
+  );
+  expect(pausa.indicadores).toMatchObject({ interrompidos: 1, pendentes: 2 });
+  const falha = await processarAtualizacoes(db, "D", limites, estrategias, {
+    ...fontes,
+    ceder: () => false,
+    verificar: async () => {
+      throw new Error("fonte indisponível");
+    },
+  });
+  expect(falha.indicadores).toMatchObject({ falhas: 2, pendentes: 2, interrompidos: 0 });
+  expect((await adquirirLote(db, "E", limites)).map((t) => t.execucao)).toEqual([
+    "visivel",
+    execucao,
+  ]);
+});
+it("OPS-004 reconcilia evidências e reúne evento, demanda e impacto externo", async () => {
+  const a = item();
+  const p = { ...estrategias, recursos: "normal" as const, reconciliar: true };
+  const lacunas = await solicitarAtualizacoes(
+    db,
+    ["divergente", "insuficiente"].map((evidencia) => ({
+      ...a,
+      candidato: { ...a.candidato, evidencia: evidencia as "divergente" | "insuficiente" },
+    })),
+    p,
+  );
+  expect(lacunas).toMatchObject({ divergente: 1, insuficiente: 1, ignorado: 2 });
+  const global = { ...a, impactoGlobal: true };
+  const evento = { ...a, eventos: oferta("modificador").eventos };
+  await solicitarAtualizacoes(db, [global, evento, evento], p);
+  const l = await um();
+  expect(l.eventos.map((e) => e.identidade)).toEqual(["modificador"]);
+  expect(l.prioridade).toBe(10);
+  expect(await adquirirLote(db, "outro", limites)).toEqual([]);
+  await devolver(db, l);
+  const r = await processarAtualizacoes(db, "A", limites, p, {
+    verificar: async () => a,
+    preparar: async () => evidencias(),
+    ceder: () => false,
+  });
+  expect(r.indicadores).toMatchObject({ recalculo: 1, pendentes: 0 });
+});
+it("OPS-004 acesso posterior ao evento preserva o lease e herda demanda sem novo cálculo", async () => {
+  const a = item();
+  const evento = { ...a, eventos: oferta("evento-inicial").eventos };
+  await solicitarAtualizacoes(db, [evento], estrategias);
+  const l = await um();
+  const b = item(1);
+  const pagina = {
+    ...b,
+    selecao: { ...b.selecao, pagina: { visualizadas: [], proximaPagina: [protocolo] } },
+  };
+  expect((await solicitarAtualizacoes(db, [pagina], estrategias)).duplicado).toBe(1);
+  expect(await leaseValido(db, l)).toBe(true);
+  await devolver(db, l);
+  const retomado = await um();
+  expect(retomado.prioridade).toBe(20);
+  expect(retomado.geracao).toBe(l.geracao);
+  expect(retomado.eventos).toEqual(evento.eventos);
+});
+it("OPS-004 registra modificador descoberto ao revalidar e retoma sem cálculo obsoleto", async () => {
+  const a = item();
+  await solicitarAtualizacoes(db, [a], estrategias);
+  const preparar = vi.fn(async () => evidencias());
+  const fontes = {
+    verificar: async () => ({ ...a, eventos: oferta("descoberto").eventos }),
+    preparar,
+    ceder: () => false,
+  };
+  const executar = () => processarAtualizacoes(db, "A", limites, estrategias, fontes);
+  expect((await executar()).indicadores).toMatchObject({ obsoleto: 1, pendentes: 1 });
+  expect(preparar).not.toHaveBeenCalled();
+  expect((await executar()).indicadores).toMatchObject({ recalculo: 1, pendentes: 0 });
+  expect(preparar).toHaveBeenCalledTimes(1);
+  expect((await db("sla_evaluations").first()).proveniencia.eventos).toEqual(["descoberto"]);
 });
