@@ -12764,10 +12764,6 @@ interface GroupedIssues {
 - L2 — variável: `STATUS_TONES`
 - L6 — variável: `THEME_TOKEN_KEYS`
 
-### [src/shared/utils/csv.ts](../src/shared/utils/csv.ts)
-
-- L3 — variável: `raw`
-- L4 — variável: `protectedValue`
 ### [src/shared/utils/contentDisposition.ts](../src/shared/utils/contentDisposition.ts)
 
 - L3 — variável: `NON_ASCII_OR_CONTROL`
