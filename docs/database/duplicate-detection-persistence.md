@@ -16,6 +16,8 @@ decisões de arquitetura nos ADRs
 - Issues #211–#213 — Acompanhamento, administração e ativação.
 - Issue #277 — abertas com texto tarjado, templates fora do índice e match de
   conteúdo; sem migration.
+- Issue #354 — revalidação dos hits do índice na leitura contra a projeção; sem
+  migration nem novo índice.
 
 ## Tabela `request_public_projections`
 
@@ -181,6 +183,16 @@ não recebem data e não ganham projeção.
 - Linhas `suppressed`, com `is_publicly_listable = false`, concluídas fora da
   janela ou com template de fallback são removidas do índice. O índice é sempre
   reconstruível a partir do banco.
+- **Revalidação na leitura (#354):** `findIndexablePublicIds` recebe os
+  `public_id`s dos hits (lote único de até 20, deduplicado) e consulta somente
+  `request_public_projections` e `system_settings`, aplicando o mesmo predicado
+  de `listIndexableProjections` — publicada, listável, `redaction_version` em
+  `v1-open-regex`/`v1-regex` e, para concluídas, `public_concluded_at` nulo ou
+  dentro da janela. A busca mantém apenas os hits ainda indexáveis e remove
+  best-effort os descartados do índice em memória, em lote com limpeza síncrona
+  dos postings; falha da consulta degrada a resposta para vazia. O poll de 30 s
+  continua reconciliando o índice. Não há tabela, coluna, migration ou índice
+  novo.
 
 ## Testes
 
@@ -190,7 +202,8 @@ elegível desde a #210. Os testes `db` sobem apenas `app.ts` e chamam
 `rebuildDuplicateIndex()` explicitamente antes de consultar o endpoint. Os
 cenários da #277 cobrem aberta com `v1-open-regex`, aberta com PII em
 `v1-open-template` fora do índice, aberta ↔ concluída no mesmo corpus e o caso
-`Outros`.
+`Outros`. A #354 cobre o cancelamento via HTTP sem rebuild/poll, a mudança de
+janela sem rebuild e a degradação para vazio em falha de revalidação.
 
 ## Fora do escopo
 

@@ -122,6 +122,58 @@ async function getDuplicates(
   return response.body;
 }
 
+/**
+ * Monta o índice com duas Solicitações relacionadas, cancela uma e confirma a
+ * projeção suprimida — sem rebuild nem poll depois do cancelamento.
+ */
+async function cancelOneOfTwoRelatedRequests(): Promise<{
+  client: TestClient;
+  survivorProtocol: string;
+  survivorPublicId: string;
+}> {
+  const owner = await insertUser({
+    fullName: OWNER_NAME,
+    email: OWNER_EMAIL,
+    profileName: "solicitante",
+  });
+  await setSolicitationMode("AUTHENTICATED");
+
+  const client = new TestClient(server.baseUrl);
+  await login(client, owner.email);
+
+  const survivor = await createRequest(makeRelatedPayload(), client);
+  const cancelled = await createRequest(makeRelatedPayload(), client);
+  const cancelledPublicId = await publicIdFor(cancelled.protocol);
+
+  await rebuildDuplicateIndex();
+  const before = await client.get<DuplicateCheckResponse>(
+    `/requests/${survivor.protocol}/duplicates`,
+  );
+  expect(before.status).toBe(200);
+  expect(before.body.items.map((item) => item.publicId)).toContain(cancelledPublicId);
+
+  const cancellation = await client.post(`/requests/${cancelled.protocol}/cancel`, {
+    justification: "Cancelamento para verificar a saída do corpus de duplicidade.",
+  });
+  expect(cancellation.status).toBe(200);
+
+  const request = await testDb("requests").where({ protocol: cancelled.protocol }).first();
+  await expect(
+    testDb("request_public_projections").where({ request_id: request?.request_id }).first(),
+  ).resolves.toMatchObject({
+    publication_status: "suppressed",
+    suppression_reason: "terminal_status",
+    is_publicly_listable: false,
+    redaction_version: "v1-open-template",
+  });
+
+  return {
+    client,
+    survivorProtocol: survivor.protocol,
+    survivorPublicId: await publicIdFor(survivor.protocol),
+  };
+}
+
 describe("DB — GET /requests/:protocol/duplicates (issue #211)", () => {
   it("sessão do Solicitante com Posse devolve a seção sem a própria Solicitação", async () => {
     const owner = await insertUser({
@@ -267,6 +319,29 @@ describe("DB — GET /requests/:protocol/duplicates (issue #211)", () => {
     const body = await getDuplicates(own.protocol, {}, client);
 
     expect(body).toEqual({ confidence: "none", items: [] });
+  });
+
+  it("cancelamento remove a Solicitação do corpus sem esperar rebuild ou poll", async () => {
+    const { client, survivorProtocol } = await cancelOneOfTwoRelatedRequests();
+
+    // Sem rebuild nem poll: o índice ainda tem o snapshot cancelado.
+    const after = await client.get<DuplicateCheckResponse>(
+      `/requests/${survivorProtocol}/duplicates`,
+    );
+    expect(after.status).toBe(200);
+    expect(after.body).toEqual({ confidence: "none", items: [] });
+  });
+
+  it("cancelamento remove a Solicitação do alerta POST sem esperar rebuild ou poll", async () => {
+    const { client, survivorPublicId } = await cancelOneOfTwoRelatedRequests();
+
+    // Sem GET antes: o POST revalida diretamente o hit obsoleto do índice.
+    const check = await client.post<DuplicateCheckResponse>("/requests/duplicates/check", {
+      demand: RELATED_DEMAND,
+    });
+    expect(check.status).toBe(200);
+    expect(check.body.confidence).toBe("high");
+    expect(check.body.items.map((item) => item.publicId)).toEqual([survivorPublicId]);
   });
 
   it("flag desligada devolve lista vazia mesmo para o Solicitante com Posse", async () => {

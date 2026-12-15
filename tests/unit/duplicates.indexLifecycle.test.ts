@@ -30,6 +30,7 @@ vi.mock("../../src/modules/duplicates/completedWindowSweep.ts", () => ({
 
 import {
   rebuildDuplicateIndex,
+  removeDuplicateIndexDocuments,
   resetDuplicateIndex,
   searchDuplicateIndex,
   startDuplicateIndexPolling,
@@ -96,5 +97,14 @@ describe("degradação do índice de duplicidade", () => {
 
     expect(searchDuplicateIndex("conciliacao", 20)).toEqual([]);
     expect(searchDuplicateIndex("orcamento", 20)).toMatchObject([{ publicId: "public-1" }]);
+  });
+
+  it("remove documentos descartados e ignora ids ausentes", async () => {
+    await rebuildDuplicateIndex();
+    expect(searchDuplicateIndex("conciliacao", 20)).toMatchObject([{ publicId: "public-1" }]);
+
+    expect(() => removeDuplicateIndexDocuments(["public-1", "public-inexistente"])).not.toThrow();
+
+    expect(searchDuplicateIndex("conciliacao", 20)).toEqual([]);
   });
 });

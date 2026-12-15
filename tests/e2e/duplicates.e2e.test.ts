@@ -34,10 +34,12 @@ vi.mock("../../src/modules/portalConfig/portalConfig.repository.ts", () => ({
 vi.mock("../../src/modules/duplicates/duplicates.repository.ts", () => ({
   isDuplicateDetectionEnabled: vi.fn(),
   findPublishedPublicIdByRequestId: vi.fn(),
+  findIndexablePublicIds: vi.fn(),
 }));
 
 vi.mock("../../src/modules/duplicates/indexLifecycle.ts", () => ({
   searchDuplicateIndex: vi.fn(),
+  removeDuplicateIndexDocuments: vi.fn(),
 }));
 
 vi.mock("../../src/modules/requests/requests.repository.ts", () => ({
@@ -98,6 +100,9 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(portalConfigRepository.getSolicitationMode).mockResolvedValue("PUBLIC");
   vi.mocked(duplicatesRepository.isDuplicateDetectionEnabled).mockResolvedValue(true);
+  vi.mocked(duplicatesRepository.findIndexablePublicIds).mockImplementation(
+    async (publicIds) => new Set(publicIds),
+  );
   vi.mocked(indexLifecycle.searchDuplicateIndex).mockReturnValue([]);
   // Sessão válida tem `request:track` por padrão; o caso 403 sobrescreve.
   vi.mocked(authRepository.listProfilePermissions).mockResolvedValue(
@@ -186,6 +191,36 @@ describe("E2E — POST /requests/duplicates/check", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.body).toEqual({ confidence: "none", items: [] });
     expect(consoleError).toHaveBeenCalledOnce();
+  });
+
+  it("descarta hit suprimido na revalidação", async () => {
+    vi.mocked(indexLifecycle.searchDuplicateIndex).mockReturnValue([
+      { ...ITEM, score: 1000 },
+      { ...SECOND_ITEM, score: 1000 },
+    ]);
+    vi.mocked(duplicatesRepository.findIndexablePublicIds).mockResolvedValue(
+      new Set([SECOND_ITEM.publicId]),
+    );
+
+    const client = new TestClient(server.baseUrl);
+    const response = await client.post("/requests/duplicates/check", { demand: DEMAND });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ confidence: "high", items: [SECOND_ITEM] });
+  });
+
+  it("degrada para 200 vazio quando a revalidação falha", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.mocked(indexLifecycle.searchDuplicateIndex).mockReturnValue([{ ...ITEM, score: 1000 }]);
+    vi.mocked(duplicatesRepository.findIndexablePublicIds).mockRejectedValue(
+      new Error("banco indisponível"),
+    );
+
+    const client = new TestClient(server.baseUrl);
+    const response = await client.post("/requests/duplicates/check", { demand: DEMAND });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ confidence: "none", items: [] });
   });
 
   it("recusa body inválido com 422 e fields", async () => {
@@ -417,5 +452,44 @@ describe("E2E — GET /requests/:protocol/duplicates", () => {
     expect(response.body).toEqual({ confidence: "high", items: [ITEM] });
     // Sem sessão o gate `request:track` não se aplica: nenhuma Permissão é resolvida.
     expect(authRepository.listProfilePermissions).not.toHaveBeenCalled();
+  });
+
+  it("descarta hit suprimido na revalidação da própria Solicitação", async () => {
+    mockSolicitanteSession();
+    vi.mocked(requestsRepository.findInternalRequestByProtocol).mockResolvedValue(makeRequestRow());
+    vi.mocked(duplicatesRepository.findPublishedPublicIdByRequestId).mockResolvedValue(
+      OWN_PUBLIC_ID,
+    );
+    vi.mocked(indexLifecycle.searchDuplicateIndex).mockReturnValue([
+      { ...ITEM, publicId: OWN_PUBLIC_ID, score: 2000 },
+      { ...ITEM, score: 1000 },
+    ]);
+    vi.mocked(duplicatesRepository.findIndexablePublicIds).mockResolvedValue(new Set());
+
+    const client = new TestClient(server.baseUrl);
+    const response = await client.get(`/requests/${PROTOCOL}/duplicates`, solicitanteCookie());
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ confidence: "none", items: [] });
+    expect(duplicatesRepository.findIndexablePublicIds).toHaveBeenCalledWith([ITEM.publicId]);
+  });
+
+  it("degrada para 200 vazio quando a revalidação falha", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    mockSolicitanteSession();
+    vi.mocked(requestsRepository.findInternalRequestByProtocol).mockResolvedValue(makeRequestRow());
+    vi.mocked(duplicatesRepository.findPublishedPublicIdByRequestId).mockResolvedValue(
+      OWN_PUBLIC_ID,
+    );
+    vi.mocked(indexLifecycle.searchDuplicateIndex).mockReturnValue([{ ...ITEM, score: 1000 }]);
+    vi.mocked(duplicatesRepository.findIndexablePublicIds).mockRejectedValue(
+      new Error("banco indisponível"),
+    );
+
+    const client = new TestClient(server.baseUrl);
+    const response = await client.get(`/requests/${PROTOCOL}/duplicates`, solicitanteCookie());
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ confidence: "none", items: [] });
   });
 });

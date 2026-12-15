@@ -436,6 +436,25 @@ describe("DB — concluídas com texto tarjado e janela", () => {
     expect((await checkDuplicates(DEMAND)).items).toHaveLength(0);
   });
 
+  it("mudança da janela sem rebuild é aplicada pela revalidação na leitura", async () => {
+    const created = await createRequest();
+    await concludeByPatch(created.protocol);
+    await backdateConclusion(created.protocol, 2);
+    await publishWithWindow(created.protocol, 36);
+
+    expect((await checkDuplicates(DEMAND)).items).toHaveLength(1);
+
+    await testDb("system_settings")
+      .where({ settings_id: 1 })
+      .update({ duplicate_completed_window_months: 1 });
+
+    const client = new TestClient(server.baseUrl);
+    const response = await client.post("/requests/duplicates/check", { demand: DEMAND });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ confidence: "none", items: [] });
+  });
+
   it("aumentar a janela reconcilia outside_window e regenera o texto tarjado", async () => {
     const created = await createRequest();
     await concludeByPatch(created.protocol);

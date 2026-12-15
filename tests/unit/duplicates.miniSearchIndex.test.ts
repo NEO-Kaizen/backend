@@ -62,6 +62,18 @@ describe("adaptador MiniSearch do índice de duplicidade", () => {
     expect(index.search("conciliacao", DUPLICATE_SEARCH_LIMIT)).toEqual([]);
   });
 
+  it("removeMany mantém pontuação positiva dos documentos remanescentes", () => {
+    const index = new MiniSearchIndex();
+
+    index.rebuild([document("a", "Conciliação bancária"), document("b", "Conciliação bancária")]);
+
+    index.removeMany(["b"]);
+
+    const hits = index.search("conciliacao", DUPLICATE_SEARCH_LIMIT);
+    expect(hits).toMatchObject([{ publicId: "a" }]);
+    expect(hits[0]?.score).toBeGreaterThan(0);
+  });
+
   it("rebuild substitui todo o conteúdo anterior", () => {
     const index = new MiniSearchIndex();
 

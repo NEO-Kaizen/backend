@@ -18,6 +18,12 @@ export interface SimilarityIndex {
   search(query: string, limit: number): SimilarityHit[];
   upsert(document: SimilarityDocument): void;
   remove(publicId: string): void;
+  /**
+   * Remove um lote e deixa o índice pronto para a próxima busca. Usado pela
+   * revalidação na leitura (#354); a remoção simples do poll não precisa
+   * limpar postings a cada item porque o lote termina com `maintain`.
+   */
+  removeMany(publicIds: readonly string[]): void;
   rebuild(documents: readonly SimilarityDocument[]): void;
   /**
    * Recolhe referências obsoletas deixadas por `upsert`/`remove`. Roda após o

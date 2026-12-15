@@ -19,6 +19,7 @@ vi.mock("../../src/modules/portalConfig/portalConfig.repository.ts", () => ({
 
 vi.mock("../../src/modules/duplicates/duplicates.repository.ts", () => ({
   isDuplicateDetectionEnabled: vi.fn(),
+  findIndexablePublicIds: vi.fn(),
 }));
 
 const duplicatesRepository = await import("../../src/modules/duplicates/duplicates.repository.ts");

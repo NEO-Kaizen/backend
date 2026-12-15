@@ -6,20 +6,21 @@ import type {
 import type { DemandBlock } from "../../shared/types/requests.ts";
 import { classifyDuplicateConfidence, selectDuplicateAlertHits } from "./confidence.ts";
 import {
+  findIndexablePublicIds,
   findPublishedPublicIdByRequestId,
   isDuplicateDetectionEnabled,
 } from "./duplicates.repository.ts";
-import { searchDuplicateIndex } from "./indexLifecycle.ts";
+import { removeDuplicateIndexDocuments, searchDuplicateIndex } from "./indexLifecycle.ts";
 import { buildDuplicateQuery } from "./query.ts";
 import { DUPLICATE_SEARCH_LIMIT } from "./similarityIndex.ts";
 
 /**
  * Serviço do Alerta de duplicidade (issue #209).
  *
- * A busca lê somente a flag e o índice derivado da projeção pública. A
- * degradação para `200 { confidence: "none", items: [] }` é responsabilidade
- * da borda (controller), que também loga a causa uma única vez; nenhum texto
- * da consulta é logado.
+ * A busca lê a flag, o índice derivado da projeção pública e revalida os hits
+ * contra a projeção (#354) para não devolver snapshot de Solicitação suprimida
+ * antes do próximo poll. A degradação para `200 { confidence: "none", items: [] }`
+ * cobre falha da busca ou da revalidação; nenhum texto da consulta é logado.
  */
 export const EMPTY_DUPLICATE_CHECK_RESPONSE: DuplicateCheckResponse = {
   confidence: "none",
@@ -69,6 +70,38 @@ async function buildEnabledDuplicateQuery(demand: DemandBlock): Promise<string |
   return buildDuplicateQuery(demand);
 }
 
+/**
+ * Revalida os hits contra a projeção publicada: o índice é reconciliado pelo
+ * poll de 30 s e pode conter snapshot de Solicitação já suprimida (#354).
+ * Em falha da leitura, devolve lista vazia para a resposta degradar.
+ */
+async function revalidateDuplicateHits(
+  hits: readonly SimilarityHit[],
+): Promise<readonly SimilarityHit[]> {
+  const candidates = hits.slice(0, DUPLICATE_SEARCH_LIMIT);
+
+  if (candidates.length === 0) return candidates;
+
+  const publicIds = [...new Set(candidates.map((hit) => hit.publicId))];
+  let indexablePublicIds: ReadonlySet<string>;
+
+  try {
+    indexablePublicIds = await findIndexablePublicIds(publicIds);
+  } catch {
+    console.warn("[duplicates] projection revalidation failed");
+    return [];
+  }
+
+  const kept = candidates.filter((hit) => indexablePublicIds.has(hit.publicId));
+  const discarded = publicIds.filter((publicId) => !indexablePublicIds.has(publicId));
+
+  if (discarded.length > 0) {
+    removeDuplicateIndexDocuments(discarded);
+  }
+
+  return kept;
+}
+
 export async function checkDuplicates(demand: DemandBlock): Promise<DuplicateCheckResponse> {
   const query = await buildEnabledDuplicateQuery(demand);
 
@@ -76,7 +109,9 @@ export async function checkDuplicates(demand: DemandBlock): Promise<DuplicateChe
     return EMPTY_DUPLICATE_CHECK_RESPONSE;
   }
 
-  return buildDuplicateCheckResponse(searchDuplicateIndex(query, DUPLICATE_SEARCH_LIMIT));
+  const hits = await revalidateDuplicateHits(searchDuplicateIndex(query, DUPLICATE_SEARCH_LIMIT));
+
+  return buildDuplicateCheckResponse(hits);
 }
 
 /**
@@ -103,8 +138,10 @@ export async function findDuplicatesForRequest(
     return EMPTY_DUPLICATE_CHECK_RESPONSE;
   }
 
-  const hits = searchDuplicateIndex(query, DUPLICATE_SEARCH_LIMIT).filter(
-    (hit) => hit.publicId !== ownPublicId,
+  const hits = await revalidateDuplicateHits(
+    searchDuplicateIndex(query, DUPLICATE_SEARCH_LIMIT).filter(
+      (hit) => hit.publicId !== ownPublicId,
+    ),
   );
 
   return buildDuplicateCheckResponse(hits);
