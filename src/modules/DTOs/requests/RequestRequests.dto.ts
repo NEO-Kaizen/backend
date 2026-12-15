@@ -34,6 +34,11 @@ export interface UpdateInternalRequestPayload {
   complementary?: ComplementaryBlock;
 }
 
+export interface UpdateRequesterRequestPayload extends UpdateInternalRequestPayload {
+  schedulePreferences?: SchedulePreferences;
+  removeAttachmentIds?: string[];
+}
+
 export interface ListRequestsQuery {
   email: string;
   status?: string;
