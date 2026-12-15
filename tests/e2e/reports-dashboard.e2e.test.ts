@@ -24,12 +24,18 @@ vi.mock("../../src/modules/reports/reports.service.ts", () => ({
   exportQueueCsv: vi.fn(),
 }));
 
+vi.mock("../../src/modules/reports/slaReport.service.ts", () => ({
+  getSlaReport: vi.fn(),
+  exportSlaReportCsv: vi.fn(),
+}));
+
 vi.mock("../../src/shared/audit/accessDenied.ts", () => ({
   recordAccessDeniedAttempt: vi.fn(),
 }));
 
 const authRepository = await import("../../src/modules/auth/auth.repository.ts");
 const reportsService = await import("../../src/modules/reports/reports.service.ts");
+const slaReportService = await import("../../src/modules/reports/slaReport.service.ts");
 
 let server: TestServer;
 
@@ -50,6 +56,20 @@ function visualizerSession() {
   const profile = BASE_PROFILES.find((item) => item.profileName === "Visualizador");
   vi.mocked(authRepository.getAuthState).mockResolvedValue(
     makeAuthState({ profile_id: PROFILE_IDS.Visualizador, profile_name: "visualizador" }),
+  );
+  vi.mocked(authRepository.listProfilePermissions).mockResolvedValue(
+    (profile?.permissions ?? []).map(({ key, custody }) => ({
+      permission_key: key,
+      custody,
+    })),
+  );
+  return { cookie: `session_id=${makeToken()}` };
+}
+
+function administratorSession() {
+  const profile = BASE_PROFILES.find((item) => item.profileName === "Administrador");
+  vi.mocked(authRepository.getAuthState).mockResolvedValue(
+    makeAuthState({ profile_id: PROFILE_IDS.Administrador, profile_name: "administrador" }),
   );
   vi.mocked(authRepository.listProfilePermissions).mockResolvedValue(
     (profile?.permissions ?? []).map(({ key, custody }) => ({
@@ -146,6 +166,132 @@ describe("E2E — GET /reports/dashboard", () => {
     expect(reportsService.getDashboard).toHaveBeenCalledWith({
       from: "2026-02-01",
       to: "2026-02-28",
+    });
+  });
+
+  describe("E2E — GET /reports/sla", () => {
+    it("aplica Cache-Control também para erros de autenticação", async () => {
+      const response = await new TestClient(server.baseUrl).get("/reports/sla");
+      expectErrorEnvelope(response, { statusCode: 401 });
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+    });
+
+    it("exige reports:read", async () => {
+      const response = await new TestClient(server.baseUrl).get(
+        "/reports/sla",
+        sessionWithoutReportsPermission(),
+      );
+      expectErrorEnvelope(response, { statusCode: 403 });
+      expect(slaReportService.getSlaReport).not.toHaveBeenCalled();
+    });
+
+    it("retorna 422 para query inválida", async () => {
+      const response = await new TestClient(server.baseUrl).get(
+        "/reports/sla?from=2026-12-02&to=2026-12-01",
+        visualizerSession(),
+      );
+
+      expectErrorEnvelope(response, { statusCode: 422 });
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      expect(slaReportService.getSlaReport).not.toHaveBeenCalled();
+    });
+
+    it("rejeita parâmetros fora do contrato estrito", async () => {
+      const response = await new TestClient(server.baseUrl).get(
+        "/reports/sla?unknown=value",
+        visualizerSession(),
+      );
+      expectErrorEnvelope(response, { statusCode: 422 });
+      expect(slaReportService.getSlaReport).not.toHaveBeenCalled();
+    });
+
+    it("rejeita data inicial futura", async () => {
+      const tomorrow = new Date();
+      tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+      const response = await new TestClient(server.baseUrl).get(
+        `/reports/sla?from=${tomorrow.toISOString().slice(0, 10)}`,
+        visualizerSession(),
+      );
+
+      expectErrorEnvelope(response, { statusCode: 422 });
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      expect(slaReportService.getSlaReport).not.toHaveBeenCalled();
+    });
+
+    it("encaminha filtros validados e não armazena a resposta em cache", async () => {
+      vi.mocked(slaReportService.getSlaReport).mockResolvedValue({} as never);
+      const response = await new TestClient(server.baseUrl).get(
+        "/reports/sla?from=2026-12-01&to=2026-12-01&categoryId=2&priorityId=unassigned",
+        visualizerSession(),
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      expect(slaReportService.getSlaReport).toHaveBeenCalledWith({
+        from: "2026-12-01",
+        to: "2026-12-01",
+        categoryId: 2,
+        priorityId: "unassigned",
+      });
+    });
+
+    it("exporta CSV com a permissão de relatório e os mesmos filtros", async () => {
+      vi.mocked(slaReportService.exportSlaReportCsv).mockResolvedValue({
+        content: '\uFEFF"Tipo"\r\n',
+        filename: "relatorio-sla-2026-12-09.csv",
+      });
+      const response = await new TestClient(server.baseUrl).get(
+        "/reports/sla.csv?from=2026-12-01&to=2026-12-01&priorityId=unassigned",
+        visualizerSession(),
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      expect(response.headers.get("content-disposition")).toBe(
+        'attachment; filename="relatorio-sla-2026-12-09.csv"',
+      );
+      expect(response.headers.get("content-type")).toContain("text/csv; charset=utf-8");
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(slaReportService.exportSlaReportCsv).toHaveBeenCalledWith({
+        from: "2026-12-01",
+        to: "2026-12-01",
+        priorityId: "unassigned",
+      });
+    });
+
+    it("aplica a permissão de relatório à exportação CSV", async () => {
+      const response = await new TestClient(server.baseUrl).get(
+        "/reports/sla.csv",
+        sessionWithoutReportsPermission(),
+      );
+      expectErrorEnvelope(response, { statusCode: 403 });
+      expect(slaReportService.exportSlaReportCsv).not.toHaveBeenCalled();
+    });
+
+    it("retorna 422 para query inválida na exportação CSV", async () => {
+      const response = await new TestClient(server.baseUrl).get(
+        "/reports/sla.csv?from=2026-12-02&to=2026-12-01",
+        visualizerSession(),
+      );
+
+      expectErrorEnvelope(response, { statusCode: 422 });
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      expect(slaReportService.exportSlaReportCsv).not.toHaveBeenCalled();
+    });
+
+    it("permite a exportação CSV ao perfil Administrador", async () => {
+      vi.mocked(slaReportService.exportSlaReportCsv).mockResolvedValue({
+        content: '\uFEFF"Tipo"\r\n',
+        filename: "relatorio-sla-2026-12-09.csv",
+      });
+
+      const response = await new TestClient(server.baseUrl).get(
+        "/reports/sla.csv",
+        administratorSession(),
+      );
+
+      expect(response.status).toBe(200);
+      expect(slaReportService.exportSlaReportCsv).toHaveBeenCalledWith({});
     });
   });
 });
