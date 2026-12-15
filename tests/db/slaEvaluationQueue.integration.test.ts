@@ -1,0 +1,648 @@
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import knex, { type Knex } from "knex";
+import { closeTestDb, testDb, TEST_DB_CONFIG } from "../helpers/testDb.ts";
+import { makeSlaPolicyPayload } from "../helpers/factories.ts";
+import {
+  activateVersionRow,
+  getNextVersionNumber,
+  insertVersion,
+  insertVersionBlocks,
+  listPriorityIds,
+} from "../../src/modules/sla/sla.repository.ts";
+import { toSlaPolicyVersionWrite } from "../../src/modules/sla/sla.validation.ts";
+import { type EntradaConfiguracao } from "../../src/modules/sla/slaConfigurationSource.ts";
+import type { AtivacaoQualificada } from "../../src/modules/sla/engine/contracts/policyBinding.ts";
+import { randomUUID } from "node:crypto";
+import { type EntradaOperacional } from "../../src/modules/sla/slaOperationalEvaluation.ts";
+vi.mock("../../src/database/conection.ts", async () => ({
+  default: (await import("../helpers/testDb.ts")).testDb,
+}));
+import {
+  adquirirLote,
+  concluir,
+  devolver,
+  enfileirar,
+  leaseValido,
+  type Oferta,
+  type Limites,
+  type Lease,
+} from "../../src/modules/sla/slaEvaluationQueue.ts";
+import { executarAvaliacao } from "../../src/modules/sla/slaEvaluationExecutor.ts";
+import { recuperarAvaliacoes } from "../../src/modules/sla/slaEvaluation.service.ts";
+const dia = (d: number, h = 3) => Date.UTC(2030, 0, d, h);
+const corte = {
+  origem: "ensaio",
+  revisao: "R",
+  asOf: dia(20),
+  precisao: "ms",
+  fusoDeclarado: "UTC",
+} as const;
+
+async function publicar(
+  trx: Knex.Transaction,
+  d: number,
+  minutos: number,
+): Promise<AtivacaoQualificada> {
+  const numero = await getNextVersionNumber(trx);
+  const v = await insertVersion(trx, {
+    versionNumber: numero,
+    justification: "ensaio",
+    createdBy: "fixture",
+  });
+  const payload = makeSlaPolicyPayload();
+  const write = toSlaPolicyVersionWrite(
+    {
+      ...payload,
+      targets: payload.targets.map((m) => ({
+        ...m,
+        targetMinutes: d === 1 && m.priorityId === 2 ? 180 : minutos,
+      })),
+      calendar: {
+        ...payload.calendar,
+        holidays:
+          d === 1
+            ? [{ date: "2030-01-07", scope: "national", scopeValue: null, description: "Fixture" }]
+            : [],
+      },
+    },
+    await listPriorityIds(trx),
+  );
+  await insertVersionBlocks(trx, v.policy_version_id, write, "fixture");
+  const ativadaEm = dia(d, 6);
+  await activateVersionRow(trx, v.policy_version_id, 1, {
+    cutoverAt: new Date(ativadaEm),
+    effectiveFrom: new Date(dia(d)).toISOString().slice(0, 10),
+  });
+  return {
+    identidade: "ativacao-" + numero,
+    referencia: { ...corte, asOf: ativadaEm },
+    conteudo: {
+      versao: String(v.policy_version_id),
+      numero,
+      estado: "ativada",
+      criadaEm: new Date(v.created_at).getTime(),
+      ativadaEm,
+      vigenciaDesde: dia(d),
+      corteAplicacao: ativadaEm,
+      limite:
+        d === 1
+          ? { tipo: "fim", instante: dia(9, 6) }
+          : { tipo: "confirmadaAte", instante: corte.asOf },
+    },
+  };
+}
+
+// A grade de ensaio é uma autoridade externa explícita. O catálogo corrente não a substitui.
+const lerGrade: NonNullable<EntradaConfiguracao["lerGrade"]> = async (versao, corte) => ({
+  identidade: "grade-" + versao,
+  referencia: corte,
+  conteudo: {
+    versao,
+    catalogo: {
+      estado: "presente",
+      grade: "G",
+      linhas: [
+        {
+          identidade: "linha",
+          referencia: corte,
+          conteudo: {
+            status: "1",
+            grade: "G",
+            modoTemporal: "consume",
+            etapa: "assignment",
+            nextStageId: 2,
+            inicio: { instante: dia(1), incluido: true },
+            fim: { instante: dia(20), incluido: false },
+          },
+        },
+
+        {
+          identidade: "linha-2",
+          referencia: corte,
+          conteudo: {
+            status: "2",
+            grade: "G",
+            modoTemporal: "consume",
+            etapa: "assignment",
+            nextStageId: 2,
+            inicio: { instante: dia(1), incluido: true },
+            fim: { instante: dia(20), incluido: false },
+          },
+        },
+      ],
+    },
+    modos: {
+      referenciaDaGrade: "G",
+      completudeDaGrade: "comprovada",
+      grade: [
+        {
+          status: "1",
+          modo: "consume",
+          vigencia: { inicio: dia(1), fim: dia(20) },
+          referencia: corte,
+          revisao: "G",
+          terminalidade: "nao-terminal",
+          pausaOperacional: false,
+        },
+
+        {
+          status: "2",
+          modo: "consume",
+          vigencia: { inicio: dia(1), fim: dia(20) },
+          referencia: corte,
+          revisao: "G",
+          terminalidade: "nao-terminal",
+          pausaOperacional: false,
+        },
+      ],
+    },
+  },
+});
+const CORTE = dia(10, 13);
+const criacao = dia(7, 12);
+async function valoresObrigatorios(
+  trx: Knex.Transaction,
+  tabela: string,
+  fixos: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const cols = (await trx("information_schema.columns")
+    .where({ table_schema: "public", table_name: tabela, is_nullable: "NO" })
+    .whereNull("column_default")
+    .select("column_name", "data_type", "udt_name")) as {
+    column_name: string;
+    data_type: string;
+    udt_name: string;
+  }[];
+  const valores: Record<string, unknown> = { ...fixos };
+  for (const c of cols) {
+    if (c.column_name in valores) continue;
+    if (c.data_type === "USER-DEFINED") {
+      const r = await trx.raw(
+        "SELECT e.enumlabel FROM pg_type t JOIN pg_enum e ON e.enumtypid=t.oid WHERE t.typname=? ORDER BY e.enumsortorder LIMIT 1",
+        [c.udt_name],
+      );
+      valores[c.column_name] = r.rows[0]?.enumlabel ?? "teste";
+    } else if (c.data_type === "integer" || c.data_type === "bigint") valores[c.column_name] = 1;
+    else if (c.data_type === "numeric") valores[c.column_name] = 0;
+    else if (c.data_type === "boolean") valores[c.column_name] = false;
+    else if (c.data_type === "date") valores[c.column_name] = "2030-01-01";
+    else if (c.data_type.includes("timestamp")) valores[c.column_name] = new Date(CORTE - 1_000);
+    else if (c.data_type === "uuid") valores[c.column_name] = randomUUID();
+    else valores[c.column_name] = "teste";
+  }
+  return valores;
+}
+
+// RF14 ainda não integra esta base. Definição de 20261204120000_create_sla_pauses.js
+// (homolog b846990), restrita ao schema transacional da fixture.
+async function criarLedger(knex: Knex.Transaction): Promise<void> {
+  await knex.raw(`CREATE TYPE "sla_pause_reason" AS ENUM ('requester', 'third_party')`);
+
+  await knex.schema.createTable("sla_pauses", (table) => {
+    table.uuid("pause_id").primary().defaultTo(knex.raw("gen_random_uuid()"));
+
+    table
+      .bigInteger("request_id")
+      .notNullable()
+      .references("request_id")
+      .inTable("requests")
+      .onDelete("CASCADE");
+
+    table.specificType("reason", "sla_pause_reason").notNullable();
+    table.text("justification").notNullable();
+    table.text("dependency_description").notNullable();
+    table.string("supplier_name", 150);
+    table.string("external_protocol", 100);
+
+    table
+      .integer("status_id_at_pause")
+      .references("status_id")
+      .inTable("statuses")
+      .onDelete("SET NULL");
+    table.string("status_name_at_pause", 100);
+
+    table.timestamp("started_at", { useTz: true }).notNullable().defaultTo(knex.fn.now());
+    table.timestamp("ended_at", { useTz: true });
+
+    table.integer("created_by_user_id").references("user_id").inTable("users").onDelete("SET NULL");
+    table.integer("ended_by_user_id").references("user_id").inTable("users").onDelete("SET NULL");
+
+    table.text("resume_note");
+    table.timestamp("created_at", { useTz: true }).notNullable().defaultTo(knex.fn.now());
+
+    table.check("ended_at IS NULL OR ended_at > started_at", [], "ck_sla_pauses_period");
+    table.check(
+      "reason <> 'third_party' OR (supplier_name IS NOT NULL AND btrim(supplier_name) <> '')",
+      [],
+      "ck_sla_pauses_third_party_supplier",
+    );
+    table.check("resume_note IS NULL OR ended_at IS NOT NULL", [], "ck_sla_pauses_resume_note");
+    table.check(
+      "status_id_at_pause IS NULL OR status_name_at_pause IS NOT NULL",
+      [],
+      "ck_sla_pauses_status_snapshot",
+    );
+  });
+
+  await knex.raw(
+    `CREATE UNIQUE INDEX "uk_sla_pauses_open" ON "sla_pauses" ("request_id") WHERE "ended_at" IS NULL`,
+  );
+  await knex.raw(
+    `CREATE INDEX "idx_sla_pauses_request_started" ON "sla_pauses" ("request_id", "started_at" DESC)`,
+  );
+}
+
+async function criarSolicitacao(
+  trx: Knex.Transaction,
+  protocolo: string,
+  requisitanteId: string,
+): Promise<string> {
+  const categoria = (await trx("categories").first("category_id")) as { category_id: number };
+
+  const valores = await valoresObrigatorios(trx, "requests", {
+    protocol: protocolo,
+    requester_id: requisitanteId,
+    category_id: categoria.category_id,
+    status_id: 1,
+    priority_id: 1,
+    created_at: new Date(criacao),
+    request_id: 7201,
+    created_by: "fixture",
+  });
+  const [row] = (await trx("requests").insert(valores, ["request_id"])) as { request_id: string }[];
+  if (!row) throw new Error("Solicitação ausente");
+  return row.request_id;
+}
+
+const esquema = "ops_" + randomUUID().replaceAll("-", "");
+const db = knex({
+  client: "pg",
+  connection: { ...TEST_DB_CONFIG, options: "-c search_path=" + esquema + ",public" },
+  pool: { min: 0, max: 6 },
+});
+const protocolo = "OPS-" + randomUUID().slice(0, 8);
+const ciclo = protocolo + ":ciclo:c";
+const execucao = ciclo + ":execucao:c";
+let antiga: AtivacaoQualificada;
+let requestId: number;
+async function migration(nome: string) {
+  const url = new URL("../../migrations/" + nome + ".js", import.meta.url);
+  return (await import(url.href)) as {
+    up: (t: Knex.Transaction) => Promise<void>;
+    down: (t: Knex.Transaction) => Promise<void>;
+  };
+}
+const nomeFila = "20261215160000_create_sla_evaluation_queue";
+beforeAll(async () => {
+  await testDb.raw("CREATE SCHEMA ??", [esquema]);
+  await db.transaction(async (trx) => {
+    expect((await trx.raw("select current_schema() as s")).rows[0].s).toBe(esquema);
+    // Estruturas de entrada isoladas, sem copiar dados pessoais do laboratório.
+    for (const t of ["requests", "audit_history"])
+      await trx.raw("CREATE TABLE ?? (LIKE public.?? INCLUDING ALL)", [t, t]);
+    await (await migration("20261205120000_create_sla_policy_schema")).up(trx);
+    await criarLedger(trx);
+    await (await migration("20261215120000_create_sla_evaluations")).up(trx);
+    await (await migration(nomeFila)).up(trx);
+    requestId = Number(await criarSolicitacao(trx, protocolo, randomUUID()));
+    antiga = await publicar(trx, 1, 240);
+  });
+});
+beforeEach(async () => {
+  await db("sla_evaluation_work").del();
+  await db("sla_evaluations").del();
+  await db("sla_evaluation_dispatch").update({
+    next_batch_ms: null,
+    capacity: null,
+    aging_turn: false,
+  });
+});
+afterAll(async () => {
+  await db.destroy();
+  await testDb.raw("DROP SCHEMA ?? CASCADE", [esquema]);
+  expect(await testDb("pg_namespace").where({ nspname: esquema }).first()).toBeUndefined();
+  await closeTestDb();
+});
+const limites: Limites = {
+  maxConcorrencia: 2,
+  tamanhoDoLote: 2,
+  intervaloEntreLotesEmMs: 0,
+  reservaInterativa: 1,
+  esperaMaximaEmMs: 60000,
+  duracaoLeaseEmMs: 30000,
+};
+function oferta(id: string, over: Partial<Oferta> = {}): Oferta {
+  return {
+    requestId,
+    solicitacao: protocolo,
+    ciclo,
+    execucao,
+    prioridade: 1,
+    selecao: { agora: CORTE, horizonteEmMs: 1000 },
+    acionamento: {
+      agora: CORTE,
+      corte: CORTE,
+      janelaDeConsolidacaoEmMs: 0,
+      limiteDeEsperaEmMs: 1000,
+    },
+    candidato: {
+      solicitacao: protocolo,
+      condicoesAtuais: ["A"],
+      evidencia: "suficiente",
+      elegibilidade: "elegivel",
+    },
+    eventos: [{ identidade: id, tipo: "status", instante: CORTE - 5, solicitacao: protocolo }],
+    ...over,
+  };
+}
+async function um() {
+  const [l] = await adquirirLote(db, "A", limites);
+  if (!l) throw new Error("Sem lease");
+  return l;
+}
+async function expirar(l: Lease) {
+  await db("sla_evaluation_work").where({ work_id: l.id }).update({ lease_until_ms: 1 });
+}
+function evidencias(): EntradaOperacional {
+  const ref = { ...corte, asOf: CORTE };
+  const janela = { inicio: criacao, fim: CORTE };
+  return {
+    solicitacao: protocolo,
+    corte: ref,
+    instanteDaAquisicao: CORTE,
+    configuracao: {
+      lerGrade,
+      criacao: {
+        criacao: {
+          identidade: "c",
+          referencia: ref,
+          conteudo: { natureza: "ordinaria", solicitacao: protocolo, instante: criacao },
+        },
+        historico: {
+          estado: "presente",
+          versoes: [antiga],
+          atestados: [
+            {
+              identidade: "h",
+              referencia: ref,
+              conteudo: {
+                solicitacao: protocolo,
+                criacao: "c",
+                instante: criacao,
+                abrangencia: "integral",
+              },
+            },
+          ],
+        },
+      },
+    },
+    provas: {
+      identidade: "ensaio",
+      referencia: ref,
+      conteudo: {
+        solicitacao: protocolo,
+        ciclo,
+        execucao,
+        versao: antiga.conteudo.versao,
+        identidade: {
+          acontecimentos: [
+            { identidade: "c", tipo: "criacao", instante: criacao, referencia: ref },
+          ],
+          coberturaDeAcontecimentos: "comprovada",
+        },
+        statusInicial: "1",
+        destinoNoInstante: true,
+        auditoria: { referencia: ref, evidencia: "hist", conhecida: [janela], completa: [janela] },
+        registros: [],
+        precedencias: [],
+        coberturaDeSuspensoes: [janela],
+        pausas: [],
+        prioridade: { id: 1, evento: "c" },
+        completudeDasMetas: "comprovada",
+        coberturaDeSubstitutos: "comprovada",
+        produtores: { id: "comp", grupo: "g", procedencia: "ensaio", evidencias: ["p"] },
+        compatibilidade: {
+          autoridade: "ensaio",
+          solicitacao: true,
+          ciclo: true,
+          politica: true,
+          versao: true,
+          prioridade: true,
+          unidade: true,
+          calendario: true,
+          duracao: true,
+          corte: true,
+          proveniencia: true,
+        },
+      },
+    },
+  };
+}
+it("limite global, exclusividade, SKIP LOCKED e identidade composta", async () => {
+  for (const [c, x] of [
+    ["a:b", "c"],
+    ["a", "b:c"],
+    ["a", "c"],
+    ["b", "c"],
+  ] as const)
+    expect(await enfileirar(db, oferta("igual", { ciclo: c, execucao: x }))).toBe("pendente");
+  const lotes = await Promise.all(
+    ["a", "b", "c"].map((w) => adquirirLote(db, w, { ...limites, tamanhoDoLote: 1 })),
+  );
+  const todos = lotes.flat();
+  expect(todos).toHaveLength(2);
+  expect(new Set(todos.map((l) => l.id)).size).toBe(2);
+  for (const l of todos) await concluir(db, l, async () => null);
+  await db.transaction(async (trx) => {
+    const bloqueada = await trx("sla_evaluation_work").where({ pending: true }).forUpdate().first();
+    const livres = await adquirirLote(db, "livre", limites);
+    expect(livres).toHaveLength(1);
+    expect(livres[0]?.id).not.toBe(bloqueada.work_id);
+  });
+});
+it("acontecimento tardio durante lease preserva pendência, rejeita resultado e herda prioridade", async () => {
+  const a = oferta("primeiro");
+  expect(await enfileirar(db, a)).toBe("pendente");
+  const l = await um();
+  expect(await enfileirar(db, a)).toBe("duplicado");
+  expect(await leaseValido(db, l)).toBe(true);
+  const novo = oferta("tardio", {
+    prioridadeHerdada: 99,
+    eventos: [
+      {
+        identidade: "tardio",
+        tipo: "pausa",
+        solicitacao: protocolo,
+        instante: 1,
+        disponivelEm: CORTE,
+      },
+    ],
+  });
+  await enfileirar(db, novo);
+  expect(await adquirirLote(db, "B", limites)).toEqual([]);
+  const efeito = vi.fn(async () => null);
+  expect(await concluir(db, l, efeito)).toBe(false);
+  expect(efeito).not.toHaveBeenCalled();
+  await devolver(db, l);
+  const outro = await um();
+  expect(outro.prioridade).toBe(99);
+  expect(outro.eventos.map((e) => e.identidade)).toEqual(["primeiro", "tardio"]);
+  expect(await concluir(db, outro, efeito)).toBe(true);
+  expect(await enfileirar(db, novo)).toBe("duplicado");
+  expect(await adquirirLote(db, "B", limites)).toEqual([]);
+});
+it("recupera interrupção, recusa token, executor e lease expirados e desfaz efeito incompleto", async () => {
+  await enfileirar(db, oferta("interrompido"));
+  const l = await um();
+  expect(await concluir(db, { ...l, executor: "B" }, async () => null)).toBe(false);
+  await expirar(l);
+  expect(await concluir(db, l, async () => null)).toBe(false);
+  const novo = await um();
+  expect(novo.token).not.toBe(l.token);
+  expect(await concluir(db, l, async () => null)).toBe(false);
+  await expect(
+    concluir(db, novo, async (trx) => {
+      await trx("sla_evaluation_work").where({ work_id: l.id }).update({ priority: 999 });
+      throw new Error("interrupção");
+    }),
+  ).rejects.toThrow("interrupção");
+  expect(Number((await db("sla_evaluation_work").first()).priority)).toBe(1);
+  expect(await concluir(db, novo, async () => null)).toBe(true);
+  expect(await concluir(db, novo, async () => null)).toBe(false);
+});
+it("reserva, lote, intervalo global e promoção FIFO sob demanda contínua", async () => {
+  const pagina = { visualizadas: [protocolo], proximaPagina: [] };
+  const a = oferta("a", { execucao: "antiga" });
+  await enfileirar(db, a);
+  await db("sla_evaluation_work").update({ queued_ms: 1 });
+  for (const x of ["i", "j", "k"])
+    await enfileirar(
+      db,
+      oferta(x, { execucao: x, selecao: { ...a.selecao, pagina }, prioridade: 100 }),
+    );
+  const p = { ...limites, tamanhoDoLote: 1, intervaloEntreLotesEmMs: 60000 };
+  const lote = await adquirirLote(db, "B", p);
+  expect(lote).toHaveLength(1);
+  expect(lote[0]?.execucao).not.toBe("antiga");
+  expect(await adquirirLote(db, "C", p)).toEqual([]);
+  await db("sla_evaluation_dispatch").update({ next_batch_ms: 1 });
+  expect((await adquirirLote(db, "C", p)).map((l) => l.execucao)).toEqual(["antiga"]);
+});
+it("INT-006 e PER-001 reais, repetição idempotente, recuperação e previsão sem recomposição", async () => {
+  const o = oferta("evento");
+  const preparar = vi.fn(async () => evidencias());
+  await enfileirar(db, o);
+  const inicial = await executarAvaliacao(db, await um(), { verificar: async () => o, preparar });
+  if (inicial.estado !== "recalculo") throw new Error(inicial.estado);
+  const lista = await recuperarAvaliacoes(db, requestId);
+  if (!lista.ok) throw new Error(lista.motivo);
+  expect(lista.valor).toHaveLength(1);
+  expect(lista.valor[0]).toMatchObject({
+    evaluation_id: inicial.avaliacaoId,
+    publicavel: true,
+    consumed_ms: "61200000",
+    target_ms: "14400000",
+    classification: "violado",
+  });
+  expect(await enfileirar(db, o)).toBe("duplicado");
+  const anterior = { instanteDeAvaliacao: CORTE, validoAte: CORTE + 5000, condicoes: ["A"] };
+  for (const modo of ["recuperacao", "transicao-prevista"]) {
+    const instante = CORTE + (modo === "recuperacao" ? 3000 : 500);
+    const ofertaAtual = oferta("sem-evento", {
+      eventos: [],
+      anterior,
+      candidato: { ...o.candidato, proximaTransicaoTemporal: instante },
+      selecao: { ...o.selecao, pagina: { visualizadas: [protocolo], proximaPagina: [] } },
+    });
+    expect(await enfileirar(db, ofertaAtual)).toBe("pendente");
+    const estado = {
+      ...ofertaAtual,
+      avaliacaoId: inicial.avaliacaoId,
+      transicao: { avaliacaoId: inicial.avaliacaoId, instante, prova: "previsão externa" },
+    };
+    const resultado = await executarAvaliacao(db, await um(), {
+      verificar: async () => estado,
+      preparar,
+    });
+    expect(resultado).toMatchObject({ estado: modo, avaliacaoId: inicial.avaliacaoId });
+  }
+  expect(preparar).toHaveBeenCalledTimes(1);
+  expect(await db("sla_evaluations")).toHaveLength(1);
+});
+it("invalidação enquanto INT-006 calcula impede gravação obsoleta", async () => {
+  const o = oferta("a");
+  await enfileirar(db, o);
+  const l = await um();
+  const r = await executarAvaliacao(db, l, {
+    verificar: async () => o,
+    preparar: async () => {
+      const e = evidencias();
+      return {
+        ...e,
+        configuracao: {
+          ...e.configuracao,
+          lerGrade: async (v, c) => {
+            await enfileirar(db, oferta("b"));
+            return lerGrade(v, c);
+          },
+        },
+      };
+    },
+  });
+  expect(r.estado).toBe("obsoleto");
+  expect(await db("sla_evaluations")).toHaveLength(0);
+  expect((await um()).eventos.map((x) => x.identidade)).toEqual(["a", "b"]);
+});
+it("migration da fila reversível em schema transacional isolado", async () => {
+  const local = "reversao_" + randomUUID().replaceAll("-", "");
+  const m = await migration(nomeFila);
+  const fim = new Error("rollback");
+  await expect(
+    db.transaction(async (trx) => {
+      await trx.raw("CREATE SCHEMA ??", [local]);
+      await trx.raw("SET LOCAL search_path TO ??, ??, public", [local, esquema]);
+      await m.up(trx);
+      expect(await trx("pg_tables").where({ schemaname: local })).toHaveLength(3);
+      await m.down(trx);
+      expect(await trx("pg_tables").where({ schemaname: local })).toHaveLength(0);
+      throw fim;
+    }),
+  ).rejects.toBe(fim);
+  expect(await db("pg_namespace").where({ nspname: local })).toHaveLength(0);
+});
+it("expiração durante o efeito reverte a transação e tokens são exclusivos por item", async () => {
+  for (const x of ["x", "y"]) await enfileirar(db, oferta(x, { execucao: x }));
+  const [a, b] = await adquirirLote(db, "A", limites);
+  if (!a || !b) throw new Error("Lote incompleto");
+  expect(await concluir(db, { ...a, token: b.token }, async () => null)).toBe(false);
+  expect(
+    await concluir(db, a, async (trx) => {
+      await trx("sla_evaluation_work")
+        .where({ work_id: a.id })
+        .update({ priority: 999, lease_until_ms: 1 });
+      return null;
+    }),
+  ).toBe(false);
+  expect(await leaseValido(db, a)).toBe(true);
+  expect(Number((await db("sla_evaluation_work").where({ work_id: a.id }).first()).priority)).toBe(
+    1,
+  );
+});
+it("prioridade herdada em duplicata e revalidação sem composição", async () => {
+  const o = oferta("a");
+  await enfileirar(db, oferta("b", { execucao: "outra", prioridade: 20 }));
+  await enfileirar(db, o);
+  expect(await enfileirar(db, { ...o, prioridadeHerdada: 30 })).toBe("duplicado");
+  const [l] = await adquirirLote(db, "A", { ...limites, tamanhoDoLote: 1 });
+  if (!l) throw new Error("Sem lease");
+  expect(l.execucao).toBe(o.execucao);
+  const preparar = vi.fn(async () => evidencias());
+  expect(
+    await executarAvaliacao(db, l, {
+      verificar: async () => ({ ...o, candidato: { ...o.candidato, elegibilidade: "suspensa" } }),
+      preparar,
+    }),
+  ).toEqual({ estado: "inelegivel" });
+  expect(preparar).not.toHaveBeenCalled();
+  expect((await um()).execucao).toBe("outra");
+});
