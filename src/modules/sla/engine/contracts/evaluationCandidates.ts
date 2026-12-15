@@ -37,9 +37,12 @@ export type EntradaSelecao = Readonly<{
   eventos: readonly EventoModificador[];
 }>;
 
-export type MotivoDaCandidatura = "evento-modificador" | "marco-temporal" | "sobre-demanda"
-  | "proxima-pagina" | "reconciliacao";
+export type MotivoDaCandidatura =
+  "evento-modificador" | "marco-temporal" | "sobre-demanda" | "proxima-pagina" | "reconciliacao";
 export type ClasseDePrioridade = "invalidacao" | "temporal" | "interativa" | "reconciliacao";
+/** Recuperar resultado, aplicar transição prevista ou recalcular são coisas distintas. */
+export type Modalidade = "recuperacao" | "transicao-prevista" | "recalculo";
+export type Relevancia = "interativa" | "global";
 
 export type Candidatura = Readonly<{
   solicitacao: string;
@@ -49,13 +52,20 @@ export type Candidatura = Readonly<{
   classeDePrioridade: ClasseDePrioridade;
   instanteDeterminante: number;
   conhecimento: Conhecimento<null>["estado"];
+  modalidade: Modalidade;
+  relevancia: Relevancia;
   foraDaPagina: boolean;
   previsao?: Readonly<{ validaAte: number; aproveitada: false }>;
 }>;
 
 export type NaoElegivel = Readonly<{
   solicitacao: string;
-  motivo: "previsao-valida" | "fora-do-horizonte" | "elegibilidade" | "sem-necessidade-demonstrada";
+  motivo:
+    | "previsao-valida"
+    | "fora-do-horizonte"
+    | "elegibilidade"
+    | "sem-necessidade-demonstrada"
+    | "sem-relevancia";
 }>;
 
 export type ResultadoSelecao = Readonly<{
