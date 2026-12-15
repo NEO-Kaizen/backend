@@ -81,7 +81,7 @@ export const SlaCalendarInterval = {
 
 export const SlaHoliday = {
   type: "object",
-  required: ["date", "scope", "scopeValue", "description"],
+  required: ["date", "name", "scope", "scopeValue"],
   properties: {
     date: {
       type: "string",
@@ -89,18 +89,47 @@ export const SlaHoliday = {
       example: "2026-12-25",
       description: "Data concreta do feriado; não há recorrência automática.",
     },
+    name: {
+      type: "string",
+      maxLength: 500,
+      example: "Natal",
+      description: "Nome do feriado.",
+    },
     scope: {
       type: "string",
       enum: ["national", "state", "municipal"],
       example: "national",
+      description:
+        "Classificação da abrangência. Hoje o feriado cadastrado vale para todas as solicitações da versão (calendário global); o escopo não filtra por localidade.",
     },
     scopeValue: {
       type: "string",
       nullable: true,
-      description: "Estado ou município quando aplicável; `null` para feriado nacional.",
+      description:
+        "Parâmetro do escopo: `null` no feriado nacional; UF de duas letras (ex.: `SP`) no estadual; código IBGE de 7 dígitos do município (ex.: `3550308` = São Paulo) no municipal. A tabela de municípios é a do IBGE; a UI monta o seletor a partir dela e envia o código — o backend valida formato e prefixo de UF, e a existência do código é garantida pela origem IBGE do seletor.",
       example: null,
     },
-    description: { type: "string", example: "Natal", description: "Motivo do feriado." },
+    description: {
+      type: "string",
+      nullable: true,
+      maxLength: 500,
+      example: "Feriado nacional",
+      description: "Descrição opcional do feriado; `null` quando não informada.",
+    },
+  },
+};
+
+export const SlaTimezoneListResponse = {
+  type: "object",
+  required: ["data"],
+  properties: {
+    data: {
+      type: "array",
+      items: { type: "string" },
+      example: ["America/Sao_Paulo", "America/Manaus", "UTC"],
+      description:
+        "Formas canônicas de fuso IANA aceitas no `calendar.timezone`, derivadas do runtime. Um alias IANA que canonicaliza para uma forma desta lista também é aceito na criação e gravado já na forma canônica.",
+    },
   },
 };
 
@@ -112,7 +141,7 @@ export const SlaCalendar = {
       type: "string",
       example: "America/Sao_Paulo",
       description:
-        "Fuso da medição. O valor de fábrica é `America/Sao_Paulo`; a grade é livre e o fuso é um dado explícito da versão.",
+        "Fuso IANA da medição, validado e canonicalizado na criação (um alias é gravado na forma canônica); valor inválido responde `400` com `validation_error`. O valor de fábrica é `America/Sao_Paulo`; a grade é livre e o fuso é um dado explícito da versão. Lista de fusos aceitos em `GET /sla-policy/timezones`.",
     },
     intervals: {
       type: "array",
@@ -124,7 +153,7 @@ export const SlaCalendar = {
       type: "array",
       items: { $ref: "#/components/schemas/SlaHoliday" },
       description:
-        "Feriados de datas concretas. Ponto facultativo conta como dia útil salvo se cadastrado aqui.",
+        "Feriados de datas concretas, válidos para todas as solicitações da versão (calendário global): cadastre apenas feriados que devam suspender o SLA para todos. Ponto facultativo conta como dia útil salvo se cadastrado aqui.",
     },
   },
 };
@@ -273,6 +302,20 @@ export const CreateSlaPolicyVersionRequest = {
     consumptionTriggers: {
       type: "array",
       items: { $ref: "#/components/schemas/SlaConsumptionTrigger" },
+    },
+  },
+};
+
+export const ActivateSlaPolicyVersionRequest = {
+  type: "object",
+  properties: {
+    justification: {
+      type: "string",
+      minLength: 1,
+      maxLength: 1000,
+      example: "Retorno à versão anterior das metas",
+      description:
+        "Motivo deste ato de ativação, registrado na auditoria. Opcional: sem ele, vale a justificativa da criação da versão. Na reativação de uma versão substituída, registra o motivo do retorno.",
     },
   },
 };

@@ -16,10 +16,11 @@ usuário como texto. Todas as rotas exigem sessão.
 | Método | Rota                                        | Permissão           | Resultado                 |
 | ------ | ------------------------------------------- | ------------------- | ------------------------- |
 | `GET`  | `/sla-policy`                               | `sla_policy:read`   | Versão vigente            |
+| `GET`  | `/sla-policy/timezones`                     | `sla_policy:read`   | Fusos IANA aceitos        |
 | `GET`  | `/sla-policy/versions`                      | `sla_policy:read`   | Lista paginada de versões |
 | `GET`  | `/sla-policy/versions/{versionId}`          | `sla_policy:read`   | Detalhe de uma versão     |
 | `POST` | `/sla-policy/versions`                      | `sla_policy:manage` | Cria versão em `draft`    |
-| `POST` | `/sla-policy/versions/{versionId}/activate` | `sla_policy:manage` | Ativa a versão            |
+| `POST` | `/sla-policy/versions/{versionId}/activate` | `sla_policy:manage` | Ativa ou reativa a versão |
 
 Não há `PATCH` nem `DELETE` de versão: versão é imutável (ADR 0014).
 
@@ -29,6 +30,14 @@ Resposta `200` com `SlaPolicyActiveResponse`: a versão vigente, incluindo
 `effectiveFrom` e `cutoverAt`. Se nenhuma versão estiver ativa, responder `404`
 com `code: "sla_policy_no_active_version"`. Erros `401` e `403` seguem o envelope
 padrão.
+
+## `GET /sla-policy/timezones`
+
+Resposta `200` com `SlaTimezoneListResponse` (`{ "data": ["America/Sao_Paulo", ...] }`):
+as formas canônicas de fuso IANA aceitas em `calendar.timezone`, derivadas do
+runtime. Um alias IANA que canonicaliza para uma forma da lista também é
+aceito na criação e gravado na forma canônica. Serve para a UI montar o
+seletor sem manter catálogo próprio. Erros `401` e `403` seguem o envelope padrão.
 
 ## `GET /sla-policy/versions`
 
@@ -114,13 +123,17 @@ obrigatórios; uma versão parcial não é aceita.
 
 Resposta `201` com `SlaPolicyVersion` (`state: "draft"`).
 
-O bloco `calendar` é persistido com **grade livre**: `timezone` explícito,
+O bloco `calendar` é persistido com **grade livre**: `timezone` explícito
+(nome IANA, validado e canonicalizado na criação; inválido responde `400`),
 `weekday` de 1 a 7 e horários `HH:mm`, desde que `startTime < endTime` e sem
 intervalos duplicados. Os valores de fábrica — `America/Sao_Paulo`, segunda a
 sexta, 09h–12h e 13h–18h, totalizando oito horas úteis por dia, sem feriados —
 são default, não uma restrição de configuração. Feriados são datas concretas com
-escopo `national`, `state` ou `municipal`; não há recorrência automática. Ponto
-facultativo conta como dia útil salvo se cadastrado como feriado.
+nome, descrição opcional e escopo `national` (`scopeValue` nulo), `state`
+(`scopeValue` = UF) ou `municipal` (`scopeValue` = código IBGE de 7 dígitos do
+município); não há recorrência automática. O calendário é global: feriado
+cadastrado vale para todas as solicitações da versão, sem filtro por
+localidade. Ponto facultativo conta como dia útil salvo se cadastrado como feriado.
 
 O bloco `consumptionTriggers` corresponde ao "alerta de consumo" da política de
 produto. Cada limiar é inteiro de 1 a 100 e não pode repetir o mesmo valor na
@@ -133,9 +146,9 @@ fatia o gatilho apenas é configurado e auditado; a emissão depende do motor.
 Na criação da versão, os blocos que divergem da versão vigente geram eventos de
 auditoria próprios: `sla_calendar.update`, `sla_holiday.create`/`remove` e
 `sla_alert_rule.update`, com autor, momento e valores anterior e novo. A troca de
-descrição no mesmo feriado gera `remove` + `create`, porque o catálogo de
-auditoria não possui `sla_holiday.update`. Versão é imutável; alterar calendário,
-feriado ou limiar sempre cria outra versão.
+nome ou de descrição no mesmo feriado gera `remove` + `create`, porque o catálogo
+de auditoria não possui `sla_holiday.update`. Versão é imutável; alterar
+calendário, feriado ou limiar sempre cria outra versão.
 
 Validações e códigos estáveis:
 
@@ -153,21 +166,25 @@ Validações e códigos estáveis:
 | Etapa duplicada ou ausente no catálogo fixo                 | 400    | `sla_stage_duplicate` / `sla_stage_incomplete` |
 | Intervalo de expediente duplicado                           | 400    | `sla_calendar_interval_duplicate`              |
 | Feriado duplicado na mesma data/escopo                      | 400    | `sla_holiday_duplicate`                        |
+| Fuso IANA desconhecido ou abrangência fora do formato       | 400    | `validation_error`                             |
 | Sem permissão                                               | 403    | envelope padrão                                |
 
 ## `POST /sla-policy/versions/{versionId}/activate`
 
-Sem corpo. Ativa a versão, registra autor, momento, vigência e data de corte, e
-marca a versão anterior como `superseded`.
+Corpo opcional: `{ "justification": "..." }` registra o motivo desta ativação
+na auditoria; sem ele, vale a justificativa da criação da versão. Ativa a
+versão — rascunho na primeira vez ou substituída, em **reativação** —, registra
+autor, momento, vigência e data de corte, e marca a anterior como `superseded`.
+O conteúdo da versão nunca muda; `activatedAt`/`effectiveFrom`/`cutoverAt`
+passam a refletir esta ativação.
 
-Resposta `200` com `SlaPolicyVersion` (`state: "active"`). Erros:
+Resposta `200` com `SlaPolicyActiveResponse`. Erros:
 
-| Situação            | Status | `code`                              |
-| ------------------- | ------ | ----------------------------------- |
-| Versão inexistente  | 404    | `sla_policy_version_not_found`      |
-| Versão já ativa     | 409    | `sla_policy_version_already_active` |
-| Versão `superseded` | 409    | `sla_policy_version_immutable`      |
-| Sem permissão       | 403    | envelope padrão                     |
+| Situação           | Status | `code`                              |
+| ------------------ | ------ | ----------------------------------- |
+| Versão inexistente | 404    | `sla_policy_version_not_found`      |
+| Versão já ativa    | 409    | `sla_policy_version_already_active` |
+| Sem permissão      | 403    | envelope padrão                     |
 
 ## Schemas
 
@@ -184,9 +201,12 @@ Resposta `200` com `SlaPolicyVersion` (`state: "active"`). Erros:
 **`SlaDevelopmentParams`**: `defaultHours`, `minHours`, `maxHours`.
 
 **`SlaCalendar`**: `timezone`, `intervals` (`weekday` 1–7, `startTime`,
-`endTime`), `holidays` (`date`, `scope`, `scopeValue?`, `description`). Grade
-livre; fábrica em `America/Sao_Paulo`, segunda a sexta, 09h–12h e 13h–18h, sem
+`endTime`), `holidays` (`date`, `name`, `scope`, `scopeValue`, `description?`).
+Grade livre; fábrica em `America/Sao_Paulo`, segunda a sexta, 09h–12h e 13h–18h, sem
 feriados.
+
+**`SlaTimezoneListResponse`**: `data` — lista de nomes IANA aceitos em
+`calendar.timezone`.
 
 **`SlaConsumptionTrigger`**: `stageKey`, `thresholdPercent` (1–100). 70% é
 indicador visual; 90% notifica o responsável; 100% notifica responsável e

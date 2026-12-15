@@ -118,7 +118,9 @@ import {
   SlaPolicyVersionSummary,
   SlaPolicyVersion,
   CreateSlaPolicyVersionRequest,
+  ActivateSlaPolicyVersionRequest,
   SlaPolicyVersionListResponse,
+  SlaTimezoneListResponse,
 } from "./slaPolicy.ts";
 
 import {
@@ -496,5 +498,7 @@ export const schemas = {
   SlaPolicyVersionSummary,
   SlaPolicyVersion,
   CreateSlaPolicyVersionRequest,
+  ActivateSlaPolicyVersionRequest,
   SlaPolicyVersionListResponse,
+  SlaTimezoneListResponse,
 } as const;

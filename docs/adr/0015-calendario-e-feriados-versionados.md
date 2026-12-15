@@ -44,3 +44,23 @@ nacional, estadual ou municipal, sem recorrência automática.
 - Um feriado cadastrado com vigência futura não altera consumo já registrado.
 - A ausência de feriados cadastrados é o estado de fábrica; dias úteis seguem a
   grade padrão.
+
+## Adendo — ajustes RF10 (#284), 13/12/2026
+
+- O feriado ganha `name` obrigatório e `description` passa a ser opcional;
+  nome e descrição são atributos, não parte da identidade do feriado.
+- O escopo continua existindo, com formato fechado por tipo: nacional sem
+  valor, estadual com a UF validada e municipal com o código de 7 dígitos do
+  município na tabela do IBGE (fonte externa do seletor da UI; o backend
+  valida formato e prefixo de UF, sem embutir a tabela de municípios).
+- A aplicação segue **global**: feriado cadastrado suspende o consumo de
+  todas as solicitações, sem filtro por localidade. Dar localidade à
+  solicitação mudaria o escopo desta entrega; o filtro por localidade/unidade
+  fica como consideração futura do motor, para quando existir campo de
+  localidade na Solicitação — o formato fechado de UF/IBGE já gravado é o que
+  torna esse encaixe possível sem migration nos feriados.
+- O fuso do calendário passa a ser validado como nome IANA na criação da
+  versão (com canonicalização) e a lista aceita é servida por
+  `GET /sla-policy/timezones`, derivada do Intl/ICU do runtime. Biblioteca de
+  cálculo de expediente em fuso, se o motor precisar, é decisão própria
+  da fatia do motor: aqui a stdlib resolve a validação sem nova dependência.
