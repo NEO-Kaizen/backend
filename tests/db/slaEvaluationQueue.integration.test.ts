@@ -1,3 +1,6 @@
+import { abrirPublicacao, agendarPrazo } from "../../src/modules/sla/slaPublication.ts";
+import { registrarAvaliacao } from "../../src/modules/sla/slaEvaluation.service.ts";
+import { planejarAtualizacao } from "../../src/modules/sla/slaEvaluationStrategies.ts";
 import * as contexto from "../../src/modules/sla/slaRequestContext.ts";
 import * as composicao from "../../src/modules/sla/slaOperationalEvaluation.ts";
 import * as consumo from "../../src/modules/sla/engine/domain/temporalCooperation.ts";
@@ -301,18 +304,27 @@ async function migration(nome: string) {
     down: (t: Knex.Transaction) => Promise<void>;
   };
 }
+const nomePub = "20261215180000_create_sla_publication_state";
 const nomeFila = "20261215160000_create_sla_evaluation_queue";
 beforeAll(async () => {
   await testDb.raw("CREATE SCHEMA ??", [esquema]);
   await db.transaction(async (trx) => {
     expect((await trx.raw("select current_schema() as s")).rows[0].s).toBe(esquema);
     // Estruturas de entrada isoladas, sem copiar dados pessoais do laboratório.
-    for (const t of ["requests", "audit_history"])
+    for (const t of [
+      "requests",
+      "audit_history",
+      "users",
+      "profiles",
+      "profile_permissions",
+      "details_professional",
+    ])
       await trx.raw("CREATE TABLE ?? (LIKE public.?? INCLUDING ALL)", [t, t]);
     await (await migration("20261205120000_create_sla_policy_schema")).up(trx);
     await criarLedger(trx);
     await (await migration("20261215120000_create_sla_evaluations")).up(trx);
     await (await migration(nomeFila)).up(trx);
+    await (await migration(nomePub)).up(trx);
     requestId = Number(await criarSolicitacao(trx, protocolo, randomUUID()));
     antiga = await publicar(trx, 1, 240);
   });
@@ -835,3 +847,285 @@ it("OPS-004 registra modificador descoberto ao revalidar e retoma sem cálculo o
   expect(preparar).toHaveBeenCalledTimes(1);
   expect((await db("sla_evaluations").first()).proveniencia.eventos).toEqual(["descoberto"]);
 });
+
+const outroProtocolo = "PUB-" + randomUUID().slice(0, 8);
+const usuario = 801;
+const profissional = randomUUID();
+async function acessoPub() {
+  await db("sla_publication_state").del();
+  await db("profile_permissions").del();
+  await db("details_professional").del();
+  await db("users").del();
+  await db("profiles").del();
+  await db("profiles").insert({ profile_id: 801, name: "Observador", is_active: true });
+  await db("users").insert({
+    user_id: usuario,
+    profile_id: 801,
+    full_name: "Observador",
+    email: "pub@example.test",
+    password_hash: "fixture",
+    is_active: true,
+  });
+  await db("profile_permissions").insert({
+    profile_id: 801,
+    permission_key: "queue:read",
+    custody: "assigned",
+  });
+  await db("details_professional").insert({ professional_id: profissional, user_id: usuario });
+  await db("requests").where({ request_id: requestId }).update({ professional_id: profissional });
+  if (!(await db("requests").where({ request_id: 7202 }).first())) {
+    const original = await db("requests").where({ request_id: requestId }).first();
+    await db("requests").insert({
+      ...original,
+      request_id: 7202,
+      protocol: outroProtocolo,
+      professional_id: null,
+      requester_id: randomUUID(),
+    });
+  }
+}
+const visao = {
+  usuario,
+  identidade: "consulta",
+  classes: ["em-curso", "violado"],
+  janelaEmMs: 60000,
+} as const;
+const consultaPub = (d = 0) => ({
+  agora: CORTE + d,
+  corte: CORTE + d,
+  inicio: 0,
+  tamanho: 1,
+  estrategias,
+});
+function ambiente() {
+  let agora = CORTE;
+  let timer: { quando: number; rodar: () => Promise<void> } | undefined;
+  const comunicar = vi.fn(
+    async (_aviso: Parameters<Parameters<typeof abrirPublicacao>[2]["comunicar"]>[0]) => {},
+  );
+  const porta = {
+    agora: () => agora,
+    comunicar,
+    agendar: (ms: number, rodar: () => Promise<void>) => {
+      timer = { quando: agora + ms, rodar };
+      return () => {
+        timer = undefined;
+      };
+    },
+  };
+  return {
+    porta,
+    comunicar,
+    avancar: async (d: number) => {
+      agora = CORTE + d;
+      if (timer && timer.quando <= agora) {
+        const t = timer;
+        timer = undefined;
+        await t.rodar();
+      }
+    },
+  };
+}
+function outroItem(d = 0): Item {
+  const x = item(d);
+  return {
+    ...x,
+    requestId: 7202,
+    solicitacao: outroProtocolo,
+    ciclo: "C2",
+    execucao: "E2",
+    candidato: { ...x.candidato, solicitacao: outroProtocolo },
+  };
+}
+async function persistirPub(i: Item, classification: string) {
+  const t = i.acionamento.corte;
+  const r = await registrarAvaliacao(db, {
+    requestId: i.requestId,
+    execucaoRef: i.execucao,
+    cicloRef: i.ciclo,
+    policyVersionId: i.politica,
+    instanteAvaliacao: t,
+    corte: t,
+    knowledgeState: "determinado",
+    publicavel: true,
+    classification,
+    targetMs: 100,
+    percentual: classification === "violado" ? 101 : 50,
+    consumedMs: classification === "violado" ? 101 : 50,
+    balanceMs: classification === "violado" ? -1 : 50,
+    proveniencia: { reuso: planejarAtualizacao(i, estrategias).condicoes.reuso },
+  });
+  if (!r.ok) throw new Error(r.motivo);
+  return r.valor.evaluationId;
+}
+it("PUB-004 snapshot inclui custódia, concessões e PER mesmo com substituição concorrente", async () => {
+  await acessoPub();
+  const a = await persistirPub(item(), "em-curso");
+  await persistirPub(outroItem(), "violado");
+  const { porta } = ambiente();
+  const observador = abrirPublicacao(db, visao, porta);
+  const fonte = async () => [item(1), outroItem(1)];
+  const anterior = await observador.publicar(consultaPub(1), async (trx, permitidos) => {
+    expect([...permitidos.keys()]).toEqual([requestId]);
+    const pid = (await trx.raw("select pg_backend_pid() as pid")).rows[0].pid;
+    expect((await db.raw("select pg_backend_pid() as pid")).rows[0].pid).not.toBe(pid);
+    await persistirPub(item(1), "violado");
+    await db("profile_permissions").update({ custody: "all" });
+    return fonte();
+  });
+  expect(anterior).toMatchObject({
+    total: 1,
+    linhas: [{ avaliacaoId: a, classificacao: "em-curso" }],
+  });
+  const depois = await observador.publicar(consultaPub(1), fonte);
+  expect(depois).toMatchObject({ total: 2, linhas: [{ classificacao: "violado" }] });
+  await db("profile_permissions").del();
+  await expect(observador.publicar(consultaPub(1), fonte)).rejects.toThrow("não autorizado");
+});
+it("PUB-004 projeção OPS-004 aplica no marco, sem outra composição, evento pendente invalida", async () => {
+  await acessoPub();
+  const x = item();
+  const ofertaPub = { ...x, previsao: { ...x.previsao!, classificacao: "no-limite" as const } };
+  await solicitarAtualizacoes(db, [ofertaPub], estrategias);
+  const espioes = [
+    vi.spyOn(contexto, "adquirirContextoDaSolicitacao"),
+    vi.spyOn(composicao, "avaliarOperacao"),
+    vi.spyOn(consumo, "cooperar"),
+  ];
+  try {
+    const r = await processarAtualizacoes(db, "A", limites, estrategias, {
+      verificar: async () => ofertaPub,
+      preparar: async () => evidencias(),
+      ceder: () => false,
+    });
+    expect(r.indicadores.recalculo).toBe(1);
+    const { porta } = ambiente();
+    const leitor = abrirPublicacao(db, { ...visao, classes: ["violado", "no-limite"] }, porta);
+    const ler = (d: number) => leitor.publicar(consultaPub(d), async () => [item(d)]);
+    expect((await ler(499)).linhas[0]).toMatchObject({ classificacao: "violado", corte: CORTE });
+    expect((await ler(500)).linhas[0]).toMatchObject({
+      classificacao: "no-limite",
+      corte: CORTE,
+      transicao: { instante: CORTE + 500 },
+    });
+    expect((await ler(501)).total).toBe(1);
+    await solicitarAtualizacoes(
+      db,
+      [
+        {
+          ...item(502),
+          eventos: [
+            { identidade: "mudou", tipo: "status", solicitacao: protocolo, instante: CORTE + 502 },
+          ],
+        },
+      ],
+      estrategias,
+    );
+    expect((await ler(502)).total).toBe(0);
+    for (const f of espioes) expect(f).toHaveBeenCalledTimes(1);
+    expect(await db("sla_evaluations")).toHaveLength(1);
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+it("PUB-004 janela controlada de consolidação, páginas, retomada, deduplicação e confirmação seletiva", async () => {
+  await acessoPub();
+  await db("profile_permissions").update({ custody: "all" });
+  await persistirPub(item(), "em-curso");
+  await persistirPub(outroItem(), "violado");
+  const amb = ambiente();
+  let o = abrirPublicacao(db, visao, amb.porta);
+  const ler = (d: number, inicio = 0) =>
+    o.publicar({ ...consultaPub(d), inicio }, async () => [item(d), outroItem(d)]);
+  expect(await ler(0)).toMatchObject({ total: 2, linhas: [{ requestId }] });
+  expect((await ler(0, 1)).linhas[0]?.requestId).toBe(7202);
+  await amb.avancar(100);
+  await persistirPub(outroItem(100), "cumprido");
+  expect((await ler(100)).total).toBe(1);
+  o.fechar();
+  o = abrirPublicacao(db, visao, amb.porta);
+  await o.retomar();
+  await amb.avancar(59999);
+  expect(amb.comunicar).not.toHaveBeenCalled();
+  await amb.avancar(60000);
+  expect(amb.comunicar).toHaveBeenCalledTimes(1);
+  const aviso = amb.comunicar.mock.calls[0]![0];
+  expect(aviso).toMatchObject({ quantidadeDeSolicitacoes: 2, sincronizada: false, global: true });
+  expect(aviso.alteracoes).toHaveLength(3);
+  await persistirPub(outroItem(200), "violado");
+  expect((await ler(200)).total).toBe(2);
+  expect(await o.confirmar(aviso.recibo)).toBe(true);
+  expect(await o.confirmar(aviso.recibo)).toBe(false);
+  await amb.avancar(120000);
+  expect(amb.comunicar).toHaveBeenCalledTimes(2);
+  const posterior = amb.comunicar.mock.calls[1]![0];
+  expect(posterior.solicitacoes).toEqual(["7202"]);
+  o.fechar();
+  o = abrirPublicacao(db, visao, amb.porta);
+  await o.retomar();
+  expect(amb.comunicar.mock.calls[2]![0].recibo).toBe(posterior.recibo);
+  expect(await o.confirmar(posterior.recibo)).toBe(true);
+  await o.retomar();
+  expect(amb.comunicar).toHaveBeenCalledTimes(3);
+});
+it("PUB-004 deduplica concorrência, conta solicitações distintas e revalida custódia ao comunicar", async () => {
+  await acessoPub();
+  await db("profile_permissions").update({ custody: "all" });
+  const segundo = { ...item(), execucao: "segunda" };
+  await persistirPub(item(), "em-curso");
+  await persistirPub(segundo, "em-curso");
+  await persistirPub(outroItem(), "violado");
+  const a = ambiente(),
+    b = ambiente();
+  const primeira = abrirPublicacao(db, visao, a.porta),
+    segunda = abrirPublicacao(db, visao, b.porta);
+  const fonte = vi.fn(async () => [item(), segundo, outroItem()]);
+  const snapshots = await Promise.all([
+    primeira.publicar(consultaPub(), fonte),
+    segunda.publicar(consultaPub(), fonte),
+  ]);
+  for (const s of snapshots) {
+    expect(s.total).toBe(2);
+    expect(s.linhas).toHaveLength(2);
+  }
+  expect(fonte).toHaveBeenCalledTimes(2);
+  await db("profile_permissions").update({ custody: "assigned" });
+  await Promise.all([a.avancar(60000), b.avancar(60000)]);
+  const chamadas = [...a.comunicar.mock.calls, ...b.comunicar.mock.calls];
+  expect(chamadas).toHaveLength(1);
+  expect(chamadas[0]![0].solicitacoes).toEqual([String(requestId)]);
+  expect(chamadas[0]![0].alteracoes).toHaveLength(1);
+});
+it("PUB-004 reverte a estrutura em schema isolado", async () => {
+  const local = "reversao_" + randomUUID().replaceAll("-", "");
+  const m = await migration(nomePub);
+  await db.transaction(async (trx) => {
+    await trx.raw("CREATE SCHEMA ??", [local]);
+    await trx.raw("SET LOCAL search_path TO ??, ??, public", [local, esquema]);
+    await m.up(trx);
+    expect(await trx("pg_tables").where({ schemaname: local })).toHaveLength(1);
+    await m.down(trx);
+    expect(await trx("pg_tables").where({ schemaname: local })).toHaveLength(0);
+    await trx.raw("DROP SCHEMA ??", [local]);
+  });
+});
+it("PUB-004 entrega ao fim de 60 segundos reais sem novo acontecimento", async () => {
+  await acessoPub();
+  await persistirPub(item(), "em-curso");
+  const entrega = Promise.withResolvers<number>();
+  const o = abrirPublicacao(db, visao, {
+    agora: Date.now,
+    agendar: agendarPrazo(entrega.reject),
+    comunicar: async (aviso) => {
+      entrega.resolve(Date.now() - aviso.janela.inicio);
+    },
+  });
+  try {
+    await o.publicar(consultaPub(), async () => [item()]);
+    const decorrido = await entrega.promise;
+    console.info("PUB-004 entrega em ms", decorrido);
+    expect(decorrido).toBeGreaterThanOrEqual(60000);
+  } finally {
+    o.fechar();
+  }
+}, 75000);

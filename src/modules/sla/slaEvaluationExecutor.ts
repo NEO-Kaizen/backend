@@ -18,7 +18,12 @@ export type Condicoes = Pick<Oferta, "candidato" | "anterior" | "selecao" | "aci
       assinatura: string;
       politica: number;
       validoAte: number;
-      previsao?: { instante: number; prova: string; validaAte: number };
+      previsao?: {
+        instante: number;
+        prova: string;
+        validaAte: number;
+        classificacao?: import("./engine/contracts/slaEvaluation.ts").ClassificacaoSla;
+      };
     };
     avaliacaoId?: string;
     transicao?: { avaliacaoId: string; instante: number; prova: string };

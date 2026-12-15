@@ -1,0 +1,124 @@
+import type { Knex } from "knex";
+import { buildEffectivePermissions } from "../../shared/catalog/permissionCatalog.ts";
+import { resolveResponsibleScope } from "../../shared/access/custody.ts";
+import type { LinhaDeAvaliacao } from "./slaEvaluation.repository.ts";
+import type { EventoOperacional } from "./engine/contracts/evaluationTriggers.ts";
+import type { AlteracaoDisponibilizada } from "./engine/contracts/evaluationChangeCommunication.ts";
+
+export type Posicao = {
+  instante: number;
+  marcas: Record<string, { versao: string; ordem: number }>;
+  alteracoes: (AlteracaoDisponibilizada & { inicio: number; recibo?: string })[];
+};
+export type Chave = { user_id: number; view_hash: string };
+const tabela = "sla_publication_state";
+
+export async function autorizadas(trx: Knex.Transaction, usuario: number) {
+  const grants = await trx("users as u")
+    .join("profiles as p", "p.profile_id", "u.profile_id")
+    .join("profile_permissions as g", "p.profile_id", "g.profile_id")
+    .where({
+      "u.user_id": usuario,
+      "u.is_active": true,
+      "p.is_active": true,
+      "g.permission_key": "queue:read",
+    })
+    .select("g.permission_key", "g.custody");
+  const escopo = resolveResponsibleScope(buildEffectivePermissions(grants), "queue:read", usuario);
+  if (!escopo) throw new Error("Acesso à fila não autorizado");
+  const q = trx("requests as r").select("r.request_id", "r.protocol");
+  if (escopo.kind === "assigned")
+    q.join("details_professional as d", "d.professional_id", "r.professional_id").where(
+      "d.user_id",
+      escopo.userId,
+    );
+  const linhas: { request_id: number | string; protocol: string }[] = await q;
+  return {
+    custodia: escopo.kind,
+    protocolos: new Map(linhas.map((r) => [Number(r.request_id), r.protocol])),
+  };
+}
+
+export async function materiais(trx: Knex.Transaction, ids: number[]) {
+  const linhas: LinhaDeAvaliacao[] = await trx("sla_evaluations")
+    .whereIn("request_id", ids)
+    .whereNull("superseded_by")
+    .select(
+      "evaluation_id",
+      "request_id",
+      "ciclo_ref",
+      "execucao_ref",
+      "policy_version_id",
+      "knowledge_state",
+      "publicavel",
+      "instante_avaliacao",
+      "corte",
+      "superseded_by",
+      "consolidado_em",
+      "classification",
+      "proveniencia",
+    );
+  const eventos: {
+    request_id: string;
+    cycle_ref: string;
+    execution_ref: string;
+    source: EventoOperacional;
+  }[] = await trx("sla_evaluation_work as w")
+    .join("sla_evaluation_receipts as r", "r.work_id", "w.work_id")
+    .whereIn("w.request_id", ids)
+    .where("w.pending", true)
+    .whereRaw("r.generation > w.completed_generation")
+    .where("r.source_id", "like", "evento:%")
+    .select("w.request_id", "w.cycle_ref", "w.execution_ref", "r.source");
+  return { linhas, eventos };
+}
+
+// O mesmo snapshot cobre concessão, custódia, condições, recibos e PER.
+// Disputa da posição é resolvida antes de invocar a fonte. Somente um
+// conflito de serialização nessa etapa admite renovar o snapshot.
+export async function comPosicao<T>(
+  db: Knex,
+  chave: Chave,
+  usar: (
+    trx: Knex.Transaction,
+    estado: Posicao,
+    acesso: Awaited<ReturnType<typeof autorizadas>>,
+  ) => Promise<T>,
+) {
+  if (db.isTransaction) throw new Error("Snapshot exige transação própria");
+  for (;;) {
+    let iniciou = false;
+    try {
+      return await db.transaction(
+        async (trx) => {
+          const acesso = await autorizadas(trx, chave.user_id);
+          const inicial: Posicao = {
+            instante: Number.MIN_SAFE_INTEGER,
+            marcas: {},
+            alteracoes: [],
+          };
+          await trx(tabela)
+            .insert({ ...chave, progress: inicial })
+            .onConflict(["user_id", "view_hash"])
+            .ignore();
+          const linha = await trx(tabela).where(chave).forUpdate().first("progress");
+          const estado: Posicao = linha.progress;
+          iniciou = true;
+          const retorno = await usar(trx, estado, acesso);
+          await trx(tabela).where(chave).update({ progress: estado });
+          return retorno;
+        },
+        { isolationLevel: "repeatable read" },
+      );
+    } catch (erro) {
+      if (
+        iniciou ||
+        !erro ||
+        typeof erro !== "object" ||
+        !("code" in erro) ||
+        erro.code !== "40001"
+      )
+        throw erro;
+    }
+  }
+}

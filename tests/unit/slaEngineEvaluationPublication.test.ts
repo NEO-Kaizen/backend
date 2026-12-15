@@ -145,3 +145,19 @@ it("a leitura não muta a coleção de entrada", () => {
   avaliar(consulta(), ls);
   expect(ls).toEqual(copia);
 });
+it("corte posterior respeita prova vigente da mesma avaliação sem alterar o corte persistido", () => {
+  const a = linha();
+  for (const [evaluationId, validoAte, estado] of [
+    [a.evaluation_id, 110, "valido-atual"],
+    ["outra", 120, "desatualizado"],
+    [a.evaluation_id, 109, "desatualizado"],
+  ] as const) {
+    const r = qualificarDisponibilizacao(consulta({ corteDaConsulta: 105 }), disp(a), {
+      evaluationId,
+      validoAte,
+    });
+    if (!r.ok) throw new Error(r.motivo);
+    expect(r.valor.estado).toBe(estado);
+    expect(r.valor.avaliacao?.corte).toBe(90);
+  }
+});

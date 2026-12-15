@@ -40,6 +40,7 @@ export function deLinhaPersistida(l: LinhaDeAvaliacao): ResultadoDisponibilizado
 export function qualificarDisponibilizacao(
   consulta: ConsultaDeDisponibilizacao,
   avaliacoes: readonly ResultadoDisponibilizado[],
+  reuso?: Readonly<{ evaluationId: string; validoAte: number }>,
 ): Operacao<ResultadoDaDisponibilizacao> {
   if (
     typeof consulta !== "object" ||
@@ -127,7 +128,13 @@ export function qualificarDisponibilizacao(
       },
     };
   }
-  if (atual.corte < consulta.corteDaConsulta) {
+  const reutilizavel =
+    reuso !== undefined &&
+    reuso.evaluationId === atual.evaluationId &&
+    instante(reuso.validoAte) &&
+    reuso.validoAte >= consulta.instanteDaConsulta &&
+    reuso.validoAte >= consulta.corteDaConsulta;
+  if (atual.corte < consulta.corteDaConsulta && !reutilizavel) {
     return {
       ok: true,
       valor: {
