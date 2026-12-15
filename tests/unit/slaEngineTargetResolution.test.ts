@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { AtivacaoQualificada, AtestadoHistorico, EntradaVinculo, EvidenciaVersao, EventoDeOrigem } from "../../src/modules/sla/engine/contracts/policyBinding.ts";
 import { resolverVinculo } from "../../src/modules/sla/engine/domain/resolvePolicyBinding.ts";
 import type { EntradaAlvo, MetaCandidata } from "../../src/modules/sla/engine/contracts/targetResolution.ts";
-import { resolverAlvo, calcularSaldoCondicionado } from "../../src/modules/sla/engine/domain/resolveTarget.ts";
+import { resolverAlvo, resolverMetaEfetiva, calcularSaldoCondicionado } from "../../src/modules/sla/engine/domain/resolveTarget.ts";
 import type { EntradaCooperacao } from "../../src/modules/sla/engine/contracts/temporalCooperation.ts";
 import type { ConsultaStatus, LinhaStatus } from "../../src/modules/sla/engine/contracts/statusMetadata.ts";
 import type { CalendarioQualificado } from "../../src/modules/sla/engine/contracts/calendar.ts";
@@ -74,7 +74,7 @@ it("ALVO-02 coopera com o vínculo real de FND-004", () => {
 it("ALVO-03 versão mais recente exterior não é escolhida", () => {
   const v = avaliar(entrada({ metas: [meta("m1"), meta("futura", { versaoDaPolitica: "A", minutos: 60 })] }));
   expect(v.candidatas).toEqual(["m1"]);
-  expect(v.conhecimento.estado === "determinado" && v.conhecimento.valor.meta.identidade).toBe("m1");
+  expect(v.conhecimento.estado === "determinado" && v.conhecimento.valor.meta?.identidade).toBe("m1");
 });
 
 it("ALVO-04/05 prioridade aplicável qualificada ou ausente", () => {
@@ -126,7 +126,7 @@ it("ALVO-16/17 meta não positiva é inválida; limite de representação é ins
 it("ALVO-18 proveniência da meta preservada", () => {
   const v = avaliar(entrada());
   if (v.conhecimento.estado !== "determinado") throw new Error("estado");
-  expect(v.conhecimento.valor.meta.referencia).toEqual(ref());
+  expect(v.conhecimento.valor.meta?.referencia).toEqual(ref());
   expect(v.entrada.metas[0]?.identidade).toBe("m1");
 });
 
@@ -280,4 +280,152 @@ it("COR-TGT-18 mutação discriminante do consumo altera o saldo com alvo consta
   if (!r5.ok || !r4.ok) throw new Error("saldo");
   expect([r5.valor.saldoEmMs, r4.valor.saldoEmMs]).toEqual([3 * H, 4 * H]);
   expect(r5.valor.proveniencia).toMatchObject({ versao: "Z", prioridade: 2, meta: "m1" });
+});
+
+
+it("TGT-09/07/12/13/14 hierarquia e restauração sem congelar a matriz", () => {
+  const camada = (tipo: "override" | "prazo-manual", minutos: number,
+    estado: "aplicavel" | "ausente-comprovado" | "desconhecido") =>
+    ({ tipo, minutos, estado, referencia: ref(), execucao: "S:ciclo:c:execucao:c", pertencimento: "pertencente" as const });
+  const resolver = (camadas: ReturnType<typeof camada>[], contexto?: string,
+    limitesDaManual?: { estado: "conhecidos"; minutosMin: number; minutosMax: number } | { estado: "nao-aplicaveis" } | { estado: "desconhecidos" }) => {
+    const r = resolverMetaEfetiva({ alvo: entrada(), execucao: "S:ciclo:c:execucao:c", camadas, ...(contexto ? { contexto } : {}),
+      ...(limitesDaManual ? { limitesDaManual } : {}) });
+    if (!r.ok) throw new Error(r.motivo);
+    return r.valor.conhecimento.estado === "determinado" ? r.valor.conhecimento.valor : r.valor.conhecimento;
+  };
+  expect(resolver([])).toMatchObject({ camada: "matriz", alvoEmMs: 480 * 60_000 });
+  expect(resolver([camada("prazo-manual", 2400, "aplicavel")], undefined, { estado: "conhecidos", minutosMin: 240, minutosMax: 9600 }))
+    .toMatchObject({ camada: "prazo-manual", alvoEmMs: 2400 * 60_000 });
+  expect(resolver([camada("prazo-manual", 2400, "aplicavel"), camada("override", 3600, "aplicavel")]))
+    .toMatchObject({ camada: "override", alvoEmMs: 3600 * 60_000 });
+  // Override aplicável torna a manual desconhecida irrelevante para a conclusão.
+  expect(resolver([camada("prazo-manual", 2400, "desconhecido"), camada("override", 3600, "aplicavel")]))
+    .toMatchObject({ camada: "override" });
+  // Camada superior desconhecida impede seleção inferior.
+  expect(resolver([camada("prazo-manual", 2400, "aplicavel"), camada("override", 3600, "desconhecido")]))
+    .toMatchObject({ estado: "insuficiente" });
+  // Restauração por recomposição, não por valor congelado.
+  expect(resolver([camada("prazo-manual", 2400, "aplicavel")], undefined, { estado: "conhecidos", minutosMin: 240, minutosMax: 9600 })).toMatchObject({ camada: "prazo-manual" });
+  expect(resolver([])).toMatchObject({ camada: "matriz" });
+});
+
+it("TGT-08/10 limites da manual e exceção de distribuição", () => {
+  const camada = (tipo: "override" | "prazo-manual", minutos: number) =>
+    ({ tipo, minutos, estado: "aplicavel" as const, referencia: ref(), execucao: "S:ciclo:c:execucao:c", pertencimento: "pertencente" as const });
+  const r = resolverMetaEfetiva({ alvo: entrada(), execucao: "S:ciclo:c:execucao:c", camadas: [camada("prazo-manual", 120)],
+    limitesDaManual: { estado: "conhecidos", minutosMin: 240, minutosMax: 9600 } });
+  if (!r.ok) throw new Error(r.motivo);
+  expect(r.valor.conhecimento.estado).toBe("divergente");
+  const fora = resolverMetaEfetiva({ alvo: entrada(), execucao: "S:ciclo:c:execucao:c", camadas: [camada("prazo-manual", 240)], limitesDaManual: { estado: "conhecidos", minutosMin: 240, minutosMax: 9600 } });
+  if (!fora.ok || fora.valor.conhecimento.estado !== "determinado") throw new Error("limite exato");
+  expect(fora.valor.conhecimento.valor.alvoEmMs).toBe(240 * 60_000);
+  const dist = resolverMetaEfetiva({ alvo: entrada(), execucao: "S:ciclo:c:execucao:c", camadas: [camada("override", 3600)],
+    contexto: "distribuicao" });
+  if (!dist.ok || dist.valor.conhecimento.estado !== "determinado") throw new Error("dist");
+  expect(dist.valor.conhecimento.valor.camada).toBe("matriz");
+  expect(dist.valor.limitacoes).toContain("override-excluido-em-distribuicao");
+});
+
+it("TGT-04/05/06 alteração de meta preserva consumo real e identidade", () => {
+  const c = consumoReal(false);
+  if (!c.ok || c.valor.medida === undefined) throw new Error("consumo");
+  const consumoEmMs = c.valor.medida.duracao;
+  const avaliarMeta = (minutos: number) => {
+    const r = calcularSaldoCondicionado(entrada({ metas: [meta("m1", { minutos })] }), c.valor, compat);
+    if (!r.ok) throw new Error(r.motivo);
+    return r.valor;
+  };
+  const inicial = avaliarMeta(24 * 60);
+  const reduzida = avaliarMeta(12 * 60);
+  const ampliada = avaliarMeta(36 * 60);
+  const abaixo = avaliarMeta(4 * 60);
+  expect(inicial.consumoEmMs).toBe(consumoEmMs);
+  expect(reduzida.consumoEmMs).toBe(consumoEmMs);
+  expect(ampliada.consumoEmMs).toBe(consumoEmMs);
+  expect(inicial.saldoEmMs).toBe(24 * H - consumoEmMs);
+  expect(reduzida.saldoEmMs).toBe(12 * H - consumoEmMs);
+  expect(ampliada.saldoEmMs).toBe(36 * H - consumoEmMs);
+  expect(abaixo.saldoEmMs).toBe(4 * H - consumoEmMs);
+  expect(abaixo.saldoEmMs).toBeLessThan(0);
+  expect(abaixo.comparacao).toBe("superior");
+});
+
+
+it("COR-02 limites da manual efetivamente exigidos e qualificados", () => {
+  const camada = (minutos: number) => ({ tipo: "prazo-manual" as const, minutos,
+    estado: "aplicavel" as const, referencia: ref(), execucao: "S:ciclo:c:execucao:c", pertencimento: "pertencente" as const });
+  const resolver = (minutos: number, limitesDaManual?: import("../../src/modules/sla/engine/contracts/targetResolution.ts").LimitesDaManual,
+    contexto?: string) => {
+    const r = resolverMetaEfetiva({ alvo: entrada(), execucao: "S:ciclo:c:execucao:c", camadas: [camada(minutos)],
+      ...(limitesDaManual ? { limitesDaManual } : {}), ...(contexto ? { contexto } : {}) });
+    if (!r.ok) throw new Error(r.motivo);
+    return r.valor.conhecimento.estado === "determinado" ? r.valor.conhecimento.valor.alvoEmMs : r.valor.conhecimento.estado;
+  };
+  const conhecidos = { estado: "conhecidos" as const, minutosMin: 240, minutosMax: 9600 };
+  expect(resolver(240, conhecidos)).toBe(240 * 60_000);
+  expect(resolver(9600, conhecidos)).toBe(9600 * 60_000);
+  expect(resolver(239, conhecidos)).toBe("divergente");
+  expect(resolver(9601, conhecidos)).toBe("divergente");
+  expect(resolver(2400)).toBe("insuficiente");
+  expect(resolver(2400, { estado: "desconhecidos" })).toBe("insuficiente");
+  expect(resolver(2400, { estado: "nao-aplicaveis" }, "desenvolvimento")).toBe("insuficiente");
+  expect(resolver(2400, conhecidos)).toBe(2400 * 60_000);
+  // Manual insuficiente não impede override válido e independente.
+  const comOverride = resolverMetaEfetiva({ alvo: entrada(), execucao: "S:ciclo:c:execucao:c", camadas: [
+    camada(2400), { tipo: "override", minutos: 3600, estado: "aplicavel", referencia: ref(), execucao: "S:ciclo:c:execucao:c", pertencimento: "pertencente" }] });
+  if (!comOverride.ok || comOverride.valor.conhecimento.estado !== "determinado") throw new Error("override");
+  expect(comOverride.valor.conhecimento.valor.camada).toBe("override");
+});
+
+it("COR-03 restauração na sequência 24 → 12 mantendo override", () => {
+  const camada = (tipo: "override" | "prazo-manual", minutos: number, estado: "aplicavel" | "ausente-comprovado" = "aplicavel") =>
+    ({ tipo, minutos, estado, referencia: ref(), execucao: "S:ciclo:c:execucao:c", pertencimento: "pertencente" as const });
+  const resolver = (matrizMinutos: number, camadas: ReturnType<typeof camada>[]) => {
+    const r = resolverMetaEfetiva({ alvo: entrada({ metas: [meta("m1", { minutos: matrizMinutos })] }),
+      execucao: "S:ciclo:c:execucao:c", camadas, limitesDaManual: { estado: "conhecidos", minutosMin: 240, minutosMax: 9600 } });
+    if (!r.ok || r.valor.conhecimento.estado !== "determinado") throw new Error("meta");
+    return r.valor.conhecimento.valor;
+  };
+  const inicial = resolver(1440, [camada("prazo-manual", 2400), camada("override", 3600)]);
+  expect(inicial.alvoEmMs).toBe(3600 * 60_000);
+  const alterada = resolver(720, [camada("prazo-manual", 2400), camada("override", 3600)]);
+  expect(alterada.alvoEmMs).toBe(3600 * 60_000);
+  const semOverride = resolver(720, [camada("prazo-manual", 2400), camada("override", 3600, "ausente-comprovado")]);
+  expect(semOverride.alvoEmMs).toBe(2400 * 60_000);
+  const semManual = resolver(720, [camada("prazo-manual", 2400, "ausente-comprovado"),
+    camada("override", 3600, "ausente-comprovado")]);
+  expect(semManual.alvoEmMs).toBe(720 * 60_000);
+  expect(semManual.camada).toBe("matriz");
+  expect(semManual.matrizEmMs).toBe(720 * 60_000);
+});
+
+
+it("C pertencimento: exterior não aplica; desconhecido não é ausência", () => {
+  const resolver = (pertencimento: "pertencente" | "exterior" | "desconhecido", execucao: string) => {
+    const r = resolverMetaEfetiva({ alvo: entrada(), execucao: "S:ciclo:c:execucao:c",
+      camadas: [{ tipo: "prazo-manual", minutos: 2400, estado: "aplicavel", referencia: ref(),
+        execucao, pertencimento }],
+      limitesDaManual: { estado: "conhecidos", minutosMin: 240, minutosMax: 9600 } });
+    if (!r.ok) throw new Error(r.motivo);
+    return r.valor.conhecimento.estado === "determinado" ? r.valor.conhecimento.valor.camada : r.valor.conhecimento.estado;
+  };
+  expect(resolver("pertencente", "S:ciclo:c:execucao:c")).toBe("prazo-manual");
+  expect(resolver("pertencente", "S:ciclo:c:execucao:outra")).toBe("matriz");
+  expect(resolver("exterior", "S:ciclo:c:execucao:c")).toBe("matriz");
+  expect(resolver("desconhecido", "S:ciclo:c:execucao:c")).toBe("insuficiente");
+});
+
+it("B override determina com matriz insuficiente e irrelevante; após remoção, insuficiência", () => {
+  const override = { tipo: "override" as const, minutos: 3600, estado: "aplicavel" as const,
+    referencia: ref(), execucao: "S:ciclo:c:execucao:c", pertencimento: "pertencente" as const };
+  const com = resolverMetaEfetiva({ alvo: entrada({ metas: [] }), execucao: "S:ciclo:c:execucao:c", camadas: [override] });
+  if (!com.ok || com.valor.conhecimento.estado !== "determinado") throw new Error("override");
+  expect(com.valor.conhecimento.valor.camada).toBe("override");
+  expect(com.valor.conhecimento.valor.matrizEmMs).toBeUndefined();
+  const sem = resolverMetaEfetiva({ alvo: entrada({ metas: [], completudeDasMetas: "nao-demonstrada" }),
+    execucao: "S:ciclo:c:execucao:c",
+    camadas: [{ ...override, estado: "ausente-comprovado" }] });
+  if (!sem.ok) throw new Error(sem.motivo);
+  expect(sem.valor.conhecimento.estado).not.toBe("determinado");
 });

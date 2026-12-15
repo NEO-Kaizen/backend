@@ -150,15 +150,15 @@ export function calcularSaldoCondicionado(
   if (!objeto(compatibilidade) || !texto(compatibilidade.autoridade)) {
     return { ok: false, motivo: "compatibilidade inválida" };
   }
-  const alvo = resolverAlvo(entradaAlvo);
+  const alvo = resolverMetaEfetiva({ alvo: entradaAlvo });
   if (!alvo.ok) return alvo;
   const alvoDeterminado = alvo.valor.conhecimento.estado === "determinado" ? alvo.valor.conhecimento.valor : undefined;
   const proveniencia = {
-    alvo: alvo.valor.candidatas.join(",") || "nao-determinado",
+    alvo: alvoDeterminado?.proveniencia.join(",") ?? "nao-determinado",
     ...(alvoDeterminado === undefined ? {} : {
       versao: alvoDeterminado.versaoDaPolitica,
-      prioridade: alvoDeterminado.prioridade,
-      meta: alvoDeterminado.meta.identidade,
+      ...(alvoDeterminado.prioridade === undefined ? {} : { prioridade: alvoDeterminado.prioridade }),
+      ...(alvoDeterminado.meta === undefined ? {} : { meta: alvoDeterminado.meta.identidade }),
     }),
     consumo: consumo.proveniencia.trajeto.solicitacao,
     compatibilidade: compatibilidade.autoridade,
@@ -201,4 +201,138 @@ export function calcularSaldoCondicionado(
     comparacao: saldoEmMs < 0 ? "superior" : saldoEmMs > 0 ? "inferior" : "igual",
     limitacoes, proveniencia,
   } };
+}
+
+function camadaValida(x: unknown): x is import("../contracts/targetResolution.ts").CamadaDeMeta {
+  return objeto(x) && (x.tipo === "override" || x.tipo === "prazo-manual")
+    && inteiro(x.minutos) && x.minutos >= 0
+    && ["aplicavel", "ausente-comprovado", "exterior", "desconhecido"].includes(x.estado as string)
+    && referencia(x.referencia)
+    && (x.contexto === undefined || texto(x.contexto))
+    && (x.execucao === undefined || texto(x.execucao))
+    && (x.pertencimento === undefined || ["pertencente", "exterior", "desconhecido"].includes(x.pertencimento as string));
+}
+
+/**
+ * Resolve a meta efetiva por override > manual > matriz. A matriz só é resolvida
+ * quando necessária à camada vencedora. O pertencimento das substituições é
+ * qualificado por execução; exterior não aplica e desconhecido não é ausência.
+ */
+export function resolverMetaEfetiva(
+  entrada: import("../contracts/targetResolution.ts").EntradaMetaEfetiva,
+): Operacao<import("../contracts/targetResolution.ts").ResultadoMetaEfetiva> {
+  if (!objeto(entrada) || !objeto(entrada.alvo) || (entrada.camadas !== undefined && !Array.isArray(entrada.camadas))
+    || (entrada.contexto !== undefined && !texto(entrada.contexto))
+    || (entrada.execucao !== undefined && !texto(entrada.execucao))
+    || (entrada.limitesDaManual !== undefined && (!objeto(entrada.limitesDaManual)
+      || !["conhecidos", "nao-aplicaveis", "desconhecidos"].includes(entrada.limitesDaManual.estado as string)
+      || (entrada.limitesDaManual.estado === "conhecidos"
+        && (!inteiro(entrada.limitesDaManual.minutosMin) || !inteiro(entrada.limitesDaManual.minutosMax)
+          || entrada.limitesDaManual.minutosMin > entrada.limitesDaManual.minutosMax))))) {
+    return { ok: false, motivo: "entrada de meta efetiva inválida" };
+  }
+  for (const c of entrada.camadas ?? []) if (!camadaValida(c)) return { ok: false, motivo: "camada de meta inválida" };
+
+  const limitacoes: string[] = [];
+  const todas: import("../contracts/targetResolution.ts").CamadaDeMeta[] = [
+    ...(entrada.alvo.substitutos ?? []).map((s) => ({ tipo: s.tipo, minutos: s.minutos, estado: s.estado,
+      referencia: s.referencia, ...(s.execucao === undefined ? {} : { execucao: s.execucao }),
+      ...(s.pertencimento === undefined ? {} : { pertencimento: s.pertencimento }) })),
+    ...(entrada.camadas ?? []),
+  ];
+  const camadas: import("../contracts/targetResolution.ts").CamadaDeMeta[] = [];
+  for (const c of todas) {
+    if (c.estado === "ausente-comprovado" || c.estado === "exterior") { camadas.push(c); continue; }
+    if (c.pertencimento === "exterior") { limitacoes.push("camada-exterior:" + c.tipo); continue; }
+    if (c.pertencimento === undefined || c.pertencimento === "desconhecido"
+      || entrada.execucao === undefined || c.execucao === undefined) {
+      limitacoes.push("pertencimento-nao-qualificado:" + c.tipo);
+      camadas.push({ ...c, estado: "desconhecido" });
+      continue;
+    }
+    if (c.execucao !== entrada.execucao) { limitacoes.push("camada-de-outra-execucao:" + c.tipo); continue; }
+    camadas.push(c);
+  }
+
+  const resultado = (conhecimento: import("../contracts/targetResolution.ts").ResultadoMetaEfetiva["conhecimento"]) =>
+    ({ ok: true as const, valor: { conhecimento, entrada, limitacoes } });
+  for (const tipo of ["override", "prazo-manual"] as const) {
+    if (camadas.filter((c) => c.tipo === tipo && c.estado === "aplicavel").length > 1) {
+      return resultado({ estado: "divergente", evidencias: [tipo + ":multiplas", tipo + ":concorrentes"] });
+    }
+  }
+  const distribuicao = entrada.contexto === "distribuicao";
+  const override = camadas.find((c) => c.tipo === "override");
+  if (override && !distribuicao) {
+    if (override.estado === "desconhecido") {
+      limitacoes.push("override-desconhecido");
+      return resultado({ estado: "insuficiente", lacunas: ["aplicabilidade do override desconhecida"] });
+    }
+    if (override.estado === "aplicavel") {
+      limitacoes.push("override-aplicado");
+      return resultado({ estado: "determinado", valor: {
+        alvoEmMs: override.minutos * MS_POR_MINUTO, camada: "override",
+        versaoDaPolitica: entrada.alvo.vinculo.versaoDaPolitica,
+        ...(entrada.alvo.vinculo.prioridade === undefined ? {} : { prioridade: entrada.alvo.vinculo.prioridade }),
+        overrideEmMs: override.minutos * MS_POR_MINUTO,
+        proveniencia: ["override:" + override.referencia.revisao], limitacoes } });
+    }
+  }
+  if (distribuicao) {
+    limitacoes.push("override-excluido-em-distribuicao");
+    const manual = camadas.find((c) => c.tipo === "prazo-manual");
+    if (override?.estado === "aplicavel" && manual?.estado === "aplicavel") {
+      limitacoes.push("prevalencia-manual-em-distribuicao-nao-recuperada");
+      return resultado({ estado: "insuficiente", lacunas: ["prevalência em distribuição não recuperada"] });
+    }
+  }
+  const manual = camadas.find((c) => c.tipo === "prazo-manual");
+  if (manual) {
+    if (manual.estado === "desconhecido") {
+      limitacoes.push("manual-desconhecida");
+      return resultado({ estado: "insuficiente", lacunas: ["aplicabilidade da meta manual desconhecida"] });
+    }
+    if (manual.estado === "aplicavel") {
+      const lim = entrada.limitesDaManual;
+      if (lim === undefined || lim.estado === "desconhecidos") {
+        limitacoes.push("limites-da-manual-nao-qualificados");
+        return resultado({ estado: "insuficiente", lacunas: ["limites da meta manual não qualificados"] });
+      }
+      if (lim.estado === "nao-aplicaveis") {
+        if (entrada.contexto === "desenvolvimento") {
+          limitacoes.push("declaracao-de-limites-incompativel-com-desenvolvimento");
+          return resultado({ estado: "insuficiente", lacunas: ["declaração de não aplicabilidade incompatível"] });
+        }
+      } else if (manual.minutos < lim.minutosMin || manual.minutos > lim.minutosMax) {
+        limitacoes.push("manual-fora-dos-limites");
+        return resultado({ estado: "divergente",
+          evidencias: ["manual:" + manual.minutos, "limites:" + lim.minutosMin + "-" + lim.minutosMax] });
+      }
+      limitacoes.push("manual-aplicada");
+      return resultado({ estado: "determinado", valor: {
+        alvoEmMs: manual.minutos * MS_POR_MINUTO, camada: "prazo-manual",
+        versaoDaPolitica: entrada.alvo.vinculo.versaoDaPolitica,
+        ...(entrada.alvo.vinculo.prioridade === undefined ? {} : { prioridade: entrada.alvo.vinculo.prioridade }),
+        manualEmMs: manual.minutos * MS_POR_MINUTO,
+        proveniencia: ["manual:" + manual.referencia.revisao], limitacoes } });
+    }
+  }
+
+  const matriz = resolverAlvo({ ...entrada.alvo, substitutos: [] });
+  if (!matriz.ok) return matriz;
+  if (matriz.valor.conhecimento.estado !== "determinado") {
+    const e = matriz.valor.conhecimento;
+    const mapeado: import("../contracts/targetResolution.ts").ResultadoMetaEfetiva["conhecimento"] =
+      e.estado === "ausente" ? { estado: "ausente", fonte: e.fonte }
+        : e.estado === "divergente" ? { estado: "divergente", evidencias: e.evidencias }
+          : { estado: "insuficiente", lacunas: e.estado === "insuficiente" ? e.lacunas : ["matriz-parcial"] };
+    limitacoes.push("matriz-nao-determinada");
+    return { ok: true, valor: { conhecimento: mapeado, entrada, limitacoes } };
+  }
+  const v = matriz.valor.conhecimento.valor;
+  limitacoes.push("matriz-aplicada");
+  return resultado({ estado: "determinado", valor: {
+    alvoEmMs: v.alvoEmMs, camada: "matriz", matrizEmMs: v.alvoEmMs,
+    versaoDaPolitica: v.versaoDaPolitica, prioridade: v.prioridade, meta: v.meta,
+    proveniencia: ["matriz:" + matriz.valor.candidatas.join(",")], limitacoes } });
 }

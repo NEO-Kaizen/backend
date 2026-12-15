@@ -16,8 +16,12 @@ export type MetaCandidata = Readonly<{
 export type SubstitutoDeMeta = Readonly<{
   tipo: "prazo-manual" | "override";
   minutos: number;
-  estado: "aplicavel" | "ausente-comprovado" | "desconhecido";
+  estado: "aplicavel" | "ausente-comprovado" | "desconhecido" | "exterior";
   referencia: Referencia;
+  /** Execução de origem qualificada (EXE-001). */
+  execucao?: string;
+  /** Pertencimento qualificado à execução avaliada. */
+  pertencimento?: "pertencente" | "exterior" | "desconhecido";
 }>;
 
 /** Vínculo recebido de FND-004; a prioridade aplicável é qualificada externamente. */
@@ -49,8 +53,8 @@ export type AlvoDeterminado = Readonly<{
   versaoDaPolitica: string;
   etapa: string;
   contexto: string | null;
-  prioridade: number;
-  meta: Readonly<{ identidade: string; minutos: number; referencia: Referencia }>;
+  prioridade?: number;
+  meta?: Readonly<{ identidade: string; minutos: number; referencia: Referencia }>;
   alvoEmMs: number;
 }>;
 
@@ -91,4 +95,52 @@ export type SaldoCondicionado = Readonly<{
     consumo: string;
     compatibilidade: string;
   }>;
+}>;
+
+/** Camada de meta qualificada (override, prazo manual ou exceção declarada). */
+export type CamadaDeMeta = Readonly<{
+  tipo: "override" | "prazo-manual";
+  minutos: number;
+  estado: "aplicavel" | "ausente-comprovado" | "exterior" | "desconhecido";
+  referencia: Referencia;
+  contexto?: string;
+  /** Execução de origem qualificada (EXE-001). */
+  execucao?: string;
+  /** Pertencimento qualificado à execução avaliada. */
+  pertencimento?: "pertencente" | "exterior" | "desconhecido";
+}>;
+
+export type LimitesDaManual = Readonly<
+  | { estado: "conhecidos"; minutosMin: number; minutosMax: number }
+  | { estado: "nao-aplicaveis" }
+  | { estado: "desconhecidos" }
+>;
+
+export type EntradaMetaEfetiva = Readonly<{
+  alvo: EntradaAlvo;
+  /** Identidade da execução avaliada, produzida por EXE-001. */
+  execucao?: string;
+  camadas?: readonly CamadaDeMeta[];
+  /** Contexto normativo, por exemplo "distribuicao". */
+  contexto?: string;
+  limitesDaManual?: LimitesDaManual;
+}>;
+
+export type MetaEfetiva = Readonly<{
+  alvoEmMs: number;
+  camada: "override" | "prazo-manual" | "matriz";
+  versaoDaPolitica: string;
+  prioridade?: number;
+  meta?: Readonly<{ identidade: string; minutos: number; referencia: Referencia }>;
+  matrizEmMs?: number;
+  manualEmMs?: number;
+  overrideEmMs?: number;
+  proveniencia: readonly string[];
+  limitacoes: readonly string[];
+}>;
+
+export type ResultadoMetaEfetiva = Readonly<{
+  conhecimento: Conhecimento<MetaEfetiva>;
+  entrada: EntradaMetaEfetiva;
+  limitacoes: readonly string[];
 }>;
