@@ -5,7 +5,27 @@ export const QueueMetrics = {
     totalRequests: { type: "integer", example: 128 },
     unassignedRequests: { type: "integer", example: 31 },
     inProgressRequests: { type: "integer", example: 54 },
-    overdueRequests: { type: "integer", example: 9 },
+    overdueRequests: {
+      type: "integer",
+      example: 9,
+      description: "Prazo desejado vencido em solicitações abertas.",
+    },
+    stoppedRequests: {
+      type: "integer",
+      description: "Abertas paradas. Apenas Analista e Visualizador.",
+    },
+    slaOverdueRequests: {
+      type: "integer",
+      description: "Abertas com atraso oficial. Apenas Analista e Visualizador.",
+    },
+    slaIndeterminateRequests: {
+      type: "integer",
+      description: "Abertas sem conclusão oficial atual. Apenas Analista e Visualizador.",
+    },
+    attentionRequests: {
+      type: "integer",
+      description: "União de abertas paradas ou atrasadas. Apenas Analista e Visualizador.",
+    },
   },
 };
 
@@ -32,6 +52,37 @@ export const QueueItem = {
     "requesterEmail",
   ],
   properties: {
+    monitoring: {
+      type: "object",
+      nullable: true,
+      description: "Apenas Analista e Visualizador. Nulo para encerradas.",
+      required: [
+        "isStopped",
+        "isSlaOverdue",
+        "requiresAttention",
+        "entryOrder",
+        "lastActivityAt",
+        "ageMilliseconds",
+        "idleMilliseconds",
+      ],
+      properties: {
+        isStopped: { type: "boolean" },
+        isSlaOverdue: {
+          type: "boolean",
+          nullable: true,
+          description: "Nulo quando indeterminado.",
+        },
+        requiresAttention: { type: "boolean", description: "Parada ou com atraso oficial." },
+        entryOrder: {
+          type: "integer",
+          description:
+            "Posição por abertura e ID no conjunto autorizado antes dos filtros, iniciando em 1.",
+        },
+        lastActivityAt: { type: "string", format: "date-time" },
+        ageMilliseconds: { type: "integer", format: "int64" },
+        idleMilliseconds: { type: "integer", format: "int64" },
+      },
+    },
     protocol: { type: "string", example: "MAAT-8K3P-9X2M" },
     createdAt: { type: "string", format: "date-time" },
     processName: { type: "string", example: "Conciliação bancária mensal" },

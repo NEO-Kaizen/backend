@@ -1,3 +1,12 @@
+import { app } from "../../src/app.ts";
+import { openQueuePublication } from "../../src/modules/queue/queueMonitoring.repository.ts";
+import { registrarAvaliacao } from "../../src/modules/sla/slaEvaluation.service.ts";
+import {
+  planejarAtualizacao,
+  solicitarAtualizacoes,
+  type Item,
+  type Estrategias,
+} from "../../src/modules/sla/slaEvaluationStrategies.ts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cleanupTestUploads,
@@ -427,5 +436,230 @@ describe("HTTP real — exportação CSV com os filtros compartilhados", () => {
     const response = await client.get("/reports/requests.csv?sortBy=requesterName");
 
     expect(response.status).toBe(400);
+  });
+});
+
+describe("RF01 com HTTP, PER, OPS e PUB", () => {
+  it("omite sinais e rejeita filtros para administrador com acesso à fila", async () => {
+    await insertUser({ email: "adminrf@neo.com", profileName: "Administrador" });
+    const admin = new TestClient(server.baseUrl);
+    expect(
+      (
+        await admin.post("/auth/login", {
+          email: "adminrf@neo.com",
+          password: DEFAULT_TEST_PASSWORD,
+        })
+      ).status,
+    ).toBe(200);
+    expect((await getQueue(admin, "page=1&pageSize=1")).data[0]).not.toHaveProperty("monitoring");
+    expect((await admin.get("/queue/metrics")).body).not.toHaveProperty("attentionRequests");
+    expect((await admin.get("/queue?page=1&pageSize=1&monitoring=stopped")).status).toBe(403);
+  });
+  it("limita indicadores à custódia do analista e preserva incerteza sem fonte", async () => {
+    const analyst = await insertUser({ email: "ar@neo.com" });
+    const [p] = await testDb("details_professional")
+      .insert({ user_id: analyst.user_id, job_title: "Analista" })
+      .returning("professional_id");
+    await testDb("requests")
+      .where({ request_id: 9002 })
+      .update({ professional_id: p.professional_id });
+    const a = new TestClient(server.baseUrl);
+    expect(
+      (await a.post("/auth/login", { email: "ar@neo.com", password: DEFAULT_TEST_PASSWORD }))
+        .status,
+    ).toBe(200);
+    expect(await getQueue(a, "page=1&pageSize=1&monitoring=indeterminate")).toMatchObject({
+      total: 1,
+      data: [{ protocol: "TESTE-0002", monitoring: { entryOrder: 1, isSlaOverdue: null } }],
+    });
+    expect((await a.get("/queue/metrics")).body).toMatchObject({
+      totalRequests: 1,
+      slaIndeterminateRequests: 1,
+      slaOverdueRequests: 0,
+    });
+  });
+  it("separa parada, prazo e SLA, filtra globalmente e comunica a invalidação", async () => {
+    const start = Date.UTC(2030, 0, 1);
+    let now = start + 10;
+    const user = await testDb("users").where({ email: "visualizador@neo.com" }).first();
+    const policy = await testDb("sla_policy_versions").where({ state: "active" }).first();
+    const strategies: Estrategias = {
+      antecedenciaEmMs: 100,
+      prioridades: { atual: 30, seguinte: 20, externa: 10 },
+      reconciliar: false,
+      recursos: "normal",
+    };
+    const original = await testDb("system_settings").where({ settings_id: 1 }).first();
+
+    const items = (time: number): Item[] =>
+      REQUESTS.map(({ protocol }, n) => ({
+        requestId: 9001 + n,
+        solicitacao: protocol,
+        ciclo: "C",
+        execucao: "E",
+        prioridade: 1,
+        selecao: { agora: time, horizonteEmMs: 1000 },
+        acionamento: {
+          agora: time,
+          corte: time,
+          janelaDeConsolidacaoEmMs: 0,
+          limiteDeEsperaEmMs: 1000,
+        },
+        candidato: {
+          solicitacao: protocol,
+          condicoesAtuais: ["A"],
+          evidencia: "suficiente",
+          elegibilidade: "elegivel",
+        },
+        eventos: [],
+        politica: policy.policy_version_id,
+        tecnologia: "T",
+        calendario: "J",
+        revisaoDasEvidencias: "R",
+        validoAte: start + 120000,
+        impactoGlobal: true,
+      }));
+    let run: (() => Promise<void>) | undefined;
+    const receipts: string[] = [];
+    const pub = openQueuePublication(
+      Number(user.user_id),
+      {
+        agora: () => now,
+        agendar: (ms, fn) => {
+          expect(now + ms).toBe(start + 60010);
+          run = fn;
+          return () => {
+            run = undefined;
+          };
+        },
+        comunicar: async (a) => {
+          receipts.push(a.recibo);
+        },
+      },
+      strategies,
+      async (_trx, _allowed, t) => items(t),
+    );
+    app.locals.queuePublication = () => pub;
+    const counts: string[] = [];
+    const query = ({ sql }: { sql: string }) => {
+      if (sql.includes('from "sla_evaluations"') || sql.includes("LATERAL (")) counts.push(sql);
+    };
+    try {
+      await testDb("system_settings")
+        .where({ settings_id: 1 })
+        .update({ inactivity_threshold_ms: 60000 });
+      for (const [n, i] of items(start).entries()) {
+        const late = n === 1 || n === 2;
+        await testDb("requests")
+          .where({ request_id: i.requestId })
+          .update({
+            created_at: new Date(start - [120000, 20000, 90000, 10000][n]!),
+            desired_deadline: n === 0 ? "2000-01-01" : "2099-12-31",
+          });
+        expect(
+          await registrarAvaliacao(testDb, {
+            requestId: i.requestId,
+            execucaoRef: i.execucao,
+            cicloRef: i.ciclo,
+            policyVersionId: i.politica,
+            instanteAvaliacao: start,
+            corte: start,
+            knowledgeState: "determinado",
+            publicavel: true,
+            classification: late ? "violado" : "em-curso",
+            targetMs: 100,
+            percentual: late ? 101 : 50,
+            consumedMs: late ? 101 : 50,
+            balanceMs: late ? -1 : 50,
+            proveniencia: { reuso: planejarAtualizacao(i, strategies).condicoes.reuso },
+          }),
+        ).toMatchObject({ ok: true });
+      }
+      testDb.on("query", query);
+      expect(await getQueue(client, "page=1&pageSize=1")).toMatchObject({
+        total: 4,
+        data: [{ protocol: "TESTE-0004", monitoring: { entryOrder: 4, requiresAttention: false } }],
+      });
+      expect(counts).toHaveLength(2);
+      counts.length = 0;
+      expect(await listQueue("sortBy=protocol&sortOrder=asc")).toMatchObject({
+        data: [
+          {
+            monitoring: {
+              isStopped: true,
+              isSlaOverdue: false,
+              requiresAttention: true,
+              entryOrder: 1,
+              ageMilliseconds: 120010,
+              idleMilliseconds: 120010,
+            },
+          },
+          { monitoring: { isStopped: false, isSlaOverdue: true, requiresAttention: true } },
+          { monitoring: { isStopped: true, isSlaOverdue: true, requiresAttention: true } },
+          { monitoring: { isStopped: false, isSlaOverdue: false, requiresAttention: false } },
+        ],
+      });
+      expect(counts).toHaveLength(2);
+      expect((await client.get("/queue/metrics")).body).toMatchObject({
+        totalRequests: 4,
+        overdueRequests: 1,
+        stoppedRequests: 2,
+        slaOverdueRequests: 2,
+        slaIndeterminateRequests: 0,
+        attentionRequests: 3,
+      });
+      expect(await getQueue(client, "page=2&pageSize=1&monitoring=overdue")).toMatchObject({
+        total: 2,
+        data: [{ protocol: "TESTE-0003" }],
+      });
+      expect(protocols(await listQueue("monitoring=attention"))).toEqual([
+        "TESTE-0001",
+        "TESTE-0002",
+        "TESTE-0003",
+      ]);
+      expect(protocols(await listQueue("monitoring=stopped"))).toEqual([
+        "TESTE-0001",
+        "TESTE-0003",
+      ]);
+      now++;
+      const changed = items(now)[1]!;
+      const event: Item = {
+        ...changed,
+        eventos: [
+          { identidade: "mudou", tipo: "status", instante: now, solicitacao: changed.solicitacao },
+        ],
+      };
+      expect(await solicitarAtualizacoes(testDb, [event], strategies)).toMatchObject({
+        pendente: 1,
+      });
+      await pub.refresh();
+      const state = await testDb("sla_publication_state").where({ user_id: user.user_id }).first();
+      expect(state.progress.alteracoes.at(-1)).toMatchObject({
+        solicitacao: "9002",
+        referencia: "saida",
+      });
+      expect(protocols(await listQueue("monitoring=indeterminate"))).toEqual(["TESTE-0002"]);
+      expect((await client.get("/queue/metrics")).body).toMatchObject({
+        slaOverdueRequests: 1,
+        slaIndeterminateRequests: 1,
+        attentionRequests: 2,
+      });
+      expect(receipts).toEqual([]);
+      now = start + 60010;
+      await run!();
+      expect(receipts).toHaveLength(1);
+      expect(await pub.confirm(receipts[0]!)).toBe(true);
+      expect(await pub.confirm(receipts[0]!)).toBe(false);
+    } finally {
+      testDb.off("query", query);
+      delete app.locals.queuePublication;
+      pub.close();
+      await testDb("sla_publication_state").where({ user_id: user.user_id }).del();
+      await testDb("sla_evaluation_work").whereBetween("request_id", [9001, 9004]).del();
+      await testDb("sla_evaluations").whereBetween("request_id", [9001, 9004]).del();
+      await testDb("system_settings")
+        .where({ settings_id: 1 })
+        .update({ inactivity_threshold_ms: original.inactivity_threshold_ms });
+    }
   });
 });

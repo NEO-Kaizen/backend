@@ -38,6 +38,13 @@ export default {
       security: [{ cookieAuth: [] }],
       parameters: [
         {
+          in: "query",
+          name: "monitoring",
+          description:
+            "Analista e Visualizador. Filtra abertas antes de paginar. overdue usa o SLA oficial.",
+          schema: { type: "string", enum: ["stopped", "overdue", "attention", "indeterminate"] },
+        },
+        {
           name: "page",
           in: "query",
           required: true,
@@ -92,7 +99,7 @@ export default {
         "200": { description: "Página da fila.", ...json("QueueResponse") },
         "400": error("Parâmetros ausentes ou inválidos."),
         "401": error("Sem sessão ou token inválido."),
-        "403": error("Sem `queue:read`."),
+        "403": error("Sem `queue:read` ou sem acesso ao filtro de monitoramento."),
       },
     },
   },

@@ -12,6 +12,10 @@ export interface RequestSummary {
 }
 
 export interface QueueMetricsResponse {
+  stoppedRequests?: number;
+  slaOverdueRequests?: number;
+  slaIndeterminateRequests?: number;
+  attentionRequests?: number;
   totalRequests: number;
   unassignedRequests: number;
   inProgressRequests: number;
@@ -54,6 +58,7 @@ export type QueueExportQuery = QueueFilterQuery & QueueSortQuery;
 
 /** Query completa aceita por `GET /queue` — validada por `queueQuerySchema`. */
 export interface QueueQuery extends QueueFilterQuery, QueueSortQuery {
+  monitoring?: "stopped" | "overdue" | "attention" | "indeterminate";
   page: number;
   pageSize: number;
 }
@@ -64,6 +69,12 @@ export interface QueueAssignee {
 }
 
 export interface QueueItem extends RequestSummary {
+  monitoring?:
+    | (import("../requestMonitoring.ts").RequestMonitoring & {
+        entryOrder: number;
+        isSlaOverdue: boolean | null;
+      })
+    | null;
   requesterEmail: string;
   assigneeId: string | null;
 }
