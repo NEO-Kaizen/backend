@@ -4,11 +4,11 @@
 
 ## Resumo
 
-- Arquivos-fonte analisados: **299**.
-- Tipos nomeados: **630** — 442 interfaces, 184 aliases `type`, 4 classes e 0 enums.
-- Declarações sem anotação explícita: **4351** — 3070 variáveis, 656 parâmetros e 625 retornos de funções/métodos.
+- Arquivos-fonte analisados: **306**.
+- Tipos nomeados: **651** — 460 interfaces, 187 aliases `type`, 4 classes e 0 enums.
+- Declarações sem anotação explícita: **4511** — 3162 variáveis, 692 parâmetros e 657 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **64**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
-- Arquivos com pelo menos uma declaração sem anotação: **241**; arquivos sem ocorrências são omitidos das seções 2 e 3.
+- Arquivos com pelo menos uma declaração sem anotação: **248**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
 ## Como interpretar
@@ -7873,7 +7873,7 @@ interface GroupedIssues {
 
 ### [src/docs/schemas/index.ts](../src/docs/schemas/index.ts)
 
-- L263 — variável: `schemas`
+- L270 — variável: `schemas`
 
 ### [src/docs/schemas/internalNotes.ts](../src/docs/schemas/internalNotes.ts)
 
@@ -12764,10 +12764,6 @@ interface GroupedIssues {
 - L2 — variável: `STATUS_TONES`
 - L6 — variável: `THEME_TOKEN_KEYS`
 
-### [src/shared/utils/csv.ts](../src/shared/utils/csv.ts)
-
-- L3 — variável: `raw`
-- L4 — variável: `protectedValue`
 ### [src/shared/utils/contentDisposition.ts](../src/shared/utils/contentDisposition.ts)
 
 - L3 — variável: `NON_ASCII_OR_CONTROL`
@@ -12778,6 +12774,11 @@ interface GroupedIssues {
 - L24 — variável: `encoded`
 - L26 — parâmetro: `char`
 - L26 — retorno da função: `<anônima>()`
+
+### [src/shared/utils/csv.ts](../src/shared/utils/csv.ts)
+
+- L3 — variável: `raw`
+- L4 — variável: `protectedValue`
 
 ### [src/shared/utils/date.ts](../src/shared/utils/date.ts)
 
