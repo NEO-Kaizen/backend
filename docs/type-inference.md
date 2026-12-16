@@ -5,8 +5,8 @@
 ## Resumo
 
 - Arquivos-fonte analisados: **306**.
-- Tipos nomeados: **651** — 460 interfaces, 187 aliases `type`, 4 classes e 0 enums.
-- Declarações sem anotação explícita: **4511** — 3162 variáveis, 692 parâmetros e 657 retornos de funções/métodos.
+- Tipos nomeados: **652** — 460 interfaces, 188 aliases `type`, 4 classes e 0 enums.
+- Declarações sem anotação explícita: **4512** — 3163 variáveis, 692 parâmetros e 657 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **64**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **248**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -4523,7 +4523,7 @@ export interface SchedulePreferenceRow {
 }
 ```
 
-#### L994 — interface CancellationContext
+#### L995 — interface CancellationContext
 
 ```ts
 interface CancellationContext {
@@ -4536,7 +4536,7 @@ interface CancellationContext {
 }
 ```
 
-#### L1040 — interface RequestStatusContext
+#### L1041 — interface RequestStatusContext
 
 ```ts
 export interface RequestStatusContext {
@@ -4558,7 +4558,7 @@ export interface RequestStatusContext {
 }
 ```
 
-#### L1059 — interface RequestStatusTarget
+#### L1060 — interface RequestStatusTarget
 
 ```ts
 export interface RequestStatusTarget {
@@ -4575,7 +4575,7 @@ export interface RequestStatusTarget {
 }
 ```
 
-#### L1203 — interface RequestBlocksUpdateOptions
+#### L1204 — interface RequestBlocksUpdateOptions
 
 ```ts
 export interface RequestBlocksUpdateOptions {
@@ -11304,26 +11304,26 @@ interface GroupedIssues {
 - L730 — variável: `mappingSelect`
 - L770 — variável: `query`
 - L782 — variável: `row`
-- L793 — variável: `row`
-- L796 — parâmetro: `query`
-- L796 — retorno da função: `<anônima>()`
-- L821 — variável: `profileIds`
-- L847 — variável: `numericId`
-- L899 — variável: `hasMapping`
-- L921 — variável: `query`
-- L933 — variável: `row`
-- L981 — variável: `statusId`
-- L982 — variável: `expectedStatusId`
-- L1015 — variável: `triages`
-- L1076 — variável: `hasMappingColumn`
-- L1095 — variável: `query`
-- L1107 — variável: `row`
-- L1136 — retorno da função: `<anônima>()`
-- L1215 — variável: `manualControls`
-- L1216 — variável: `processDocumentation`
-- L1217 — variável: `similarSolution`
-- L1218 — variável: `otherAreas`
-- L1219 — variável: `restrictedInfo`
+- L794 — variável: `row`
+- L797 — parâmetro: `query`
+- L797 — retorno da função: `<anônima>()`
+- L822 — variável: `profileIds`
+- L848 — variável: `numericId`
+- L900 — variável: `hasMapping`
+- L922 — variável: `query`
+- L934 — variável: `row`
+- L982 — variável: `statusId`
+- L983 — variável: `expectedStatusId`
+- L1016 — variável: `triages`
+- L1077 — variável: `hasMappingColumn`
+- L1096 — variável: `query`
+- L1108 — variável: `row`
+- L1137 — retorno da função: `<anônima>()`
+- L1216 — variável: `manualControls`
+- L1217 — variável: `processDocumentation`
+- L1218 — variável: `similarSolution`
+- L1219 — variável: `otherAreas`
+- L1220 — variável: `restrictedInfo`
 
 ### [src/modules/requests/requests.router.ts](../src/modules/requests/requests.router.ts)
 
@@ -13026,9 +13026,9 @@ interface GroupedIssues {
 - L209 — variável: `row`
 - L435 — variável: `row`
 - L546 — variável: `response`
-- L793 — variável: `row`
-- L933 — variável: `row`
-- L1107 — variável: `row`
+- L794 — variável: `row`
+- L934 — variável: `row`
+- L1108 — variável: `row`
 
 ### [src/modules/requests/requests.service.ts](../src/modules/requests/requests.service.ts)
 
