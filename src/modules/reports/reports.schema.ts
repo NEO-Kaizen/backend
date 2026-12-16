@@ -6,7 +6,6 @@ import type { RequestPdfExport } from "../DTOs/reports/RequestPdfExport.dto.ts";
 const optionalDate = z.iso.date("Data inválida — use o formato AAAA-MM-DD.").optional();
 const optionalId = z.coerce.number().int().positive().optional();
 
-
 export const requestPdfExportSchema = z
   .object({
     protocol: z.string().regex(/^MAAT-[A-Z0-9-]{6,20}$/, "Protocolo inválido."),

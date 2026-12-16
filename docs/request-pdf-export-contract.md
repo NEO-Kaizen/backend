@@ -198,12 +198,12 @@ try {
 
 ## 5. Mudanças Recentemente Implementadas
 
-| Arquivo                                            | O que mudou                                                                                                                          |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Arquivo                                            | O que mudou                                                                                                             |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `src/modules/reports/reports.service.ts`           | Implementado `getGenerateRequestPDF` (resumo interno) e `getRequesterRequestPDF` (recorte por perfil via `getTracking`) |
-| `src/modules/DTOs/reports/RequestPdfExport.dto.ts` | Adicionado `RequestPdfSource`                                                                                                        |
-| `src/modules/reports/reports.router.ts`            | Duas rotas: `/request/internal/:protocol/pdf` (interno) e `/request/protocol/:protocol/pdf` (solicitante)                            |
-| `src/modules/reports/reports.controller.ts`        | Controller do PDF interno + novo controller do solicitante                                                                           |
+| `src/modules/DTOs/reports/RequestPdfExport.dto.ts` | Adicionado `RequestPdfSource`                                                                                           |
+| `src/modules/reports/reports.router.ts`            | Duas rotas: `/request/internal/:protocol/pdf` (interno) e `/request/protocol/:protocol/pdf` (solicitante)               |
+| `src/modules/reports/reports.controller.ts`        | Controller do PDF interno + novo controller do solicitante                                                              |
 
 ---
 
