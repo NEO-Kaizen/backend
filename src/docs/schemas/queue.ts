@@ -12,21 +12,19 @@ export const QueueMetrics = {
     },
     stoppedRequests: {
       type: "integer",
-      description: "Abertas paradas. Apenas Analista, Visualizador e Administrador.",
+      description: "Abertas paradas. Apenas Analista e Visualizador.",
     },
     slaOverdueRequests: {
       type: "integer",
-      description: "Abertas com atraso oficial. Apenas Analista, Visualizador e Administrador.",
+      description: "Abertas com atraso oficial. Apenas Analista e Visualizador.",
     },
     slaIndeterminateRequests: {
       type: "integer",
-      description:
-        "Abertas sem conclusão oficial atual. Apenas Analista, Visualizador e Administrador.",
+      description: "Abertas sem conclusão oficial atual. Apenas Analista e Visualizador.",
     },
     attentionRequests: {
       type: "integer",
-      description:
-        "União de abertas paradas ou atrasadas. Apenas Analista, Visualizador e Administrador.",
+      description: "União de abertas paradas ou atrasadas. Apenas Analista e Visualizador.",
     },
   },
 };
@@ -57,7 +55,7 @@ export const QueueItem = {
     monitoring: {
       type: "object",
       nullable: true,
-      description: "Apenas Analista, Visualizador e Administrador. Nulo para encerradas.",
+      description: "Apenas Analista e Visualizador. Nulo para encerradas.",
       required: [
         "isStopped",
         "isSlaOverdue",

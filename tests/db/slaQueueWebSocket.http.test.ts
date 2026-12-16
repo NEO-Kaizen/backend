@@ -294,15 +294,20 @@ describe("WebSocket da fila de SLA (servidor HTTP + PostgreSQL reais)", () => {
       ),
     ).resolves.toBe(403);
 
-    // Administrador está autorizado pela matriz de monitoramento (custódia all),
-    // independentemente da concessão removida do Perfil Analista.
+    // Administrador mantém a fila comum (custódia all), mas não o
+    // monitoramento RF01 nem o WebSocket da fila de SLA.
     const admin = await insertUser({
       profileName: "Administrador",
       email: "adminrf@example.invalid",
     });
     const adminClient = await login(admin.email);
-    const { ready } = await connectQueue(adminClient);
-    expect(ready).toMatchObject({ v: 1, tipo: "pronto", custodia: "all" });
+    await expect(
+      waitForUpgradeRejection(
+        server.slaQueueWsUrl,
+        { cookie: adminClient.cookieHeader },
+        SLA_QUEUE_WS_PROTOCOL,
+      ),
+    ).resolves.toBe(403);
   });
 
   it("entrega pendências persistidas com o recorte de custódia e isola destinatários", async () => {

@@ -16,7 +16,7 @@ import { applyQueueFilters } from "./queue.filters.ts";
 import { fetchQueueMetrics, findQueueRequests, queueBase } from "./queue.repository.ts";
 
 /** Perfis internos autorizados a observar o monitoramento da RF01. */
-export const SLA_MONITORING_PROFILES = ["Analista", "Visualizador", "Administrador"] as const;
+export const SLA_MONITORING_PROFILES = ["Analista", "Visualizador"] as const;
 
 export function isSlaMonitoringProfile(name: string | undefined): boolean {
   return name !== undefined && SLA_MONITORING_PROFILES.some((profile) => profile === name);

@@ -7,13 +7,15 @@ const req = (profileName?: string) =>
     app: { locals: {} },
   }) as never;
 
-it("aceita Administrador, Analista e Visualizador no monitoramento", () => {
-  for (const p of ["Administrador", "Analista", "Visualizador"]) {
+it("aceita apenas Analista e Visualizador no monitoramento RF01", () => {
+  for (const p of ["Analista", "Visualizador"]) {
     expect(monitoringContext(req(p))?.profile).toBe(p);
   }
 });
 
-it("recusa Solicitante e sessão sem perfil", () => {
+it("recusa Administrador, Solicitante e sessão sem perfil", () => {
+  // Administrador conserva a fila comum; a exclusão é só do monitoramento RF01.
+  expect(monitoringContext(req("Administrador"))).toBeUndefined();
   expect(monitoringContext(req("Solicitante"))).toBeUndefined();
   expect(monitoringContext(req())).toBeUndefined();
 });
