@@ -55,7 +55,15 @@ async function publicar(
         ...payload.calendar,
         holidays:
           d === 1
-            ? [{ date: "2030-01-07", scope: "national", scopeValue: null, description: "Fixture" }]
+            ? [
+                {
+                  date: "2030-01-07",
+                  name: "Feriado de teste",
+                  scope: "national",
+                  scopeValue: null,
+                  description: "Fixture",
+                },
+              ]
             : [],
       },
     },

@@ -73,7 +73,15 @@ async function publicar(
         ...payload.calendar,
         holidays:
           d === 1
-            ? [{ date: "2030-01-07", scope: "national", scopeValue: null, description: "Fixture" }]
+            ? [
+                {
+                  date: "2030-01-07",
+                  name: "Feriado de teste",
+                  scope: "national",
+                  scopeValue: null,
+                  description: "Fixture",
+                },
+              ]
             : [],
       },
     },
@@ -262,6 +270,7 @@ beforeAll(async () => {
     ])
       await trx.raw("CREATE TABLE ?? (LIKE public.?? INCLUDING ALL)", [t, t]);
     await (await migration("20261205120000_create_sla_policy_schema")).up(trx);
+    await (await migration("20261205120300_adjust_sla_holidays_name_and_scope")).up(trx);
     await (await migration("20261204120000_create_sla_pauses")).up(trx);
     await (await migration("20261215120000_create_sla_evaluations")).up(trx);
     await (await migration(nomeFila)).up(trx);
