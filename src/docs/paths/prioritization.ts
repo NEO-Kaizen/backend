@@ -52,4 +52,45 @@ export default {
       },
     },
   },
+
+  "/prioritization/{protocol}/suggestion": {
+    post: {
+      tags: ["Priorização"],
+      summary: "Sugerir prioridade",
+      description:
+        "Calcula a Sugestão de prioridade (RF30) por regras determinísticas e reutiliza a Calculadora de Priorização: " +
+        "exige exatamente 10 Critérios ativos, calcula o score pela média ponderada dos pesos vigentes e classifica pelas faixas cadastradas. " +
+        "No B2 (#323) os Sinais de texto são avaliados por listas fechadas de palavras e contagem de itens, e o `preliminaryComplexity` do rascunho da Triagem (corpo) influencia a Nota de complexidade; ausente ou vazio vira Nota padrão 3. " +
+        "É somente leitura: não grava avaliação, não altera `requests.priority_id` e não cria evento de Auditoria. " +
+        "Exige `prioritization:write` + Custódia do Responsável da triagem.",
+      operationId: "suggestPrioritization",
+      security: [{ cookieAuth: [] }],
+      parameters: [protocolParam],
+      requestBody: {
+        required: false,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/SuggestPrioritizationRequest" },
+          },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Sugestão de prioridade calculada.",
+          headers: {
+            "Cache-Control": {
+              description: "A resposta não deve ser armazenada em cache.",
+              schema: { type: "string", example: "no-store" },
+            },
+          },
+          ...json("SuggestPrioritizationResponse"),
+        },
+        "400": error("Payload inválido."),
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Sem `prioritization:write` ou Custódia da linha."),
+        "404": error("Protocolo inexistente."),
+        "500": error("Configuração de Critérios ou faixas inválida."),
+      },
+    },
+  },
 };

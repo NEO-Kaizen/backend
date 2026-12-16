@@ -10,6 +10,7 @@ import {
   makeToken,
   makeTrackingResponse,
 } from "../helpers/factories.ts";
+import { withFakeDate } from "../helpers/clock.ts";
 import type { RequestDetail } from "../../src/modules/DTOs/requests/RequestResponse.dto.ts";
 import {
   cleanupTestUploads,
@@ -188,6 +189,61 @@ describe("E2E — POST /requests (multipart: validação do payload)", () => {
       rawBody: formWithPayload({}),
     });
     expectErrorEnvelope(response, { statusCode: 400, message: /Campos obrigatórios ausentes/ });
+  });
+
+  it("rejeita preferência de horário passada em chamada direta", async () => {
+    publicMode();
+    const payload = makeRequestPayload();
+    payload.schedulePreferences = ["2026-12-10T11:29"];
+    const client = new TestClient(server.baseUrl);
+
+    const response = await withFakeDate(new Date("2026-12-10T14:30:00.000Z"), () =>
+      client.request("POST", "/requests", { rawBody: formWithPayload(payload) }),
+    );
+
+    expectErrorEnvelope(response, {
+      statusCode: 400,
+      message: /O horário de preferência deve ser posterior ao atual\./,
+    });
+    expect(service.registerRequest).not.toHaveBeenCalled();
+  });
+
+  it("rejeita preferência no mesmo minuto atual", async () => {
+    publicMode();
+    const payload = makeRequestPayload();
+    payload.schedulePreferences = ["2026-12-10T11:30"];
+    const client = new TestClient(server.baseUrl);
+
+    const response = await withFakeDate(new Date("2026-12-10T14:30:00.000Z"), () =>
+      client.request("POST", "/requests", { rawBody: formWithPayload(payload) }),
+    );
+
+    expectErrorEnvelope(response, {
+      statusCode: 400,
+      message: /O horário de preferência deve ser posterior ao atual\./,
+    });
+    expect(service.registerRequest).not.toHaveBeenCalled();
+  });
+
+  it("aceita preferência futura em America/Sao_Paulo mesmo anterior em UTC", async () => {
+    publicMode();
+    const payload = makeRequestPayload();
+    payload.schedulePreferences = ["2026-12-10T11:31"];
+    vi.mocked(service.registerRequest).mockResolvedValue(
+      makeCreateRequestResponse({ protocol: PROTOCOL }),
+    );
+    const client = new TestClient(server.baseUrl);
+
+    const response = await withFakeDate(new Date("2026-12-10T14:30:00.000Z"), () =>
+      client.request("POST", "/requests", { rawBody: formWithPayload(payload) }),
+    );
+
+    expect(response.status).toBe(201);
+    expect(service.registerRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ schedulePreferences: ["2026-12-10T11:31"] }),
+      [],
+      undefined,
+    );
   });
 
   it("cria a solicitação com payload válido (201) e devolve o DTO completo", async () => {

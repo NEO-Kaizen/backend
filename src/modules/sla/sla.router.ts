@@ -6,12 +6,19 @@ import {
   createVersion,
   getActivePolicy,
   getVersion,
+  listTimezones,
   listVersions,
 } from "./sla.controller.ts";
 
 const slaPolicyRoutes = express.Router();
 
 slaPolicyRoutes.get("/", authMiddleware, requirePermission("sla_policy:read"), getActivePolicy);
+slaPolicyRoutes.get(
+  "/timezones",
+  authMiddleware,
+  requirePermission("sla_policy:read"),
+  listTimezones,
+);
 slaPolicyRoutes.get(
   "/versions",
   authMiddleware,

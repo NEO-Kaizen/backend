@@ -50,9 +50,10 @@ export const createSlaPolicyVersionSchema = z
       holidays: z.array(
         z.object({
           date: isoDateSchema,
+          name: requiredText,
           scope: requiredText,
           scopeValue: requiredText.nullable(),
-          description: requiredText,
+          description: requiredText.nullable().optional(),
         }),
       ),
     }),
@@ -85,5 +86,18 @@ export const listSlaPolicyVersionsQuerySchema = z
 
 export const slaVersionIdParamSchema = z.string().regex(/^[1-9]\d*$/, "Id de versão inválido.");
 
+/**
+ * Corpo opcional da ativação: sem corpo, a auditoria usa a justificativa da
+ * criação da versão; com `justification`, registra o motivo daquele ato —
+ * em especial a reativação de uma versão substituída.
+ */
+export const activateSlaPolicyVersionSchema = z
+  .object({
+    justification: z.string().trim().min(1, "Informe a justificativa.").max(1000).optional(),
+  })
+  .strict()
+  .optional();
+
 export type CreateSlaPolicyVersionInput = z.infer<typeof createSlaPolicyVersionSchema>;
 export type ListSlaPolicyVersionsQuery = z.infer<typeof listSlaPolicyVersionsQuerySchema>;
+export type ActivateSlaPolicyVersionInput = z.infer<typeof activateSlaPolicyVersionSchema>;

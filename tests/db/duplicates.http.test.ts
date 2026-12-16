@@ -545,24 +545,6 @@ describe("DB — projeção pública e Alerta de duplicidade", () => {
   });
 
   it("status 19 (Duplicada) fica fora do corpus pela allowlist", async () => {
-    // O catálogo atual do banco vai até o status 17; o 19 ("Duplicada") é
-    // criado aqui para provar a allowlist prevista para a fatia.
-    await testDb("statuses").insert({
-      status_id: 19,
-      order_number: 19,
-      name: "Duplicada",
-      description: "Solicitação duplicada de outra demanda",
-      tone: "neutral",
-      is_active: true,
-      is_core: false,
-      is_restricted: false,
-      is_terminal: false,
-      triage_mode: "none",
-      mapping_mode: "none",
-      is_public: false,
-      is_duplicate_corpus_eligible: false,
-    });
-
     let requestId: string | null = null;
 
     try {
@@ -582,7 +564,6 @@ describe("DB — projeção pública e Alerta de duplicidade", () => {
       if (requestId) {
         await testDb("requests").where({ request_id: requestId }).del();
       }
-      await testDb("statuses").where({ status_id: 19 }).del();
     }
   });
 
