@@ -15,7 +15,7 @@ import type { Estrategias, Item } from "../sla/slaEvaluationStrategies.ts";
 import { applyQueueFilters } from "./queue.filters.ts";
 import { fetchQueueMetrics, findQueueRequests, queueBase } from "./queue.repository.ts";
 
-const profiles = ["Analista", "Visualizador"];
+const profiles = ["Analista", "Visualizador", "Administrador"];
 function role(connection: Knex, userId: number) {
   return connection("users as u")
     .join("profiles as p", "p.profile_id", "u.profile_id")
