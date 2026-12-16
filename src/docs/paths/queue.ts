@@ -41,7 +41,7 @@ export default {
           in: "query",
           name: "monitoring",
           description:
-            "Analista e Visualizador. Filtra abertas antes de paginar. overdue usa o SLA oficial.",
+            "Analista, Visualizador e Administrador. Filtra abertas antes de paginar. overdue usa o SLA oficial.",
           schema: { type: "string", enum: ["stopped", "overdue", "attention", "indeterminate"] },
         },
         {

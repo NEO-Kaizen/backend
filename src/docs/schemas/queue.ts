@@ -20,11 +20,13 @@ export const QueueMetrics = {
     },
     slaIndeterminateRequests: {
       type: "integer",
-      description: "Abertas sem conclusão oficial atual. Apenas Analista, Visualizador e Administrador.",
+      description:
+        "Abertas sem conclusão oficial atual. Apenas Analista, Visualizador e Administrador.",
     },
     attentionRequests: {
       type: "integer",
-      description: "União de abertas paradas ou atrasadas. Apenas Analista, Visualizador e Administrador.",
+      description:
+        "União de abertas paradas ou atrasadas. Apenas Analista, Visualizador e Administrador.",
     },
   },
 };
