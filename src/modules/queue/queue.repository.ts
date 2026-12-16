@@ -82,7 +82,18 @@ export function queueBase(connection = db) {
       "assignee.professional_id",
       "requests.professional_id",
     )
-    .leftJoin("users as assignee_user", "assignee_user.user_id", "assignee.user_id");
+    .leftJoin("users as assignee_user", "assignee_user.user_id", "assignee.user_id")
+    .leftJoin("users as requester_user", "requester_user.user_id", "requester.user_id")
+    .leftJoin(
+      "details_professional as mapping_custodian",
+      "mapping_custodian.professional_id",
+      "requests.mapping_professional_id",
+    )
+    .leftJoin(
+      "users as mapping_custodian_user",
+      "mapping_custodian_user.user_id",
+      "mapping_custodian.user_id",
+    );
 }
 export const findQueueRequests = async (
   params: FindQueueParams,
@@ -104,7 +115,9 @@ export const findQueueRequests = async (
     // Expor user_id como assigneeId conforme `docs/rules/assignment.md` (frontend usa user_id)
     db.raw('assignee_user.user_id::text as "assigneeId"'),
     "assignee_user.full_name as assignee",
+    "mapping_custodian_user.full_name as mappingAssignee",
     "requester.full_name as requesterName",
+    "requester_user.avatar_url as requesterAvatarUrl",
     "requester.corporate_email as requesterEmail",
   );
 

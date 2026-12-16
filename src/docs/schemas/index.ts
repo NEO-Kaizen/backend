@@ -55,6 +55,7 @@ import {
   InternalRequestDetail,
   UpdateRequesterBlock,
   UpdateInternalRequestPayload,
+  RequesterUpdatePayload,
   PublicOperationalImpacts,
   RequesterOperational,
   RequesterAttachment,
@@ -86,6 +87,12 @@ import {
   MappingAssignee,
   MappingResponse,
   MappingPayload,
+  MappingAppointment,
+  MappingAppointmentHistoryEntry,
+  MappingAppointmentsResponse,
+  CreateMappingAppointmentPayload,
+  CancelMappingAppointmentPayload,
+  RescheduleMappingAppointmentPayload,
 } from "./queue.ts";
 
 import {
@@ -111,7 +118,9 @@ import {
   SlaPolicyVersionSummary,
   SlaPolicyVersion,
   CreateSlaPolicyVersionRequest,
+  ActivateSlaPolicyVersionRequest,
   SlaPolicyVersionListResponse,
+  SlaTimezoneListResponse,
 } from "./slaPolicy.ts";
 
 import {
@@ -172,6 +181,13 @@ import {
   DashboardCategoryMetric,
   DashboardTrendPoint,
   DashboardResponse,
+  SlaReportMode,
+  SlaReportTimeStats,
+  SlaReportOldestItem,
+  SlaReportCurrent,
+  SlaReportStage,
+  SlaReportStatus,
+  SlaReportResponse,
 } from "./reports.ts";
 
 import {
@@ -200,6 +216,11 @@ import {
   PrioritizationCriteriaList,
   EvaluatePrioritizationRequest,
   EvaluatePrioritizationResponse,
+  SuggestPrioritizationRequest,
+  SuggestPrioritizationResponse,
+  PrioritySuggestion,
+  PrioritizationSuggestedCriterion,
+  PrioritizationSuggestionSource,
 } from "./prioritization.ts";
 
 import { StatusTimeInterval, StatusTimeByStatus, StatusTimeResponse } from "./audit.ts";
@@ -235,6 +256,16 @@ import {
   ProfileStatusResponse,
   ProfileDuplicateRequest,
 } from "./profile.ts";
+
+import {
+  SlaPauseActor,
+  SlaPauseStatusSnapshot,
+  SlaCurrentPause,
+  SlaPauseHistoryEntry,
+  SlaPauseStateResponse,
+  PauseSlaPayload,
+  ResumeSlaPayload,
+} from "./sla.ts";
 
 export const schemas = {
   ErrorResponse,
@@ -294,6 +325,7 @@ export const schemas = {
   InternalRequestDetail,
   UpdateRequesterBlock,
   UpdateInternalRequestPayload,
+  RequesterUpdatePayload,
   PublicOperationalImpacts,
   RequesterOperational,
   RequesterAttachment,
@@ -332,6 +364,12 @@ export const schemas = {
   MappingAssignee,
   MappingResponse,
   MappingPayload,
+  MappingAppointment,
+  MappingAppointmentHistoryEntry,
+  MappingAppointmentsResponse,
+  CreateMappingAppointmentPayload,
+  CancelMappingAppointmentPayload,
+  RescheduleMappingAppointmentPayload,
 
   // Triage
   TriageAssignee,
@@ -392,6 +430,13 @@ export const schemas = {
   DashboardCategoryMetric,
   DashboardTrendPoint,
   DashboardResponse,
+  SlaReportMode,
+  SlaReportTimeStats,
+  SlaReportOldestItem,
+  SlaReportCurrent,
+  SlaReportStage,
+  SlaReportStatus,
+  SlaReportResponse,
 
   // Portal config
   PortalConfig,
@@ -421,6 +466,11 @@ export const schemas = {
   PrioritizationCriteriaList,
   EvaluatePrioritizationRequest,
   EvaluatePrioritizationResponse,
+  SuggestPrioritizationRequest,
+  SuggestPrioritizationResponse,
+  PrioritySuggestion,
+  PrioritizationSuggestedCriterion,
+  PrioritizationSuggestionSource,
 
   // Perfis
   Profile,
@@ -435,6 +485,15 @@ export const schemas = {
   ProfileStatusResponse,
   ProfileDuplicateRequest,
   RequestMutationAcknowledgement,
+
+  // SLA
+  SlaPauseActor,
+  SlaPauseStatusSnapshot,
+  SlaCurrentPause,
+  SlaPauseHistoryEntry,
+  SlaPauseStateResponse,
+  PauseSlaPayload,
+  ResumeSlaPayload,
 
   // Notifications
   NotificationStatusChangedPayload,
@@ -463,5 +522,7 @@ export const schemas = {
   SlaPolicyVersionSummary,
   SlaPolicyVersion,
   CreateSlaPolicyVersionRequest,
+  ActivateSlaPolicyVersionRequest,
   SlaPolicyVersionListResponse,
+  SlaTimezoneListResponse,
 } as const;

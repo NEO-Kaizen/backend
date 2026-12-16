@@ -410,9 +410,12 @@ export function makePortalConfig(overrides: Partial<PortalConfig> = {}): PortalC
 }
 
 /** Os 10 critérios oficiais da RN-007, com pesos padrão. */
-export function makeCriteria(weights: number[] = Array(10).fill(5)): CriterionRow[] {
+export function makeCriteria(
+  weights: number[] = Array(10).fill(5),
+  ids?: readonly string[],
+): CriterionRow[] {
   return Array.from({ length: 10 }, (_, index) => ({
-    criterion_id: `criterion_${index + 1}`,
+    criterion_id: ids?.[index] ?? `criterion_${index + 1}`,
     name: `Critério ${index + 1}`,
     weight: weights[index] ?? 5,
     active: true,
@@ -439,15 +442,17 @@ export function makeSlaPolicyFreeCalendar(): CreateSlaPolicyVersionInput["calend
     holidays: [
       {
         date: "2026-12-25",
+        name: "Natal",
         scope: "national",
         scopeValue: null,
-        description: "Natal",
+        description: "Feriado nacional",
       },
       {
         date: "2027-01-25",
+        name: "Aniversário da cidade de São Paulo",
         scope: "municipal",
-        scopeValue: "São Paulo",
-        description: "Aniversário da cidade",
+        scopeValue: "3550308",
+        description: null,
       },
     ],
   };

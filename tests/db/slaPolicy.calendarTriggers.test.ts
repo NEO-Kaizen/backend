@@ -111,11 +111,12 @@ describe("calendário e gatilhos de consumo", () => {
 
     const holidayAudits = audits.filter((audit) => audit.action_type === "sla_holiday.create");
     expect(holidayAudits.map((audit) => audit.previous_value)).toEqual([null, null]);
+    expect(holidayAudits.map((audit) => audit.new_value).join(" ")).toContain('"name":"Natal"');
     expect(holidayAudits.map((audit) => audit.new_value).join(" ")).toContain(
-      '"description":"Natal"',
+      '"name":"Aniversário da cidade de São Paulo"',
     );
     expect(holidayAudits.map((audit) => audit.new_value).join(" ")).toContain(
-      '"description":"Aniversário da cidade"',
+      '"scopeValue":"3550308"',
     );
 
     const triggerAudit = audits.find((audit) => audit.action_type === "sla_alert_rule.update");
@@ -144,28 +145,24 @@ describe("calendário e gatilhos de consumo", () => {
       ["sla_holiday.remove", "sla_holiday.remove"].sort(),
     );
     expect(audits.every((audit) => audit.user_id === user.user_id)).toBe(true);
-    expect(audits.map((audit) => audit.previous_value).join(" ")).toContain(
-      '"description":"Natal"',
-    );
+    expect(audits.map((audit) => audit.previous_value).join(" ")).toContain('"name":"Natal"');
     expect(audits.map((audit) => audit.new_value)).toEqual([null, null]);
   });
 
-  it("audita a troca de descrição do mesmo feriado como remoção e criação", async () => {
+  it("audita a troca de nome do mesmo feriado como remoção e criação", async () => {
     const { client, user } = await loginAsAdministrator();
 
     const first = await client.post("/sla-policy/versions", customPolicyPayload());
     const firstVersionId = (first.body as { versionId: number }).versionId;
     expect((await client.post(`/sla-policy/versions/${firstVersionId}/activate`)).status).toBe(200);
 
-    const changedDescription = customPolicyPayload();
-    changedDescription.calendar.holidays = changedDescription.calendar.holidays.map((holiday) =>
-      holiday.date === "2026-12-25"
-        ? { ...holiday, description: "Natal (feriado nacional)" }
-        : holiday,
+    const changedName = customPolicyPayload();
+    changedName.calendar.holidays = changedName.calendar.holidays.map((holiday) =>
+      holiday.date === "2026-12-25" ? { ...holiday, name: "Natal (feriado nacional)" } : holiday,
     );
-    changedDescription.justification = "Correção da descrição do feriado";
+    changedName.justification = "Correção do nome do feriado";
 
-    const second = await client.post("/sla-policy/versions", changedDescription);
+    const second = await client.post("/sla-policy/versions", changedName);
     expect(second.status).toBe(201);
 
     const secondVersionId = (second.body as { versionId: number }).versionId;
@@ -175,12 +172,21 @@ describe("calendário e gatilhos de consumo", () => {
       ["sla_holiday.create", "sla_holiday.remove"].sort(),
     );
     expect(audits.every((audit) => audit.user_id === user.user_id)).toBe(true);
-    expect(audits.map((audit) => audit.previous_value).join(" ")).toContain(
-      '"description":"Natal"',
-    );
+    expect(audits.map((audit) => audit.previous_value).join(" ")).toContain('"name":"Natal"');
     expect(audits.map((audit) => audit.new_value).join(" ")).toContain(
-      '"description":"Natal (feriado nacional)"',
+      '"name":"Natal (feriado nacional)"',
     );
+  });
+
+  it("rejeita fuso inválido na criação, antes de qualquer ativação", async () => {
+    const { client } = await loginAsAdministrator();
+    const payload = customPolicyPayload();
+    payload.calendar.timezone = "Marte/Olympus_Mons";
+
+    const created = await client.post("/sla-policy/versions", payload);
+
+    expect(created.status).toBe(400);
+    expect(created.body).toMatchObject({ code: "validation_error" });
   });
 
   it("não audita blocos que continuam iguais à versão vigente", async () => {

@@ -33,6 +33,8 @@
     { "name": "Auditoria", "description": "Trilha de auditoria" },
     { "name": "Notas internas", "description": "Notas internas de solicitações" },
     { "name": "Pendências", "description": "Pendências e verificação pública" },
+    { "name": "SLA", "description": "Pausa e retomada do SLA de uma solicitação" },
+    { "name": "Anexos", "description": "Visualização e download de Anexos da solicitação (RF09)" },
     { "name": "Conversa", "description": "Conversa entre Solicitante e Responsável" },
     { "name": "Notificações", "description": "Notificações in-app e entrega SSE" },
     {
@@ -665,7 +667,9 @@
           "priority",
           "status",
           "assignee",
-          "requesterName"
+          "mappingAssignee",
+          "requesterName",
+          "requesterAvatarUrl"
         ],
         "properties": {
           "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
@@ -679,7 +683,19 @@
           },
           "status": { "$ref": "#/components/schemas/RequestStatus" },
           "assignee": { "type": "string", "nullable": true, "example": "Analista Teste" },
-          "requesterName": { "type": "string", "example": "Maria Silva" }
+          "mappingAssignee": {
+            "type": "string",
+            "nullable": true,
+            "description": "Nome do Designado do mapeamento (`requests.mapping_professional_id`). `null` sem designação.",
+            "example": "Analista Mapeamento"
+          },
+          "requesterName": { "type": "string", "example": "Maria Silva" },
+          "requesterAvatarUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Foto de perfil da conta vinculada ao solicitante. Sempre `null` na consulta anônima por e-mail.",
+            "example": "/uploads/avatars/101-foto.jpg"
+          }
         }
       },
       "PaginatedRequestSummary": {
@@ -934,6 +950,34 @@
           "demand": { "$ref": "#/components/schemas/DemandBlock" },
           "operational": { "$ref": "#/components/schemas/OperationalBlock" },
           "complementary": { "$ref": "#/components/schemas/ComplementaryBlock" }
+        }
+      },
+      "RequesterUpdatePayload": {
+        "type": "object",
+        "required": ["requester", "demand", "operational"],
+        "description": "Edição do titular. `schedulePreferences` ausente preserva os horários; quando presente substitui todos. Anexos podem ser adicionados e os da própria solicitação removidos logicamente por `removeAttachmentIds`.",
+        "properties": {
+          "requester": { "$ref": "#/components/schemas/UpdateRequesterBlock" },
+          "demand": { "$ref": "#/components/schemas/DemandBlock" },
+          "operational": { "$ref": "#/components/schemas/OperationalBlock" },
+          "complementary": { "$ref": "#/components/schemas/ComplementaryBlock" },
+          "schedulePreferences": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])T([01]\\d|2[0-3]):[0-5]\\d$",
+              "example": "2026-09-15T13:30"
+            },
+            "description": "Se presente, substitui as preferências atuais. De 1 a 3 datas/horas distintas, reais e no formato `AAAA-MM-DDTHH:MM`."
+          },
+          "removeAttachmentIds": {
+            "type": "array",
+            "items": { "type": "string", "format": "uuid" },
+            "description": "IDs de anexos ativos originados na própria solicitação a remover ao salvar. Anexos de Pendência, Conversa, outra solicitação ou já removidos não são aceitos."
+          }
         }
       },
       "PublicOperationalImpacts": {
@@ -1511,7 +1555,9 @@
           "status",
           "assignee",
           "assigneeId",
+          "mappingAssignee",
           "requesterName",
+          "requesterAvatarUrl",
           "requesterEmail"
         ],
         "properties": {
@@ -1565,7 +1611,19 @@
             "description": "`users.user_id` do responsável de triagem, como string.",
             "example": "20"
           },
+          "mappingAssignee": {
+            "type": "string",
+            "nullable": true,
+            "description": "Nome do Designado do mapeamento (`requests.mapping_professional_id`). `null` sem designação.",
+            "example": "Analista Mapeamento"
+          },
           "requesterName": { "type": "string", "example": "Fabio Solicitante" },
+          "requesterAvatarUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Foto de perfil da conta vinculada ao solicitante. `null` sem conta vinculada ou sem foto.",
+            "example": "/uploads/avatars/101-foto.jpg"
+          },
           "requesterEmail": {
             "type": "string",
             "format": "email",
@@ -1648,7 +1706,14 @@
           "location",
           "participants",
           "notes",
-          "mappingAssignee"
+          "mappingAssignee",
+          "appointmentStatus",
+          "confirmedAt",
+          "cancelledAt",
+          "cancellationReason",
+          "rescheduledFromId",
+          "rescheduledAt",
+          "rescheduleReason"
         ],
         "properties": {
           "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
@@ -1677,7 +1742,24 @@
             "type": "object",
             "allOf": [{ "$ref": "#/components/schemas/MappingAssignee" }],
             "nullable": true
-          }
+          },
+          "appointmentStatus": {
+            "type": "string",
+            "enum": ["SCHEDULED", "CONFIRMED", "CANCELLED", "RESCHEDULED"],
+            "nullable": true,
+            "description": "Ciclo do agendamento. `null` para rascunho e conclusões em Status diferente de `Mapeamento agendado` (id 6)."
+          },
+          "confirmedAt": { "type": "string", "format": "date-time", "nullable": true },
+          "cancelledAt": { "type": "string", "format": "date-time", "nullable": true },
+          "cancellationReason": { "type": "string", "nullable": true },
+          "rescheduledFromId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "`mapping_id` do agendamento substituído pelo reagendamento."
+          },
+          "rescheduledAt": { "type": "string", "format": "date-time", "nullable": true },
+          "rescheduleReason": { "type": "string", "nullable": true }
         }
       },
       "MappingPayload": {
@@ -1728,6 +1810,178 @@
             "maxLength": 4000,
             "nullable": true,
             "description": "Obrigatório quando o Status de destino é público (`isPublic = true`). Ignorado quando o destino é `Mapeamento agendado` (id 6)."
+          }
+        }
+      },
+      "MappingAppointment": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "scheduledFor",
+          "durationMinutes",
+          "modality",
+          "meetingLink",
+          "location",
+          "participants",
+          "notes",
+          "mappingAssignee",
+          "confirmedAt",
+          "cancelledAt",
+          "cancellationReason",
+          "rescheduledFromId",
+          "rescheduledAt",
+          "rescheduleReason",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": { "type": "string", "format": "uuid", "description": "`mapping_id` da reunião." },
+          "status": {
+            "type": "string",
+            "enum": ["SCHEDULED", "CONFIRMED", "CANCELLED", "RESCHEDULED"]
+          },
+          "scheduledFor": { "type": "string", "format": "date-time" },
+          "durationMinutes": { "type": "integer", "minimum": 15, "maximum": 480 },
+          "modality": { "type": "string", "enum": ["REMOTE", "IN_PERSON"] },
+          "meetingLink": { "type": "string", "nullable": true },
+          "location": { "type": "string", "nullable": true },
+          "participants": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/MappingParticipant" }
+          },
+          "notes": { "type": "string", "nullable": true },
+          "mappingAssignee": {
+            "type": "object",
+            "allOf": [{ "$ref": "#/components/schemas/MappingAssignee" }],
+            "nullable": true
+          },
+          "confirmedAt": { "type": "string", "format": "date-time", "nullable": true },
+          "cancelledAt": { "type": "string", "format": "date-time", "nullable": true },
+          "cancellationReason": { "type": "string", "nullable": true },
+          "rescheduledFromId": { "type": "string", "format": "uuid", "nullable": true },
+          "rescheduledAt": { "type": "string", "format": "date-time", "nullable": true },
+          "rescheduleReason": { "type": "string", "nullable": true },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time", "nullable": true }
+        }
+      },
+      "MappingAppointmentHistoryEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "appointmentId",
+          "action",
+          "scheduledFor",
+          "reason",
+          "actor",
+          "occurredAt"
+        ],
+        "properties": {
+          "id": { "type": "string", "format": "uuid", "description": "`event_id`." },
+          "appointmentId": { "type": "string", "format": "uuid" },
+          "action": {
+            "type": "string",
+            "enum": ["CREATED", "CONFIRMED", "CANCELLED", "RESCHEDULED"]
+          },
+          "scheduledFor": { "type": "string", "format": "date-time", "nullable": true },
+          "reason": { "type": "string", "nullable": true },
+          "actor": {
+            "type": "object",
+            "nullable": true,
+            "required": ["id", "name"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "`users.user_id` como string.",
+                "nullable": true
+              },
+              "name": { "type": "string", "nullable": true }
+            }
+          },
+          "occurredAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "MappingAppointmentsResponse": {
+        "type": "object",
+        "required": ["protocol", "appointments", "history"],
+        "properties": {
+          "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
+          "appointments": {
+            "type": "array",
+            "description": "Agendamentos do ciclo atual, do mais recente para o mais antigo.",
+            "items": { "$ref": "#/components/schemas/MappingAppointment" }
+          },
+          "history": {
+            "type": "array",
+            "description": "Ações do ciclo atual em ordem cronológica (mais antigo primeiro).",
+            "items": { "$ref": "#/components/schemas/MappingAppointmentHistoryEntry" }
+          }
+        }
+      },
+      "CreateMappingAppointmentPayload": {
+        "type": "object",
+        "required": ["scheduledFor", "durationMinutes", "modality"],
+        "description": "Cria o agendamento concluindo o mapeamento para `Mapeamento agendado` (id 6). Exige reunião completa: modalidade REMOTE com `meetingLink` ou IN_PERSON com `location`.",
+        "properties": {
+          "scheduledFor": { "type": "string", "format": "date-time" },
+          "durationMinutes": { "type": "integer", "minimum": 15, "maximum": 480 },
+          "modality": { "type": "string", "enum": ["REMOTE", "IN_PERSON"] },
+          "meetingLink": { "type": "string", "maxLength": 500, "nullable": true },
+          "location": { "type": "string", "maxLength": 500, "nullable": true },
+          "participants": {
+            "type": "array",
+            "maxItems": 20,
+            "items": { "$ref": "#/components/schemas/MappingParticipantInput" }
+          },
+          "notes": { "type": "string", "maxLength": 2000, "nullable": true },
+          "mappingAssigneeId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "`details_professional.professional_id` do executor. Exige `request:assign` + Custódia da linha."
+          }
+        }
+      },
+      "CancelMappingAppointmentPayload": {
+        "type": "object",
+        "required": ["reason"],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Motivo do cancelamento, persistido no histórico do agendamento."
+          }
+        }
+      },
+      "RescheduleMappingAppointmentPayload": {
+        "type": "object",
+        "required": ["scheduledFor"],
+        "description": "Campos ausentes herdam o agendamento vigente; a reunião resultante precisa continuar completa.",
+        "properties": {
+          "scheduledFor": { "type": "string", "format": "date-time" },
+          "durationMinutes": { "type": "integer", "minimum": 15, "maximum": 480 },
+          "modality": { "type": "string", "enum": ["REMOTE", "IN_PERSON"] },
+          "meetingLink": { "type": "string", "maxLength": 500, "nullable": true },
+          "location": { "type": "string", "maxLength": 500, "nullable": true },
+          "participants": {
+            "type": "array",
+            "maxItems": 20,
+            "items": { "$ref": "#/components/schemas/MappingParticipantInput" }
+          },
+          "notes": { "type": "string", "maxLength": 2000, "nullable": true },
+          "mappingAssigneeId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "`details_professional.professional_id` do executor. Exige `request:assign` + Custódia da linha."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Motivo do reagendamento, persistido no histórico."
           }
         }
       },
@@ -2657,11 +2911,19 @@
               "request.override_status_admin",
               "request.status_override",
               "request.access_denied",
+              "request.view_attachment",
+              "request.download_attachment",
+              "request.download_attachments",
+              "sla_pause.pause",
+              "sla_pause.resume",
               "queue.access_denied",
               "reports.access_denied",
               "mapping.assign",
               "mapping.save",
               "mapping.complete",
+              "mapping.appointment_confirmed",
+              "mapping.appointment_cancelled",
+              "mapping.appointment_rescheduled",
               "settings.update",
               "pending_item.create",
               "pending_item.respond",
@@ -2752,11 +3014,19 @@
               "request.override_status_admin",
               "request.status_override",
               "request.access_denied",
+              "request.view_attachment",
+              "request.download_attachment",
+              "request.download_attachments",
+              "sla_pause.pause",
+              "sla_pause.resume",
               "queue.access_denied",
               "reports.access_denied",
               "mapping.assign",
               "mapping.save",
               "mapping.complete",
+              "mapping.appointment_confirmed",
+              "mapping.appointment_cancelled",
+              "mapping.appointment_rescheduled",
               "settings.update",
               "pending_item.create",
               "pending_item.respond",
@@ -3093,6 +3363,141 @@
               }
             }
           }
+        }
+      },
+      "SlaReportMode": {
+        "type": "string",
+        "enum": ["pause", "wait", "close_cycle", "close_cycle_wait"]
+      },
+      "SlaReportTimeStats": {
+        "type": "object",
+        "required": ["completedCount", "averageMs", "p90Ms"],
+        "properties": {
+          "completedCount": { "type": "integer", "minimum": 0 },
+          "averageMs": { "type": "integer", "minimum": 0, "nullable": true },
+          "p90Ms": { "type": "integer", "minimum": 0, "nullable": true }
+        }
+      },
+      "SlaReportOldestItem": {
+        "type": "object",
+        "required": ["protocol", "statusId", "statusName", "enteredAt", "ageMs"],
+        "properties": {
+          "protocol": { "type": "string" },
+          "statusId": { "type": "integer" },
+          "statusName": { "type": "string" },
+          "enteredAt": { "type": "string", "format": "date-time" },
+          "ageMs": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "SlaReportCurrent": {
+        "type": "object",
+        "required": ["count", "averageAgeMs", "oldest"],
+        "properties": {
+          "count": { "type": "integer", "minimum": 0 },
+          "averageAgeMs": { "type": "integer", "minimum": 0, "nullable": true },
+          "oldest": {
+            "type": "array",
+            "maxItems": 5,
+            "items": { "$ref": "#/components/schemas/SlaReportOldestItem" }
+          }
+        }
+      },
+      "SlaReportStage": {
+        "type": "object",
+        "required": ["stageId", "stageKey", "nextStageId", "timeStats", "current", "sla"],
+        "properties": {
+          "stageId": { "type": "integer", "enum": [1, 2, 3, 4, 5] },
+          "stageKey": {
+            "type": "string",
+            "enum": ["assignment", "triage", "mapping", "development", "homologation"]
+          },
+          "nextStageId": { "type": "integer", "enum": [2, 3], "nullable": true },
+          "timeStats": { "$ref": "#/components/schemas/SlaReportTimeStats" },
+          "current": { "$ref": "#/components/schemas/SlaReportCurrent" },
+          "sla": { "type": "object", "nullable": true }
+        }
+      },
+      "SlaReportStatus": {
+        "type": "object",
+        "required": ["statusId", "statusName", "slaMode", "timeStats", "current"],
+        "properties": {
+          "statusId": { "type": "integer" },
+          "statusName": { "type": "string" },
+          "slaMode": { "$ref": "#/components/schemas/SlaReportMode" },
+          "timeStats": { "$ref": "#/components/schemas/SlaReportTimeStats" },
+          "current": { "$ref": "#/components/schemas/SlaReportCurrent" }
+        }
+      },
+      "SlaReportResponse": {
+        "type": "object",
+        "required": [
+          "calculatedAt",
+          "timeBasis",
+          "filters",
+          "filterOptions",
+          "population",
+          "stages",
+          "nonStageStatuses",
+          "sla"
+        ],
+        "properties": {
+          "calculatedAt": { "type": "string", "format": "date-time" },
+          "timeBasis": { "type": "string", "enum": ["calendar"] },
+          "filters": {
+            "type": "object",
+            "required": ["from", "to", "categoryId", "priorityId"],
+            "properties": {
+              "from": { "type": "string", "format": "date", "nullable": true },
+              "to": { "type": "string", "format": "date", "nullable": true },
+              "categoryId": { "type": "integer", "nullable": true },
+              "priorityId": {
+                "oneOf": [
+                  { "type": "integer" },
+                  { "type": "string", "enum": ["unassigned"] },
+                  { "type": "null" }
+                ]
+              }
+            }
+          },
+          "filterOptions": {
+            "type": "object",
+            "required": ["categories", "priorities"],
+            "properties": {
+              "categories": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["id", "name"],
+                  "properties": { "id": { "type": "integer" }, "name": { "type": "string" } }
+                }
+              },
+              "priorities": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["id", "label"],
+                  "properties": {
+                    "id": { "type": "integer" },
+                    "label": { "type": "string", "enum": ["Baixa", "Média", "Alta", "Crítica"] }
+                  }
+                }
+              }
+            }
+          },
+          "population": {
+            "type": "object",
+            "required": ["requestCount", "unreconstructableCount"],
+            "properties": {
+              "requestCount": { "type": "integer", "minimum": 0 },
+              "unreconstructableCount": { "type": "integer", "minimum": 0 }
+            }
+          },
+          "stages": { "type": "array", "items": { "$ref": "#/components/schemas/SlaReportStage" } },
+          "nonStageStatuses": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SlaReportStatus" }
+          },
+          "sla": { "type": "object", "nullable": true }
         }
       },
       "PortalConfig": {
@@ -3692,7 +4097,7 @@
             "description": "Nota 1..5 por `criterion_id`. O peso vem de `criteria.weight`, nunca do payload; chaves extras são descartadas.",
             "example": { "impacto_operacional": 4, "urgencia": 5, "complexidade_estimada": 2 }
           },
-          "justification": { "type": "string", "maxLength": 500 }
+          "justification": { "type": "string", "maxLength": 1000 }
         }
       },
       "EvaluatePrioritizationResponse": {
@@ -3704,6 +4109,105 @@
           "classification": { "type": "string", "enum": ["Baixa", "Média", "Alta", "Crítica"] },
           "calculatedAt": { "type": "string", "format": "date-time" },
           "calculatedBy": { "type": "integer" }
+        }
+      },
+      "SuggestPrioritizationRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "triageDraft": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "preliminaryComplexity": {
+                "type": "string",
+                "maxLength": 4000,
+                "description": "Complexidade preliminar do rascunho da Triagem. Aceita no contrato, mas neutra no B1 (#322); passa a influenciar a Nota no B2 (#323)."
+              }
+            }
+          }
+        }
+      },
+      "SuggestPrioritizationResponse": {
+        "type": "object",
+        "required": ["protocol", "suggestion"],
+        "additionalProperties": false,
+        "properties": {
+          "protocol": { "type": "string" },
+          "suggestion": { "$ref": "#/components/schemas/PrioritySuggestion" }
+        }
+      },
+      "PrioritySuggestion": {
+        "type": "object",
+        "required": [
+          "notes",
+          "score",
+          "maxScore",
+          "classification",
+          "justification",
+          "rulesVersion",
+          "criteria"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "notes": {
+            "type": "object",
+            "additionalProperties": { "type": "integer", "minimum": 1, "maximum": 5 },
+            "description": "Nota 1..5 por `criterion_id`; pré-preenche a Calculadora de Priorização."
+          },
+          "score": { "type": "number", "multipleOf": 0.1, "minimum": 10, "maximum": 50 },
+          "maxScore": { "type": "number", "enum": [50] },
+          "classification": { "type": "string", "enum": ["Baixa", "Média", "Alta", "Crítica"] },
+          "justification": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "Justificativa fixa gerada da tabela de regras, somente leitura."
+          },
+          "rulesVersion": { "type": "string", "example": "rules-v1" },
+          "criteria": {
+            "type": "array",
+            "minItems": 10,
+            "maxItems": 10,
+            "items": { "$ref": "#/components/schemas/PrioritizationSuggestedCriterion" }
+          }
+        }
+      },
+      "PrioritizationSuggestedCriterion": {
+        "type": "object",
+        "required": ["id", "name", "weight", "note", "isDefault", "sources"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "maxLength": 50 },
+          "name": { "type": "string" },
+          "weight": { "type": "number", "minimum": 1, "maximum": 10 },
+          "note": { "type": "integer", "minimum": 1, "maximum": 5 },
+          "isDefault": {
+            "type": "boolean",
+            "description": "`true` quando nenhum Sinal do Critério teve evidência."
+          },
+          "sources": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": { "$ref": "#/components/schemas/PrioritizationSuggestionSource" }
+          }
+        }
+      },
+      "PrioritizationSuggestionSource": {
+        "type": "object",
+        "required": ["field", "weight", "score", "isDefault"],
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "Nome do Sinal de priorização; nunca o texto bruto."
+          },
+          "weight": { "type": "number", "enum": [10, 5] },
+          "score": { "type": "integer", "minimum": 1, "maximum": 5 },
+          "isDefault": {
+            "type": "boolean",
+            "description": "`true` quando o Sinal não teve evidência e a Nota 3 padrão foi usada."
+          }
         }
       },
       "Profile": {
@@ -3796,7 +4300,7 @@
         "properties": {
           "permissions": {
             "type": "array",
-            "description": "As 39 chaves na ordem de referência da matriz de Perfil.",
+            "description": "As 43 chaves na ordem de referência da matriz de Perfil.",
             "items": { "$ref": "#/components/schemas/ProfilePermissionCatalogEntry" }
           },
           "assignabilityPredicates": {
@@ -3918,6 +4422,147 @@
         "properties": {
           "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
           "updated": { "type": "boolean", "enum": [true] }
+        }
+      },
+      "SlaPauseActor": {
+        "type": "object",
+        "required": ["userId", "displayName"],
+        "properties": {
+          "userId": { "type": "integer", "example": 101 },
+          "displayName": { "type": "string", "example": "Maria Silva" }
+        }
+      },
+      "SlaPauseStatusSnapshot": {
+        "type": "object",
+        "required": ["statusId", "name"],
+        "properties": {
+          "statusId": {
+            "type": "integer",
+            "nullable": true,
+            "description": "`null` quando o Status original foi excluído; o nome permanece histórico.",
+            "example": 7
+          },
+          "name": { "type": "string", "example": "Em mapeamento" }
+        }
+      },
+      "SlaCurrentPause": {
+        "type": "object",
+        "required": [
+          "pauseId",
+          "reason",
+          "justification",
+          "dependencyDescription",
+          "supplierName",
+          "externalProtocol",
+          "statusAtPause",
+          "startedAt",
+          "createdBy"
+        ],
+        "properties": {
+          "pauseId": { "type": "string", "format": "uuid" },
+          "reason": {
+            "type": "string",
+            "enum": ["requester", "third_party"],
+            "description": "`requester` = aguardando o Solicitante; `third_party` = aguardando terceiro/fornecedor."
+          },
+          "justification": { "type": "string", "maxLength": 1000 },
+          "dependencyDescription": { "type": "string", "maxLength": 1000 },
+          "supplierName": { "type": "string", "nullable": true, "maxLength": 150 },
+          "externalProtocol": { "type": "string", "nullable": true, "maxLength": 100 },
+          "statusAtPause": {
+            "type": "object",
+            "nullable": true,
+            "allOf": [{ "$ref": "#/components/schemas/SlaPauseStatusSnapshot" }],
+            "description": "Snapshot do Status vigente na abertura; imune a renomeações posteriores."
+          },
+          "startedAt": { "type": "string", "format": "date-time" },
+          "createdBy": {
+            "type": "object",
+            "nullable": true,
+            "allOf": [{ "$ref": "#/components/schemas/SlaPauseActor" }]
+          }
+        }
+      },
+      "SlaPauseHistoryEntry": {
+        "allOf": [
+          { "$ref": "#/components/schemas/SlaCurrentPause" },
+          {
+            "type": "object",
+            "required": ["endedAt", "durationMinutes", "endedBy", "resumeNote"],
+            "properties": {
+              "endedAt": { "type": "string", "format": "date-time" },
+              "durationMinutes": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Minutos corridos entre abertura e retomada, truncados."
+              },
+              "endedBy": {
+                "type": "object",
+                "nullable": true,
+                "allOf": [{ "$ref": "#/components/schemas/SlaPauseActor" }]
+              },
+              "resumeNote": { "type": "string", "nullable": true, "maxLength": 1000 }
+            }
+          }
+        ]
+      },
+      "SlaPauseStateResponse": {
+        "type": "object",
+        "required": [
+          "protocol",
+          "isPaused",
+          "currentPause",
+          "history",
+          "totalPausedMinutes",
+          "calculatedAt"
+        ],
+        "properties": {
+          "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
+          "isPaused": { "type": "boolean", "example": true },
+          "currentPause": {
+            "type": "object",
+            "nullable": true,
+            "allOf": [{ "$ref": "#/components/schemas/SlaCurrentPause" }]
+          },
+          "history": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SlaPauseHistoryEntry" }
+          },
+          "totalPausedMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Tempo corrido de pausa, não consumo oficial de SLA. O motor de horas úteis aplica calendário e calcula o consumo."
+          },
+          "calculatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "PauseSlaPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["reason", "justification", "dependencyDescription"],
+        "properties": {
+          "reason": { "type": "string", "enum": ["requester", "third_party"] },
+          "justification": { "type": "string", "minLength": 3, "maxLength": 1000 },
+          "dependencyDescription": { "type": "string", "minLength": 3, "maxLength": 1000 },
+          "supplierName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150,
+            "description": "Obrigatório quando `reason = third_party`."
+          },
+          "externalProtocol": { "type": "string", "minLength": 1, "maxLength": 100 }
+        }
+      },
+      "ResumeSlaPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "resumeNote": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "Como a dependência foi recebida e registrada no MAAT."
+          }
         }
       },
       "NotificationStatusChangedPayload": {
@@ -4217,7 +4862,7 @@
       },
       "SlaHoliday": {
         "type": "object",
-        "required": ["date", "scope", "scopeValue", "description"],
+        "required": ["date", "name", "scope", "scopeValue"],
         "properties": {
           "date": {
             "type": "string",
@@ -4225,21 +4870,30 @@
             "example": "2026-12-25",
             "description": "Data concreta do feriado; não há recorrência automática."
           },
+          "name": {
+            "type": "string",
+            "maxLength": 500,
+            "example": "Natal",
+            "description": "Nome do feriado."
+          },
           "scope": {
             "type": "string",
             "enum": ["national", "state", "municipal"],
-            "example": "national"
+            "example": "national",
+            "description": "Classificação da abrangência. Hoje o feriado cadastrado vale para todas as solicitações da versão (calendário global); o escopo não filtra por localidade."
           },
           "scopeValue": {
             "type": "string",
             "nullable": true,
-            "description": "Estado ou município quando aplicável; `null` para feriado nacional.",
+            "description": "Parâmetro do escopo: `null` no feriado nacional; UF de duas letras (ex.: `SP`) no estadual; código IBGE de 7 dígitos do município (ex.: `3550308` = São Paulo) no municipal. A tabela de municípios é a do IBGE; a UI monta o seletor a partir dela e envia o código — o backend valida formato e prefixo de UF, e a existência do código é garantida pela origem IBGE do seletor.",
             "example": null
           },
           "description": {
             "type": "string",
-            "example": "Natal",
-            "description": "Motivo do feriado."
+            "nullable": true,
+            "maxLength": 500,
+            "example": "Feriado nacional",
+            "description": "Descrição opcional do feriado; `null` quando não informada."
           }
         }
       },
@@ -4250,7 +4904,7 @@
           "timezone": {
             "type": "string",
             "example": "America/Sao_Paulo",
-            "description": "Fuso da medição. O valor de fábrica é `America/Sao_Paulo`; a grade é livre e o fuso é um dado explícito da versão."
+            "description": "Fuso IANA da medição, validado e canonicalizado na criação (um alias é gravado na forma canônica); valor inválido responde `400` com `validation_error`. O valor de fábrica é `America/Sao_Paulo`; a grade é livre e o fuso é um dado explícito da versão. Lista de fusos aceitos em `GET /sla-policy/timezones`."
           },
           "intervals": {
             "type": "array",
@@ -4260,7 +4914,7 @@
           "holidays": {
             "type": "array",
             "items": { "$ref": "#/components/schemas/SlaHoliday" },
-            "description": "Feriados de datas concretas. Ponto facultativo conta como dia útil salvo se cadastrado aqui."
+            "description": "Feriados de datas concretas, válidos para todas as solicitações da versão (calendário global): cadastre apenas feriados que devam suspender o SLA para todos. Ponto facultativo conta como dia útil salvo se cadastrado aqui."
           }
         }
       },
@@ -4474,6 +5128,18 @@
           }
         }
       },
+      "ActivateSlaPolicyVersionRequest": {
+        "type": "object",
+        "properties": {
+          "justification": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "example": "Retorno à versão anterior das metas",
+            "description": "Motivo deste ato de ativação, registrado na auditoria. Opcional: sem ele, vale a justificativa da criação da versão. Na reativação de uma versão substituída, registra o motivo do retorno."
+          }
+        }
+      },
       "SlaPolicyVersionListResponse": {
         "type": "object",
         "required": ["data", "page", "pageSize", "total", "totalPages"],
@@ -4486,6 +5152,18 @@
           "pageSize": { "type": "integer", "minimum": 1, "maximum": 100, "example": 20 },
           "total": { "type": "integer", "minimum": 0, "example": 3 },
           "totalPages": { "type": "integer", "minimum": 0, "example": 1 }
+        }
+      },
+      "SlaTimezoneListResponse": {
+        "type": "object",
+        "required": ["data"],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": { "type": "string" },
+            "example": ["America/Sao_Paulo", "America/Manaus", "UTC"],
+            "description": "Formas canônicas de fuso IANA aceitas no `calendar.timezone`, derivadas do runtime. Um alias IANA que canonicaliza para uma forma desta lista também é aceito na criação e gravado já na forma canônica."
+          }
         }
       }
     }
@@ -4907,7 +5585,7 @@
       "patch": {
         "tags": ["Solicitações"],
         "summary": "Editar a própria solicitação enviada",
-        "description": "Edição do Solicitante titular (Posse por `requester_user_id`), separada da edição interna. Somente com Status `Solicitação enviada` e sem avaliação registrada em `triages`; a elegibilidade é revalidada na gravação, sob lock, no padrão do cancelamento (RF07). Analista atribuído não bloqueia a edição. `fullName`/`corporateEmail` enviados são ignorados. Quando o payload é idêntico ao estado atual, não há gravação nem auditoria.",
+        "description": "Edição do Solicitante titular (Posse por `requester_user_id`), separada da edição interna. Somente com Status `Solicitação enviada` e sem avaliação registrada em `triages`; a elegibilidade é revalidada na gravação, sob lock, no padrão do cancelamento (RF07). Analista atribuído não bloqueia a edição. `fullName`/`corporateEmail` enviados são ignorados. `schedulePreferences`, quando presente, substitui os horários; ausente preserva os atuais. Anexos são somente adicionados, com máximo total de 5 por solicitação (10 MB por arquivo; PDF, DOCX, XLSX, PNG ou JPG/JPEG). Aceita JSON ou multipart com uma parte JSON `payload` e até 5 partes `attachments`. Quando nada muda, não há gravação nem auditoria.",
         "operationId": "patchRequesterRequest",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -4923,7 +5601,23 @@
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/UpdateInternalRequestPayload" }
+              "schema": { "$ref": "#/components/schemas/RequesterUpdatePayload" }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["payload"],
+                "properties": {
+                  "payload": { "$ref": "#/components/schemas/RequesterUpdatePayload" },
+                  "attachments": {
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": { "type": "string", "format": "binary" },
+                    "description": "Novos anexos. O limite total é 5 por solicitação, contando anexos ativos existentes e os de Pendências."
+                  }
+                }
+              },
+              "encoding": { "payload": { "contentType": "application/json" } }
             }
           }
         },
@@ -4937,7 +5631,7 @@
             }
           },
           "400": {
-            "description": "Protocolo vazio ou composto apenas por espaços em branco; ou categoria inexistente/inativa em `demand.category`.",
+            "description": "Protocolo vazio; payload multipart inválido; categoria inexistente/inativa; arquivo fora dos tipos/tamanho permitidos; ID de anexo não removível; ou limite total de 5 anexos ativos excedido.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -5259,11 +5953,11 @@
     },
     "/requests/{protocol}/attachments/{attachmentId}": {
       "get": {
-        "tags": ["Solicitações"],
-        "summary": "Baixar anexo da solicitação",
-        "description": "Download autorizado de anexo de solicitação ou Pendência. Sessão interna exige `request:read` + Custódia do Responsável da triagem ou do mapeamento corrente; o Solicitante autenticado baixa os anexos da própria solicitação com `request:track` em `own`. Sem sessão, usa a mesma prova de identidade do acompanhamento (protocolo + nome + e-mail) no modo `PUBLIC`. Anexos de Mensagem da Conversa respondem 404 aqui e usam a rota própria da Conversa. O binário nunca é servido pela rota estática `/uploads`.",
+        "tags": ["Anexos"],
+        "summary": "Visualizar ou baixar um Anexo",
+        "description": "Entrega o arquivo de um Anexo da solicitação com o MIME gravado no upload. `disposition=inline` abre no navegador (evento `request.view_attachment`); `disposition=attachment` (padrão) força o download (evento `request.download_attachment`). É a URL exposta em `downloadUrl` nos detalhes interno e de acompanhamento autenticado.\n\n**Acesso (sessão obrigatória):** gate `request:track` ou `request:read`. A linha é liberada pela Posse (`request:track` e o ator é o Solicitante) ou pela Custódia de `request:read` (`all`, ou `assigned` sobre o Responsável da triagem ou do Mapeamento corrente — a regra do detalhe interno). Fora do alcance, o 404 uniforme `request_not_found` e uma Tentativa `request.access_denied`. O acesso sem sessão (identidade pública) não é suportado.\n\n**Auditoria (RN13):** todo acesso bem-sucedido grava um evento `request.*` em `audit_history` antes de o arquivo ser enviado; sem registro, não há download.",
         "operationId": "downloadRequestAttachment",
-        "security": [{ "cookieAuth": [] }, { "requesterIdentity": [] }],
+        "security": [{ "cookieAuth": [] }],
         "parameters": [
           {
             "name": "protocol",
@@ -5276,20 +5970,31 @@
             "name": "attachmentId",
             "in": "path",
             "required": true,
-            "description": "Identificador do anexo vinculado à solicitação.",
+            "description": "Identificador do Anexo (`attachments.attachment_id`).",
             "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "disposition",
+            "in": "query",
+            "required": false,
+            "description": "`inline` para visualizar; `attachment` para baixar.",
+            "schema": {
+              "type": "string",
+              "enum": ["inline", "attachment"],
+              "default": "attachment"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Conteúdo binário do anexo. O `Content-Type` é o MIME persistido, restrito à allowlist de anexos, e `Content-Disposition` usa o nome original.",
+            "description": "Conteúdo do Anexo.",
             "headers": {
               "Content-Disposition": {
-                "description": "Sempre `attachment; filename=\"...\"`.",
-                "schema": { "type": "string" }
+                "schema": { "type": "string" },
+                "description": "`attachment` ou `inline`, com `filename` ASCII e `filename*` UTF-8 (RFC 6266/5987)."
               },
-              "Cache-Control": { "schema": { "type": "string", "example": "private, no-store" } },
-              "X-Content-Type-Options": { "schema": { "type": "string", "example": "nosniff" } }
+              "Cache-Control": { "schema": { "type": "string", "enum": ["private, no-store"] } },
+              "X-Content-Type-Options": { "schema": { "type": "string", "enum": ["nosniff"] } }
             },
             "content": {
               "application/pdf": { "schema": { "type": "string", "format": "binary" } },
@@ -5304,31 +6009,25 @@
             }
           },
           "400": {
-            "description": "Protocolo ou `attachmentId` inválido.",
+            "description": "`attachmentId` não é um UUID ou `disposition` inválido.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "401": {
-            "description": "Sessão inválida ou identidade pública ausente/divergente.",
+            "description": "Sem sessão ou token inválido.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "403": {
-            "description": "Sessão sem `request:read`/`request:track` ou verificação indisponível no modo AUTHENTICATED.",
+            "description": "Troca de senha pendente, ou Perfil sem `request:track` nem `request:read` (`INSUFFICIENT_ROLE_PERMISSIONS`).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "404": {
-            "description": "Solicitação ou anexo não encontrado (anti-enumeração).",
-            "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
-            }
-          },
-          "429": {
-            "description": "Muitas tentativas de identidade pública (rate-limit).",
+            "description": "`request_not_found` quando a solicitação não existe ou está fora do alcance (Posse/Custódia), Anexo inexistente nesta solicitação, ou `attachment_file_unavailable` quando o arquivo não está no armazenamento.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -5486,7 +6185,7 @@
       "get": {
         "tags": ["Solicitações"],
         "summary": "Possíveis duplicidades no Acompanhamento",
-        "description": "Seção do Acompanhamento (RF16 — issue #211). Usa a mesma credencial dual do `tracking`: cookie de sessão do Solicitante ou `X-Requester-Identity` no modo `PUBLIC`. Espelha a autorização do Acompanhamento (Posse, modo de acesso e perfil interno recusado) e exclui a própria Solicitação. Se a própria Solicitação não estiver publicada, a resposta é vazia. Usa o mesmo corpus de abertas e concluídas com texto tarjado e exige match em título/resumo, ignorando match apenas de Categoria/período (issue #277). Sujeito a rate limit por IP e com `Cache-Control: no-store`, porque a resposta varia por chamador. O DTO é o mesmo do Alerta de duplicidade, com a mesma regra binária `high`/`none`, no máximo 3 itens e sem Protocolo, medida de Similaridade, total ou PII.",
+        "description": "Seção do Acompanhamento (RF16 — issue #211). Usa a mesma credencial dual do `tracking`: cookie de sessão do Solicitante ou `X-Requester-Identity` no modo `PUBLIC`. Espelha a autorização do Acompanhamento (Posse, modo de acesso e, com sessão, a permissão `request:track`) e exclui a própria Solicitação. Se a própria Solicitação não estiver publicada, a resposta é vazia. Usa o mesmo corpus de abertas e concluídas com texto tarjado e exige match em título/resumo, ignorando match apenas de Categoria/período (issue #277). Sujeito a rate limit por IP e com `Cache-Control: no-store`, porque a resposta varia por chamador. O DTO é o mesmo do Alerta de duplicidade, com a mesma regra binária `high`/`none`, no máximo 3 itens e sem Protocolo, medida de Similaridade, total ou PII.",
         "operationId": "getRequestDuplicates",
         "security": [{ "cookieAuth": [] }, { "requesterIdentity": [] }],
         "parameters": [
@@ -5528,7 +6227,7 @@
             }
           },
           "403": {
-            "description": "Perfil interno ou verificação indisponível no modo AUTHENTICATED.",
+            "description": "Sessão sem `request:track` ou verificação indisponível no modo AUTHENTICATED.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -6395,7 +7094,7 @@
       "get": {
         "tags": ["Perfis"],
         "summary": "Catálogo de chaves do editor de perfis",
-        "description": "Devolve as 39 chaves na ordem de referência (tipo, vínculos permitidos, dependências) e os predicados de Atribuibilidade das flags.",
+        "description": "Devolve as 43 chaves na ordem de referência (tipo, vínculos permitidos, dependências) e os predicados de Atribuibilidade das flags.",
         "operationId": "getProfileKeyCatalog",
         "security": [{ "cookieAuth": [] }],
         "responses": {
@@ -6962,6 +7661,380 @@
           },
           "422": {
             "description": "Erro de validação de campos ou estado.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/queue/requests/{protocol}/mapping/appointments": {
+      "get": {
+        "tags": ["Fila de atendimento"],
+        "summary": "Listar agendamentos de reunião do mapeamento",
+        "description": "Retorna os agendamentos do ciclo atual (mais recente primeiro) e o histórico de ações em ordem cronológica. A reabertura da solicitação arquiva o ciclo anterior: apenas agendamentos criados após `last_reopened_at` aparecem.",
+        "operationId": "listMappingAppointments",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Agendamentos e histórico.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/MappingAppointmentsResponse" }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `mapping:read` ou Custódia do Responsável da triagem ou do mapeamento corrente.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Protocolo inexistente.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Fila de atendimento"],
+        "summary": "Criar agendamento de reunião",
+        "description": "Conclui o mapeamento para `Mapeamento agendado` (id 6) e registra o agendamento. Exige reunião completa: `REMOTE` com `meetingLink` ou `IN_PERSON` com `location`. Recusa (`409`) quando já existe agendamento vigente (`SCHEDULED`/`CONFIRMED`): nesse caso use o reagendamento. Requer `mapping:write` + Custódia do mapeamento corrente; designação exige também `request:assign`.",
+        "operationId": "createMappingAppointment",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateMappingAppointmentPayload" },
+              "examples": {
+                "remoto": {
+                  "summary": "Reunião remota",
+                  "value": {
+                    "scheduledFor": "2026-11-20T10:30:00-03:00",
+                    "durationMinutes": 60,
+                    "modality": "REMOTE",
+                    "meetingLink": "https://meet.exemplo.com/sala",
+                    "notes": "Reunião remota confirmada",
+                    "mappingAssigneeId": "550e8400-e29b-41d4-a716-446655440000"
+                  }
+                },
+                "presencial": {
+                  "summary": "Reunião presencial",
+                  "value": {
+                    "scheduledFor": "2026-11-20T14:00:00-03:00",
+                    "durationMinutes": 90,
+                    "modality": "IN_PERSON",
+                    "location": "Sala 3 — sede"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Agendamento criado.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/MappingResponse" } }
+            }
+          },
+          "400": {
+            "description": "Payload malformado ou corpo vazio.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `mapping:write`/`request:assign` ou sem Custódia compatível.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Protocolo inexistente.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Já existe agendamento vigente para a solicitação.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Reunião incompleta ou estado inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/queue/requests/{protocol}/mapping/appointments/{appointmentId}/confirm": {
+      "post": {
+        "tags": ["Fila de atendimento"],
+        "summary": "Confirmar agendamento de reunião",
+        "description": "Confirma um agendamento `SCHEDULED`. Confirmação repetida é idempotente: devolve o estado atual sem duplicar histórico. Requer `mapping:write` + Custódia do mapeamento corrente.",
+        "operationId": "confirmMappingAppointment",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          },
+          {
+            "name": "appointmentId",
+            "in": "path",
+            "required": true,
+            "description": "`mapping_id` (uuid) do agendamento de reunião.",
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Agendamento confirmado.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/MappingResponse" } }
+            }
+          },
+          "400": {
+            "description": "Identificador do agendamento inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `mapping:write` ou sem Custódia compatível.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Protocolo ou agendamento inexistente.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Agendamento não está `SCHEDULED`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Solicitação encerrada ou restrita.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/queue/requests/{protocol}/mapping/appointments/{appointmentId}/cancel": {
+      "post": {
+        "tags": ["Fila de atendimento"],
+        "summary": "Cancelar agendamento de reunião",
+        "description": "Cancela um agendamento vigente (`SCHEDULED`/`CONFIRMED`) com motivo obrigatório. Limpa `requests.meeting_scheduled_for`/`meeting_link` sem alterar o Status da solicitação. Requer `mapping:write` + Custódia do mapeamento corrente.",
+        "operationId": "cancelMappingAppointment",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          },
+          {
+            "name": "appointmentId",
+            "in": "path",
+            "required": true,
+            "description": "`mapping_id` (uuid) do agendamento de reunião.",
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CancelMappingAppointmentPayload" },
+              "examples": {
+                "motivo": {
+                  "summary": "Motivo informado",
+                  "value": { "reason": "Reunião remarcada a pedido do solicitante." }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Agendamento cancelado.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/MappingResponse" } }
+            }
+          },
+          "400": {
+            "description": "Identificador do agendamento ou payload inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `mapping:write` ou sem Custódia compatível.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Protocolo ou agendamento inexistente.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Agendamento não está vigente (`SCHEDULED`/`CONFIRMED`).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Solicitação encerrada ou restrita.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/queue/requests/{protocol}/mapping/appointments/{appointmentId}/reschedule": {
+      "post": {
+        "tags": ["Fila de atendimento"],
+        "summary": "Reagendar reunião de mapeamento",
+        "description": "Marca o agendamento vigente como `RESCHEDULED` e cria um novo agendamento `SCHEDULED` vinculado por `rescheduledFromId`. Campos ausentes herdam o agendamento anterior; `scheduledFor` é obrigatório e a reunião resultante precisa continuar completa. Requer `mapping:write` + Custódia do mapeamento corrente; designação exige também `request:assign`.",
+        "operationId": "rescheduleMappingAppointment",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          },
+          {
+            "name": "appointmentId",
+            "in": "path",
+            "required": true,
+            "description": "`mapping_id` (uuid) do agendamento de reunião.",
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/RescheduleMappingAppointmentPayload" },
+              "examples": {
+                "novaData": {
+                  "summary": "Nova data com motivo",
+                  "value": {
+                    "scheduledFor": "2026-11-25T09:00:00-03:00",
+                    "reason": "Indisponibilidade do solicitante na data anterior."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Novo agendamento criado.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/MappingResponse" } }
+            }
+          },
+          "400": {
+            "description": "Identificador do agendamento ou payload inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `mapping:write`/`request:assign` ou sem Custódia compatível.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Protocolo ou agendamento inexistente.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Agendamento não está vigente (`SCHEDULED`/`CONFIRMED`).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Reunião resultante incompleta, solicitação encerrada ou restrita.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -7765,6 +8838,78 @@
         }
       }
     },
+    "/prioritization/{protocol}/suggestion": {
+      "post": {
+        "tags": ["Priorização"],
+        "summary": "Sugerir prioridade",
+        "description": "Calcula a Sugestão de prioridade (RF30) por regras determinísticas e reutiliza a Calculadora de Priorização: exige exatamente 10 Critérios ativos, calcula o score pela média ponderada dos pesos vigentes e classifica pelas faixas cadastradas. No B2 (#323) os Sinais de texto são avaliados por listas fechadas de palavras e contagem de itens, e o `preliminaryComplexity` do rascunho da Triagem (corpo) influencia a Nota de complexidade; ausente ou vazio vira Nota padrão 3. É somente leitura: não grava avaliação, não altera `requests.priority_id` e não cria evento de Auditoria. Exige `prioritization:write` + Custódia do Responsável da triagem.",
+        "operationId": "suggestPrioritization",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SuggestPrioritizationRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sugestão de prioridade calculada.",
+            "headers": {
+              "Cache-Control": {
+                "description": "A resposta não deve ser armazenada em cache.",
+                "schema": { "type": "string", "example": "no-store" }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SuggestPrioritizationResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Payload inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `prioritization:write` ou Custódia da linha.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Protocolo inexistente.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "500": {
+            "description": "Configuração de Critérios ou faixas inválida.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
     "/reports/dashboard": {
       "get": {
         "tags": ["Relatórios"],
@@ -7935,7 +9080,7 @@
                 "schema": { "type": "string" },
                 "description": "`attachment; filename=\"solicitacoes-AAAA-MM-DD.csv\"`."
               },
-              "Cache-Control": { "schema": { "type": "string", "enum": ["no-store"] } },
+              "Cache-Control": { "schema": { "type": "string", "enum": ["private, no-store"] } },
               "X-Content-Type-Options": { "schema": { "type": "string", "enum": ["nosniff"] } }
             },
             "content": { "text/csv": { "schema": { "type": "string", "format": "binary" } } }
@@ -7954,6 +9099,169 @@
           },
           "403": {
             "description": "Sem `queue:export` ou Custódia da linha.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/reports/sla": {
+      "get": {
+        "tags": ["Relatórios"],
+        "summary": "Relatório de SLA e gargalos",
+        "description": "Relatório de tempo corrido por etapa, esperas e pontos de acúmulo (Fase A, sem cálculo de conformidade SLA). Exige `reports:read`. O período filtra solicitações pela data de criação em UTC; os indicadores atuais ignoram o período, mas respeitam categoria e prioridade.",
+        "operationId": "getSlaReport",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "format": "date" },
+            "description": "Início inclusivo em UTC; não pode estar no futuro."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "format": "date" },
+            "description": "Fim inclusivo em UTC."
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1 }
+          },
+          {
+            "name": "priorityId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                { "type": "integer", "minimum": 1 },
+                { "type": "string", "enum": ["unassigned"] }
+              ]
+            },
+            "description": "`unassigned` filtra solicitações sem prioridade."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dados do relatório de SLA e gargalos.",
+            "headers": {
+              "Cache-Control": { "schema": { "type": "string", "example": "private, no-store" } }
+            },
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/SlaReportResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sessão sem a permissão `reports:read`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Query inválida.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha inesperada ao calcular o relatório.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/reports/sla.csv": {
+      "get": {
+        "tags": ["Relatórios"],
+        "summary": "Exportar relatório de SLA em CSV",
+        "description": "Exporta as mesmas etapas, status e filtros de `GET /reports/sla`, sem a lista `oldest`. Exige `reports:read`. Formato UTF-8 com BOM, separador `;`, CRLF e neutralização de fórmulas de planilha. Arquivo `relatorio-sla-AAAA-MM-DD.csv` com a data UTC de `calculatedAt`. Colunas: Tipo; Etapa / Status; Modo; Concluídas; Tempo médio (h); Tempo p90 (h); Em andamento agora; Idade média atual (h); Mais antiga (h). Durações em horas com uma casa decimal.",
+        "operationId": "exportSlaReportCsv",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "format": "date" },
+            "description": "Início inclusivo em UTC; não pode estar no futuro."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "format": "date" },
+            "description": "Fim inclusivo em UTC."
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1 }
+          },
+          {
+            "name": "priorityId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                { "type": "integer", "minimum": 1 },
+                { "type": "string", "enum": ["unassigned"] }
+              ]
+            },
+            "description": "`unassigned` filtra solicitações sem prioridade."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Arquivo CSV do relatório de SLA.",
+            "headers": {
+              "Content-Disposition": {
+                "schema": { "type": "string" },
+                "description": "`attachment; filename=\"relatorio-sla-AAAA-MM-DD.csv\"`."
+              },
+              "Cache-Control": { "schema": { "type": "string", "enum": ["no-store"] } },
+              "X-Content-Type-Options": { "schema": { "type": "string", "enum": ["nosniff"] } }
+            },
+            "content": { "text/csv": { "schema": { "type": "string", "format": "binary" } } }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sessão sem a permissão `reports:read`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Query inválida.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha inesperada ao exportar o relatório.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -8000,6 +9308,7 @@
                 "user",
                 "prioritization",
                 "request",
+                "sla_pause",
                 "queue",
                 "reports",
                 "mapping",
@@ -9051,6 +10360,56 @@
         }
       }
     },
+    "/requests/{protocol}/attachments/archive": {
+      "get": {
+        "tags": ["Anexos"],
+        "summary": "Baixar todos os Anexos da solicitação (ZIP)",
+        "description": "Empacota todos os Anexos da solicitação — os enviados na abertura e os de Pendências — em `anexos-{protocol}.zip`. As entradas não são comprimidas (os formatos aceitos já são comprimidos); nomes repetidos recebem sufixo ` (2)`, ` (3)`… Se algum arquivo estiver indisponível no armazenamento, nada é entregue.\n\n**Acesso (sessão obrigatória):** gate `request:track` ou `request:read`. A linha é liberada pela Posse (`request:track` e o ator é o Solicitante) ou pela Custódia de `request:read` (`all`, ou `assigned` sobre o Responsável da triagem ou do Mapeamento corrente — a regra do detalhe interno). Fora do alcance, o 404 uniforme `request_not_found` e uma Tentativa `request.access_denied`. O acesso sem sessão (identidade pública) não é suportado.\n\n**Auditoria (RN13):** todo acesso bem-sucedido grava um evento `request.*` em `audit_history` antes de o arquivo ser enviado; sem registro, não há download. Evento: `request.download_attachments`.",
+        "operationId": "downloadRequestAttachmentsArchive",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Arquivo ZIP com os Anexos.",
+            "headers": {
+              "Content-Disposition": {
+                "schema": { "type": "string" },
+                "description": "`attachment` ou `inline`, com `filename` ASCII e `filename*` UTF-8 (RFC 6266/5987)."
+              },
+              "Cache-Control": { "schema": { "type": "string", "enum": ["private, no-store"] } },
+              "X-Content-Type-Options": { "schema": { "type": "string", "enum": ["nosniff"] } }
+            },
+            "content": { "application/zip": { "schema": { "type": "string", "format": "binary" } } }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Troca de senha pendente, ou Perfil sem `request:track` nem `request:read` (`INSUFFICIENT_ROLE_PERMISSIONS`).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "`request_not_found` quando a solicitação não existe ou está fora do alcance (Posse/Custódia); `request_has_no_attachments` quando a solicitação não tem Anexos; `attachment_file_unavailable` quando um arquivo não está no armazenamento.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
     "/requests/{protocol}/conversation": {
       "get": {
         "tags": ["Conversa"],
@@ -9634,6 +10993,180 @@
         }
       }
     },
+    "/requests/{protocol}/sla": {
+      "get": {
+        "tags": ["SLA"],
+        "summary": "Consultar o estado da pausa de SLA",
+        "description": "Devolve a pausa em andamento, o histórico de pausas encerradas e o tempo pausado corrido. `totalPausedMinutes` não é consumo oficial de SLA: o motor de horas úteis aplica o calendário. A pausa é invisível ao Solicitante; a leitura exige a visão interna com custódia.",
+        "operationId": "getSlaPauseState",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Estado da pausa de SLA.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SlaPauseStateResponse" }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem a chave `request:read`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Solicitação não encontrada ou fora da custódia.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/sla/pause": {
+      "post": {
+        "tags": ["SLA"],
+        "summary": "Pausar o SLA",
+        "description": "Abre uma pausa com motivo, justificativa e descrição da dependência. `requester` atende à espera pelo Solicitante; `third_party` exige fornecedor. Só existe uma pausa aberta por solicitação e o Status terminal não aceita pausa.",
+        "operationId": "pauseSla",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/PauseSlaPayload" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Pausa aberta; estado atualizado.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SlaPauseStateResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Payload inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem a chave `request:sla_pause`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Solicitação não encontrada ou fora da custódia.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "`sla_already_paused`, `sla_request_closed` ou conflito de concorrência.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/sla/resume": {
+      "post": {
+        "tags": ["SLA"],
+        "summary": "Retomar o SLA",
+        "description": "Encerra a pausa aberta. A dependência deve ter sido recebida e registrada no MAAT; a nota de retomada é opcional. Retomar sem pausa aberta responde `409`.",
+        "operationId": "resumeSla",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/ResumeSlaPayload" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Pausa encerrada; estado atualizado.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SlaPauseStateResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Payload inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem a chave `request:sla_pause`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Solicitação não encontrada ou fora da custódia.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "`sla_not_paused` ou conflito de concorrência.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
     "/sla-policy": {
       "get": {
         "tags": ["Política de SLA"],
@@ -9664,6 +11197,37 @@
           },
           "404": {
             "description": "Nenhuma versão ativa (`sla_policy_no_active_version`).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/sla-policy/timezones": {
+      "get": {
+        "tags": ["Política de SLA"],
+        "summary": "Listar fusos aceitos no calendário",
+        "description": "Devolve as formas canônicas de fuso IANA aceitas em `calendar.timezone`, derivadas do runtime (ICU) no servidor, para a UI montar o seletor sem manter catálogo próprio. Um alias IANA que canonicaliza para uma forma desta lista também é aceito na criação de versão e gravado já na forma canônica. Exige a permissão `sla_policy:read`.",
+        "operationId": "listSlaTimezones",
+        "security": [{ "cookieAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Fusos IANA aceitos.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SlaTimezoneListResponse" }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil sem a permissão `sla_policy:read`.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -9840,8 +11404,8 @@
     "/sla-policy/versions/{versionId}/activate": {
       "post": {
         "tags": ["Política de SLA"],
-        "summary": "Ativar versão da Política de SLA",
-        "description": "Ativa explicitamente a versão, marca a anterior como substituída e registra autor, momento, vigência e data de corte na mesma transação. Exige `sla_policy:manage`. O cache da versão vigente é invalidado após o commit.",
+        "summary": "Ativar ou reativar versão da Política de SLA",
+        "description": "Ativa explicitamente a versão — rascunho na primeira ativação ou substituída, em reativação —, marca a anterior como substituída e registra autor, momento, vigência e data de corte na mesma transação. O conteúdo da versão nunca muda; `activatedAt`/`effectiveFrom`/`cutoverAt` passam a refletir esta ativação, e o histórico completo fica na auditoria. O corpo é opcional: sem `justification`, a auditoria usa a justificativa da criação da versão. Exige `sla_policy:manage`. O cache da versão vigente é invalidado após o commit.",
         "operationId": "activateSlaPolicyVersion",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -9852,6 +11416,14 @@
             "schema": { "type": "integer", "minimum": 1, "example": 2 }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ActivateSlaPolicyVersionRequest" }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Versão vigente após a ativação.",
@@ -9862,7 +11434,7 @@
             }
           },
           "400": {
-            "description": "Id de versão inválido.",
+            "description": "Id de versão ou corpo inválido (`validation_error`).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -9886,7 +11458,7 @@
             }
           },
           "409": {
-            "description": "Versão já vigente (`sla_policy_version_already_active`) ou substituída (`sla_policy_version_immutable`).",
+            "description": "Versão já vigente (`sla_policy_version_already_active`).",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

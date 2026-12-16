@@ -32,6 +32,29 @@ export default {
     },
   },
 
+  "/sla-policy/timezones": {
+    get: {
+      tags: ["Política de SLA"],
+      summary: "Listar fusos aceitos no calendário",
+      description:
+        "Devolve as formas canônicas de fuso IANA aceitas em `calendar.timezone`, derivadas do runtime (ICU) no servidor, para a UI montar o seletor sem manter catálogo próprio. Um alias IANA que canonicaliza para uma forma desta lista também é aceito na criação de versão e gravado já na forma canônica. Exige a permissão `sla_policy:read`.",
+      operationId: "listSlaTimezones",
+      security: [{ cookieAuth: [] }],
+      responses: {
+        "200": {
+          description: "Fusos IANA aceitos.",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/SlaTimezoneListResponse" },
+            },
+          },
+        },
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Perfil sem a permissão `sla_policy:read`."),
+      },
+    },
+  },
+
   "/sla-policy/versions": {
     get: {
       tags: ["Política de SLA"],
@@ -131,9 +154,9 @@ export default {
   "/sla-policy/versions/{versionId}/activate": {
     post: {
       tags: ["Política de SLA"],
-      summary: "Ativar versão da Política de SLA",
+      summary: "Ativar ou reativar versão da Política de SLA",
       description:
-        "Ativa explicitamente a versão, marca a anterior como substituída e registra autor, momento, vigência e data de corte na mesma transação. Exige `sla_policy:manage`. O cache da versão vigente é invalidado após o commit.",
+        "Ativa explicitamente a versão — rascunho na primeira ativação ou substituída, em reativação —, marca a anterior como substituída e registra autor, momento, vigência e data de corte na mesma transação. O conteúdo da versão nunca muda; `activatedAt`/`effectiveFrom`/`cutoverAt` passam a refletir esta ativação, e o histórico completo fica na auditoria. O corpo é opcional: sem `justification`, a auditoria usa a justificativa da criação da versão. Exige `sla_policy:manage`. O cache da versão vigente é invalidado após o commit.",
       operationId: "activateSlaPolicyVersion",
       security: [{ cookieAuth: [] }],
       parameters: [
@@ -144,18 +167,24 @@ export default {
           schema: { type: "integer", minimum: 1, example: 2 },
         },
       ],
+      requestBody: {
+        required: false,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/ActivateSlaPolicyVersionRequest" },
+          },
+        },
+      },
       responses: {
         "200": {
           description: "Versão vigente após a ativação.",
           ...json("SlaPolicyActiveResponse"),
         },
-        "400": error("Id de versão inválido."),
+        "400": error("Id de versão ou corpo inválido (`validation_error`)."),
         "401": error("Sem sessão ou token inválido."),
         "403": error("Perfil sem a permissão `sla_policy:manage`."),
         "404": error("Versão inexistente (`sla_policy_version_not_found`)."),
-        "409": error(
-          "Versão já vigente (`sla_policy_version_already_active`) ou substituída (`sla_policy_version_immutable`).",
-        ),
+        "409": error("Versão já vigente (`sla_policy_version_already_active`)."),
       },
     },
   },

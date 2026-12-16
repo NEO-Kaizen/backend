@@ -9,6 +9,21 @@ Convenções: tabelas e colunas em `snake_case`, DTOs em `camelCase`, tempos em
 usuário como texto. Toda escrita é transacional e auditable na mesma transação,
 como em `system_settings`.
 
+## Metadados de etapa para o relatório RF15 (Fase A)
+
+A migration `20261209150000_add_sla_stage_metadata.js` cria o catálogo fixo
+`sla_stages` com IDs 1–5 (`assignment`, `triage`, `mapping`, `development` e
+`homologation`) e adiciona `stage_id`, `next_stage_id` e `sla_mode` em
+`statuses`. As FKs usam IDs; `stage_key` é apenas o rótulo legível.
+
+Os 17 status normativos são classificados conforme `politicas-sla.md` §3.3.
+Os status legados 18–22 ficam explicitamente fora das etapas:
+`stage_id=NULL`, `next_stage_id=NULL` e `sla_mode='none'`. O valor de
+`is_terminal` continua sendo o cadastro atual do Status; a migração não altera
+essa propriedade. Status customizáveis criados posteriormente recebem os mesmos
+defaults. Esta classificação suporta métricas de tempo corrido; não implementa
+política, metas, ciclos ou cálculo de conformidade de SLA.
+
 ## Visão geral
 
 Uma política global, versionada. A versão contém metas, habilitação de etapa,
@@ -24,7 +39,7 @@ solicitação e versão será introduzido quando o motor existir.
 | `sla_development_params` | Default, mínimo e máximo do prazo manual                        |
 | `sla_calendars`          | Fuso e dados gerais do calendário da versão                     |
 | `sla_calendar_intervals` | Intervalos de expediente por dia da semana                      |
-| `sla_holidays`           | Feriados com data concreta e escopo                             |
+| `sla_holidays`           | Feriados com data concreta, nome e escopo                       |
 | `sla_alert_rules`        | Limiares de _Gatilho de consumo_ por etapa                      |
 
 ## Decisões de implementação
@@ -59,7 +74,8 @@ solicitação e versão será introduzido quando o motor existir.
   (`pg_advisory_xact_lock`) para serializar a numeração e a troca da versão
   vigente. `sla_policy.create` registra o payload completo como `new_value`;
   `sla_policy.activate` registra o snapshot completo da versão anterior e o da
-  vigente, ambos com `note` igual à justificativa da versão. Na criação, os
+  vigente; o `note` é a justificativa informada na ativação ou, sem ela, a
+  justificativa da versão. Na criação, os
   blocos de calendário, feriados e gatilhos que divergem da versão vigente
   geram eventos próprios com `previous_value` e `new_value`. A criação de um
   rascunho não altera a vigente e não invalida cache; a ativação invalida
@@ -84,8 +100,11 @@ cutover_at         timestamptz
   `cutover_at` preenchidos.
 - Índice parcial `unique (state) where state = 'active'` garante uma única
   versão vigente.
-- O conteúdo da versão é imutável; a transição `draft → active → superseded`
-  altera apenas `state` e os campos de ativação (ADR 0014).
+- O conteúdo da versão é imutável; as transições `draft → active`,
+  `active → superseded` e `superseded → active` (reativação) alteram apenas
+  `state` e os campos de ativação (ADR 0014 e adendo). Uma segunda ativação
+  sobrescreve `activated_*`/`effective_from`/`cutover_at` na linha; o
+  histórico de ativações fica nos eventos `sla_policy.activate` da auditoria.
 
 ## `sla_stage_policies`
 
@@ -149,6 +168,9 @@ check (start_time < end_time)
 unique (calendar_version_id, weekday, start_time)
 ```
 
+- O `timezone` gravado é sempre um nome IANA na forma canônica: a criação da
+  versão valida e canonicaliza via Intl/ICU e rejeita fuso desconhecido, em
+  vez de deixar a ativação falhar no `AT TIME ZONE` do Postgres.
 - O intervalo de almoço é a ausência de intervalo entre 12h e 13h: não há coluna
   de pausa, porque o consumo é a soma dos intervalos, não um bloco corrido.
 - Grade de fábrica: segunda a sexta (`1` a `5`), `09:00–12:00` e `13:00–18:00`,
@@ -160,17 +182,32 @@ unique (calendar_version_id, weekday, start_time)
 holiday_id          serial   primary key
 calendar_version_id integer  not null references sla_calendars(policy_version_id)
 holiday_date        date     not null
+name                text     not null
 scope               text     not null check (scope in ('national','state','municipal'))
 scope_value         text     null
-description         text     not null
+description         text     null
 created_by          text     not null
 created_at          timestamptz not null default now()
 unique (calendar_version_id, holiday_date, scope, coalesce(scope_value, ''))
+check ck_sla_holidays_scope_value (
+  (scope = 'national'  and scope_value is null)
+  or (scope = 'state'     and scope_value in ('RO','AC','AM', /* ... 27 UFs ... */ 'DF'))
+  or (scope = 'municipal' and scope_value ~ '^[0-9]{7}$'
+      and substring(scope_value, 1, 2) in ('11','12', /* ... prefixos IBGE ... */ '53'))
+)
 ```
 
-- Data concreta, sem recorrência automática (ADR 0015). `scope_value`
-  identifica estado ou município quando aplicável; é `null` para feriado
-  nacional.
+- Data concreta e nome, sem recorrência automática (ADR 0015); `description`
+  é opcional. `scope_value` é a UF no estadual e o código IBGE de 7 dígitos
+  no municipal (formato, UF e prefixo validados na aplicação e no CHECK
+  acima; a existência do município não é conferida em nenhuma das duas
+  camadas — vem do seletor da UI sobre a tabela do IBGE); é `null` para
+  feriado nacional. O escopo é classificatório: o feriado vale para toda a
+  política, sem filtro por localidade (consideração futura do motor).
+- A migration de ajuste normaliza UF em caixa/espaços divergentes e código
+  municipal com espaços antes do CHECK; linha legada com `scope_value` em
+  texto livre (ex.: nome do município) não tem conversão automática e
+  precisa ser mapeada para o código IBGE antes da aplicação.
 - Configuração de fábrica: nenhum feriado cadastrado.
 
 ## `sla_alert_rules`
@@ -204,7 +241,7 @@ e grava os eventos que mudaram, usando o identificador da versão criada como
 
 - `sla_calendar.update`: `timezone` e intervalos, com o valor vigente e o novo.
 - `sla_holiday.create`/`remove`: um evento por feriado incluído ou removido; a
-  troca de descrição no mesmo feriado gera `remove` + `create`.
+  troca de nome ou de descrição no mesmo feriado gera `remove` + `create`.
 - `sla_alert_rule.update`: a lista ordenada de limiares por etapa.
 
 Blocos iguais à versão vigente não geram evento, e todas as entradas são
@@ -216,8 +253,8 @@ gravadas na mesma transação de `sla_policy.create`.
   `status_transitions`: pertencem ao motor.
 - Coluna de versão em `requests`: o vínculo solicitação ↔ versão será definido
   com o motor; o planejamento registra apenas a regra de grandfathering.
-- `slaMode`, `nextStageId`, `isTerminal` e `isCore` em Status: semântica do
-  motor e do catálogo de Status, não da política.
+- O vínculo de etapa/status da RF15 existe separadamente para o relatório de
+  Fase A. `isTerminal` e `isCore` continuam pertencendo ao catálogo de Status.
 - Múltiplas políticas ou coluna `is_default`: decisão rejeitada no ADR 0014.
 
 ## Implementação (issue #293)
@@ -231,3 +268,7 @@ gravadas na mesma transação de `sla_policy.create`.
    os defaults de metas, etapas, desenvolvimento, calendário e gatilhos;
    idempotente, sem feriados, com bootstrap auditado e prioridades garantidas
    de forma não destrutiva.
+4. `migrations/20261205120300_adjust_sla_holidays_name_and_scope.js` — adiciona
+   `name` (backfill a partir de `description`), torna `description` anulável e
+   fecha o formato de `scope_value` por escopo (UF ou código IBGE); o `down`
+   restaura `description` a partir de `name` onde ela estiver nula.

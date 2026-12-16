@@ -45,7 +45,6 @@ export async function saveFiles(
       const prefix = filenamePrefixes[i];
       const filename = `${prefix ? `${prefix}-` : ""}${randomUUID()}${path.extname(file.originalname)}`;
       const storagePath = path.join(dir, filename);
-      await fs.promises.writeFile(storagePath, file.buffer);
       saved.push({
         fileName: file.originalname,
         mimeType: file.mimetype,
@@ -54,19 +53,60 @@ export async function saveFiles(
         storageKey: filename,
         storagePath,
       });
+      await fs.promises.writeFile(storagePath, file.buffer);
     }
   } catch (err) {
-    await removeFiles(saved);
+    try {
+      await removeFiles(saved);
+    } catch (cleanupError) {
+      throw new AggregateError(
+        [err, cleanupError],
+        "File upload failed and partial files could not be removed.",
+        { cause: cleanupError },
+      );
+    }
     throw err;
   }
 
   return saved;
 }
 
+/** Prefixo legado de `attachments.file_path` (seeds antigos gravavam a URL estática). */
+const LEGACY_PUBLIC_PREFIX = /^\/?uploads\//;
+
+/**
+ * Caminho absoluto de um arquivo persistido, a partir da chave gravada no banco.
+ *
+ * Aceita a chave atual (basename gerado por `saveFiles`) e o formato legado
+ * `/uploads/<subdir>/<arquivo>`. Devolve `null` quando a chave escaparia do
+ * diretório de armazenamento (path traversal) — a chave é tratada como dado
+ * não confiável mesmo vindo do banco.
+ */
+export function resolveStoredFilePath(
+  storageKey: string,
+  baseDir: string = Config.UPLOAD_DIR,
+): string | null {
+  const root = path.resolve(baseDir);
+  const relativeKey = storageKey.replace(LEGACY_PUBLIC_PREFIX, "");
+  if (relativeKey === "" || path.isAbsolute(relativeKey)) return null;
+
+  const resolved = path.resolve(root, relativeKey);
+  return resolved.startsWith(root + path.sep) ? resolved : null;
+}
+
 export async function removeFiles(saved: SavedAttachment[]): Promise<void> {
-  await Promise.allSettled(
+  const results = await Promise.allSettled(
     saved.map((attachment) => fs.promises.rm(attachment.storagePath, { force: true })),
   );
+  const failures = results.filter(
+    (result): result is PromiseRejectedResult => result.status === "rejected",
+  );
+  if (failures.length > 0) {
+    throw new AggregateError(
+      failures.map((failure) => failure.reason),
+      "One or more uploaded files could not be removed.",
+    );
+  }
 }
 
 /**
