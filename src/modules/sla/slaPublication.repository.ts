@@ -1,6 +1,6 @@
 import type { Knex } from "knex";
 import { buildEffectivePermissions } from "../../shared/catalog/permissionCatalog.ts";
-import { resolveResponsibleScope } from "../../shared/access/custody.ts";
+import { resolveResponsibleScope, type ResponsibleScope } from "../../shared/access/custody.ts";
 import type { LinhaDeAvaliacao } from "./slaEvaluation.repository.ts";
 import type { EventoOperacional } from "./engine/contracts/evaluationTriggers.ts";
 import type { AlteracaoDisponibilizada } from "./engine/contracts/evaluationChangeCommunication.ts";
@@ -13,7 +13,15 @@ export type Posicao = {
 export type Chave = { user_id: number; view_hash: string };
 const tabela = "sla_publication_state";
 
-export async function autorizadas(trx: Knex.Transaction, usuario: number) {
+/**
+ * Escopo de linha vigente de `queue:read` para o usuário. Lê a concessão do
+ * Perfil no banco a cada uso; `undefined` significa acesso revogado ou vínculo
+ * inválido e deve ser tratado como recusa, nunca como lista vazia.
+ */
+export async function escopoDaFila(
+  trx: Knex.Transaction,
+  usuario: number,
+): Promise<ResponsibleScope | undefined> {
   const grants = await trx("users as u")
     .join("profiles as p", "p.profile_id", "u.profile_id")
     .join("profile_permissions as g", "p.profile_id", "g.profile_id")
@@ -24,7 +32,12 @@ export async function autorizadas(trx: Knex.Transaction, usuario: number) {
       "g.permission_key": "queue:read",
     })
     .select("g.permission_key", "g.custody");
-  const escopo = resolveResponsibleScope(buildEffectivePermissions(grants), "queue:read", usuario);
+
+  return resolveResponsibleScope(buildEffectivePermissions(grants), "queue:read", usuario);
+}
+
+export async function autorizadas(trx: Knex.Transaction, usuario: number) {
+  const escopo = await escopoDaFila(trx, usuario);
   if (!escopo) throw new Error("Acesso à fila não autorizado");
   const q = trx("requests as r").select("r.request_id", "r.protocol");
   if (escopo.kind === "assigned")
@@ -37,6 +50,33 @@ export async function autorizadas(trx: Knex.Transaction, usuario: number) {
     custodia: escopo.kind,
     protocolos: new Map(linhas.map((r) => [Number(r.request_id), r.protocol])),
   };
+}
+
+/**
+ * Revalida a custódia de um conjunto já publicado, sem varrer a fila inteira.
+ * Devolve `null` quando o acesso foi revogado e apenas as solicitações ainda
+ * autorizadas no escopo atual.
+ */
+export async function protocolosAutorizados(
+  trx: Knex.Transaction,
+  usuario: number,
+  requestIds: readonly number[],
+): Promise<Map<number, string> | null> {
+  const escopo = await escopoDaFila(trx, usuario);
+  if (!escopo) return null;
+  if (requestIds.length === 0) return new Map();
+
+  const query = trx("requests as r")
+    .whereIn("r.request_id", requestIds)
+    .select("r.request_id", "r.protocol");
+
+  if (escopo.kind === "assigned")
+    query
+      .join("details_professional as d", "d.professional_id", "r.professional_id")
+      .where("d.user_id", escopo.userId);
+
+  const linhas: { request_id: number | string; protocol: string }[] = await query;
+  return new Map(linhas.map((l) => [Number(l.request_id), l.protocol]));
 }
 
 export async function materiais(trx: Knex.Transaction, ids: number[]) {

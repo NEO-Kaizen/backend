@@ -10,12 +10,19 @@ import {
 } from "../../shared/requestMonitoring.repository.ts";
 import type { QueueItem, QueueQuery } from "../../shared/types/queue.types.ts";
 import type { FindQueueParams } from "../DTOs/queue/queue.dto.ts";
-import { abrirPublicacao } from "../sla/slaPublication.ts";
+import { abrirPublicacao, visaoRf01 } from "../sla/slaPublication.ts";
 import type { Estrategias, Item } from "../sla/slaEvaluationStrategies.ts";
 import { applyQueueFilters } from "./queue.filters.ts";
 import { fetchQueueMetrics, findQueueRequests, queueBase } from "./queue.repository.ts";
 
-const profiles = ["Analista", "Visualizador", "Administrador"];
+/** Perfis internos autorizados a observar o monitoramento da RF01. */
+export const SLA_MONITORING_PROFILES = ["Analista", "Visualizador", "Administrador"] as const;
+
+export function isSlaMonitoringProfile(name: string | undefined): boolean {
+  return name !== undefined && SLA_MONITORING_PROFILES.some((profile) => profile === name);
+}
+
+const profiles: string[] = [...SLA_MONITORING_PROFILES];
 function role(connection: Knex, userId: number) {
   return connection("users as u")
     .join("profiles as p", "p.profile_id", "u.profile_id")
@@ -35,21 +42,12 @@ export function openQueuePublication(
     now: number,
   ) => Promise<readonly Item[]>,
 ) {
-  const publication = abrirPublicacao(
-    db,
-    {
-      usuario: userId,
-      identidade: "RF01",
-      classes: ["violado", "no-limite", "em-curso", "cumprido"],
-      janelaEmMs: 60000,
+  const publication = abrirPublicacao(db, visaoRf01(userId), {
+    ...port,
+    comunicar: async (notice) => {
+      if (await role(db, userId).first("u.user_id")) await port.comunicar(notice);
     },
-    {
-      ...port,
-      comunicar: async (notice) => {
-        if (await role(db, userId).first("u.user_id")) await port.comunicar(notice);
-      },
-    },
-  );
+  });
   async function read(capture?: (trx: Knex.Transaction, now: number) => Promise<void>) {
     const now = port.agora();
     const result = await publication.publicar(

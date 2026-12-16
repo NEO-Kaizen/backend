@@ -11,12 +11,27 @@ import { consolidarComunicacao } from "./engine/domain/consolidateChangeCommunic
 import { planejarAtualizacao, type Estrategias, type Item } from "./slaEvaluationStrategies.ts";
 import { comPosicao, materiais, type Posicao } from "./slaPublication.repository.ts";
 
-type Visao = {
+export type Visao = {
   usuario: number;
   identidade: string;
   classes: readonly ClassificacaoSla[];
   janelaEmMs: 60000;
 };
+
+/**
+ * Visão canônica da fila RF01. A identidade e a ordem das classes compõem a
+ * chave persistida em `sla_publication_state`; qualquer transporte ou leitor
+ * que precise retomar a mesma publicação deve usar esta visão, sem criar uma
+ * segunda janela de consolidação.
+ */
+export function visaoRf01(usuario: number): Visao {
+  return {
+    usuario,
+    identidade: "RF01",
+    classes: ["violado", "no-limite", "em-curso", "cumprido"],
+    janelaEmMs: 60000,
+  };
+}
 type Consulta = {
   agora: number;
   corte: number;
@@ -28,7 +43,8 @@ type Fonte = (
   trx: Knex.Transaction,
   autorizadas: ReadonlyMap<number, string>,
 ) => Promise<readonly Item[]>;
-type Aviso = ComunicacaoConsolidada & { recibo: string };
+export type AvisoPublicado = ComunicacaoConsolidada & { recibo: string };
+type Aviso = AvisoPublicado;
 type Porta = {
   agora: () => number;
   agendar: (espera: number, executar: () => Promise<void>) => () => void;
@@ -44,6 +60,11 @@ export function agendarPrazo(falhou: (erro: unknown) => void): Porta["agendar"] 
   };
 }
 const hash = (valor: unknown) => createHash("sha256").update(JSON.stringify(valor)).digest("hex");
+
+/** Chave persistida da visão: identidade + classes, na ordem declarada. */
+export function hashDaVisao(v: Pick<Visao, "identidade" | "classes">): string {
+  return hash([v.identidade, v.classes]);
+}
 const chave = (id: number | string, ciclo: string | null, execucao: string) =>
   JSON.stringify([Number(id), ciclo, execucao]);
 function classe(x: unknown): x is ClassificacaoSla {
@@ -167,7 +188,7 @@ export function abrirPublicacao(db: Knex, v: Visao, porta: Porta) {
     new Set(v.classes).size !== v.classes.length
   )
     throw new Error("Visão inválida");
-  const id = { user_id: v.usuario, view_hash: hash([v.identidade, v.classes]) };
+  const id = { user_id: v.usuario, view_hash: hashDaVisao(v) };
   let cancelar: (() => void) | undefined;
   let encerrada = false;
   function programar(fim?: number) {
