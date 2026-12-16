@@ -188,7 +188,7 @@ export async function seed(knex) {
         email: "matheus.solicitante@email.com",
         password_hash: passwordHash,
         profile_id: requireProfile("solicitante"),
-        is_active: false,
+        is_active: true,
         must_change_password: false,
         created_at: new Date(),
         updated_at: new Date(),
