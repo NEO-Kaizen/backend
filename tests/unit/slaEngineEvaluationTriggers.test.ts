@@ -8,8 +8,13 @@ import { selecionarCandidaturas } from "../../src/modules/sla/engine/domain/sele
 import { qualificarAcionamentos } from "../../src/modules/sla/engine/domain/qualifyEvaluationTriggers.ts";
 
 const sol = (over: Partial<SolicitacaoParaProcessar> = {}): SolicitacaoParaProcessar => ({
-  solicitacao: "P", proximaTransicaoTemporal: 5, condicoesAtuais: ["c1"],
-  elegibilidade: "elegivel", evidencia: "suficiente", ...over });
+  solicitacao: "P",
+  proximaTransicaoTemporal: 5,
+  condicoesAtuais: ["c1"],
+  elegibilidade: "elegivel",
+  evidencia: "suficiente",
+  ...over,
+});
 function selecao(
   solicitacoes: ReturnType<typeof sol>[],
   parametros: Record<string, unknown> = { agora: 0, horizonteEmMs: 10 },

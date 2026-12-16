@@ -1,9 +1,19 @@
 import {
-  janela, somarDuracoes, type Conhecimento, type Fato, type Operacao,
+  janela,
+  somarDuracoes,
+  type Conhecimento,
+  type Fato,
+  type Operacao,
 } from "../contracts/foundation.ts";
 import {
-  erroDeEstrutura, type EntradaMedida, type Fonte, type Janelas, type Medida,
-  type Serie, type Sustentacao, type Vinculo,
+  erroDeEstrutura,
+  type EntradaMedida,
+  type Fonte,
+  type Janelas,
+  type Medida,
+  type Serie,
+  type Sustentacao,
+  type Vinculo,
 } from "../contracts/temporalMeasure.ts";
 import { intersectar, normalizar, subtrair } from "./intervals.ts";
 
@@ -33,13 +43,23 @@ type Grupo = { grupo: string; procedencia: string; partes: Parte[] };
 
 function demonstrar(g: Grupo, ponto?: number): Operacao<Sustentacao> {
   const { grupo, procedencia, partes } = g;
-  const ids = partes.map(p => p.id);
+  const ids = partes.map((p) => p.id);
   if (ponto !== undefined) {
     // Cada parte já passou pela verificação explícita de aplicabilidade.
-    return { ok: true, valor: { grupo, procedencia, ids, ponto, regiao: [],
-      suficientes: ids, dispensaveis: ids.length > 1 ? ids : [] } };
+    return {
+      ok: true,
+      valor: {
+        grupo,
+        procedencia,
+        ids,
+        ponto,
+        regiao: [],
+        suficientes: ids,
+        dispensaveis: ids.length > 1 ? ids : [],
+      },
+    };
   }
-  const uniao = normalizar(partes.flatMap(p => p.regiao));
+  const uniao = normalizar(partes.flatMap((p) => p.regiao));
   if (!uniao.ok) return uniao;
   const regiao = uniao.valor;
   const suficientes: string[] = [];
@@ -49,7 +69,7 @@ function demonstrar(g: Grupo, ponto?: number): Operacao<Sustentacao> {
     if (!falta.ok) return falta;
     if (!falta.valor.length) suficientes.push(parte.id);
     // A remoção é individual. Duas cópias podem ser dispensáveis, nunca ambas de uma vez.
-    const outras = partes.filter(p => p !== parte).flatMap(p => p.regiao);
+    const outras = partes.filter((p) => p !== parte).flatMap((p) => p.regiao);
     const exclusiva = subtrair(parte.regiao, outras);
     if (!exclusiva.ok) return exclusiva;
     if (!exclusiva.valor.length) dispensaveis.push(parte.id);
@@ -74,7 +94,11 @@ function classificar(vinculos: Vinculo[], base: Janelas, ponto?: number): Operac
       regiao = recorte.valor;
     }
     const chave = JSON.stringify([v.grupo, v.procedencia]);
-    const g: Grupo = grupos.get(chave) ?? { grupo: v.grupo, procedencia: v.procedencia, partes: [] };
+    const g: Grupo = grupos.get(chave) ?? {
+      grupo: v.grupo,
+      procedencia: v.procedencia,
+      partes: [],
+    };
     g.partes.push({ id: v.id, regiao });
     grupos.set(chave, g);
   }
@@ -142,8 +166,12 @@ export function medir(x: EntradaMedida): Resultado {
       const externa = intersectar(estado.cobertura, [w.valor]);
       if (!interna.ok) return interna;
       if (!externa.ok) return externa;
-      if (interna.valor.length !== externa.valor.length || interna.valor.some((j, i) =>
-        j.inicio !== externa.valor[i]?.inicio || j.fim !== externa.valor[i]?.fim)) {
+      if (
+        interna.valor.length !== externa.valor.length ||
+        interna.valor.some(
+          (j, i) => j.inicio !== externa.valor[i]?.inicio || j.fim !== externa.valor[i]?.fim,
+        )
+      ) {
         return { ok: false, motivo: papel + ": coberturas contraditórias" };
       }
       if (pontual && !contem(estado.cobertura, x.asOf)) pontoCoberto = false;
@@ -164,9 +192,16 @@ export function medir(x: EntradaMedida): Resultado {
     ids.add(v.id.trim());
     const trecho = intersectar(v.abrangencia, [w.valor]);
     if (!trecho.ok) return trecho;
-    if (v.corte !== corte.id || v.asOf !== x.asOf || v.solicitacao !== x.solicitacao
-      || v.ciclo !== x.ciclo || v.fontes.ativos !== ativos?.identidade
-      || v.fontes.uteis !== uteis?.identidade || v.fontes.suspensos !== suspensos?.identidade) continue;
+    if (
+      v.corte !== corte.id ||
+      v.asOf !== x.asOf ||
+      v.solicitacao !== x.solicitacao ||
+      v.ciclo !== x.ciclo ||
+      v.fontes.ativos !== ativos?.identidade ||
+      v.fontes.uteis !== uteis?.identidade ||
+      v.fontes.suspensos !== suspensos?.identidade
+    )
+      continue;
     if (pontual && !contem(v.abrangencia, x.asOf, v.pontos)) continue;
     if (v.conclusao === "conflito") {
       if ((pontual || trecho.valor.length) && (idConflito === undefined || v.id < idConflito)) {
@@ -184,7 +219,7 @@ export function medir(x: EntradaMedida): Resultado {
   if (!pontoCoberto || !aceitos.length) return insuficiente("sem suporte aplicável ao corte");
 
   // Ordem estável das referências e das provas, sem preferência semântica por ID.
-  aceitos.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  aceitos.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const trilha = classificar(aceitos, dominio, pontual ? x.asOf : undefined);
   if (!trilha.ok) return trilha;
   // Todas as alternativas contêm umas às outras e sustentam a mesma geometria.
@@ -206,15 +241,25 @@ export function medir(x: EntradaMedida): Resultado {
     total = soma.valor;
   }
   const medida: Medida = {
-    solicitacao: x.solicitacao, ciclo: x.ciclo, corte, cobertura,
-    intervalosEfetivos: e.valor, duracao: total, lacunasTemporais: l.valor,
+    solicitacao: x.solicitacao,
+    ciclo: x.ciclo,
+    corte,
+    cobertura,
+    intervalosEfetivos: e.valor,
+    duracao: total,
+    lacunasTemporais: l.valor,
     proveniencia: { fontes: { ativos, uteis, suspensos }, vinculos: aceitos, ...trilha.valor },
   };
   if (!l.valor.length) return { ok: true, valor: { estado: "determinado", valor: medida } };
   const [primeira, ...resto] = cobertura;
   if (!primeira) return insuficiente("sem cobertura");
-  return { ok: true, valor: {
-    estado: "parcial", parcela: medida, cobertura: [primeira, ...resto],
-    lacunas: ["cobertura comum incompleta"],
-  } };
+  return {
+    ok: true,
+    valor: {
+      estado: "parcial",
+      parcela: medida,
+      cobertura: [primeira, ...resto],
+      lacunas: ["cobertura comum incompleta"],
+    },
+  };
 }

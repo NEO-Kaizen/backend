@@ -1,21 +1,30 @@
 import { expect, it } from "vitest";
 import {
-  janela, referencia, somarDuracoes, type Janela,
+  janela,
+  referencia,
+  somarDuracoes,
+  type Janela,
 } from "../../src/modules/sla/engine/contracts/foundation.ts";
 import type {
-  EntradaMedida, Fonte, Janelas, Vinculo,
+  EntradaMedida,
+  Fonte,
+  Janelas,
+  Vinculo,
 } from "../../src/modules/sla/engine/contracts/temporalMeasure.ts";
 import { medir } from "../../src/modules/sla/engine/domain/measure.ts";
 import type {
-  LoteDeObservacoes, ObservacaoOperacional,
+  LoteDeObservacoes,
+  ObservacaoOperacional,
 } from "../../src/modules/sla/engine/contracts/operationalFacts.ts";
 import { normalizarFatos } from "../../src/modules/sla/engine/domain/normalizeFacts.ts";
 import type {
-  ConsultaStatus, LinhaStatus,
+  ConsultaStatus,
+  LinhaStatus,
 } from "../../src/modules/sla/engine/contracts/statusMetadata.ts";
 import { interpretarStatus } from "../../src/modules/sla/engine/domain/interpretStatus.ts";
 import type {
-  EntradaTrajeto, EvidenciaTrajeto,
+  EntradaTrajeto,
+  EvidenciaTrajeto,
 } from "../../src/modules/sla/engine/contracts/statusTrajectory.ts";
 import { reconstruirTrajeto } from "../../src/modules/sla/engine/domain/reconstructStatusTrajectory.ts";
 import type { RepresentacaoHistorica } from "../../src/modules/sla/engine/contracts/identityDiagnosis.ts";
@@ -27,29 +36,56 @@ import { diagnosticar } from "../../src/modules/sla/engine/domain/diagnoseIdenti
  */
 
 const janela06: Janela = { inicio: 0, fim: 6 };
-const ref = (asOf = 5, revisao = "1", origem = "controle") =>
-  ({ origem, revisao, asOf, precisao: "ms" as const, fusoDeclarado: "UTC" });
+const ref = (asOf = 5, revisao = "1", origem = "controle") => ({
+  origem,
+  revisao,
+  asOf,
+  precisao: "ms" as const,
+  fusoDeclarado: "UTC",
+});
 
 // ------------------------------------------------------------------ 02
 
 const j = (inicio: number, fim: number) => ({ inicio, fim });
 const plena = [j(0, 8)];
 function fonte(id: string, janelas: Janelas, cobertura = plena as Janelas, asOf = 8): Fonte {
-  return { estado: "determinado", valor: { identidade: id, referencia: ref(asOf, id),
-    conteudo: { solicitacao: "S", ciclo: "C", cobertura, janelas } } };
+  return {
+    estado: "determinado",
+    valor: {
+      identidade: id,
+      referencia: ref(asOf, id),
+      conteudo: { solicitacao: "S", ciclo: "C", cobertura, janelas },
+    },
+  };
 }
 function vinculo(abrangencia: Janelas = plena, asOf = 8): Vinculo {
-  return { id: "V", grupo: "conjunto", procedencia: "ensaio", solicitacao: "S", ciclo: "C",
-    corte: "R", asOf, finalidade: "medida-temporal",
-    fontes: { ativos: "A", uteis: "U", suspensos: "P" }, abrangencia,
-    conclusao: "compativel", evidencias: ["E"] };
+  return {
+    id: "V",
+    grupo: "conjunto",
+    procedencia: "ensaio",
+    solicitacao: "S",
+    ciclo: "C",
+    corte: "R",
+    asOf,
+    finalidade: "medida-temporal",
+    fontes: { ativos: "A", uteis: "U", suspensos: "P" },
+    abrangencia,
+    conclusao: "compativel",
+    evidencias: ["E"],
+  };
 }
 function entrada02(inicioDaAnalise = 0, asOf = 8, cobertura: Janelas = plena): EntradaMedida {
-  return { solicitacao: "S", ciclo: "C", inicioDaAnalise, asOf,
+  return {
+    solicitacao: "S",
+    ciclo: "C",
+    inicioDaAnalise,
+    asOf,
     referenciaDoCorte: { id: "R", referencia: ref(asOf, "0") },
     vinculosDeCompatibilidade: [vinculo(cobertura, asOf)],
-    ativos: fonte("A", cobertura, cobertura, asOf), uteis: fonte("U", cobertura, cobertura, asOf),
-    suspensos: fonte("P", [], cobertura, asOf) };
+    ativos: fonte("A", cobertura, cobertura, asOf),
+    uteis: fonte("U", cobertura, cobertura, asOf),
+    suspensos: fonte("P", [], cobertura, asOf),
+  };
 }
 function resultado02(x: EntradaMedida) {
   const r = medir(x);
@@ -65,14 +101,37 @@ function integral02(x: EntradaMedida) {
 // ------------------------------------------------------------------ 03
 
 function obs03(registro: string, identidade: string, t: number): ObservacaoOperacional {
-  return { registro, fato: { identidade, referencia: ref(), conteudo: {
-    solicitacao: "P", escritor: "W1", tipo: "transicao", origem: "A", destino: "B", efetivo: t } } };
+  return {
+    registro,
+    fato: {
+      identidade,
+      referencia: ref(),
+      conteudo: {
+        solicitacao: "P",
+        escritor: "W1",
+        tipo: "transicao",
+        origem: "A",
+        destino: "B",
+        efetivo: t,
+      },
+    },
+  };
 }
 type LotePresente = Extract<LoteDeObservacoes, { estado: "presente" }>;
-function lote03(observacoes: ObservacaoOperacional[], cobertura: Janela[] = [janela06]): LotePresente {
-  return { solicitacao: "P", corte: ref(), janela: janela06, fonte: "F1", estado: "presente",
-    observacoes, precedencias: [],
-    cobertura: { evidencia: "COB", referencia: ref(), conhecida: [janela06], completa: cobertura } };
+function lote03(
+  observacoes: ObservacaoOperacional[],
+  cobertura: Janela[] = [janela06],
+): LotePresente {
+  return {
+    solicitacao: "P",
+    corte: ref(),
+    janela: janela06,
+    fonte: "F1",
+    estado: "presente",
+    observacoes,
+    precedencias: [],
+    cobertura: { evidencia: "COB", referencia: ref(), conhecida: [janela06], completa: cobertura },
+  };
 }
 function avaliar03(x: LoteDeObservacoes) {
   const r = normalizarFatos(x);
@@ -97,21 +156,48 @@ function conhecimento06(evidencias: EvidenciaTrajeto[]) {
 }
 const base06: EvidenciaTrajeto[] = [
   ev06("inicial", { tipo: "inicial", antesDe: 0, status: "A" }),
-  ev06("historico", { tipo: "historico", janela: janela06, completo: true, destinoNoInstante: true }),
-  ev06("meta-A", { tipo: "interpretacao", status: "A", vigencia: janela06, estavel: true,
-    valor: { modo: "consume", etapa: "assignment", contexto: "triage" } }),
+  ev06("historico", {
+    tipo: "historico",
+    janela: janela06,
+    completo: true,
+    destinoNoInstante: true,
+  }),
+  ev06("meta-A", {
+    tipo: "interpretacao",
+    status: "A",
+    vigencia: janela06,
+    estavel: true,
+    valor: { modo: "consume", etapa: "assignment", contexto: "triage" },
+  }),
 ];
 
 // ------------------------------------------------------------------ 08
 
 function linha08(id: string, inicio: number, fim: number): LinhaStatus {
-  return { identidade: id, referencia: ref(), conteudo: {
-    status: "A", grade: "G", modoTemporal: "consume", etapa: "assignment", nextStageId: 2,
-    inicio: { instante: inicio, incluido: true }, fim: { instante: fim, incluido: false } } };
+  return {
+    identidade: id,
+    referencia: ref(),
+    conteudo: {
+      status: "A",
+      grade: "G",
+      modoTemporal: "consume",
+      etapa: "assignment",
+      nextStageId: 2,
+      inicio: { instante: inicio, incluido: true },
+      fim: { instante: fim, incluido: false },
+    },
+  };
 }
 function consulta08(t: number, linhas: LinhaStatus[]): ConsultaStatus {
-  return { corte: ref(), observacao: { identidade: "obs-" + t, referencia: ref(),
-    conteudo: { status: "A", instante: t } }, catalogo: { estado: "presente", grade: "G", linhas } };
+  return {
+    corte: ref(),
+    observacao: {
+      identidade: "obs-" + t,
+      referencia: ref(),
+      conteudo: { status: "A", instante: t },
+    },
+    catalogo: { estado: "presente", grade: "G", linhas },
+  };
 }
 function interpretar08(c: ConsultaStatus) {
   const r = interpretarStatus(c);
@@ -123,8 +209,15 @@ function interpretar08(c: ConsultaStatus) {
 // ------------------------------------------------------------------ 011
 
 function rep(id: string, dados: Partial<RepresentacaoHistorica> = {}): RepresentacaoHistorica {
-  return { solicitacao: "P", registro: "reg-" + id, representacao: "rep-" + id,
-    status: "5", assinatura: "conteudo-" + id, disponibilidade: ref(), ...dados };
+  return {
+    solicitacao: "P",
+    registro: "reg-" + id,
+    representacao: "rep-" + id,
+    status: "5",
+    assinatura: "conteudo-" + id,
+    disponibilidade: ref(),
+    ...dados,
+  };
 }
 function diagnosticar11(representacoes: RepresentacaoHistorica[]) {
   const r = diagnosticar({ solicitacao: "P", corte: ref(), representacoes });
@@ -148,14 +241,27 @@ it("CON-02 divergência relevante da fonte ativa impede determinação", () => {
 });
 
 it("CON-03 irrelevância demonstrada: agregado divergente não substitui a avaliação da dependência", () => {
-  const a = rep("a", { registro: "X", representacao: "R1", acontecimento: "ato-1", assinatura: "um" });
-  const b = rep("b", { registro: "X", representacao: "R2", acontecimento: "ato-1", assinatura: "dois" });
+  const a = rep("a", {
+    registro: "X",
+    representacao: "R1",
+    acontecimento: "ato-1",
+    assinatura: "um",
+  });
+  const b = rep("b", {
+    registro: "X",
+    representacao: "R2",
+    acontecimento: "ato-1",
+    assinatura: "dois",
+  });
   const c = rep("c", { acontecimento: "ato-9", assinatura: "igual" });
   const d = rep("d", { acontecimento: "ato-9", assinatura: "igual" });
   const v = diagnosticar11([a, b, c, d]);
   expect(v.estado).toBe("divergente");
   // O par c/d é independente da colisão X/R1/R2 e aparece como equivalente de acontecimento.
-  expect(v.achados).toContainEqual({ tipo: "mesmo-acontecimento-equivalente", registros: ["reg-c", "reg-d"] });
+  expect(v.achados).toContainEqual({
+    tipo: "mesmo-acontecimento-equivalente",
+    registros: ["reg-c", "reg-d"],
+  });
   expect(v.achados).toContainEqual({ tipo: "colisao", identificador: "X", usos: ["R1", "R2"] });
 });
 
@@ -191,10 +297,18 @@ it("CON-07 insuficiência e divergência simultâneas são preservadas sem hiera
 });
 
 it("CON-08 ausência comprovada distinta de ausência de evidência", () => {
-  const ausente = avaliar03({ solicitacao: "P", corte: ref(), janela: janela06, fonte: "F1", estado: "ausente" });
+  const ausente = avaliar03({
+    solicitacao: "P",
+    corte: ref(),
+    janela: janela06,
+    fonte: "F1",
+    estado: "ausente",
+  });
   expect(ausente.conhecimento.estado).toBe("ausente");
-  const semCobertura = avaliar03({ ...lote03([obs03("r2", "ev-2", 2)]),
-    cobertura: { evidencia: "COB", referencia: ref(), conhecida: [], completa: [] } });
+  const semCobertura = avaliar03({
+    ...lote03([obs03("r2", "ev-2", 2)]),
+    cobertura: { evidencia: "COB", referencia: ref(), conhecida: [], completa: [] },
+  });
   expect(semCobertura.conhecimento.estado).toBe("insuficiente");
 });
 
@@ -220,7 +334,10 @@ it("CON-12 composição não promove conhecimento não sustentado", () => {
 // ================================================================ TEM
 
 it("TEM-01 / TEM-02 / TEM-10: ocupação em [0,6) com corte 5 não autoriza duração após 5", () => {
-  const t = conhecimento06([...base06, ev06("foto-5", { tipo: "snapshot", instante: 5, status: "A" })]);
+  const t = conhecimento06([
+    ...base06,
+    ev06("foto-5", { tipo: "snapshot", instante: 5, status: "A" }),
+  ]);
   expect(t.estado).toBe("determinado");
   if (t.estado !== "determinado") throw new Error("estado");
   expect(t.valor.sustentacao).toContain("foto-5");
@@ -250,9 +367,20 @@ it("TEM-04: metadado prospectivo conhecido no corte pode exceder o corte; não �
 it("TEM-05: janela vazia tem regras locais distintas", () => {
   const pontual = integral02(entrada02(0, 0));
   expect(pontual.duracao).toBe(0);
-  expect(conhecimento06(base06.map((e) => e.identidade === "historico"
-    ? ev06("historico", { tipo: "historico", janela: { inicio: 0, fim: 0 }, completo: true, destinoNoInstante: true })
-    : e)).estado).toBe("insuficiente");
+  expect(
+    conhecimento06(
+      base06.map((e) =>
+        e.identidade === "historico"
+          ? ev06("historico", {
+              tipo: "historico",
+              janela: { inicio: 0, fim: 0 },
+              completo: true,
+              destinoNoInstante: true,
+            })
+          : e,
+      ),
+    ).estado,
+  ).toBe("insuficiente");
 });
 
 it("TEM-06 / TEM-07: limites seguros e precisão declarada", () => {
@@ -261,15 +389,23 @@ it("TEM-06 / TEM-07: limites seguros e precisão declarada", () => {
   expect(janela({ inicio: 0, fim: m }).ok).toBe(true);
   expect(janela({ inicio: -1, fim: m }).ok).toBe(false);
   expect(janela({ inicio: m, fim: m }).ok).toBe(true);
-  expect(referencia({ origem: "o", revisao: "r", asOf: 1, precisao: "s", fusoDeclarado: "UTC" })).toBe(false);
-  expect(referencia({ origem: "o", revisao: "r", asOf: 1, precisao: "ms", fusoDeclarado: "UTC" })).toBe(true);
+  expect(
+    referencia({ origem: "o", revisao: "r", asOf: 1, precisao: "s", fusoDeclarado: "UTC" }),
+  ).toBe(false);
+  expect(
+    referencia({ origem: "o", revisao: "r", asOf: 1, precisao: "ms", fusoDeclarado: "UTC" }),
+  ).toBe(true);
 });
 
 it("TEM-08: regiões sustentadas e não sustentadas são preservadas; 06 é conservador", () => {
   const r = interpretar08(consulta08(1, [linha08("a", 0, 2), linha08("b", 4, 6)]));
-  expect(r.extensao).toEqual([{ inicio: 0, fim: 2 }, { inicio: 4, fim: 6 }]);
-  expect(r.sustentacao.excluidos.map((e) => [e.intervalo, e.motivo]))
-    .toEqual([[{ inicio: 2, fim: 4 }, "sem-evidencia"]]);
+  expect(r.extensao).toEqual([
+    { inicio: 0, fim: 2 },
+    { inicio: 4, fim: 6 },
+  ]);
+  expect(r.sustentacao.excluidos.map((e) => [e.intervalo, e.motivo])).toEqual([
+    [{ inicio: 2, fim: 4 }, "sem-evidencia"],
+  ]);
   const conflito = [...base06, ev06("foto-x", { tipo: "snapshot", instante: 1, status: "B" })];
   expect(conhecimento06(conflito).estado).toBe("divergente");
 });

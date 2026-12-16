@@ -1,7 +1,13 @@
 import type { Conhecimento, Operacao } from "../contracts/foundation.ts";
 import {
-  entradaValida, type AtivacaoQualificada, type AvaliacaoVinculo, type CriacaoOrdinaria,
-  type EntradaVinculo, type EventoDeOrigem, type EvidenciaVersao, type VinculoDeCriacao,
+  entradaValida,
+  type AtivacaoQualificada,
+  type AvaliacaoVinculo,
+  type CriacaoOrdinaria,
+  type EntradaVinculo,
+  type EventoDeOrigem,
+  type EvidenciaVersao,
+  type VinculoDeCriacao,
 } from "../contracts/policyBinding.ts";
 
 function ordinaria(c: EventoDeOrigem): c is CriacaoOrdinaria {
@@ -30,21 +36,29 @@ function situacao(v: AtivacaoQualificada, t: number) {
 function incompativeis(a: AtivacaoQualificada, b: AtivacaoQualificada) {
   const x = a.conteudo;
   const y = b.conteudo;
-  if (x.ativadaEm !== y.ativadaEm || x.vigenciaDesde !== y.vigenciaDesde
-    || x.corteAplicacao !== y.corteAplicacao) return true;
+  if (
+    x.ativadaEm !== y.ativadaEm ||
+    x.vigenciaDesde !== y.vigenciaDesde ||
+    x.corteAplicacao !== y.corteAplicacao
+  )
+    return true;
   const p = x.limite;
   const q = y.limite;
   if (!p || !q) return false;
   if (p.tipo === "fim" && q.tipo === "fim") return p.instante !== q.instante;
-  return (p.tipo === "fim" && q.instante > p.instante) || (q.tipo === "fim" && p.instante > q.instante);
+  return (
+    (p.tipo === "fim" && q.instante > p.instante) || (q.tipo === "fim" && p.instante > q.instante)
+  );
 }
 
 export function resolverVinculo(entrada: EntradaVinculo): Operacao<AvaliacaoVinculo> {
   if (!entradaValida(entrada)) return { ok: false, motivo: "entrada de vínculo inválida" };
   const { corte, criacao, solicitacao, historico: h } = entrada;
   const excluidas: string[] = [];
-  const saida = (conhecimento: Conhecimento<VinculoDeCriacao>): Operacao<AvaliacaoVinculo> =>
-    ({ ok: true, valor: { entrada, excluidas: excluidas.sort(), conhecimento } });
+  const saida = (conhecimento: Conhecimento<VinculoDeCriacao>): Operacao<AvaliacaoVinculo> => ({
+    ok: true,
+    valor: { entrada, excluidas: excluidas.sort(), conhecimento },
+  });
   const insuficiente = (motivo: string) => saida({ estado: "insuficiente", lacunas: [motivo] });
   const conflito = (a: string, b: string) => saida({ estado: "divergente", evidencias: [a, b] });
   const disponivel = (f: { identidade: string; referencia: { asOf: number } }) => {
@@ -57,7 +71,8 @@ export function resolverVinculo(entrada: EntradaVinculo): Operacao<AvaliacaoVinc
   const versoes = h.estado === "presente" ? h.versoes.filter(disponivel).sort(comparar) : [];
   const provas = h.estado === "presente" ? h.atestados.filter(disponivel).sort(comparar) : [];
   const t = criacao.conteudo.instante;
-  if (!conhecida || t > criacao.referencia.asOf) return insuficiente("criação não comprovada no corte");
+  if (!conhecida || t > criacao.referencia.asOf)
+    return insuficiente("criação não comprovada no corte");
   if (criacao.conteudo.solicitacao !== solicitacao) {
     return conflito("pedido:" + solicitacao, "criação:" + criacao.identidade);
   }
@@ -67,10 +82,15 @@ export function resolverVinculo(entrada: EntradaVinculo): Operacao<AvaliacaoVinc
     return saida({ estado: "ausente", fonte: h.fonte });
   }
 
-  const atestados = provas.filter(a => a.conteudo.solicitacao === solicitacao
-    && a.conteudo.criacao === criacao.identidade && a.conteudo.instante === t && a.referencia.asOf >= t);
-  const integral = atestados.find(a => a.conteudo.abrangencia === "integral");
-  const incompleto = atestados.find(a => a.conteudo.abrangencia === "incompleta");
+  const atestados = provas.filter(
+    (a) =>
+      a.conteudo.solicitacao === solicitacao &&
+      a.conteudo.criacao === criacao.identidade &&
+      a.conteudo.instante === t &&
+      a.referencia.asOf >= t,
+  );
+  const integral = atestados.find((a) => a.conteudo.abrangencia === "integral");
+  const incompleto = atestados.find((a) => a.conteudo.abrangencia === "incompleta");
   if (integral && incompleto) return conflito(integral.identidade, incompleto.identidade);
 
   const porId = new Map<string, EvidenciaVersao>();
@@ -82,7 +102,10 @@ export function resolverVinculo(entrada: EntradaVinculo): Operacao<AvaliacaoVinc
     const x = v.conteudo;
     const anterior = porId.get(x.versao);
     const mesmoNumero = porNumero.get(x.numero);
-    if (anterior && (anterior.conteudo.numero !== x.numero || anterior.conteudo.criadaEm !== x.criadaEm)) {
+    if (
+      anterior &&
+      (anterior.conteudo.numero !== x.numero || anterior.conteudo.criadaEm !== x.criadaEm)
+    ) {
       return conflito(anterior.identidade, v.identidade);
     }
     if (mesmoNumero && mesmoNumero.conteudo.versao !== x.versao) {
@@ -106,18 +129,26 @@ export function resolverVinculo(entrada: EntradaVinculo): Operacao<AvaliacaoVinc
     if (s === "incerta") incerta = true;
   }
 
-  const aplicaveis = ativacoes.filter(v => situacao(v, t) === "aplicavel");
+  const aplicaveis = ativacoes.filter((v) => situacao(v, t) === "aplicavel");
   const primeira = aplicaveis[0];
   if (primeira) {
-    const outra = aplicaveis.find(v => v.conteudo.versao !== primeira.conteudo.versao);
+    const outra = aplicaveis.find((v) => v.conteudo.versao !== primeira.conteudo.versao);
     if (outra) return conflito(primeira.identidade, outra.identidade);
   }
   if (fronteira) return insuficiente("fronteira sem decisão normativa");
   if (!integral) return insuficiente("histórico sem prova integral para a criação");
   if (incerta) return insuficiente("aplicabilidade não resolvida");
   if (!primeira) return insuficiente("sem versão demonstrada na criação");
-  return saida({ estado: "determinado", valor: {
-    solicitacao, criacao, versao: primeira.conteudo.versao, corte,
-    fundamento: "vigência inequívoca na criação ordinária", ativacoes: aplicaveis, atestados,
-  } });
+  return saida({
+    estado: "determinado",
+    valor: {
+      solicitacao,
+      criacao,
+      versao: primeira.conteudo.versao,
+      corte,
+      fundamento: "vigência inequívoca na criação ordinária",
+      ativacoes: aplicaveis,
+      atestados,
+    },
+  });
 }

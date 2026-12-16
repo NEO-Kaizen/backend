@@ -2,7 +2,11 @@ import type { Janela, Referencia } from "./foundation.ts";
 import type { ContextoTemporalStatus } from "./statusMetadata.ts";
 import type { Trajeto } from "./statusTrajectory.ts";
 import type { CalendarioQualificado, JornadaUtil } from "./calendar.ts";
-import type { EfeitosQualificados, JanelaDeCiclo, SuspensaoQualificada } from "./temporalEffects.ts";
+import type {
+  EfeitosQualificados,
+  JanelaDeCiclo,
+  SuspensaoQualificada,
+} from "./temporalEffects.ts";
 import type { Medida } from "./temporalMeasure.ts";
 import type { AcontecimentoDeExecucao } from "./executionIdentity.ts";
 

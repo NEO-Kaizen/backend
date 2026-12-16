@@ -6,7 +6,7 @@ import type { ClassificacaoConsume } from "./statusMetadata.ts";
  * sujeita à autoridade de Produto. O componente não decide a grade.
  */
 export type ModoDeSla =
-  | "consume" | "pause" | "wait" | "close_cycle_wait" | "close_cycle" | "close_terminal" | "none";
+  "consume" | "pause" | "wait" | "close_cycle_wait" | "close_cycle" | "close_terminal" | "none";
 
 /** Trecho de ocupação já qualificado (saída de 06; não reinterpretado). */
 export type TrechoQualificado = Readonly<{

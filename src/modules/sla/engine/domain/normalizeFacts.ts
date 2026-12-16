@@ -1,19 +1,36 @@
 import type { Conhecimento, Operacao, Referencia } from "../contracts/foundation.ts";
 import {
-  loteValido, type FatosNormalizados, type LoteDeObservacoes, type Normalizacao,
-  type ObservacaoOperacional, type Par, type Precedencia,
+  loteValido,
+  type FatosNormalizados,
+  type LoteDeObservacoes,
+  type Normalizacao,
+  type ObservacaoOperacional,
+  type Par,
+  type Precedencia,
 } from "../contracts/operationalFacts.ts";
 import { intersectar, normalizar, subtrair } from "./intervals.ts";
 
-const comparar = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
+const comparar = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const ref = (r: Referencia) => [r.origem, r.revisao, r.asOf, r.precisao, r.fusoDeclarado];
 
 // Projeção explícita dos campos contratuais, independente da ordem das chaves.
 function assinatura(o: ObservacaoOperacional): string {
   const c = o.fato.conteudo;
-  const dados = c.tipo === "snapshot" ? [c.estado, c.observado]
-    : c.tipo === "evento" ? [c.acao, c.efetivo] : [c.origem, c.destino, c.efetivo];
-  return JSON.stringify([ref(o.fato.referencia), c.solicitacao, c.escritor, c.composto, c.contexto, c.tipo, dados]);
+  const dados =
+    c.tipo === "snapshot"
+      ? [c.estado, c.observado]
+      : c.tipo === "evento"
+        ? [c.acao, c.efetivo]
+        : [c.origem, c.destino, c.efetivo];
+  return JSON.stringify([
+    ref(o.fato.referencia),
+    c.solicitacao,
+    c.escritor,
+    c.composto,
+    c.contexto,
+    c.tipo,
+    dados,
+  ]);
 }
 
 function chave(p: Precedencia): string {
@@ -22,7 +39,7 @@ function chave(p: Precedencia): string {
 
 // Só a precedência estrita declarada é transitiva. Não se criam novas evidências.
 function ordem(ids: string[], diretas: Precedencia[]) {
-  const sucessores = new Map(ids.map(id => [id, new Set<string>()]));
+  const sucessores = new Map(ids.map((id) => [id, new Set<string>()]));
   for (const p of diretas) sucessores.get(p.antes)?.add(p.depois);
   const alcance = new Map<string, Set<string>>();
   const obrigatorias: Par[] = [];
@@ -39,10 +56,11 @@ function ordem(ids: string[], diretas: Precedencia[]) {
     if (vistos.has(origem)) return { ciclo: origem } as const;
     alcance.set(origem, vistos);
   }
-  for (const a of ids) for (const b of ids) {
-    if (alcance.get(a)?.has(b)) obrigatorias.push([a, b]);
-    else if (a < b && !alcance.get(b)?.has(a)) incomparaveis.push([a, b]);
-  }
+  for (const a of ids)
+    for (const b of ids) {
+      if (alcance.get(a)?.has(b)) obrigatorias.push([a, b]);
+      else if (a < b && !alcance.get(b)?.has(a)) incomparaveis.push([a, b]);
+    }
   return { obrigatorias, incomparaveis } as const;
 }
 
@@ -51,15 +69,26 @@ export function normalizarFatos(entrada: LoteDeObservacoes): Operacao<Normalizac
   const { janela, corte, solicitacao } = entrada;
   const janelaAlvo = [janela];
   if (entrada.estado === "ausente") {
-    return { ok: true, valor: {
-      lote: entrada, conhecimento: { estado: "ausente", fonte: entrada.fonte },
-      aceitas: [], diretas: [], exteriores: [], semInstante: [], pendentes: [],
-      conhecida: [], completa: [], lacunasTemporais: janelaAlvo,
-    } };
+    return {
+      ok: true,
+      valor: {
+        lote: entrada,
+        conhecimento: { estado: "ausente", fonte: entrada.fonte },
+        aceitas: [],
+        diretas: [],
+        exteriores: [],
+        semInstante: [],
+        pendentes: [],
+        conhecida: [],
+        completa: [],
+        lacunasTemporais: janelaAlvo,
+      },
+    };
   }
 
-  const observacoes = [...entrada.observacoes].sort((a, b) =>
-    comparar(a.fato.identidade, b.fato.identidade) || comparar(a.registro, b.registro));
+  const observacoes = [...entrada.observacoes].sort(
+    (a, b) => comparar(a.fato.identidade, b.fato.identidade) || comparar(a.registro, b.registro),
+  );
   const precedencias = [...entrada.precedencias].sort((a, b) => comparar(chave(a), chave(b)));
   const lote = { ...entrada, observacoes, precedencias };
   const c = lote.cobertura;
@@ -72,7 +101,11 @@ export function normalizarFatos(entrada: LoteDeObservacoes): Operacao<Normalizac
   if (excesso.valor.length) return { ok: false, motivo: "completude fora da cobertura" };
   const disponivel = c && c.referencia.asOf <= corte.asOf;
   // Uma evidência anterior não certifica a cauda posterior à sua referência.
-  const limite = disponivel ? (c.referencia.asOf < janela.fim ? c.referencia.asOf + 1 : janela.fim) : janela.inicio;
+  const limite = disponivel
+    ? c.referencia.asOf < janela.fim
+      ? c.referencia.asOf + 1
+      : janela.fim
+    : janela.inicio;
   const alcance = limite > janela.inicio ? [{ inicio: janela.inicio, fim: limite }] : [];
   const vista = intersectar(alcance, conhecida.valor);
   if (!vista.ok) return vista;
@@ -86,10 +119,21 @@ export function normalizarFatos(entrada: LoteDeObservacoes): Operacao<Normalizac
   const aceitas: ObservacaoOperacional[] = [];
   const diretas: Precedencia[] = [];
   const pendentes: Precedencia[] = [];
-  const trilha = { lote, exteriores, semInstante, aceitas, diretas, pendentes,
-    conhecida: vista.valor, completa: prova.valor, lacunasTemporais: falta.valor };
-  let ordemConhecida: FatosNormalizados | undefined;
-  function saida(conhecimento: Conhecimento<FatosNormalizados>): Operacao<Normalizacao> {
+  const trilha = {
+    lote,
+    exteriores,
+    semInstante,
+    aceitas,
+    diretas,
+    pendentes,
+    conhecida: vista.valor,
+    completa: prova.valor,
+    lacunasTemporais: falta.valor,
+  };
+  function saida(
+    conhecimento: Conhecimento<FatosNormalizados>,
+    ordemConhecida?: FatosNormalizados,
+  ): Operacao<Normalizacao> {
     return { ok: true, valor: { ...trilha, ordemConhecida, conhecimento } };
   }
 
@@ -100,7 +144,10 @@ export function normalizarFatos(entrada: LoteDeObservacoes): Operacao<Normalizac
   for (const o of observacoes) {
     const { identidade, referencia, conteudo } = o.fato;
     const t = conteudo.tipo === "snapshot" ? conteudo.observado : conteudo.efetivo;
-    if (referencia.asOf > corte.asOf || (t !== undefined && (t < janela.inicio || t >= janela.fim))) {
+    if (
+      referencia.asOf > corte.asOf ||
+      (t !== undefined && (t < janela.inicio || t >= janela.fim))
+    ) {
       exteriores.push(o.registro);
       // A trilha inclui registros futuros, mas só evidência disponível prova exterioridade.
       if (referencia.asOf <= corte.asOf) fora.add(identidade);
@@ -119,7 +166,8 @@ export function normalizarFatos(entrada: LoteDeObservacoes): Operacao<Normalizac
     const id = o.fato.identidade;
     if (!representantes.has(id)) continue;
     fora.delete(id);
-    if (registrosExternos.has(o.registro) && o.fato.referencia.asOf <= corte.asOf) conflitos.add(id);
+    if (registrosExternos.has(o.registro) && o.fato.referencia.asOf <= corte.asOf)
+      conflitos.add(id);
   }
   const fatos: FatosNormalizados["fatos"][number][] = [];
   const ids = new Set<string>();
@@ -146,21 +194,31 @@ export function normalizarFatos(entrada: LoteDeObservacoes): Operacao<Normalizac
   }
   const relacoes = ordem([...ids], diretas);
   if ("ciclo" in relacoes) {
-    return saida({ estado: "divergente", evidencias: ["ordem:estrita", "ciclo:" + relacoes.ciclo] });
+    return saida({
+      estado: "divergente",
+      evidencias: ["ordem:estrita", "ciclo:" + relacoes.ciclo],
+    });
   }
   const valor = { fatos, diretas, ...relacoes };
-  ordemConhecida = valor;
   if (semInstante.length || pendentes.length) {
     const motivos: string[] = [];
     if (semInstante.length) motivos.push("instante desconhecido");
     if (pendentes.length) motivos.push("extremo desconhecido");
-    return saida({ estado: "insuficiente", lacunas: [motivos.join(", ")] });
+    return saida({ estado: "insuficiente", lacunas: [motivos.join(", ")] }, valor);
   }
   const [primeira, ...resto] = prova.valor;
-  if (!primeira) return saida({ estado: "insuficiente", lacunas: ["sem completude demonstrada"] });
+  if (!primeira)
+    return saida({ estado: "insuficiente", lacunas: ["sem completude demonstrada"] }, valor);
   if (falta.valor.length) {
-    return saida({ estado: "parcial", parcela: valor, cobertura: [primeira, ...resto],
-      lacunas: ["completude descontínua ou limitada"] });
+    return saida(
+      {
+        estado: "parcial",
+        parcela: valor,
+        cobertura: [primeira, ...resto],
+        lacunas: ["completude descontínua ou limitada"],
+      },
+      valor,
+    );
   }
-  return saida({ estado: "determinado", valor });
+  return saida({ estado: "determinado", valor }, valor);
 }

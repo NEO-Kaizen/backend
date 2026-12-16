@@ -1,40 +1,84 @@
 import { expect, it } from "vitest";
 import type { Janela } from "../../src/modules/sla/engine/contracts/foundation.ts";
 import type {
-  LoteDeObservacoes, Normalizacao, ObservacaoOperacional, Precedencia,
+  LoteDeObservacoes,
+  Normalizacao,
+  ObservacaoOperacional,
+  Precedencia,
 } from "../../src/modules/sla/engine/contracts/operationalFacts.ts";
-import type { ConsultaStatus, ContextoTemporalStatus, LinhaStatus } from "../../src/modules/sla/engine/contracts/statusMetadata.ts";
-import type { EntradaTrajeto, EvidenciaTrajeto } from "../../src/modules/sla/engine/contracts/statusTrajectory.ts";
+import type {
+  ConsultaStatus,
+  ContextoTemporalStatus,
+  LinhaStatus,
+} from "../../src/modules/sla/engine/contracts/statusMetadata.ts";
+import type {
+  EntradaTrajeto,
+  EvidenciaTrajeto,
+} from "../../src/modules/sla/engine/contracts/statusTrajectory.ts";
 import { normalizarFatos } from "../../src/modules/sla/engine/domain/normalizeFacts.ts";
 import { interpretarStatus } from "../../src/modules/sla/engine/domain/interpretStatus.ts";
 import { reconstruirTrajeto } from "../../src/modules/sla/engine/domain/reconstructStatusTrajectory.ts";
 import {
-  provenienciaDaNormalizacao, provenienciaDeInterpretacao, provenienciaDePrecedencia,
-  provenienciaDeSustentacao, transportarProveniencia,
+  provenienciaDaNormalizacao,
+  provenienciaDeInterpretacao,
+  provenienciaDePrecedencia,
+  provenienciaDeSustentacao,
+  transportarProveniencia,
 } from "../../src/modules/sla/engine/domain/transportProvenance.ts";
 
 const janela: Janela = { inicio: 0, fim: 6 };
-const ref = (asOf = 5, revisao = "1") =>
-  ({ origem: "controle", revisao, asOf, precisao: "ms" as const, fusoDeclarado: "UTC" });
+const ref = (asOf = 5, revisao = "1") => ({
+  origem: "controle",
+  revisao,
+  asOf,
+  precisao: "ms" as const,
+  fusoDeclarado: "UTC",
+});
 
 // ------------------------------------------------------------------ 03
 
 function obs03(
-  registro: string, identidade: string, instante: number, origem: string, destino: string,
+  registro: string,
+  identidade: string,
+  instante: number,
+  origem: string,
+  destino: string,
   referencia = ref(),
 ): ObservacaoOperacional {
-  return { registro, fato: { identidade, referencia, conteudo: {
-    solicitacao: "P", escritor: "W1", tipo: "transicao", origem, destino, efetivo: instante,
-  } } };
+  return {
+    registro,
+    fato: {
+      identidade,
+      referencia,
+      conteudo: {
+        solicitacao: "P",
+        escritor: "W1",
+        tipo: "transicao",
+        origem,
+        destino,
+        efetivo: instante,
+      },
+    },
+  };
 }
 function elo03(antes: string, depois: string, evidencia = "ORD", referencia = ref()): Precedencia {
   return { antes, depois, evidencia, referencia };
 }
 type LotePresente = Extract<LoteDeObservacoes, { estado: "presente" }>;
-function lote03(observacoes: ObservacaoOperacional[], precedencias: Precedencia[] = []): LotePresente {
-  return { solicitacao: "P", corte: ref(), janela, fonte: "F1", estado: "presente",
-    observacoes, precedencias,
-    cobertura: { evidencia: "COB", referencia: ref(), conhecida: [janela], completa: [janela] } };
+function lote03(
+  observacoes: ObservacaoOperacional[],
+  precedencias: Precedencia[] = [],
+): LotePresente {
+  return {
+    solicitacao: "P",
+    corte: ref(),
+    janela,
+    fonte: "F1",
+    estado: "presente",
+    observacoes,
+    precedencias,
+    cobertura: { evidencia: "COB", referencia: ref(), conhecida: [janela], completa: [janela] },
+  };
 }
 function normalizar(entrada: LoteDeObservacoes): Normalizacao {
   const r = normalizarFatos(entrada);
@@ -45,19 +89,43 @@ function normalizar(entrada: LoteDeObservacoes): Normalizacao {
 // ------------------------------------------------------------------ 05
 
 function linha05(
-  id: string, inicio: number, fim: number, next: number, status = next === 2 ? "A" : "B",
+  id: string,
+  inicio: number,
+  fim: number,
+  next: number,
+  status = next === 2 ? "A" : "B",
   extras: Partial<LinhaStatus["conteudo"]> = {},
 ): LinhaStatus {
-  return { identidade: id, referencia: ref(), conteudo: {
-    status, grade: "G", modoTemporal: "consume", etapa: "assignment", nextStageId: next,
-    inicio: { instante: inicio, incluido: true }, fim: { instante: fim, incluido: false },
-    ...extras,
-  } };
+  return {
+    identidade: id,
+    referencia: ref(),
+    conteudo: {
+      status,
+      grade: "G",
+      modoTemporal: "consume",
+      etapa: "assignment",
+      nextStageId: next,
+      inicio: { instante: inicio, incluido: true },
+      fim: { instante: fim, incluido: false },
+      ...extras,
+    },
+  };
 }
-function consulta05(status: string, instante: number, linhas: LinhaStatus[], asOf = 5): ConsultaStatus {
-  return { corte: ref(asOf), observacao: {
-    identidade: "obs-" + status + "-" + instante, referencia: ref(asOf), conteudo: { status, instante } },
-  catalogo: { estado: "presente", grade: "G", linhas } };
+function consulta05(
+  status: string,
+  instante: number,
+  linhas: LinhaStatus[],
+  asOf = 5,
+): ConsultaStatus {
+  return {
+    corte: ref(asOf),
+    observacao: {
+      identidade: "obs-" + status + "-" + instante,
+      referencia: ref(asOf),
+      conteudo: { status, instante },
+    },
+    catalogo: { estado: "presente", grade: "G", linhas },
+  };
 }
 function interpretar(c: ConsultaStatus): ContextoTemporalStatus {
   const r = interpretarStatus(c);
@@ -87,7 +155,9 @@ function positivo06(evidencias: EvidenciaTrajeto[]) {
   return k.valor;
 }
 function ocupantes(t: ReturnType<typeof positivo06>, ponto: number): string[] {
-  return t.trechos.filter(({ intervalo: j }) => j.inicio <= ponto && ponto < j.fim).map((x) => x.status);
+  return t.trechos
+    .filter(({ intervalo: j }) => j.inicio <= ponto && ponto < j.fim)
+    .map((x) => x.status);
 }
 
 // ================================================================ A · produção
@@ -95,8 +165,13 @@ function ocupantes(t: ReturnType<typeof positivo06>, ponto: number): string[] {
 it("SEG-A01 segmento elementar e partição sem exclusões", () => {
   const r = interpretar(consulta05("A", 0, [linha05("a", 0, 8, 2)]));
   expect(r.sustentacao).toEqual({
-    segmentos: [{ intervalo: { inicio: 0, fim: 8 },
-      classificacao: { etapa: "assignment", contexto: "triage" }, provas: ["a"] }],
+    segmentos: [
+      {
+        intervalo: { inicio: 0, fim: 8 },
+        classificacao: { etapa: "assignment", contexto: "triage" },
+        provas: ["a"],
+      },
+    ],
     excluidos: [],
   });
 });
@@ -116,44 +191,60 @@ it("SEG-A03 provas sobrepostas e redundantes são preservadas por segmento", () 
     [{ inicio: 2, fim: 4 }, ["a", "b"]],
     [{ inicio: 4, fim: 8 }, ["a"]],
   ]);
-  const redundante = interpretar(consulta05("A", 3, [linha05("a", 0, 8, 2), linha05("b", 0, 8, 2)]));
-  expect(redundante.sustentacao.segmentos).toEqual([{ intervalo: { inicio: 0, fim: 8 },
-    classificacao: { etapa: "assignment", contexto: "triage" }, provas: ["a", "b"] }]);
+  const redundante = interpretar(
+    consulta05("A", 3, [linha05("a", 0, 8, 2), linha05("b", 0, 8, 2)]),
+  );
+  expect(redundante.sustentacao.segmentos).toEqual([
+    {
+      intervalo: { inicio: 0, fim: 8 },
+      classificacao: { etapa: "assignment", contexto: "triage" },
+      provas: ["a", "b"],
+    },
+  ]);
 });
 
 it("SEG-A04 contradição é região excluída com motivo", () => {
-  const r = interpretar(consulta05("A", 0, [linha05("m", 0, 6, 3, "A"), linha05("n", 2, 4, 2, "A")]));
+  const r = interpretar(
+    consulta05("A", 0, [linha05("m", 0, 6, 3, "A"), linha05("n", 2, 4, 2, "A")]),
+  );
   expect(r.sustentacao.excluidos).toEqual([
     { intervalo: { inicio: 2, fim: 4 }, motivo: "evidencia-contraditoria" },
   ]);
   expect(r.sustentacao.segmentos.map((s) => s.intervalo)).toEqual([
-    { inicio: 0, fim: 2 }, { inicio: 4, fim: 6 },
+    { inicio: 0, fim: 2 },
+    { inicio: 4, fim: 6 },
   ]);
 });
 
 it("SEG-A05 fronteira indeterminada nunca é cruzada", () => {
-  const r = interpretar(consulta05("A", 0, [
-    linha05("a", 0, 8, 2),
-    linha05("x", 0, 4, 2, "A", { fim: { instante: 4, incluido: null } }),
-  ]));
+  const r = interpretar(
+    consulta05("A", 0, [
+      linha05("a", 0, 8, 2),
+      linha05("x", 0, 4, 2, "A", { fim: { instante: 4, incluido: null } }),
+    ]),
+  );
   expect(r.sustentacao.excluidos).toEqual([
     { intervalo: { inicio: 4, fim: 5 }, motivo: "fronteira-indeterminada" },
   ]);
   expect(r.sustentacao.segmentos.map((s) => s.intervalo)).toEqual([
-    { inicio: 0, fim: 4 }, { inicio: 5, fim: 8 },
+    { inicio: 0, fim: 4 },
+    { inicio: 5, fim: 8 },
   ]);
 });
 
 it("SEG-A06 modo exterior e classificação não demonstrada têm motivos distintos", () => {
-  const exterior = interpretar(consulta05("A", 0, [
-    linha05("a", 0, 8, 2), linha05("p", 2, 4, 2, "A", { modoTemporal: "pause", etapa: null, nextStageId: null }),
-  ]));
+  const exterior = interpretar(
+    consulta05("A", 0, [
+      linha05("a", 0, 8, 2),
+      linha05("p", 2, 4, 2, "A", { modoTemporal: "pause", etapa: null, nextStageId: null }),
+    ]),
+  );
   expect(exterior.sustentacao.excluidos).toEqual([
     { intervalo: { inicio: 2, fim: 4 }, motivo: "modo-exterior" },
   ]);
-  const semClasse = interpretar(consulta05("A", 0, [
-    linha05("a", 0, 8, 2), linha05("q", 2, 4, 9, "A"),
-  ]));
+  const semClasse = interpretar(
+    consulta05("A", 0, [linha05("a", 0, 8, 2), linha05("q", 2, 4, 9, "A")]),
+  );
   expect(semClasse.sustentacao.excluidos).toEqual([
     { intervalo: { inicio: 2, fim: 4 }, motivo: "classificacao-nao-demonstrada" },
   ]);
@@ -164,7 +255,10 @@ it("SEG-A07 ausência de evidência é lacuna, não inexistência de informaçã
   expect(r.sustentacao.excluidos).toEqual([
     { intervalo: { inicio: 2, fim: 4 }, motivo: "sem-evidencia" },
   ]);
-  expect(r.extensao).toEqual([{ inicio: 0, fim: 2 }, { inicio: 4, fim: 6 }]);
+  expect(r.extensao).toEqual([
+    { inicio: 0, fim: 2 },
+    { inicio: 4, fim: 6 },
+  ]);
 });
 
 it("SEG-A08 invariantes: partição do horizonte, provas existentes, componente sustentada", () => {
@@ -182,15 +276,20 @@ it("SEG-A08 invariantes: partição do horizonte, provas existentes, componente 
     expect(s.provas.length).toBeGreaterThan(0);
     for (const p of s.provas) expect(grade.has(p)).toBe(true);
   }
-  expect(r.extensao.some((j) => j.inicio === r.componente.inicio && j.fim === r.componente.fim)).toBe(true);
+  expect(
+    r.extensao.some((j) => j.inicio === r.componente.inicio && j.fim === r.componente.fim),
+  ).toBe(true);
 });
 
 it("SEG-A09 indeterminação não aparece em nenhum segmento transportável", () => {
-  const r = interpretar(consulta05("A", 0, [
-    linha05("a", 0, 8, 2),
-    linha05("x", 0, 4, 2, "A", { fim: { instante: 4, incluido: null } }),
-  ]));
-  for (const s of r.sustentacao.segmentos) expect(4 >= s.intervalo.inicio && 4 < s.intervalo.fim).toBe(false);
+  const r = interpretar(
+    consulta05("A", 0, [
+      linha05("a", 0, 8, 2),
+      linha05("x", 0, 4, 2, "A", { fim: { instante: 4, incluido: null } }),
+    ]),
+  );
+  for (const s of r.sustentacao.segmentos)
+    expect(4 >= s.intervalo.inicio && 4 < s.intervalo.fim).toBe(false);
 });
 
 it("SEG-A10 adição futura e permutação preservam a partição", () => {
@@ -204,26 +303,60 @@ it("SEG-A10 adição futura e permutação preservam a partição", () => {
 // ================================================================ B · transporte
 
 function cenarioTransporte() {
-  const n = normalizar(lote03(
-    [obs03("r2", "ev-2", 2, "A", "B"), obs03("r4", "ev-4", 4, "B", "A")],
-    [elo03("ev-2", "ev-4")],
-  ));
+  const n = normalizar(
+    lote03(
+      [obs03("r2", "ev-2", 2, "A", "B"), obs03("r4", "ev-4", 4, "B", "A")],
+      [elo03("ev-2", "ev-4")],
+    ),
+  );
   const linhas = [linha05("lA0", 0, 2, 2), linha05("lB", 2, 4, 3), linha05("lA4", 4, 6, 2)];
   const r0 = interpretar(consulta05("A", 0, linhas));
   const r2 = interpretar(consulta05("B", 2, linhas));
   const r4 = interpretar(consulta05("A", 4, linhas));
   const evidencias: EvidenciaTrajeto[] = [
     evidencia06("inicial", { tipo: "inicial", antesDe: 0, status: "A" }),
-    evidencia06("historico", { tipo: "historico", janela, completo: true, destinoNoInstante: true }),
-    evidencia06("ev-2", { tipo: "mudanca", acontecimento: "ato-2", instante: 2, origem: "A", destino: "B" }),
-    evidencia06("ev-4", { tipo: "mudanca", acontecimento: "ato-4", instante: 4, origem: "B", destino: "A" }),
+    evidencia06("historico", {
+      tipo: "historico",
+      janela,
+      completo: true,
+      destinoNoInstante: true,
+    }),
+    evidencia06("ev-2", {
+      tipo: "mudanca",
+      acontecimento: "ato-2",
+      instante: 2,
+      origem: "A",
+      destino: "B",
+    }),
+    evidencia06("ev-4", {
+      tipo: "mudanca",
+      acontecimento: "ato-4",
+      instante: 4,
+      origem: "B",
+      destino: "A",
+    }),
     evidencia06("ordem-0", { tipo: "precedencia", antes: "ato-2", depois: "ato-4" }),
-    evidencia06("meta-obs-A-0", { tipo: "interpretacao", status: "A", vigencia: r0.suporte, estavel: r0.uniforme,
-      valor: { modo: "consume", etapa: "assignment", contexto: "triage" } }),
-    evidencia06("meta-obs-B-2", { tipo: "interpretacao", status: "B", vigencia: r2.suporte, estavel: r2.uniforme,
-      valor: { modo: "consume", etapa: "assignment", contexto: "mapping" } }),
-    evidencia06("meta-obs-A-4", { tipo: "interpretacao", status: "A", vigencia: r4.suporte, estavel: r4.uniforme,
-      valor: { modo: "consume", etapa: "assignment", contexto: "triage" } }),
+    evidencia06("meta-obs-A-0", {
+      tipo: "interpretacao",
+      status: "A",
+      vigencia: r0.suporte,
+      estavel: r0.uniforme,
+      valor: { modo: "consume", etapa: "assignment", contexto: "triage" },
+    }),
+    evidencia06("meta-obs-B-2", {
+      tipo: "interpretacao",
+      status: "B",
+      vigencia: r2.suporte,
+      estavel: r2.uniforme,
+      valor: { modo: "consume", etapa: "assignment", contexto: "mapping" },
+    }),
+    evidencia06("meta-obs-A-4", {
+      tipo: "interpretacao",
+      status: "A",
+      vigencia: r4.suporte,
+      estavel: r4.uniforme,
+      valor: { modo: "consume", etapa: "assignment", contexto: "triage" },
+    }),
   ];
   return { n, r0, r2, r4, evidencias };
 }
@@ -236,7 +369,10 @@ it("SEG-B01 transporte da sustentação preserva segmentos e não omite", () => 
     provenienciaDeSustentacao(r2, "meta-obs-B-2"),
     provenienciaDeSustentacao(r4, "meta-obs-A-4"),
   ];
-  const pm = provenienciaDaNormalizacao(n, [["ev-2", "ato-2"], ["ev-4", "ato-4"]]);
+  const pm = provenienciaDaNormalizacao(n, [
+    ["ev-2", "ato-2"],
+    ["ev-4", "ato-4"],
+  ]);
   if (!pm.ok) throw new Error(pm.motivo);
   const transporte = transportarProveniencia(trajeto, {
     mudancas: pm.valor.mudancas,
@@ -249,12 +385,31 @@ it("SEG-B01 transporte da sustentação preserva segmentos e não omite", () => 
     sustentacoes,
   });
   expect(transporte.naoTransportadas).toEqual([]);
-  expect(transporte.sustentacoes.map((s) => [s.evidencia, s.status, s.segmentos.map((x) => x.intervalo)]))
-    .toEqual([
-      ["meta-obs-A-0", "A", [{ inicio: 0, fim: 2 }, { inicio: 4, fim: 6 }]],
-      ["meta-obs-B-2", "B", [{ inicio: 2, fim: 4 }]],
-      ["meta-obs-A-4", "A", [{ inicio: 0, fim: 2 }, { inicio: 4, fim: 6 }]],
-    ]);
+  expect(
+    transporte.sustentacoes.map((s) => [
+      s.evidencia,
+      s.status,
+      s.segmentos.map((x) => x.intervalo),
+    ]),
+  ).toEqual([
+    [
+      "meta-obs-A-0",
+      "A",
+      [
+        { inicio: 0, fim: 2 },
+        { inicio: 4, fim: 6 },
+      ],
+    ],
+    ["meta-obs-B-2", "B", [{ inicio: 2, fim: 4 }]],
+    [
+      "meta-obs-A-4",
+      "A",
+      [
+        { inicio: 0, fim: 2 },
+        { inicio: 4, fim: 6 },
+      ],
+    ],
+  ]);
   // 03 participou: o lote foi normalizado.
   expect(n.conhecimento.estado).toBe("determinado");
 });
@@ -262,26 +417,58 @@ it("SEG-B01 transporte da sustentação preserva segmentos e não omite", () => 
 it("SEG-B02 o transporte registra sustentação incompleta, provas vazias e classificação incompatível", () => {
   const { r0, evidencias } = cenarioTransporte();
   const trajeto = positivo06(evidencias);
-  const incompleta = { ...provenienciaDeSustentacao(r0, "meta-obs-A-0"),
-    segmentos: [{ intervalo: { inicio: 0, fim: 1 }, classificacao: r0, provas: ["lA0"] }] };
-  expect(transportarProveniencia(trajeto, { mudancas: [], precedencias: [], interpretacoes: [],
-    sustentacoes: [incompleta] }).naoTransportadas)
-    .toContain("sustentacao-incompleta:meta-obs-A-0");
-  const vazia = { ...provenienciaDeSustentacao(r0, "meta-obs-A-0"),
-    segmentos: [{ intervalo: { inicio: 0, fim: 2 }, classificacao: r0, provas: [] }] };
-  expect(transportarProveniencia(trajeto, { mudancas: [], precedencias: [], interpretacoes: [],
-    sustentacoes: [vazia] }).naoTransportadas).toContain("provas-vazias:meta-obs-A-0");
-  const trocada = { ...provenienciaDeSustentacao(r0, "meta-obs-A-0"),
-    segmentos: [{ intervalo: { inicio: 0, fim: 2 },
-      classificacao: { etapa: "assignment", contexto: "mapping" } as const, provas: ["lA0"] }] };
-  expect(transportarProveniencia(trajeto, { mudancas: [], precedencias: [], interpretacoes: [],
-    sustentacoes: [trocada] }).naoTransportadas).toContain("classificacao-incompativel:meta-obs-A-0");
+  const incompleta = {
+    ...provenienciaDeSustentacao(r0, "meta-obs-A-0"),
+    segmentos: [{ intervalo: { inicio: 0, fim: 1 }, classificacao: r0, provas: ["lA0"] }],
+  };
+  expect(
+    transportarProveniencia(trajeto, {
+      mudancas: [],
+      precedencias: [],
+      interpretacoes: [],
+      sustentacoes: [incompleta],
+    }).naoTransportadas,
+  ).toContain("sustentacao-incompleta:meta-obs-A-0");
+  const vazia = {
+    ...provenienciaDeSustentacao(r0, "meta-obs-A-0"),
+    segmentos: [{ intervalo: { inicio: 0, fim: 2 }, classificacao: r0, provas: [] }],
+  };
+  expect(
+    transportarProveniencia(trajeto, {
+      mudancas: [],
+      precedencias: [],
+      interpretacoes: [],
+      sustentacoes: [vazia],
+    }).naoTransportadas,
+  ).toContain("provas-vazias:meta-obs-A-0");
+  const trocada = {
+    ...provenienciaDeSustentacao(r0, "meta-obs-A-0"),
+    segmentos: [
+      {
+        intervalo: { inicio: 0, fim: 2 },
+        classificacao: { etapa: "assignment", contexto: "mapping" } as const,
+        provas: ["lA0"],
+      },
+    ],
+  };
+  expect(
+    transportarProveniencia(trajeto, {
+      mudancas: [],
+      precedencias: [],
+      interpretacoes: [],
+      sustentacoes: [trocada],
+    }).naoTransportadas,
+  ).toContain("classificacao-incompativel:meta-obs-A-0");
 });
 
 it("SEG-B03 sem sustentação fornecida o transporte de 09 permanece compatível", () => {
   const { evidencias } = cenarioTransporte();
   const trajeto = positivo06(evidencias);
-  const transporte = transportarProveniencia(trajeto, { mudancas: [], precedencias: [], interpretacoes: [] });
+  const transporte = transportarProveniencia(trajeto, {
+    mudancas: [],
+    precedencias: [],
+    interpretacoes: [],
+  });
   expect(transporte.sustentacoes).toEqual([]);
   expect(transporte.naoTransportadas.filter((x) => x.startsWith("sustentacao"))).toEqual([]);
 });
@@ -295,7 +482,9 @@ it("SEG-C01 cooperação: suporte e uniformidade reais substituem as qualificaç
   for (const [ponto, status] of esperado.entries()) expect(ocupantes(t, ponto)).toEqual([status]);
   // Valores usados externamente em 07: [0,2), [2,4), [4,6) e estavel=true.
   expect([r0.suporte, r2.suporte, r4.suporte]).toEqual([
-    { inicio: 0, fim: 2 }, { inicio: 2, fim: 4 }, { inicio: 4, fim: 6 },
+    { inicio: 0, fim: 2 },
+    { inicio: 2, fim: 4 },
+    { inicio: 4, fim: 6 },
   ]);
   expect([r0.uniforme, r2.uniforme, r4.uniforme]).toEqual([true, true, true]);
 });
@@ -308,23 +497,50 @@ it("SEG-C02 variação demonstrada invalida a qualificação sintética de estab
   expect(r.uniforme).toBe(false);
   const base: EvidenciaTrajeto[] = [
     evidencia06("inicial", { tipo: "inicial", antesDe: 0, status: "A" }),
-    evidencia06("historico", { tipo: "historico", janela, completo: true, destinoNoInstante: true }),
+    evidencia06("historico", {
+      tipo: "historico",
+      janela,
+      completo: true,
+      destinoNoInstante: true,
+    }),
   ];
   // A qualificação sintética "vigência [0,8), estável" seria aceita e produziria
   // um trecho A de 0 a 8, apesar da mudança de classificação em 4.
-  const sintetica = [...base, evidencia06("meta", { tipo: "interpretacao", status: "A",
-    vigencia: { inicio: 0, fim: 8 }, estavel: true,
-    valor: { modo: "consume", etapa: "assignment", contexto: "triage" } })];
-  expect(positivo06(sintetica).trechos.map((x) => [x.intervalo, x.status]))
-    .toEqual([[{ inicio: 0, fim: 6 }, "A"]]);
+  const sintetica = [
+    ...base,
+    evidencia06("meta", {
+      tipo: "interpretacao",
+      status: "A",
+      vigencia: { inicio: 0, fim: 8 },
+      estavel: true,
+      valor: { modo: "consume", etapa: "assignment", contexto: "triage" },
+    }),
+  ];
+  expect(positivo06(sintetica).trechos.map((x) => [x.intervalo, x.status])).toEqual([
+    [{ inicio: 0, fim: 6 }, "A"],
+  ]);
   // Com o suporte real: ou se limita ao suporte, ou bloqueia por não uniforme.
-  const limitada = [...base, evidencia06("meta", { tipo: "interpretacao", status: "A",
-    vigencia: r.suporte, estavel: true,
-    valor: { modo: "consume", etapa: "assignment", contexto: "triage" } })];
+  const limitada = [
+    ...base,
+    evidencia06("meta", {
+      tipo: "interpretacao",
+      status: "A",
+      vigencia: r.suporte,
+      estavel: true,
+      valor: { modo: "consume", etapa: "assignment", contexto: "triage" },
+    }),
+  ];
   expect(conhecimento06(limitada).estado).toBe("insuficiente");
-  const honesta = [...base, evidencia06("meta", { tipo: "interpretacao", status: "A",
-    vigencia: r.suporte, estavel: r.uniforme,
-    valor: { modo: "consume", etapa: "assignment", contexto: "triage" } })];
+  const honesta = [
+    ...base,
+    evidencia06("meta", {
+      tipo: "interpretacao",
+      status: "A",
+      vigencia: r.suporte,
+      estavel: r.uniforme,
+      valor: { modo: "consume", etapa: "assignment", contexto: "triage" },
+    }),
+  ];
   expect(conhecimento06(honesta).estado).toBe("insuficiente");
 });
 
@@ -339,12 +555,28 @@ it("SEG-C03 provas pontuais não são atribuídas à extensão inteira", () => {
   ]);
   // O transporte preserva as três provas; nenhuma região exterior recebe "a".
   const transporte = transportarProveniencia(
-    positivo06([evidencia06("inicial", { tipo: "inicial", antesDe: 0, status: "A" }),
-      evidencia06("historico", { tipo: "historico", janela, completo: true, destinoNoInstante: true }),
-      evidencia06("meta-obs-A-1", { tipo: "interpretacao", status: "A", vigencia: r.suporte, estavel: r.uniforme,
-        valor: { modo: "consume", etapa: "assignment", contexto: "triage" } })]),
-    { mudancas: [], precedencias: [], interpretacoes: [],
-      sustentacoes: [provenienciaDeSustentacao(r, "meta-obs-A-1")] },
+    positivo06([
+      evidencia06("inicial", { tipo: "inicial", antesDe: 0, status: "A" }),
+      evidencia06("historico", {
+        tipo: "historico",
+        janela,
+        completo: true,
+        destinoNoInstante: true,
+      }),
+      evidencia06("meta-obs-A-1", {
+        tipo: "interpretacao",
+        status: "A",
+        vigencia: r.suporte,
+        estavel: r.uniforme,
+        valor: { modo: "consume", etapa: "assignment", contexto: "triage" },
+      }),
+    ]),
+    {
+      mudancas: [],
+      precedencias: [],
+      interpretacoes: [],
+      sustentacoes: [provenienciaDeSustentacao(r, "meta-obs-A-1")],
+    },
   );
   const segmentos = transporte.sustentacoes[0]?.segmentos ?? [];
   expect(segmentos.map((s) => s.provas)).toEqual([["a"], ["b"], ["c"]]);

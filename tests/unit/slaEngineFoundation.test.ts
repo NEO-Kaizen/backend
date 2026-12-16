@@ -1,6 +1,12 @@
 import { expect, it } from "vitest";
 import {
-  conhecimento, duracao, fato, instante, janela, referencia, somarDuracoes,
+  conhecimento,
+  duracao,
+  fato,
+  instante,
+  janela,
+  referencia,
+  somarDuracoes,
 } from "../../src/modules/sla/engine/contracts/foundation.ts";
 
 const max = Number.MAX_SAFE_INTEGER;
@@ -31,8 +37,14 @@ it("valida operandos e limites antes de somar ou admitir diferenças", () => {
 
 it("exige proveniência, identidade, escala explícita e conteúdo válido", () => {
   expect(referencia(ref)).toBe(true);
-  for (const erro of [{ precisao: "s" }, { precisao: undefined }, { origem: "" },
-    { revisao: " " }, { asOf: Infinity }, { fusoDeclarado: "" }]) {
+  for (const erro of [
+    { precisao: "s" },
+    { precisao: undefined },
+    { origem: "" },
+    { revisao: " " },
+    { asOf: Infinity },
+    { fusoDeclarado: "" },
+  ]) {
     expect(referencia({ ...ref, ...erro })).toBe(false);
   }
   const dado = Object.freeze({ identidade: "f1", referencia: ref, conteudo: 0 });
@@ -43,15 +55,29 @@ it("exige proveniência, identidade, escala explícita e conteúdo válido", () 
 });
 
 it("separa cinco estados de conhecimento e rejeita evidência incompleta", () => {
-  const parcial = { estado: "parcial", parcela: 0, cobertura: [{ inicio: 1, fim: 2 }], lacunas: ["B"] };
+  const parcial = {
+    estado: "parcial",
+    parcela: 0,
+    cobertura: [{ inicio: 1, fim: 2 }],
+    lacunas: ["B"],
+  };
   for (const x of [
-    { estado: "determinado", valor: 0 }, { estado: "ausente", fonte: "A" },
+    { estado: "determinado", valor: 0 },
+    { estado: "ausente", fonte: "A" },
     { estado: "insuficiente", lacunas: ["ordem"] },
-    { estado: "divergente", evidencias: ["f1", "f2"] }, parcial,
-  ]) expect(conhecimento(x, duracao)).toBe(true);
+    { estado: "divergente", evidencias: ["f1", "f2"] },
+    parcial,
+  ])
+    expect(conhecimento(x, duracao)).toBe(true);
   for (const x of [
-    { estado: "determinado" }, { estado: "ausente" }, { estado: "insuficiente", lacunas: [] },
-    { estado: "divergente", evidencias: ["f1", "f1"] }, { ...parcial, cobertura: [] },
-    { ...parcial, cobertura: [{ inicio: 1, fim: 1 }] }, { ...parcial, lacunas: [] }, null,
-  ]) expect(conhecimento(x, duracao)).toBe(false);
+    { estado: "determinado" },
+    { estado: "ausente" },
+    { estado: "insuficiente", lacunas: [] },
+    { estado: "divergente", evidencias: ["f1", "f1"] },
+    { ...parcial, cobertura: [] },
+    { ...parcial, cobertura: [{ inicio: 1, fim: 1 }] },
+    { ...parcial, lacunas: [] },
+    null,
+  ])
+    expect(conhecimento(x, duracao)).toBe(false);
 });

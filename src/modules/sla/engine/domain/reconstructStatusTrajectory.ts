@@ -1,56 +1,74 @@
 import type { Conhecimento, Fato } from "../contracts/foundation.ts";
-import { entradaTrajetoValida, type EntradaTrajeto, type EvidenciaTrajeto,
-  type ResultadoTrajeto, type Trajeto, type TrechoStatus } from "../contracts/statusTrajectory.ts";
+import {
+  entradaTrajetoValida,
+  type EntradaTrajeto,
+  type EvidenciaTrajeto,
+  type ResultadoTrajeto,
+  type Trajeto,
+  type TrechoStatus,
+} from "../contracts/statusTrajectory.ts";
 
 type Dado = EvidenciaTrajeto["conteudo"];
 type Prova<T extends Dado["tipo"]> = Fato<Extract<Dado, { tipo: T }>>;
 
 export function reconstruirTrajeto(entrada: EntradaTrajeto): ResultadoTrajeto {
-  if (!entradaTrajetoValida(entrada)) return { ok: false, motivo: "entrada de trajetória inválida" };
+  if (!entradaTrajetoValida(entrada))
+    return { ok: false, motivo: "entrada de trajetória inválida" };
   const { solicitacao, janela, corte } = entrada;
   const { inicio, fim } = janela;
   const dentro = (t: number) => inicio <= t && t < fim;
   const excluidas: string[] = [];
-  const disponiveis = entrada.evidencias.filter(e => {
-    if (e.referencia.asOf > corte.asOf) {
-      excluidas.push(e.identidade);
-      return false;
-    }
-    return e.conteudo.solicitacao === solicitacao;
-  }).sort((a, b) => a.identidade < b.identidade ? -1 : a.identidade > b.identidade ? 1 : 0);
+  const disponiveis = entrada.evidencias
+    .filter((e) => {
+      if (e.referencia.asOf > corte.asOf) {
+        excluidas.push(e.identidade);
+        return false;
+      }
+      return e.conteudo.solicitacao === solicitacao;
+    })
+    .sort((a, b) => (a.identidade < b.identidade ? -1 : a.identidade > b.identidade ? 1 : 0));
   excluidas.sort();
   function de<T extends Dado["tipo"]>(tipo: T) {
     return disponiveis.filter((e): e is Prova<T> => e.conteudo.tipo === tipo);
   }
-  const saida = (conhecimento: Conhecimento<Trajeto>): ResultadoTrajeto =>
-    ({ ok: true, valor: { conhecimento, entrada, excluidas } });
+  const saida = (conhecimento: Conhecimento<Trajeto>): ResultadoTrajeto => ({
+    ok: true,
+    valor: { conhecimento, entrada, excluidas },
+  });
   const falta = (motivo: string) => saida({ estado: "insuficiente", lacunas: [motivo] });
   const conflito = (a: string, b: string) => saida({ estado: "divergente", evidencias: [a, b] });
   if (inicio === fim) return falta("janela sem extensão positiva");
   if (fim - 1 > corte.asOf) return falta("janela além do corte");
 
-  const iniciais = de("inicial").filter(e => e.conteudo.antesDe === inicio && e.referencia.asOf >= inicio);
+  const iniciais = de("inicial").filter(
+    (e) => e.conteudo.antesDe === inicio && e.referencia.asOf >= inicio,
+  );
   const inicial = iniciais[0];
   if (!inicial) return falta("estado anterior não demonstrado");
-  const oposta = iniciais.find(e => e.conteudo.status !== inicial.conteudo.status);
+  const oposta = iniciais.find((e) => e.conteudo.status !== inicial.conteudo.status);
   if (oposta) return conflito(inicial.identidade, oposta.identidade);
 
-  const historicos = de("historico").filter(e => e.conteudo.janela.inicio === inicio
-    && e.conteudo.janela.fim === fim && e.referencia.asOf >= fim - 1);
-  const h = historicos.find(e => e.conteudo.completo);
+  const historicos = de("historico").filter(
+    (e) =>
+      e.conteudo.janela.inicio === inicio &&
+      e.conteudo.janela.fim === fim &&
+      e.referencia.asOf >= fim - 1,
+  );
+  const h = historicos.find((e) => e.conteudo.completo);
   if (!h) return falta("mudanças sem completude demonstrada");
-  const parcial = historicos.find(e => !e.conteudo.completo);
+  const parcial = historicos.find((e) => !e.conteudo.completo);
   if (parcial) return conflito(h.identidade, parcial.identidade);
 
   const todas = de("mudanca");
-  const mudancas = todas.filter(e => dentro(e.conteudo.instante))
+  const mudancas = todas
+    .filter((e) => dentro(e.conteudo.instante))
     .sort((a, b) => a.conteudo.instante - b.conteudo.instante);
-  const sustentacao = [...iniciais, ...historicos].map(e => e.identidade);
+  const sustentacao = [...iniciais, ...historicos].map((e) => e.identidade);
   const tempos = new Map<string, number>();
   for (const e of mudancas) {
     const x = e.conteudo;
     if (x.instante > e.referencia.asOf) return falta("mudança não comprovada na referência");
-    const outra = todas.find(p => p.conteudo.acontecimento === x.acontecimento && p !== e);
+    const outra = todas.find((p) => p.conteudo.acontecimento === x.acontecimento && p !== e);
     if (outra) {
       const y = outra.conteudo;
       if (x.instante !== y.instante || x.origem !== y.origem || x.destino !== y.destino)
@@ -60,7 +78,7 @@ export function reconstruirTrajeto(entrada: EntradaTrajeto): ResultadoTrajeto {
     tempos.set(x.acontecimento, x.instante);
     sustentacao.push(e.identidade);
   }
-  if (mudancas.length && historicos.some(e => e.conteudo.destinoNoInstante !== true))
+  if (mudancas.length && historicos.some((e) => e.conteudo.destinoNoInstante !== true))
     return falta("fronteira de mudança não confirmada");
 
   if (mudancas.some((e, i) => mudancas[i - 1]?.conteudo.instante === e.conteudo.instante))
@@ -76,7 +94,10 @@ export function reconstruirTrajeto(entrada: EntradaTrajeto): ResultadoTrajeto {
     if (a === undefined || b === undefined) return falta("extremo causal fora da cadeia");
     if (e.referencia.asOf < b) return falta("precedência não comprovada na referência");
     if (antes === depois || a > b)
-      return conflito(e.identidade, mudancas.find(m => m.conteudo.acontecimento === antes)!.identidade);
+      return conflito(
+        e.identidade,
+        mudancas.find((m) => m.conteudo.acontecimento === antes)!.identidade,
+      );
     const proximos = sucessores.get(antes) ?? new Set<string>();
     proximos.add(depois);
     sucessores.set(antes, proximos);
@@ -99,42 +120,70 @@ export function reconstruirTrajeto(entrada: EntradaTrajeto): ResultadoTrajeto {
       if (x.status !== status) return conflito(entradaPor, e.identidade);
       sustentacao.push(e.identidade);
     }
-    const aplicaveis = metadados.filter(({ conteudo: x }) => x.status === status
-      && x.vigencia.inicio < ate && cursor < x.vigencia.fim);
+    const aplicaveis = metadados.filter(
+      ({ conteudo: x }) =>
+        x.status === status && x.vigencia.inicio < ate && cursor < x.vigencia.fim,
+    );
     const primeira = aplicaveis[0];
     if (!primeira) return falta("interpretação ausente");
     for (const e of aplicaveis) {
       const v = e.conteudo.valor;
       if (v.modo === "contraditorio") return conflito(v.par[0], v.par[1]);
     }
-    for (const a of aplicaveis) for (const b of aplicaveis) {
-      const x = a.conteudo;
-      const y = b.conteudo;
-      if (!x.estavel || !y.estavel || x.vigencia.fim <= y.vigencia.inicio
-        || y.vigencia.fim <= x.vigencia.inicio) continue;
-      const u = x.valor;
-      const v = y.valor;
-      if (u.modo === "desconhecido" || v.modo === "desconhecido") continue;
-      if (u.modo !== v.modo || (u.modo === "consume" && v.modo === "consume"
-        && (u.etapa !== v.etapa || u.contexto !== v.contexto)))
-        return conflito(a.identidade, b.identidade);
-    }
-    if (aplicaveis.some(e => e.conteudo.valor.modo === "desconhecido")) return falta("modo desconhecido");
+    for (const a of aplicaveis)
+      for (const b of aplicaveis) {
+        const x = a.conteudo;
+        const y = b.conteudo;
+        if (
+          !x.estavel ||
+          !y.estavel ||
+          x.vigencia.fim <= y.vigencia.inicio ||
+          y.vigencia.fim <= x.vigencia.inicio
+        )
+          continue;
+        const u = x.valor;
+        const v = y.valor;
+        if (u.modo === "desconhecido" || v.modo === "desconhecido") continue;
+        if (
+          u.modo !== v.modo ||
+          (u.modo === "consume" &&
+            v.modo === "consume" &&
+            (u.etapa !== v.etapa || u.contexto !== v.contexto))
+        )
+          return conflito(a.identidade, b.identidade);
+      }
+    if (aplicaveis.some((e) => e.conteudo.valor.modo === "desconhecido"))
+      return falta("modo desconhecido");
     const valor = primeira.conteudo.valor;
     for (const e of aplicaveis) {
       const x = e.conteudo;
       const v = x.valor;
-      if (v.modo !== valor.modo || (v.modo === "consume" && valor.modo === "consume"
-        && (v.etapa !== valor.etapa || v.contexto !== valor.contexto))) {
+      if (
+        v.modo !== valor.modo ||
+        (v.modo === "consume" &&
+          valor.modo === "consume" &&
+          (v.etapa !== valor.etapa || v.contexto !== valor.contexto))
+      ) {
         return falta("interpretação não uniforme");
       }
     }
     if (valor.modo !== "consume") return falta("modo exterior: " + valor.modo);
-    if (!aplicaveis.some(({ conteudo: x }) => x.estavel && x.vigencia.inicio <= cursor
-      && x.vigencia.fim >= ate)) return falta("estabilidade não demonstrada");
-    trechos.push({ intervalo: { inicio: cursor, fim: ate }, status, entradaPor,
-      classificacao: valor.etapa === "assignment"
-        ? { etapa: valor.etapa, contexto: valor.contexto } : { etapa: valor.etapa, contexto: null }, provas: aplicaveis.map(e => e.identidade) });
+    if (
+      !aplicaveis.some(
+        ({ conteudo: x }) => x.estavel && x.vigencia.inicio <= cursor && x.vigencia.fim >= ate,
+      )
+    )
+      return falta("estabilidade não demonstrada");
+    trechos.push({
+      intervalo: { inicio: cursor, fim: ate },
+      status,
+      entradaPor,
+      classificacao:
+        valor.etapa === "assignment"
+          ? { etapa: valor.etapa, contexto: valor.contexto }
+          : { etapa: valor.etapa, contexto: null },
+      provas: aplicaveis.map((e) => e.identidade),
+    });
     return undefined;
   }
 
@@ -154,6 +203,15 @@ export function reconstruirTrajeto(entrada: EntradaTrajeto): ResultadoTrajeto {
   }
   const erro = emitir(fim);
   if (erro) return erro;
-  return saida({ estado: "determinado", valor: { solicitacao, janela, corte, trechos,
-    mudancas: mudancas.map(e => e.conteudo.acontecimento), sustentacao: sustentacao.sort() } });
+  return saida({
+    estado: "determinado",
+    valor: {
+      solicitacao,
+      janela,
+      corte,
+      trechos,
+      mudancas: mudancas.map((e) => e.conteudo.acontecimento),
+      sustentacao: sustentacao.sort(),
+    },
+  });
 }

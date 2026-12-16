@@ -1,6 +1,11 @@
 import { expect, it } from "vitest";
 import type { Janela, Operacao } from "../../src/modules/sla/engine/contracts/foundation.ts";
-import { intersectar, normalizar, subtrair, unir } from "../../src/modules/sla/engine/domain/intervals.ts";
+import {
+  intersectar,
+  normalizar,
+  subtrair,
+  unir,
+} from "../../src/modules/sla/engine/domain/intervals.ts";
 
 const j = (inicio: number, fim: number): Janela => ({ inicio, fim });
 type Lista = readonly Janela[];
@@ -27,8 +32,11 @@ it("respeita extremos semiabertos e exclusões atravessando lacunas", () => {
   expect(valor(intersectar(a, b))).toEqual([]);
   expect(valor(unir(a, b))).toEqual([j(1, 7)]);
   expect(valor(subtrair(a, b))).toEqual(a);
-  expect(valor(subtrair([j(0, 10)], [j(1, 3), j(2, 4), j(6, 8)])))
-    .toEqual([j(0, 1), j(4, 6), j(8, 10)]);
+  expect(valor(subtrair([j(0, 10)], [j(1, 3), j(2, 4), j(6, 8)]))).toEqual([
+    j(0, 1),
+    j(4, 6),
+    j(8, 10),
+  ]);
   expect(valor(subtrair([j(-5, -2), j(0, 5)], [j(-3, 2)]))).toEqual([j(-5, -3), j(2, 5)]);
   expect(valor(normalizar([j(2, 2)]))).toEqual([]);
 });
@@ -62,12 +70,21 @@ const conjuntos = Array.from({ length: 2 ** pontos.length }, (_, mask) =>
 function conferir(xs: Lista, esperado: number) {
   let anterior = -Infinity;
   for (const { inicio, fim } of xs) {
-    if (!(Number.isInteger(inicio) && Number.isInteger(fim) && inicio >= -2 && fim <= 2
-      && anterior < inicio && inicio < fim)) throw new Error("forma não canônica");
+    if (!(
+      Number.isInteger(inicio) &&
+      Number.isInteger(fim) &&
+      inicio >= -2 &&
+      fim <= 2 &&
+      anterior < inicio &&
+      inicio < fim
+    ))
+      throw new Error("forma não canônica");
     anterior = fim;
   }
-  const bits = pontos.reduce((acc, p, k) =>
-    xs.some((x) => x.inicio <= p && p < x.fim) ? acc | (1 << k) : acc, 0);
+  const bits = pontos.reduce(
+    (acc, p, k) => (xs.some((x) => x.inicio <= p && p < x.fim) ? acc | (1 << k) : acc),
+    0,
+  );
   expect(bits).toBe(esperado);
 }
 
@@ -94,9 +111,11 @@ it("compara todo par com a pertinência independente e verifica identidades", ()
 });
 
 it("verifica associatividade de união e interseção sobre todos os trios", () => {
-  for (const a of conjuntos) for (const b of conjuntos) for (const c of conjuntos) {
-    for (const op of [unir, intersectar]) {
-      expect(valor(op(valor(op(a, b)), c))).toEqual(valor(op(a, valor(op(b, c)))));
-    }
-  }
+  for (const a of conjuntos)
+    for (const b of conjuntos)
+      for (const c of conjuntos) {
+        for (const op of [unir, intersectar]) {
+          expect(valor(op(valor(op(a, b)), c))).toEqual(valor(op(a, valor(op(b, c)))));
+        }
+      }
 });

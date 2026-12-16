@@ -68,13 +68,24 @@ function texto(x: unknown): x is string {
 }
 
 export function referencia(x: unknown): x is Referencia {
-  return registro(x) && texto(x.origem) && texto(x.revisao) && instante(x.asOf)
-    && x.precisao === "ms" && texto(x.fusoDeclarado);
+  return (
+    registro(x) &&
+    texto(x.origem) &&
+    texto(x.revisao) &&
+    instante(x.asOf) &&
+    x.precisao === "ms" &&
+    texto(x.fusoDeclarado)
+  );
 }
 
 export function fato<T>(x: unknown, validar: (v: unknown) => v is T): x is Fato<T> {
-  return registro(x) && texto(x.identidade) && referencia(x.referencia)
-    && "conteudo" in x && validar(x.conteudo);
+  return (
+    registro(x) &&
+    texto(x.identidade) &&
+    referencia(x.referencia) &&
+    "conteudo" in x &&
+    validar(x.conteudo)
+  );
 }
 
 function lacunas(x: unknown): boolean {
@@ -93,16 +104,26 @@ export function conhecimento<T>(x: unknown, validar: (v: unknown) => v is T): x 
       return lacunas(x.lacunas);
     case "divergente": {
       const ids = x.evidencias;
-      return Array.isArray(ids) && ids.length === 2 && texto(ids[0]) && texto(ids[1])
-        && ids[0].trim() !== ids[1].trim();
+      return (
+        Array.isArray(ids) &&
+        ids.length === 2 &&
+        texto(ids[0]) &&
+        texto(ids[1]) &&
+        ids[0].trim() !== ids[1].trim()
+      );
     }
     case "parcial":
-      return "parcela" in x && validar(x.parcela) && lacunas(x.lacunas)
-        && Array.isArray(x.cobertura) && x.cobertura.length > 0
-        && Array.from(x.cobertura).every((item) => {
+      return (
+        "parcela" in x &&
+        validar(x.parcela) &&
+        lacunas(x.lacunas) &&
+        Array.isArray(x.cobertura) &&
+        x.cobertura.length > 0 &&
+        Array.from(x.cobertura).every((item) => {
           const j = janela(item);
           return j.ok && j.valor.inicio < j.valor.fim;
-        });
+        })
+      );
     default:
       return false;
   }

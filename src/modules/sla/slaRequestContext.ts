@@ -1,6 +1,10 @@
 import type { Knex } from "knex";
 import {
-  instante, referencia, type Conhecimento, type Operacao, type Referencia,
+  instante,
+  referencia,
+  type Conhecimento,
+  type Operacao,
+  type Referencia,
 } from "./engine/contracts/foundation.ts";
 
 /** Colunas efetivamente existentes em `requests` e pertinentes ao motor. */
@@ -53,55 +57,113 @@ const ms = (v: Date | string | null): number | null => {
  * coincide com a aquisição. Não transporta dados pessoais.
  */
 export async function adquirirContextoDaSolicitacao(
-  db: Knex, entrada: EntradaContexto,
+  db: Knex,
+  entrada: EntradaContexto,
 ): Promise<Operacao<ResultadoContexto>> {
-  if (typeof entrada !== "object" || entrada === null || typeof entrada.solicitacao !== "string"
-    || !entrada.solicitacao.trim() || !referencia(entrada.corte) || !instante(entrada.instanteDaAquisicao)) {
+  if (
+    typeof entrada !== "object" ||
+    entrada === null ||
+    typeof entrada.solicitacao !== "string" ||
+    !entrada.solicitacao.trim() ||
+    !referencia(entrada.corte) ||
+    !instante(entrada.instanteDaAquisicao)
+  ) {
     return { ok: false, motivo: "entrada de contexto inválida" };
   }
   const limitacoes: string[] = [];
   if (entrada.corte.asOf !== entrada.instanteDaAquisicao) {
-    limitacoes.push(entrada.corte.asOf < entrada.instanteDaAquisicao
-      ? "projecao-corrente-nao-reconstroi-historico" : "snapshot-pode-nao-cobrir-o-corte");
-    return { ok: true, valor: { entrada,
-      conhecimento: { estado: "insuficiente", lacunas: ["projeção corrente não sustenta o corte solicitado"] },
-      limitacoes } };
+    limitacoes.push(
+      entrada.corte.asOf < entrada.instanteDaAquisicao
+        ? "projecao-corrente-nao-reconstroi-historico"
+        : "snapshot-pode-nao-cobrir-o-corte",
+    );
+    return {
+      ok: true,
+      valor: {
+        entrada,
+        conhecimento: {
+          estado: "insuficiente",
+          lacunas: ["projeção corrente não sustenta o corte solicitado"],
+        },
+        limitacoes,
+      },
+    };
   }
 
   let linha: LinhaDeSolicitacao | undefined;
   try {
-    linha = await db("requests")
-      .select("request_id", "protocol", "status_id", "priority_id",
-        "reopen_ref", "last_reopened_at", "created_at")
+    linha = (await db("requests")
+      .select(
+        "request_id",
+        "protocol",
+        "status_id",
+        "priority_id",
+        "reopen_ref",
+        "last_reopened_at",
+        "created_at",
+      )
       .where("protocol", entrada.solicitacao)
-      .first() as LinhaDeSolicitacao | undefined;
+      .first()) as LinhaDeSolicitacao | undefined;
   } catch {
     return { ok: false, motivo: "falha de leitura da fonte" };
   }
   if (linha === undefined) {
-    return { ok: true, valor: { entrada, conhecimento: { estado: "ausente", fonte: "requests" },
-      limitacoes } };
+    return {
+      ok: true,
+      valor: { entrada, conhecimento: { estado: "ausente", fonte: "requests" }, limitacoes },
+    };
   }
   if ((linha.reopen_ref === null) !== (linha.last_reopened_at === null)) {
-    return { ok: true, valor: { entrada, limitacoes: [...limitacoes, "referencias-de-reabertura-incompletas"],
-      conhecimento: { estado: "divergente",
-        evidencias: [String(linha.reopen_ref), String(linha.last_reopened_at)] } } };
+    return {
+      ok: true,
+      valor: {
+        entrada,
+        limitacoes: [...limitacoes, "referencias-de-reabertura-incompletas"],
+        conhecimento: {
+          estado: "divergente",
+          evidencias: [String(linha.reopen_ref), String(linha.last_reopened_at)],
+        },
+      },
+    };
   }
   limitacoes.push("vinculacao-de-politica-externa");
   limitacoes.push("ultima-reabertura-nao-e-historico-completo");
   if (linha.reopen_ref === null) limitacoes.push("ausencia-de-reopen-nao-prova-inexistencia");
   const criadaEm = ms(linha.created_at);
   if (criadaEm === null) {
-    return { ok: true, valor: { entrada,
-      conhecimento: { estado: "insuficiente", lacunas: ["instante de criação não representável"] },
-      limitacoes } };
+    return {
+      ok: true,
+      valor: {
+        entrada,
+        conhecimento: {
+          estado: "insuficiente",
+          lacunas: ["instante de criação não representável"],
+        },
+        limitacoes,
+      },
+    };
   }
-  return { ok: true, valor: { entrada, limitacoes,
-    conhecimento: { estado: "determinado", valor: {
-      solicitacao: entrada.solicitacao, protocolo: linha.protocol,
-      criadaEm, statusCorrente: linha.status_id, prioridadeCorrente: linha.priority_id,
-      referenciaDeReabertura: linha.reopen_ref, ultimaReabertura: ms(linha.last_reopened_at),
-      corte: entrada.corte, instanteDaAquisicao: entrada.instanteDaAquisicao,
-      projecaoCorrente: true, proveniencia: ["requests:" + linha.request_id],
-    } } } };
+  return {
+    ok: true,
+    valor: {
+      entrada,
+      limitacoes,
+      conhecimento: {
+        estado: "determinado",
+        valor: {
+          solicitacao: entrada.solicitacao,
+          protocolo: linha.protocol,
+          criadaEm,
+          statusCorrente: linha.status_id,
+          prioridadeCorrente: linha.priority_id,
+          referenciaDeReabertura: linha.reopen_ref,
+          ultimaReabertura: ms(linha.last_reopened_at),
+          corte: entrada.corte,
+          instanteDaAquisicao: entrada.instanteDaAquisicao,
+          projecaoCorrente: true,
+          proveniencia: ["requests:" + linha.request_id],
+        },
+      },
+    },
+  };
 }

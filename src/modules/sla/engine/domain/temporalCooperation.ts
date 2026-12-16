@@ -3,7 +3,9 @@ import type { ContextoTemporalStatus } from "../contracts/statusMetadata.ts";
 import type { EntradaMedida, Fonte, Vinculo } from "../contracts/temporalMeasure.ts";
 import type { TrechoQualificado } from "../contracts/temporalEffects.ts";
 import type {
-  EntradaCooperacao, ProvenienciaDaCooperacao, ResultadoCooperacao,
+  EntradaCooperacao,
+  ProvenienciaDaCooperacao,
+  ResultadoCooperacao,
 } from "../contracts/temporalCooperation.ts";
 import { intersectar } from "./intervals.ts";
 import { medir } from "./measure.ts";
@@ -34,7 +36,11 @@ function motivosPertinentes(
 function mapearTrechos(
   trajeto: EntradaCooperacao["trajeto"],
   interpretacoes: EntradaCooperacao["interpretacoes"],
-): Readonly<{ trechos: TrechoQualificado[]; perdas: string[]; trechosProveniencia: ProvenienciaDaCooperacao["trechos"][number][] }> {
+): Readonly<{
+  trechos: TrechoQualificado[];
+  perdas: string[];
+  trechosProveniencia: ProvenienciaDaCooperacao["trechos"][number][];
+}> {
   const porEvidencia = new Map<string, ContextoTemporalStatus>();
   for (const i of interpretacoes) porEvidencia.set(i.evidencia, i.contexto);
   const trechos: TrechoQualificado[] = [];
@@ -54,37 +60,74 @@ function mapearTrechos(
       continue;
     }
     trechos.push({
-      identidade, intervalo: t.intervalo, status: t.status,
-      classificacao: t.classificacao, modo: interpretacao.modo, provas: t.provas,
+      identidade,
+      intervalo: t.intervalo,
+      status: t.status,
+      classificacao: t.classificacao,
+      modo: interpretacao.modo,
+      provas: t.provas,
     });
-    trechosProveniencia.push({ identidade, origem: t.intervalo,
-      modo: interpretacao.modo, provas: t.provas });
+    trechosProveniencia.push({
+      identidade,
+      origem: t.intervalo,
+      modo: interpretacao.modo,
+      provas: t.provas,
+    });
   }
   return { trechos, perdas, trechosProveniencia };
 }
 
 function qualificarExecucao(
-  entrada: EntradaCooperacao, w: Janela,
+  entrada: EntradaCooperacao,
+  w: Janela,
 ): ProvenienciaDaCooperacao["execucao"] {
   if (entrada.identidade === undefined) {
-    return { identidade: null, pertencimento: "insuficiente", evidencias: ["identidade-nao-fornecida"] };
+    return {
+      identidade: null,
+      pertencimento: "insuficiente",
+      evidencias: ["identidade-nao-fornecida"],
+    };
   }
   const r = derivarIdentidadeDeExecucao(entrada.identidade);
-  if (!r.ok) return { identidade: null, pertencimento: "contraditorio", evidencias: ["identidade-invalida"] };
+  if (!r.ok)
+    return {
+      identidade: null,
+      pertencimento: "contraditorio",
+      evidencias: ["identidade-invalida"],
+    };
   if (r.valor.conhecimento === "divergente") {
-    return { identidade: null, pertencimento: "contraditorio", evidencias: ["derivacao-divergente"] };
+    return {
+      identidade: null,
+      pertencimento: "contraditorio",
+      evidencias: ["derivacao-divergente"],
+    };
   }
   if (r.valor.conhecimento !== "determinado") {
-    return { identidade: null, pertencimento: "insuficiente", evidencias: ["derivacao-" + r.valor.conhecimento] };
+    return {
+      identidade: null,
+      pertencimento: "insuficiente",
+      evidencias: ["derivacao-" + r.valor.conhecimento],
+    };
   }
-  const aplicaveis = r.valor.execucoes.filter((e) =>
-    e.solicitacao === entrada.trajeto.solicitacao
-    && e.inicio < w.fim && w.inicio < (e.fim ?? entrada.trajeto.corte.asOf));
+  const aplicaveis = r.valor.execucoes.filter(
+    (e) =>
+      e.solicitacao === entrada.trajeto.solicitacao &&
+      e.inicio < w.fim &&
+      w.inicio < (e.fim ?? entrada.trajeto.corte.asOf),
+  );
   if (aplicaveis.length === 0) {
-    return { identidade: null, pertencimento: "insuficiente", evidencias: ["nenhuma-execucao-no-intervalo"] };
+    return {
+      identidade: null,
+      pertencimento: "insuficiente",
+      evidencias: ["nenhuma-execucao-no-intervalo"],
+    };
   }
   if (aplicaveis.length > 1) {
-    return { identidade: null, pertencimento: "contraditorio", evidencias: aplicaveis.map((e) => e.execucao) };
+    return {
+      identidade: null,
+      pertencimento: "contraditorio",
+      evidencias: aplicaveis.map((e) => e.execucao),
+    };
   }
   const e = aplicaveis[0]!;
   return { identidade: e.execucao, pertencimento: "demonstrado", evidencias: e.proveniencia };
@@ -126,8 +169,11 @@ export function cooperar(entrada: EntradaCooperacao): Operacao<ResultadoCooperac
   if (!cobS.ok) return cobS;
 
   const proveniencia: ProvenienciaDaCooperacao = {
-    trajeto: { solicitacao: entrada.trajeto.solicitacao, janela: entrada.trajeto.janela,
-      corte: entrada.trajeto.corte },
+    trajeto: {
+      solicitacao: entrada.trajeto.solicitacao,
+      janela: entrada.trajeto.janela,
+      corte: entrada.trajeto.corte,
+    },
     trechos: mapeado.trechosProveniencia,
     perdas: mapeado.perdas,
     execucao: qualificarExecucao(entrada, w.valor),
@@ -153,11 +199,20 @@ export function cooperar(entrada: EntradaCooperacao): Operacao<ResultadoCooperac
   if (efeitos.valor.estado === "parcial") limitacoes.push("efeitos-parciais");
 
   if (conhecimento === "divergente" || conhecimento === "insuficiente") {
-    return { ok: true, valor: {
-      janelaDeMedida: w.valor, efeitos: efeitos.valor, jornada: jornada.valor,
-      atividade: A.valor, util: U.valor, suspensao: S.valor,
-      conhecimento, proveniencia, limitacoes,
-    } };
+    return {
+      ok: true,
+      valor: {
+        janelaDeMedida: w.valor,
+        efeitos: efeitos.valor,
+        jornada: jornada.valor,
+        atividade: A.valor,
+        util: U.valor,
+        suspensao: S.valor,
+        conhecimento,
+        proveniencia,
+        limitacoes,
+      },
+    };
   }
 
   const aDentro = intersectar(A.valor, cobA.valor);
@@ -168,24 +223,41 @@ export function cooperar(entrada: EntradaCooperacao): Operacao<ResultadoCooperac
   if (!sDentro.ok) return sDentro;
 
   const asOf = w.valor.fim;
-  const referencia = (): Referencia => ({ origem: "cooperacao", revisao: "1", asOf,
-    precisao: "ms", fusoDeclarado: "UTC" });
+  const referencia = (): Referencia => ({
+    origem: "cooperacao",
+    revisao: "1",
+    asOf,
+    precisao: "ms",
+    fusoDeclarado: "UTC",
+  });
   const ciclo = entrada.ciclo?.identidade ?? "sem-ciclo";
   const serie = (id: string, janelas: readonly Janela[], cobertura: readonly Janela[]): Fonte => ({
     estado: "determinado",
-    valor: { identidade: id, referencia: referencia(),
-      conteudo: { solicitacao: entrada.trajeto.solicitacao, ciclo, cobertura, janelas } },
+    valor: {
+      identidade: id,
+      referencia: referencia(),
+      conteudo: { solicitacao: entrada.trajeto.solicitacao, ciclo, cobertura, janelas },
+    },
   });
   const vinculo: Vinculo = {
-    id: entrada.compatibilidade.id, grupo: entrada.compatibilidade.grupo,
+    id: entrada.compatibilidade.id,
+    grupo: entrada.compatibilidade.grupo,
     procedencia: entrada.compatibilidade.procedencia,
-    solicitacao: entrada.trajeto.solicitacao, ciclo, corte: "recorte", asOf,
-    finalidade: "medida-temporal", fontes: { ativos: "A", uteis: "U", suspensos: "S" },
-    abrangencia: [w.valor], conclusao: "compativel", evidencias: entrada.compatibilidade.evidencias,
+    solicitacao: entrada.trajeto.solicitacao,
+    ciclo,
+    corte: "recorte",
+    asOf,
+    finalidade: "medida-temporal",
+    fontes: { ativos: "A", uteis: "U", suspensos: "S" },
+    abrangencia: [w.valor],
+    conclusao: "compativel",
+    evidencias: entrada.compatibilidade.evidencias,
   };
   const entradaDaMedida: EntradaMedida = {
-    solicitacao: entrada.trajeto.solicitacao, ciclo,
-    inicioDaAnalise: w.valor.inicio, asOf,
+    solicitacao: entrada.trajeto.solicitacao,
+    ciclo,
+    inicioDaAnalise: w.valor.inicio,
+    asOf,
     referenciaDoCorte: { id: "recorte", referencia: referencia() },
     vinculosDeCompatibilidade: [vinculo],
     ativos: serie("A", aDentro.valor, cobA.valor),
@@ -196,8 +268,8 @@ export function cooperar(entrada: EntradaCooperacao): Operacao<ResultadoCooperac
   if (!medida.ok) return medida;
   const c = medida.valor;
   const estadoMedida = c.estado;
-  const valor = c.estado === "determinado" ? c.valor
-    : c.estado === "parcial" ? c.parcela : undefined;
+  const valor =
+    c.estado === "determinado" ? c.valor : c.estado === "parcial" ? c.parcela : undefined;
   if (estadoMedida === "parcial") {
     conhecimento = "parcial";
     limitacoes.push("medida-parcial");
@@ -206,18 +278,30 @@ export function cooperar(entrada: EntradaCooperacao): Operacao<ResultadoCooperac
     limitacoes.push("medida-" + estadoMedida);
   } else {
     // Determinação da medida não determina o agregado se uma fonte pertinente é parcial.
-    const efeitosParciais = efeitos.valor.estado === "parcial"
-      && motivosPertinentes(efeitos.valor.naoQualificado, w.valor, entrada.suspensoes ?? []).length > 0;
+    const efeitosParciais =
+      efeitos.valor.estado === "parcial" &&
+      motivosPertinentes(efeitos.valor.naoQualificado, w.valor, entrada.suspensoes ?? []).length >
+        0;
     if (jornada.valor.estado === "parcial" || efeitosParciais) {
       conhecimento = "parcial";
       if (jornada.valor.estado === "parcial") limitacoes.push("agregado-parcial:jornada");
       if (efeitosParciais) limitacoes.push("agregado-parcial:efeitos");
     }
   }
-  return { ok: true, valor: {
-    janelaDeMedida: w.valor, efeitos: efeitos.valor, jornada: jornada.valor,
-    atividade: A.valor, util: U.valor, suspensao: S.valor,
-    ...(valor === undefined ? {} : { medida: valor }),
-    estadoMedida, conhecimento, proveniencia, limitacoes,
-  } };
+  return {
+    ok: true,
+    valor: {
+      janelaDeMedida: w.valor,
+      efeitos: efeitos.valor,
+      jornada: jornada.valor,
+      atividade: A.valor,
+      util: U.valor,
+      suspensao: S.valor,
+      ...(valor === undefined ? {} : { medida: valor }),
+      estadoMedida,
+      conhecimento,
+      proveniencia,
+      limitacoes,
+    },
+  };
 }

@@ -1,8 +1,14 @@
 import type { Conhecimento, Referencia } from "./foundation.ts";
 
 export type TipoDeAcontecimento =
-  | "criacao" | "encerramento" | "cancelamento" | "reabertura"
-  | "prioridade" | "meta" | "pausa" | "retomada";
+  | "criacao"
+  | "encerramento"
+  | "cancelamento"
+  | "reabertura"
+  | "prioridade"
+  | "meta"
+  | "pausa"
+  | "retomada";
 
 /** Acontecimento qualificado. Instantes oficiais e referências vêm da fonte. */
 export type AcontecimentoDeExecucao = Readonly<{

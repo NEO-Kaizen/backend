@@ -1,14 +1,29 @@
 import {
-  instante, janela, referencia, type Janela, type Operacao,
+  instante,
+  janela,
+  referencia,
+  type Janela,
+  type Operacao,
 } from "../contracts/foundation.ts";
 import type {
-  EfeitoTemporal, EfeitosQualificados, EntradaEfeitos, Incompatibilidade, ModoDeSla,
-  SuspensaoQualificada, TrechoQualificado,
+  EfeitoTemporal,
+  EfeitosQualificados,
+  EntradaEfeitos,
+  Incompatibilidade,
+  ModoDeSla,
+  SuspensaoQualificada,
+  TrechoQualificado,
 } from "../contracts/temporalEffects.ts";
 import { intersectar, normalizar, subtrair } from "./intervals.ts";
 
 const MODOS: readonly ModoDeSla[] = [
-  "consume", "pause", "wait", "close_cycle_wait", "close_cycle", "close_terminal", "none",
+  "consume",
+  "pause",
+  "wait",
+  "close_cycle_wait",
+  "close_cycle",
+  "close_terminal",
+  "none",
 ];
 
 function objeto(x: unknown): x is Record<string, unknown> {
@@ -22,21 +37,37 @@ function listaDeJanelas(x: unknown): x is readonly Janela[] {
 }
 
 function trechoValido(x: unknown): x is TrechoQualificado {
-  if (!objeto(x) || !janela(x.intervalo).ok || !texto(x.status) || !texto(x.modo)
-    || !MODOS.includes(x.modo as ModoDeSla)
-    || !Array.isArray(x.provas) || !x.provas.every(texto) || !objeto(x.classificacao)) return false;
+  if (
+    !objeto(x) ||
+    !janela(x.intervalo).ok ||
+    !texto(x.status) ||
+    !texto(x.modo) ||
+    !MODOS.includes(x.modo as ModoDeSla) ||
+    !Array.isArray(x.provas) ||
+    !x.provas.every(texto) ||
+    !objeto(x.classificacao)
+  )
+    return false;
   const c = x.classificacao;
   return texto(c.etapa) && (c.contexto === null || texto(c.contexto));
 }
 
 function suspensaoValida(x: unknown): x is SuspensaoQualificada {
-  if (!objeto(x) || !texto(x.identidade) || !janela(x.intervalo).ok || !texto(x.motivo)
-    || !referencia(x.referencia)
-    || !["ledger-manual", "status", "outra"].includes(x.origem as string)) return false;
-  return (x.ciclo === undefined || texto(x.ciclo))
-    && (x.autoridade === undefined || texto(x.autoridade))
-    && (x.aberta === undefined || typeof x.aberta === "boolean")
-    && (x.conhecidaAte === undefined || instante(x.conhecidaAte));
+  if (
+    !objeto(x) ||
+    !texto(x.identidade) ||
+    !janela(x.intervalo).ok ||
+    !texto(x.motivo) ||
+    !referencia(x.referencia) ||
+    !["ledger-manual", "status", "outra"].includes(x.origem as string)
+  )
+    return false;
+  return (
+    (x.ciclo === undefined || texto(x.ciclo)) &&
+    (x.autoridade === undefined || texto(x.autoridade)) &&
+    (x.aberta === undefined || typeof x.aberta === "boolean") &&
+    (x.conhecidaAte === undefined || instante(x.conhecidaAte))
+  );
 }
 
 function uniao(js: readonly Janela[]): Operacao<readonly Janela[]> {
@@ -63,14 +94,20 @@ export function produzirEfeitos(entrada: EntradaEfeitos): Operacao<EfeitosQualif
   }
   const w = janela(entrada.janela);
   if (!w.ok) return w;
-  if (entrada.ciclo !== undefined
-    && (!objeto(entrada.ciclo) || !texto(entrada.ciclo.identidade) || !janela(entrada.ciclo.janela).ok)) {
+  if (
+    entrada.ciclo !== undefined &&
+    (!objeto(entrada.ciclo) || !texto(entrada.ciclo.identidade) || !janela(entrada.ciclo.janela).ok)
+  ) {
     return { ok: false, motivo: "janela de ciclo inválida" };
   }
-  if (entrada.coberturaDeSuspensoes !== undefined && !listaDeJanelas(entrada.coberturaDeSuspensoes)) {
+  if (
+    entrada.coberturaDeSuspensoes !== undefined &&
+    !listaDeJanelas(entrada.coberturaDeSuspensoes)
+  ) {
     return { ok: false, motivo: "cobertura de suspensões inválida" };
   }
-  for (const t of entrada.trechos) if (!trechoValido(t)) return { ok: false, motivo: "trecho inválido" };
+  for (const t of entrada.trechos)
+    if (!trechoValido(t)) return { ok: false, motivo: "trecho inválido" };
   for (const s of entrada.suspensoes ?? []) {
     if (!suspensaoValida(s)) return { ok: false, motivo: "suspensão inválida" };
   }
@@ -78,7 +115,8 @@ export function produzirEfeitos(entrada: EntradaEfeitos): Operacao<EfeitosQualif
   // Compatibilidade de ocupação: a trajetória é univalente no tempo. Sobreposições
   // concordantes são legítimas; modo/classificação incompatíveis comprometem os
   // efeitos da região; Status distinto com mesma classificação é insuficiência.
-  const assinatura = (c: TrechoQualificado["classificacao"]) => JSON.stringify([c.etapa, c.contexto]);
+  const assinatura = (c: TrechoQualificado["classificacao"]) =>
+    JSON.stringify([c.etapa, c.contexto]);
   const interseccao = (a: Janela, b: Janela): Janela | undefined => {
     const inicio = Math.max(a.inicio, b.inicio);
     const fim = Math.min(a.fim, b.fim);
@@ -88,25 +126,42 @@ export function produzirEfeitos(entrada: EntradaEfeitos): Operacao<EfeitosQualif
   const regioesBrutas: Janela[] = [];
   for (let i = 0; i < entrada.trechos.length; i++) {
     for (let j = i + 1; j < entrada.trechos.length; j++) {
-      const [x, y] = entrada.trechos[i]!.identidade <= entrada.trechos[j]!.identidade
-        ? [entrada.trechos[i]!, entrada.trechos[j]!] as const
-        : [entrada.trechos[j]!, entrada.trechos[i]!] as const;
+      const [x, y] =
+        entrada.trechos[i]!.identidade <= entrada.trechos[j]!.identidade
+          ? ([entrada.trechos[i]!, entrada.trechos[j]!] as const)
+          : ([entrada.trechos[j]!, entrada.trechos[i]!] as const);
       const regiao = interseccao(x.intervalo, y.intervalo);
       if (!regiao) continue;
       const registros = [x.identidade, y.identidade] as const;
-      if (x.modo === y.modo && assinatura(x.classificacao) === assinatura(y.classificacao)
-        && x.status === y.status) continue;
+      if (
+        x.modo === y.modo &&
+        assinatura(x.classificacao) === assinatura(y.classificacao) &&
+        x.status === y.status
+      )
+        continue;
       if (x.modo !== y.modo) {
-        incompatibilidades.push({ tipo: "modo", registros, regiao,
-          efeitosComprometidos: ["atividade", "pausa"] });
+        incompatibilidades.push({
+          tipo: "modo",
+          registros,
+          regiao,
+          efeitosComprometidos: ["atividade", "pausa"],
+        });
         regioesBrutas.push(regiao);
       } else if (assinatura(x.classificacao) !== assinatura(y.classificacao)) {
-        incompatibilidades.push({ tipo: "classificacao", registros, regiao,
-          efeitosComprometidos: ["atividade"] });
+        incompatibilidades.push({
+          tipo: "classificacao",
+          registros,
+          regiao,
+          efeitosComprometidos: ["atividade"],
+        });
         regioesBrutas.push(regiao);
       } else {
-        incompatibilidades.push({ tipo: "identidade", registros, regiao,
-          efeitosComprometidos: [] });
+        incompatibilidades.push({
+          tipo: "identidade",
+          registros,
+          regiao,
+          efeitosComprometidos: [],
+        });
       }
     }
   }
@@ -134,23 +189,45 @@ export function produzirEfeitos(entrada: EntradaEfeitos): Operacao<EfeitosQualif
     cobertura.push(...rec.valor);
     const primeiro = rec.valor[0]!;
     switch (t.modo) {
-      case "consume": atividade.push(...rec.valor); break;
-      case "pause": pausa.push(...rec.valor); break;
-      case "wait": espera.push(...rec.valor); break;
+      case "consume":
+        atividade.push(...rec.valor);
+        break;
+      case "pause":
+        pausa.push(...rec.valor);
+        break;
+      case "wait":
+        espera.push(...rec.valor);
+        break;
       case "close_cycle_wait":
         espera.push(...rec.valor);
-        encerramentos.push({ tipo: "encerramento-ciclo", intervalo: primeiro, modo: t.modo,
-          fontes: t.provas, ...(cicloId === undefined ? {} : { ciclo: cicloId }) });
+        encerramentos.push({
+          tipo: "encerramento-ciclo",
+          intervalo: primeiro,
+          modo: t.modo,
+          fontes: t.provas,
+          ...(cicloId === undefined ? {} : { ciclo: cicloId }),
+        });
         break;
       case "close_cycle":
-        encerramentos.push({ tipo: "encerramento-ciclo", intervalo: primeiro, modo: t.modo,
-          fontes: t.provas, ...(cicloId === undefined ? {} : { ciclo: cicloId }) });
+        encerramentos.push({
+          tipo: "encerramento-ciclo",
+          intervalo: primeiro,
+          modo: t.modo,
+          fontes: t.provas,
+          ...(cicloId === undefined ? {} : { ciclo: cicloId }),
+        });
         break;
       case "close_terminal":
-        encerramentos.push({ tipo: "encerramento-terminal", intervalo: primeiro, modo: t.modo,
-          fontes: t.provas, ...(cicloId === undefined ? {} : { ciclo: cicloId }) });
+        encerramentos.push({
+          tipo: "encerramento-terminal",
+          intervalo: primeiro,
+          modo: t.modo,
+          fontes: t.provas,
+          ...(cicloId === undefined ? {} : { ciclo: cicloId }),
+        });
         break;
-      case "none": break;
+      case "none":
+        break;
     }
   }
 
@@ -163,7 +240,9 @@ export function produzirEfeitos(entrada: EntradaEfeitos): Operacao<EfeitosQualif
       continue;
     }
     if (entrada.ciclo !== undefined && s.ciclo !== entrada.ciclo.identidade) {
-      naoQualificado.push((s.ciclo === undefined ? "ciclo-nao-qualificado:" : "ciclo-incompativel:") + s.identidade);
+      naoQualificado.push(
+        (s.ciclo === undefined ? "ciclo-nao-qualificado:" : "ciclo-incompativel:") + s.identidade,
+      );
       continue;
     }
     let fim = s.intervalo.fim;
@@ -185,9 +264,10 @@ export function produzirEfeitos(entrada: EntradaEfeitos): Operacao<EfeitosQualif
     idsAplicados.push(s.identidade);
   }
 
-  const atestada = entrada.coberturaDeSuspensoes === undefined
-    ? { ok: true as const, valor: [] as readonly Janela[] }
-    : uniao(entrada.coberturaDeSuspensoes);
+  const atestada =
+    entrada.coberturaDeSuspensoes === undefined
+      ? { ok: true as const, valor: [] as readonly Janela[] }
+      : uniao(entrada.coberturaDeSuspensoes);
   if (!atestada.ok) return atestada;
   const faltaSuspensao = diferenca([w.valor], atestada.valor);
   if (!faltaSuspensao.ok) return faltaSuspensao;
@@ -215,7 +295,9 @@ export function produzirEfeitos(entrada: EntradaEfeitos): Operacao<EfeitosQualif
   if (!faltante.ok) return faltante;
 
   const encerramentosFinais = encerramentos.filter((e) => {
-    const comprometido = conflitos.valor.some((j) => j.inicio < e.intervalo.fim && e.intervalo.inicio < j.fim);
+    const comprometido = conflitos.valor.some(
+      (j) => j.inicio < e.intervalo.fim && e.intervalo.inicio < j.fim,
+    );
     if (comprometido) naoQualificado.push("encerramento-comprometido:" + e.modo);
     return !comprometido;
   });
@@ -232,30 +314,41 @@ export function produzirEfeitos(entrada: EntradaEfeitos): Operacao<EfeitosQualif
   const bloqueioCobertura = naoQualificado.some((x) => x.startsWith("cobertura-de-suspensoes"));
   const material = incompatibilidades.some((i) => i.tipo !== "identidade");
   const identidade = incompatibilidades.some((i) => i.tipo === "identidade");
-  const estado = !entrada.trechos.length ? "ausente"
-    : material ? "divergente"
-      : !cob.valor.length ? "insuficiente"
-        : faltante.valor.length || identidade || bloqueioAberto || bloqueioCiclo || bloqueioCobertura ? "parcial"
+  const estado = !entrada.trechos.length
+    ? "ausente"
+    : material
+      ? "divergente"
+      : !cob.valor.length
+        ? "insuficiente"
+        : faltante.valor.length ||
+            identidade ||
+            bloqueioAberto ||
+            bloqueioCiclo ||
+            bloqueioCobertura
+          ? "parcial"
           : "determinado";
 
-  return { ok: true, valor: {
-    janela: w.valor,
-    atividade: ativ.valor,
-    pausa: paus.valor,
-    suspensao: susp.valor,
-    atividadeEfetiva: efetiva.valor,
-    espera: esp.valor,
-    encerramentos: encerramentosFinais,
-    ciclo: cicloFinal,
-    cobertura: cob.valor,
-    regioesConflitantes: conflitos.valor,
-    incompatibilidades,
-    naoQualificado,
-    estado,
-    proveniencia: {
-      modos: [...modos].sort(),
-      suspensoes: [...idsAplicados].sort(),
-      ciclo: cicloId ?? null,
+  return {
+    ok: true,
+    valor: {
+      janela: w.valor,
+      atividade: ativ.valor,
+      pausa: paus.valor,
+      suspensao: susp.valor,
+      atividadeEfetiva: efetiva.valor,
+      espera: esp.valor,
+      encerramentos: encerramentosFinais,
+      ciclo: cicloFinal,
+      cobertura: cob.valor,
+      regioesConflitantes: conflitos.valor,
+      incompatibilidades,
+      naoQualificado,
+      estado,
+      proveniencia: {
+        modos: [...modos].sort(),
+        suspensoes: [...idsAplicados].sort(),
+        ciclo: cicloId ?? null,
+      },
     },
-  } };
+  };
 }

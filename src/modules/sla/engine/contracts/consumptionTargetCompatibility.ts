@@ -1,8 +1,17 @@
 import type { Conhecimento, Referencia } from "./foundation.ts";
 
 export type DimensaoDeCompatibilidade =
-  | "solicitacao" | "ciclo" | "execucao" | "politica" | "versao"
-  | "instante" | "unidade" | "precisao" | "integridade" | "suficiencia" | "proveniencia";
+  | "solicitacao"
+  | "ciclo"
+  | "execucao"
+  | "politica"
+  | "versao"
+  | "instante"
+  | "unidade"
+  | "precisao"
+  | "integridade"
+  | "suficiencia"
+  | "proveniencia";
 
 export type ReferenciasDaAvaliacao = Readonly<{
   solicitacao: string;

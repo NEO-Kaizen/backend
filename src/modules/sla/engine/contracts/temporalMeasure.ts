@@ -1,6 +1,14 @@
 import {
-  conhecimento, fato, instante, referencia,
-  type Conhecimento, type Duracao, type Fato, type Instante, type Janela, type Referencia,
+  conhecimento,
+  fato,
+  instante,
+  referencia,
+  type Conhecimento,
+  type Duracao,
+  type Fato,
+  type Instante,
+  type Janela,
+  type Referencia,
 } from "./foundation.ts";
 
 export type Janelas = readonly Janela[];
@@ -33,14 +41,16 @@ export type Vinculo = Readonly<{
   evidencias: readonly [string, ...string[]];
 }>;
 
-export type EntradaMedida = Readonly<Record<Papel, Fonte> & {
-  solicitacao: string;
-  ciclo: string;
-  inicioDaAnalise: Instante;
-  asOf: Instante;
-  referenciaDoCorte: Corte;
-  vinculosDeCompatibilidade: readonly Vinculo[];
-}>;
+export type EntradaMedida = Readonly<
+  Record<Papel, Fonte> & {
+    solicitacao: string;
+    ciclo: string;
+    inicioDaAnalise: Instante;
+    asOf: Instante;
+    referenciaDoCorte: Corte;
+    vinculosDeCompatibilidade: readonly Vinculo[];
+  }
+>;
 
 // Os IDs referenciam vinculos. Suficiência e dispensa são relativas à própria prova.
 export type Sustentacao = Readonly<{
@@ -84,8 +94,15 @@ function pontos(x: unknown): boolean {
 
 // A álgebra valida os pares, inclusive amplitude e posição na lista.
 function serie(x: unknown): x is Serie {
-  return objeto(x) && texto(x.solicitacao) && texto(x.ciclo) && pontos(x.pontos)
-    && Array.isArray(x.cobertura) && Array.isArray(x.janelas) && !("referencia" in x);
+  return (
+    objeto(x) &&
+    texto(x.solicitacao) &&
+    texto(x.ciclo) &&
+    pontos(x.pontos) &&
+    Array.isArray(x.cobertura) &&
+    Array.isArray(x.janelas) &&
+    !("referencia" in x)
+  );
 }
 
 function fonte(x: unknown): x is Fonte {
@@ -93,25 +110,53 @@ function fonte(x: unknown): x is Fonte {
 }
 
 function vinculo(x: unknown): x is Vinculo {
-  return objeto(x) && texto(x.id) && texto(x.grupo) && texto(x.procedencia)
-    && texto(x.solicitacao) && texto(x.ciclo) && texto(x.corte) && instante(x.asOf)
-    && x.finalidade === "medida-temporal" && objeto(x.fontes)
-    && texto(x.fontes.ativos) && texto(x.fontes.uteis) && texto(x.fontes.suspensos)
-    && Array.isArray(x.abrangencia) && pontos(x.pontos)
-    && (x.conclusao === "compativel" || x.conclusao === "conflito")
-    && Array.isArray(x.evidencias) && x.evidencias.length > 0 && Array.from(x.evidencias).every(texto);
+  return (
+    objeto(x) &&
+    texto(x.id) &&
+    texto(x.grupo) &&
+    texto(x.procedencia) &&
+    texto(x.solicitacao) &&
+    texto(x.ciclo) &&
+    texto(x.corte) &&
+    instante(x.asOf) &&
+    x.finalidade === "medida-temporal" &&
+    objeto(x.fontes) &&
+    texto(x.fontes.ativos) &&
+    texto(x.fontes.uteis) &&
+    texto(x.fontes.suspensos) &&
+    Array.isArray(x.abrangencia) &&
+    pontos(x.pontos) &&
+    (x.conclusao === "compativel" || x.conclusao === "conflito") &&
+    Array.isArray(x.evidencias) &&
+    x.evidencias.length > 0 &&
+    Array.from(x.evidencias).every(texto)
+  );
 }
 
 export function erroDeEstrutura(x: unknown): string | undefined {
-  if (!objeto(x) || !texto(x.solicitacao) || !texto(x.ciclo)
-    || !instante(x.inicioDaAnalise) || !instante(x.asOf)) return "entrada inválida";
+  if (
+    !objeto(x) ||
+    !texto(x.solicitacao) ||
+    !texto(x.ciclo) ||
+    !instante(x.inicioDaAnalise) ||
+    !instante(x.asOf)
+  )
+    return "entrada inválida";
   const corte = x.referenciaDoCorte;
-  if (!objeto(corte) || !texto(corte.id) || !referencia(corte.referencia)
-    || corte.referencia.asOf !== x.asOf) return "corte inválido";
+  if (
+    !objeto(corte) ||
+    !texto(corte.id) ||
+    !referencia(corte.referencia) ||
+    corte.referencia.asOf !== x.asOf
+  )
+    return "corte inválido";
   for (const papel of ["ativos", "uteis", "suspensos"]) {
     if (!fonte(x[papel])) return "fonte inválida: " + papel;
   }
-  if (!Array.isArray(x.vinculosDeCompatibilidade)
-    || !Array.from(x.vinculosDeCompatibilidade).every(vinculo)) return "vínculo inválido";
+  if (
+    !Array.isArray(x.vinculosDeCompatibilidade) ||
+    !Array.from(x.vinculosDeCompatibilidade).every(vinculo)
+  )
+    return "vínculo inválido";
   return undefined;
 }
