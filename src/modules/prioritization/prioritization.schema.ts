@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EVALUATION_JUSTIFICATION_MAX_LENGTH } from "../../shared/types/prioritization.ts";
 import { optionalString } from "../../shared/validation/fieldSchemas.ts";
 
 /** Nota inteira de 1 a 5 (RN-007 / issue-51). */
@@ -26,5 +27,28 @@ export const evaluateScoreSchema = z.object({
     message: "Informe ao menos uma nota.",
     path: ["notes"],
   }),
-  justification: optionalString(500),
+  justification: optionalString(EVALUATION_JUSTIFICATION_MAX_LENGTH),
 });
+
+/**
+ * Corpo opcional de `POST /prioritization/:protocol/suggestion`.
+ *
+ * `triageDraft.preliminaryComplexity` é texto livre de até 4.000 caracteres
+ * (não um enum): desde o B2 (#323) influencia a Nota de complexidade quando um
+ * rótulo (baixa/média/alta/crítica) é citado; ausente ou sem rótulo, vale o padrão.
+ */
+export const suggestPrioritySchema = z
+  .object({
+    triageDraft: z
+      .object({
+        preliminaryComplexity: z
+          .string()
+          .trim()
+          .max(4_000, "Máximo de 4.000 caracteres.")
+          .optional(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict()
+  .default({});

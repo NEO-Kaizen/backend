@@ -1,3 +1,5 @@
+import { error } from "../components/responses.ts";
+
 export default {
   "/auth/login": {
     post: {
@@ -25,22 +27,8 @@ export default {
             },
           },
         },
-        "400": {
-          description: "E-mail ou senha ausentes.",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
-        "401": {
-          description: "Credenciais inválidas.",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
+        "400": error("E-mail ou senha ausentes."),
+        "401": error("Credenciais inválidas."),
       },
     },
   },
@@ -51,6 +39,7 @@ export default {
       description:
         "Remove o cookie de sessão do navegador. Idempotente — retorna sucesso mesmo sem sessão ativa.",
       operationId: "authLogout",
+      security: [],
       responses: {
         "200": {
           description: "Sessão encerrada com sucesso.",
@@ -69,25 +58,48 @@ export default {
       summary: "Consultar sessão atual",
       description:
         "Retorna os dados do usuário da sessão atual a partir do cookie HttpOnly. " +
-        "Valida o JWT e revalida usuário e perfil no banco a cada chamada.",
+        "Valida o JWT e revalida usuário e perfil no banco a cada chamada. " +
+        "A consulta é passiva: não renova a janela de inatividade; a renovação explícita é feita por `POST /auth/session/touch`.",
       operationId: "authMe",
       responses: {
         "200": {
-          description: "Dados da sessão atual.",
+          description: "Dados da sessão atual, permissões efetivas e janela de inatividade.",
           content: {
             "application/json": {
-              schema: { $ref: "#/components/schemas/AuthenticatedUser" },
+              schema: { $ref: "#/components/schemas/MeResponse" },
             },
           },
         },
-        "401": {
-          description: "Sem cookie ou sessão inválida/expirada/inativa.",
+        "401": error(
+          "Sem cookie (`unauthenticated`) ou sessão expirada por inatividade (`session_expired`).",
+          "AuthenticationErrorResponse",
+        ),
+      },
+    },
+  },
+  "/auth/session/touch": {
+    post: {
+      tags: ["Autenticação"],
+      summary: "Renovar a janela de inatividade",
+      description:
+        "Registra atividade do usuário e desloca a janela para `agora + idleTimeoutSeconds`. " +
+        "Retorna o bloco `session` atualizado. Se a janela já venceu, responde " +
+        "`401 session_expired` e invalida o cookie.",
+      operationId: "authSessionTouch",
+      responses: {
+        "200": {
+          description: "Janela renovada.",
           content: {
             "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
+              schema: { $ref: "#/components/schemas/SessionInfo" },
             },
           },
         },
+        "401": error(
+          "Sessão ausente (`unauthenticated`) ou expirada por inatividade (`session_expired`).",
+          "AuthenticationErrorResponse",
+        ),
+        "403": error("Troca de senha obrigatória antes de continuar."),
       },
     },
   },
@@ -124,14 +136,7 @@ export default {
             },
           },
         },
-        "401": {
-          description: "Sem cookie ou sessão inválida/expirada.",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ErrorResponse" },
-            },
-          },
-        },
+        "401": error("Sem cookie ou sessão inválida/expirada.", "AuthenticationErrorResponse"),
       },
     },
   },

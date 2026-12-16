@@ -1,10 +1,10 @@
 import jwt from "jsonwebtoken";
 import type { SignOptions } from "jsonwebtoken";
 import { AppError } from "../errors/AppError.ts";
-import { isRole, type Role } from "../types/role.ts";
 import Config from "../../configs.ts";
 
 const { sign, verify } = jwt;
+const { JsonWebTokenError, NotBeforeError, TokenExpiredError } = jwt;
 
 export type TokenScope = "session" | "change_password";
 
@@ -12,10 +12,11 @@ export interface TokenPayload {
   id: string;
   name: string;
   email: string;
-  role: Role;
   /** Época (ms) de `users.password_changed_at` no momento da emissão — usado
    *  para revogar tokens emitidos antes de uma troca/redefinição de senha. */
   password_changed_at: number;
+  /** Identificador estável da sessão, usado para rastrear inatividade. */
+  sid: string;
   scope?: TokenScope;
 }
 
@@ -37,28 +38,48 @@ export function verifyToken(token: string): TokenPayload {
     throw new Error("Variável de ambiente JWT_SECRET não está definida");
   }
 
-  const decoded = verify(token, secret) as unknown as TokenPayload;
+  let decoded: unknown;
 
-  if (
-    typeof decoded.id !== "string" ||
-    typeof decoded.name !== "string" ||
-    typeof decoded.email !== "string" ||
-    typeof decoded.role !== "string" ||
-    typeof decoded.password_changed_at !== "number" ||
-    Number.isNaN(decoded.password_changed_at) ||
-    !isRole(decoded.role)
-  ) {
-    throw new AppError("Token inválido", 401);
+  try {
+    decoded = verify(token, secret);
+  } catch (error) {
+    if (
+      error instanceof TokenExpiredError ||
+      error instanceof JsonWebTokenError ||
+      error instanceof NotBeforeError
+    ) {
+      throw new AppError("Token inválido ou expirado", 401, "unauthenticated");
+    }
+
+    throw error;
   }
 
-  const scope = decoded.scope === "change_password" ? "change_password" : "session";
+  if (typeof decoded !== "object" || decoded === null) {
+    throw new AppError("Token inválido", 401, "unauthenticated");
+  }
+
+  const payload = decoded as Record<string, unknown>;
+
+  if (
+    typeof payload.id !== "string" ||
+    typeof payload.name !== "string" ||
+    typeof payload.email !== "string" ||
+    typeof payload.password_changed_at !== "number" ||
+    Number.isNaN(payload.password_changed_at) ||
+    typeof payload.sid !== "string" ||
+    payload.sid.trim().length === 0
+  ) {
+    throw new AppError("Token inválido", 401, "unauthenticated");
+  }
+
+  const scope = payload.scope === "change_password" ? "change_password" : "session";
 
   return {
-    id: decoded.id,
-    name: decoded.name,
-    email: decoded.email,
-    role: decoded.role,
-    password_changed_at: decoded.password_changed_at,
+    id: payload.id,
+    name: payload.name,
+    email: payload.email,
+    password_changed_at: payload.password_changed_at,
+    sid: payload.sid,
     scope,
   };
 }

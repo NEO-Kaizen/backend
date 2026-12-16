@@ -8,7 +8,17 @@ export interface RequestSummary {
   priority: RequestPriority | null;
   status: RequestStatus;
   assignee: string | null;
+  /**
+   * Designado do mapeamento: custódia em `requests.mapping_professional_id`
+   * (não o executor `mappings.professional_id` — `docs/rules/assignment.md`).
+   */
+  mappingAssignee: string | null;
   requesterName: string;
+  /**
+   * Foto de perfil (`users.avatar_url`) da conta vinculada ao solicitante.
+   * `null` sem conta vinculada, sem foto ou na consulta anônima por e-mail.
+   */
+  requesterAvatarUrl: string | null;
 }
 
 export interface QueueMetricsResponse {
@@ -20,6 +30,14 @@ export interface QueueMetricsResponse {
 
 export type QueuePriorityFilter = RequestPriority | "nenhum";
 
+/** Campos de ordenação permitidos pela API da fila (contrato RF04). */
+export const QUEUE_SORT_BY = ["createdAt", "protocol", "status", "priority"] as const;
+export type QueueSortBy = (typeof QUEUE_SORT_BY)[number];
+
+/** Direções de ordenação permitidas pela API da fila (issue #215). */
+export const QUEUE_SORT_ORDER = ["asc", "desc"] as const;
+export type QueueSortOrder = (typeof QUEUE_SORT_ORDER)[number];
+
 /** Filtros compartilhados pela fila paginada e pela exportação CSV. */
 export interface QueueFilterQuery {
   search?: string;
@@ -27,10 +45,25 @@ export interface QueueFilterQuery {
   priority?: QueuePriorityFilter;
   assigneeId?: string | "unassigned";
   unassigned?: boolean;
+  /** Data inicial de abertura (`AAAA-MM-DD`), inclusiva em UTC. */
+  createdFrom?: string;
+  /** Data final de abertura (`AAAA-MM-DD`), inclusiva em UTC. */
+  createdTo?: string;
+  /** Departamento do solicitante, comparado de forma exata e case-insensitive. */
+  department?: string;
 }
 
+/** Ordenação aceita somente pela fila paginada; a exportação CSV não a usa. */
+export interface QueueSortQuery {
+  sortBy?: QueueSortBy;
+  sortOrder?: QueueSortOrder;
+}
+
+/** Filtros + ordenação aceitos pela exportação CSV (sem paginação). */
+export type QueueExportQuery = QueueFilterQuery & QueueSortQuery;
+
 /** Query completa aceita por `GET /queue` — validada por `queueQuerySchema`. */
-export interface QueueQuery extends QueueFilterQuery {
+export interface QueueQuery extends QueueFilterQuery, QueueSortQuery {
   page: number;
   pageSize: number;
 }
@@ -47,4 +80,6 @@ export interface QueueItem extends RequestSummary {
 
 export interface QueueResponse extends PaginatedResponse<QueueItem> {
   assignees: QueueAssignee[];
+  /** Departamentos distintos e globais do solicitante, ordenados. */
+  departments: string[];
 }

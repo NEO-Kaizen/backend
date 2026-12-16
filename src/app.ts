@@ -21,8 +21,14 @@ app.disable("x-powered-by");
 
 app.use(cookieParser());
 
-// Serve uploaded portal assets publicly (GET /uploads/*) - no auth, matches GET /portal-config public behavior
-app.use("/uploads", express.static(path.resolve(Config.UPLOAD_DIR), { fallthrough: false }));
+// Apenas assets públicos do portal e avatares são servidos estaticamente. Os
+// anexos vivem em ATTACHMENT_DIR (privado) e só saem pela rota autorizada.
+const uploadRoot = path.resolve(Config.UPLOAD_DIR);
+app.use("/uploads/portal", express.static(path.join(uploadRoot, "portal"), { fallthrough: false }));
+app.use(
+  "/uploads/avatars",
+  express.static(path.join(uploadRoot, "avatars"), { fallthrough: false }),
+);
 
 app.use(express.json());
 
