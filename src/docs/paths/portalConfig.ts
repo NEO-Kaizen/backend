@@ -47,6 +47,24 @@ export default {
       },
     },
   },
+  "/portal-config/export.sql": {
+    get: {
+      tags: ["Configuração do portal"],
+      summary: "Exportar estrutura SQL do banco",
+      description:
+        "Baixa a estrutura do schema público do PostgreSQL, sem dados, exclusivamente para o perfil base Administrador.",
+      operationId: "exportPortalSchemaSql",
+      security: [{ cookieAuth: [] }],
+      responses: {
+        "200": {
+          description: "Arquivo SQL com tipos, sequences, tabelas, restrições, índices e views.",
+          content: { "application/sql": { schema: { type: "string" } } },
+        },
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Acesso restrito ao perfil Administrador."),
+      },
+    },
+  },
   "/portal-config/access": {
     patch: {
       tags: ["Configuração do portal"],

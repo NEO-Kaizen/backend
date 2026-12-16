@@ -2872,6 +2872,7 @@
               "mapping.appointment_cancelled",
               "mapping.appointment_rescheduled",
               "settings.update",
+              "settings.export_sql",
               "pending_item.create",
               "pending_item.respond",
               "pending_item.attach",
@@ -2975,6 +2976,7 @@
               "mapping.appointment_cancelled",
               "mapping.appointment_rescheduled",
               "settings.update",
+              "settings.export_sql",
               "pending_item.create",
               "pending_item.respond",
               "pending_item.attach",
@@ -7884,6 +7886,33 @@
           },
           "403": {
             "description": "Sem nenhuma chave de leitura do portal.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/portal-config/export.sql": {
+      "get": {
+        "tags": ["Configuração do portal"],
+        "summary": "Exportar estrutura SQL do banco",
+        "description": "Baixa a estrutura do schema público do PostgreSQL, sem dados, exclusivamente para o perfil base Administrador.",
+        "operationId": "exportPortalSchemaSql",
+        "security": [{ "cookieAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Arquivo SQL com tipos, sequences, tabelas, restrições, índices e views.",
+            "content": { "application/sql": { "schema": { "type": "string" } } }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Acesso restrito ao perfil Administrador.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

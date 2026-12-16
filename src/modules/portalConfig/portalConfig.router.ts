@@ -6,8 +6,10 @@ import {
   requirePermission,
 } from "../../shared/middleware/requirePermission.ts";
 import { uploadAssetFields, validateAssetSizes } from "../../shared/middleware/uploadAssets.ts";
+import { requireBaseAdministrator } from "./requireBaseAdministrator.ts";
 import {
   getDuplicateDetection,
+  exportSql,
   getSections,
   getConfig,
   updateAccess,
@@ -29,6 +31,8 @@ portalConfigRoutes.get("/", getConfig);
 // Visão administrativa e edições exigem sessão; cada seção decide pela própria
 // chave (contrato RBAC § 3.7).
 portalConfigRoutes.use(authMiddleware);
+
+portalConfigRoutes.get("/export.sql", requireBaseAdministrator, exportSql);
 
 // R0 — devolve apenas as seções que o ator pode ler.
 portalConfigRoutes.get("/sections", requireAnyPermission(PORTAL_SECTION_READ_KEYS), getSections);

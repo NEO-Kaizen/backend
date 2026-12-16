@@ -74,7 +74,7 @@ export const auditCatalog = {
   },
   settings: {
     label: "Configuração do portal",
-    actions: ["update"],
+    actions: ["update", "export_sql"],
   },
   pending_item: {
     label: "Pendências",

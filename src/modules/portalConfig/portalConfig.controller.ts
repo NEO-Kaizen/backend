@@ -17,6 +17,7 @@ import {
   updateThemeSchema,
 } from "./portalConfig.schema.ts";
 import * as service from "./portalConfig.service.ts";
+import { exportPublicSchema } from "./portalConfig.export.service.ts";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -66,6 +67,20 @@ const ASSET_KEY_TO_URL_PATH: Record<AssetKey, string> = {
 export const getConfig = async (_req: Request, res: Response): Promise<Response> => {
   const response = await service.getPortalConfig();
   return res.status(200).json(response);
+};
+
+export const exportSql = async (req: Request, res: Response): Promise<Response> => {
+  const sql = await exportPublicSchema(actorUserId(req), req.ip);
+  const date = new Date().toISOString().slice(0, 10);
+  return res
+    .status(200)
+    .set({
+      "Content-Type": "application/sql; charset=utf-8",
+      "Content-Disposition": `attachment; filename="schema-${date}.sql"`,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    })
+    .send(sql);
 };
 
 // ---------------------------------------------------------------------------
