@@ -182,17 +182,6 @@ export async function seed(knex) {
         created_at: new Date(),
         updated_at: new Date(),
       },
-      {
-        user_id: 116,
-        full_name: "Matheus Solicitante",
-        email: "matheus.solicitante@email.com",
-        password_hash: passwordHash,
-        profile_id: requireProfile("solicitante"),
-        is_active: true,
-        must_change_password: false,
-        created_at: new Date(),
-        updated_at: new Date(),
-      },
     ])
     .onConflict("user_id")
     // Mantém intactas as linhas de um banco já semeado: a migration renomeia
