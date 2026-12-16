@@ -457,8 +457,12 @@ function renderRequesterRequestPdf(tracking: TrackingDetailsResponse): Promise<B
   });
 }
 
-export async function getGenerateRequestPDF(request: RequestPdfExport): Promise<Buffer> {
-  const detail = await findInternalByProtocol(request.protocol);
+export async function getGenerateRequestPDF(
+  request: RequestPdfExport,
+  actor: PermissionActor,
+  ipAddress?: string,
+): Promise<Buffer> {
+  const detail = await findInternalByProtocol(request.protocol, actor, ipAddress);
   return renderInternalRequestPdf(detail);
 }
 

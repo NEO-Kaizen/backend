@@ -30,7 +30,11 @@ export async function getReportPdfController(req: Request, res: Response): Promi
     throw new AppError(formatZodIssues(parsed.error, "params"), 400);
   }
 
-  const pdfBuffer = await getGenerateRequestPDF({ protocol: parsed.data.protocol });
+  const pdfBuffer = await getGenerateRequestPDF(
+    { protocol: parsed.data.protocol },
+    permissionActorFromRequest(req),
+    req.ip,
+  );
 
   return res
     .status(200)
