@@ -189,7 +189,7 @@ export async function seed(knex) {
         password_hash: passwordHash,
         profile_id: requireProfile("solicitante"),
         is_active: false,
-        must_change_password: flase,
+        must_change_password: false,
         created_at: new Date(),
         updated_at: new Date(),
       },
