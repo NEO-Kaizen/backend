@@ -99,6 +99,7 @@ export const findQueueRequests = async (
   const itemsQuery = baseQuery.select(
     "requests.protocol",
     "requests.created_at as createdAt",
+    "requests.title as demandTitle",
     "requests.process_name as processName",
     "priority_tbl.level as priority",
     "status.name as status",

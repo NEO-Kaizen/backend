@@ -36,6 +36,7 @@ export const QueueItem = {
   properties: {
     protocol: { type: "string", example: "MAAT-8K3P-9X2M" },
     createdAt: { type: "string", format: "date-time" },
+    demandTitle: { type: "string", example: "Automatizar conciliação" },
     processName: { type: "string", example: "Conciliação bancária mensal" },
     priority: {
       type: "string",
