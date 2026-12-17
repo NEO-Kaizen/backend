@@ -7000,6 +7000,7 @@ export interface SessionProfileReference extends ProfileReference {
 export interface RequestSummary {
   protocol: string;
   createdAt: string;
+  demandTitle?: string;
   processName: string;
   priority: RequestPriority | null;
   status: RequestStatus;
@@ -7018,7 +7019,7 @@ export interface RequestSummary {
 }
 ```
 
-#### L24 — interface QueueMetricsResponse
+#### L25 — interface QueueMetricsResponse
 
 ```ts
 export interface QueueMetricsResponse {
@@ -7029,25 +7030,25 @@ export interface QueueMetricsResponse {
 }
 ```
 
-#### L31 — alias QueuePriorityFilter
+#### L32 — alias QueuePriorityFilter
 
 ```ts
 export type QueuePriorityFilter = RequestPriority | "nenhum";
 ```
 
-#### L35 — alias QueueSortBy
+#### L36 — alias QueueSortBy
 
 ```ts
 export type QueueSortBy = (typeof QUEUE_SORT_BY)[number];
 ```
 
-#### L39 — alias QueueSortOrder
+#### L40 — alias QueueSortOrder
 
 ```ts
 export type QueueSortOrder = (typeof QUEUE_SORT_ORDER)[number];
 ```
 
-#### L42 — interface QueueFilterQuery
+#### L43 — interface QueueFilterQuery
 
 ```ts
 export interface QueueFilterQuery {
@@ -7065,7 +7066,7 @@ export interface QueueFilterQuery {
 }
 ```
 
-#### L57 — interface QueueSortQuery
+#### L58 — interface QueueSortQuery
 
 ```ts
 export interface QueueSortQuery {
@@ -7074,13 +7075,13 @@ export interface QueueSortQuery {
 }
 ```
 
-#### L63 — alias QueueExportQuery
+#### L64 — alias QueueExportQuery
 
 ```ts
 export type QueueExportQuery = QueueFilterQuery & QueueSortQuery;
 ```
 
-#### L66 — interface QueueQuery
+#### L67 — interface QueueQuery
 
 ```ts
 export interface QueueQuery extends QueueFilterQuery, QueueSortQuery {
@@ -7089,7 +7090,7 @@ export interface QueueQuery extends QueueFilterQuery, QueueSortQuery {
 }
 ```
 
-#### L71 — interface QueueAssignee
+#### L72 — interface QueueAssignee
 
 ```ts
 export interface QueueAssignee {
@@ -7098,7 +7099,7 @@ export interface QueueAssignee {
 }
 ```
 
-#### L76 — interface QueueItem
+#### L77 — interface QueueItem
 
 ```ts
 export interface QueueItem extends RequestSummary {
@@ -7107,7 +7108,7 @@ export interface QueueItem extends RequestSummary {
 }
 ```
 
-#### L81 — interface QueueResponse
+#### L82 — interface QueueResponse
 
 ```ts
 export interface QueueResponse extends PaginatedResponse<QueueItem> {
@@ -7971,19 +7972,19 @@ interface GroupedIssues {
 - L1 — variável: `QueueMetrics`
 - L12 — variável: `QueueAssignee`
 - L21 — variável: `QueueItem`
-- L73 — variável: `QueueResponse`
-- L97 — variável: `MappingParticipant`
-- L111 — variável: `MappingParticipantInput`
-- L125 — variável: `MappingAssignee`
-- L141 — variável: `MappingResponse`
-- L212 — variável: `MappingHistoryResponse`
-- L233 — variável: `MappingPayload`
-- L286 — variável: `MappingAppointment`
-- L340 — variável: `MappingAppointmentHistoryEntry`
-- L365 — variável: `MappingAppointmentsResponse`
-- L383 — variável: `CreateMappingAppointmentPayload`
-- L410 — variável: `CancelMappingAppointmentPayload`
-- L423 — variável: `RescheduleMappingAppointmentPayload`
+- L74 — variável: `QueueResponse`
+- L98 — variável: `MappingParticipant`
+- L112 — variável: `MappingParticipantInput`
+- L126 — variável: `MappingAssignee`
+- L142 — variável: `MappingResponse`
+- L213 — variável: `MappingHistoryResponse`
+- L234 — variável: `MappingPayload`
+- L287 — variável: `MappingAppointment`
+- L341 — variável: `MappingAppointmentHistoryEntry`
+- L366 — variável: `MappingAppointmentsResponse`
+- L384 — variável: `CreateMappingAppointmentPayload`
+- L411 — variável: `CancelMappingAppointmentPayload`
+- L424 — variável: `RescheduleMappingAppointmentPayload`
 
 ### [src/docs/schemas/reports.ts](../src/docs/schemas/reports.ts)
 
@@ -10701,18 +10702,18 @@ interface GroupedIssues {
 - L73 — variável: `baseQuery`
 - L97 — variável: `countQuery`
 - L99 — variável: `itemsQuery`
-- L117 — variável: `[countResult, items]`
-- L118 — variável: `total`
-- L129 — variável: `fetchAllDepartments`
-- L130 — variável: `rows`
-- L138 — variável: `seen`
-- L140 — parâmetro: `row`
-- L140 — retorno da função: `<anônima>()`
-- L141 — parâmetro: `department`
+- L118 — variável: `[countResult, items]`
+- L119 — variável: `total`
+- L130 — variável: `fetchAllDepartments`
+- L131 — variável: `rows`
+- L139 — variável: `seen`
+- L141 — parâmetro: `row`
 - L141 — retorno da função: `<anônima>()`
-- L142 — variável: `key`
-- L149 — variável: `fetchAllAssignees`
-- L150 — variável: `profileIds`
+- L142 — parâmetro: `department`
+- L142 — retorno da função: `<anônima>()`
+- L143 — variável: `key`
+- L150 — variável: `fetchAllAssignees`
+- L151 — variável: `profileIds`
 
 ### [src/modules/queue/queue.router.ts](../src/modules/queue/queue.router.ts)
 
@@ -12729,8 +12730,8 @@ interface GroupedIssues {
 
 ### [src/shared/types/queue.types.ts](../src/shared/types/queue.types.ts)
 
-- L34 — variável: `QUEUE_SORT_BY`
-- L38 — variável: `QUEUE_SORT_ORDER`
+- L35 — variável: `QUEUE_SORT_BY`
+- L39 — variável: `QUEUE_SORT_ORDER`
 
 ### [src/shared/types/requests.ts](../src/shared/types/requests.ts)
 
