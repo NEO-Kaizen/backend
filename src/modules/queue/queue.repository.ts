@@ -23,8 +23,15 @@ const IN_PROGRESS_STATUS_NAMES = [
   "Em homologação",
 ] as const;
 
-export const fetchQueueMetrics = async (scopedUserId?: number): Promise<QueueMetricsResponse> => {
-  const query = db("requests").leftJoin("statuses as s", "s.status_id", "requests.status_id");
+export const fetchQueueMetrics = async (
+  scopedUserId?: number,
+  connection = db,
+): Promise<QueueMetricsResponse> => {
+  const query = connection("requests").leftJoin(
+    "statuses as s",
+    "s.status_id",
+    "requests.status_id",
+  );
 
   // `applyQueueFilters` aplica o mesmo escopo à lista e à exportação:
   // Responsável da solicitação ou do Mapeamento corrente.
@@ -65,12 +72,8 @@ export const fetchQueueMetrics = async (scopedUserId?: number): Promise<QueueMet
   };
 };
 
-export const findQueueRequests = async (
-  params: FindQueueParams,
-): Promise<{ items: QueueItem[]; total: number }> => {
-  const { limit, offset } = params;
-
-  const baseQuery = db("requests")
+export function queueBase(connection = db) {
+  return connection("requests")
     .join("requesters as requester", "requester.requester_id", "requests.requester_id")
     .join("statuses as status", "status.status_id", "requests.status_id")
     .leftJoin("priorities as priority_tbl", "priority_tbl.priority_id", "requests.priority_id")
@@ -91,7 +94,14 @@ export const findQueueRequests = async (
       "mapping_custodian_user.user_id",
       "mapping_custodian.user_id",
     );
-
+}
+export const findQueueRequests = async (
+  params: FindQueueParams,
+  connection = db,
+  allMatches = false,
+): Promise<{ items: QueueItem[]; total: number }> => {
+  const { limit, offset } = params;
+  const baseQuery = queueBase(connection);
   applyQueueFilters(baseQuery, params);
 
   const countQuery = baseQuery.clone().count("* as total").first();
@@ -112,6 +122,10 @@ export const findQueueRequests = async (
   );
 
   applyQueueSort(itemsQuery, params.sortBy, params.sortOrder);
+  if (allMatches) {
+    const items = await itemsQuery;
+    return { items, total: items.length };
+  }
   itemsQuery.limit(limit).offset(offset);
 
   const [countResult, items] = await Promise.all([countQuery, itemsQuery]);

@@ -21,7 +21,32 @@ export interface RequestSummary {
   requesterAvatarUrl: string | null;
 }
 
+/** Classificação publicada pelo Motor de SLA; nunca recalculada na fila. */
+export type SlaClassification = "em-curso" | "no-limite" | "violado" | "cumprido";
+
+/** Códigos estáveis da explicação de SLA indeterminado. */
+export type SlaReasonCode =
+  | "sem-avaliacao"
+  | "sem-prioridade"
+  | "aguardando-publicacao"
+  | "politica-inaplicavel"
+  | "configuracao-incompleta"
+  | "historico-insuficiente"
+  | "informacao-insuficiente"
+  | "nao-classificado";
+
+export interface SlaReason {
+  code: SlaReasonCode;
+  label: string;
+  stage?: string;
+  policyVersion?: string;
+}
+
 export interface QueueMetricsResponse {
+  stoppedRequests?: number;
+  slaOverdueRequests?: number;
+  slaIndeterminateRequests?: number;
+  attentionRequests?: number;
   totalRequests: number;
   unassignedRequests: number;
   inProgressRequests: number;
@@ -64,6 +89,7 @@ export type QueueExportQuery = QueueFilterQuery & QueueSortQuery;
 
 /** Query completa aceita por `GET /queue` — validada por `queueQuerySchema`. */
 export interface QueueQuery extends QueueFilterQuery, QueueSortQuery {
+  monitoring?: "stopped" | "overdue" | "attention" | "indeterminate";
   page: number;
   pageSize: number;
 }
@@ -74,6 +100,14 @@ export interface QueueAssignee {
 }
 
 export interface QueueItem extends RequestSummary {
+  monitoring?:
+    | (import("../requestMonitoring.ts").RequestMonitoring & {
+        entryOrder: number;
+        isSlaOverdue: boolean | null;
+        slaClassification?: SlaClassification | null;
+        slaReasons?: SlaReason[] | null;
+      })
+    | null;
   requesterEmail: string;
   assigneeId: string | null;
 }

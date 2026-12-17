@@ -90,6 +90,12 @@ const Config = {
   CACHE_TTL_PORTAL_MS: positiveIntegerEnv("CACHE_TTL_PORTAL_MS", 5 * 60_000),
   /** Versão vigente da Política de SLA — invalidada após escrita confirmada. */
   CACHE_TTL_SLA_MS: positiveIntegerEnv("CACHE_TTL_SLA_MS", 5 * 60_000),
+  /**
+   * Ligação operacional do Motor de SLA à fila. Desabilitada por padrão; a
+   * homologação habilita explicitamente pelo ambiente.
+   */
+  SLA_OPERATIONAL_ENABLED:
+    NODE_ENV !== "production" && process.env.SLA_OPERATIONAL_ENABLED === "true",
   /** Janela de inatividade da sessão autenticada (RF23). */
   SESSION_IDLE_TIMEOUT_SECONDS: sessionIdle.idleTimeoutSeconds,
   SESSION_IDLE_TIMEOUT_MS: sessionIdle.idleTimeoutSeconds * 1000,

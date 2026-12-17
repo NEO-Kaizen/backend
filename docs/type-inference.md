@@ -4,11 +4,11 @@
 
 ## Resumo
 
-- Arquivos-fonte analisados: **306**.
-- Tipos nomeados: **651** — 460 interfaces, 187 aliases `type`, 4 classes e 0 enums.
-- Declarações sem anotação explícita: **4511** — 3162 variáveis, 692 parâmetros e 657 retornos de funções/métodos.
-- Declarações com tipo efetivo `any` detectado pelo checker: **64**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
-- Arquivos com pelo menos uma declaração sem anotação: **248**; arquivos sem ocorrências são omitidos das seções 2 e 3.
+- Arquivos-fonte analisados: **375**.
+- Tipos nomeados: **927** — 472 interfaces, 450 aliases `type`, 5 classes e 0 enums.
+- Declarações sem anotação explícita: **6696** — 4456 variáveis, 1110 parâmetros e 1130 retornos de funções/métodos.
+- Declarações com tipo efetivo `any` detectado pelo checker: **165**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
+- Arquivos com pelo menos uma declaração sem anotação: **301**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
 ## Como interpretar
@@ -22,12 +22,14 @@
 
 ### [src/bootstrap.ts](../src/bootstrap.ts)
 
-#### L15 — interface AppServer
+#### L23 — interface AppServer
 
 ```ts
 export interface AppServer {
   readonly httpServer: HttpServer;
   readonly conversationWebSocket: ConversationWebSocketServer;
+  readonly slaQueueWebSocket: SlaQueueWebSocketServer;
+  readonly slaOperational?: QueueSlaRuntime;
   close(): Promise<void>;
 }
 ```
@@ -586,7 +588,7 @@ type MessageDeletionMode = "delete" | "moderate";
 
 ### [src/modules/conversations/conversations.websocket.ts](../src/modules/conversations/conversations.websocket.ts)
 
-#### L23 — interface SocketClientState
+#### L29 — interface SocketClientState
 
 ```ts
 interface SocketClientState {
@@ -600,7 +602,7 @@ interface SocketClientState {
 }
 ```
 
-#### L33 — interface ConversationWebSocketServer
+#### L39 — interface ConversationWebSocketServer
 
 ```ts
 export interface ConversationWebSocketServer {
@@ -4023,6 +4025,323 @@ type MappingAssigneeSelector = {
 };
 ```
 
+### [src/modules/queue/queueMonitoring.repository.ts](../src/modules/queue/queueMonitoring.repository.ts)
+
+#### L38 — alias Port
+
+```ts
+type Port = Parameters<typeof abrirPublicacao>[2];
+```
+
+#### L99 — alias Publication
+
+```ts
+type Publication = ReturnType<typeof openQueuePublication>;
+```
+
+#### L100 — alias MonitoringContext
+
+```ts
+export type MonitoringContext = { profile: string; publication?: Publication };
+```
+
+#### L109 — alias Fact
+
+```ts
+type Fact = {
+  protocol: string;
+  createdAt: Date;
+  lastActivityAt: Date;
+  terminal: boolean;
+  entryOrder: string;
+};
+```
+
+#### L116 — alias Signal
+
+```ts
+type Signal = NonNullable<QueueItem["monitoring"]>;
+```
+
+#### L125 — alias Delay
+
+```ts
+type Delay = Readonly<{ overdue: boolean; classification: SlaClassification }>;
+```
+
+#### L200 — alias LatestEvaluation
+
+```ts
+type LatestEvaluation = Readonly<{
+  protocol: string;
+  priority_id: number | null;
+  knowledge_state: string | null;
+  publicavel: boolean | null;
+  payload: unknown;
+  stage_key: string | null;
+  policy_version_id: number | string | null;
+}>;
+```
+
+### [src/modules/queue/queueSla.operational.ts](../src/modules/queue/queueSla.operational.ts)
+
+#### L23 — alias LinhaDaSolicitacao
+
+```ts
+type LinhaDaSolicitacao = LinhaDeSolicitacao &
+  Readonly<{
+    updated_at: Date | string | null;
+  }>;
+```
+
+#### L28 — alias Pausa
+
+```ts
+type Pausa = Readonly<{
+  pause_id: string;
+  request_id: number | string;
+  started_at: Date | string;
+  ended_at: Date | string | null;
+  created_at: Date | string;
+}>;
+```
+
+#### L36 — alias AtivacaoDaPolitica
+
+```ts
+type AtivacaoDaPolitica = Readonly<{
+  ativacao: AtivacaoQualificada;
+  versao: string;
+  numero: number;
+  timezone: string;
+}>;
+```
+
+#### L43 — alias Grade
+
+```ts
+type Grade = Readonly<{
+  catalogo: Extract<GradeQualificada, { estado: "presente" }>;
+  modos: Readonly<{
+    grade: readonly LinhaDeGradeQualificada[];
+    completudeDaGrade: "comprovada" | "nao-demonstrada";
+    referenciaDaGrade: string;
+  }>;
+}>;
+```
+
+#### L52 — alias Transicao
+
+```ts
+type Transicao = Readonly<{
+  fato: string;
+  ocorridoEm: number;
+  registradoEm: number;
+  disponivelEm: number;
+  anterior: string;
+  novo: string;
+  origem: string;
+  destino: string;
+}>;
+```
+
+#### L63 — alias Composicao
+
+```ts
+type Composicao = Readonly<{
+  requestId: number;
+  protocolo: string;
+  corte: Referencia;
+  criadaEm: number;
+  statusCorrente: number;
+  prioridadeCorrente: number;
+  ultimaReabertura: number | null;
+  referenciaDeReabertura: string | null;
+  lifecycle: LinhaDaSolicitacao;
+  ativacoes: readonly AtivacaoDaPolitica[];
+  ativacaoNaCriacao: AtivacaoDaPolitica | undefined;
+  ativacaoDeTrabalho: AtivacaoDaPolitica;
+  ativaAgora: AtivacaoDaPolitica | undefined;
+  grade: Readonly<{
+    fato: Readonly<{
+      identidade: string;
+      referencia: Referencia;
+      conteudo: Grade & { versao: string };
+    }>;
+  }>;
+  acontecimentos: readonly AcontecimentoDeExecucao[];
+  eventosDePausa: readonly EventoOperacional[];
+  transicoes: readonly Transicao[];
+  pausas: readonly Readonly<{
+    id: string;
+    pertenca: Readonly<{
+      solicitacao: string;
+      ciclo: string;
+      execucao: string;
+      evidencia: readonly [string, ...string[]];
+    }>;
+    conhecidaAte: number;
+    aberta: boolean;
+  }>[];
+  statusInicial: string;
+  destinoNoInstante: boolean;
+  ciclo: string;
+  execucao: string;
+  janela: Janela;
+  revisao: string;
+  coberturaComprovada: boolean;
+  completudeDasMetas: "comprovada" | "nao-demonstrada";
+}>;
+```
+
+#### L244 — alias LinhaDeStatusFisica
+
+```ts
+export type LinhaDeStatusFisica = Readonly<{
+  status_id: number;
+  name: string;
+  stage_id: number | null;
+  next_stage_id: number | null;
+  sla_mode: LinhaDeGradeQualificada["modo"];
+  is_terminal: boolean;
+  is_active: boolean;
+  stage_key: string | null;
+}>;
+```
+
+#### L809 — alias ProducaoDeEvidencia
+
+```ts
+export type ProducaoDeEvidencia = {
+  atestar: EvidenceSource;
+  preparar: (
+    lease: Readonly<{ solicitacao: string; corte: number; requestId: number }>,
+  ) => Promise<EntradaOperacional>;
+};
+```
+
+### [src/modules/queue/queueSla.repository.ts](../src/modules/queue/queueSla.repository.ts)
+
+#### L7 — alias RequestState
+
+```ts
+export type RequestState = Readonly<{
+  requestId: number;
+  protocol: string;
+  createdAt: number;
+  status: number;
+  priority: number;
+  reopenedAt: number | null;
+  reopenRef: string | null;
+}>;
+```
+
+#### L16 — alias Attestation
+
+```ts
+export type Attestation = Readonly<{
+  state: RequestState;
+  asOf: number;
+  cycle: string;
+  execution: string;
+  policyVersion: number;
+  technology: string;
+  calendar: string;
+  revision: string;
+  validUntil: number;
+  conditions: readonly string[];
+  eligibility: Item["candidato"]["elegibilidade"];
+  shifts: Item["selecao"]["expediente"];
+  nextTransition?: number;
+  events: Item["eventos"];
+  priority: number;
+  globalImpact: boolean;
+}>;
+```
+
+#### L34 — alias EvidenceSource
+
+```ts
+export type EvidenceSource = (
+  trx: Knex.Transaction,
+  requests: readonly RequestState[],
+  now: number,
+) => Promise<readonly Attestation[]>;
+```
+
+#### L39 — alias SelectionSettings
+
+```ts
+export type SelectionSettings = Omit<Item["acionamento"], "agora" | "corte"> & {
+  horizonteEmMs: number;
+};
+```
+
+### [src/modules/queue/queueSla.runtime.ts](../src/modules/queue/queueSla.runtime.ts)
+
+#### L8 — alias QueueSlaRuntime
+
+```ts
+export type QueueSlaRuntime = ReturnType<typeof connectQueueSla>;
+```
+
+### [src/modules/queue/queueSla.service.ts](../src/modules/queue/queueSla.service.ts)
+
+#### L20 — alias Publication
+
+```ts
+type Publication = ReturnType<typeof openQueuePublication>;
+```
+
+#### L21 — alias Clock
+
+```ts
+type Clock = Parameters<typeof openQueuePublication>[1];
+```
+
+#### L22 — alias QueueSlaOptions
+
+```ts
+export type QueueSlaOptions = {
+  clock: Pick<Clock, "agora" | "agendar">;
+  notify: (userId: number, notice: Parameters<Clock["comunicar"]>[0]) => Promise<void>;
+  report: (error: unknown) => void;
+  intervalMs: number;
+  strategies: Estrategias;
+  selection: SelectionSettings;
+  limits: Limites;
+  worker: string;
+  // Recorte fornecido pela integração da visão, nunca inferido pela ordem em PER.
+  pages?: (userId: number) => Item["selecao"]["pagina"];
+  evidence: EvidenceSource;
+  prepare: (lease: Lease, verified: Item) => Promise<EntradaOperacional>;
+  yieldResources: (lease: Lease) => boolean;
+};
+```
+
+### [src/modules/queue/queueSlaReasons.ts](../src/modules/queue/queueSlaReasons.ts)
+
+#### L9 — alias SlaEvaluationReasonInput
+
+```ts
+export type SlaEvaluationReasonInput = Readonly<{
+  knowledgeState: string;
+  publicavel: boolean;
+  payload: unknown;
+  stage?: string | null;
+  policyVersionId?: number | string | null;
+}>;
+```
+
+#### L17 — alias SlaReasonInput
+
+```ts
+export type SlaReasonInput = Readonly<{
+  priorityId: number | null;
+  evaluation?: SlaEvaluationReasonInput;
+}>;
+```
+
 ### [src/modules/reports/dashboardIndicators.repository.ts](../src/modules/reports/dashboardIndicators.repository.ts)
 
 #### L4 — interface DashboardIndicatorRow
@@ -4877,6 +5196,2212 @@ interface CommitTriageDecisionInput {
 }
 ```
 
+### [src/modules/sla/engine/contracts/calendar.ts](../src/modules/sla/engine/contracts/calendar.ts)
+
+#### L4 — alias HorarioDaGrade
+
+```ts
+export type HorarioDaGrade = Readonly<{
+  diaDaSemana: number;
+  /** "HH:mm" */
+  inicio: string;
+  /** "HH:mm", estritamente posterior ao início no mesmo dia. */
+  fim: string;
+}>;
+```
+
+#### L13 — alias FeriadoQualificado
+
+```ts
+export type FeriadoQualificado = Readonly<{
+  /** Data civil "AAAA-MM-DD". */
+  data: string;
+  identidade: string;
+  referencia: Referencia;
+}>;
+```
+
+#### L24 — alias CalendarioQualificado
+
+```ts
+export type CalendarioQualificado = Readonly<{
+  identidade: string;
+  versao: string;
+  timezone: string;
+  grade: readonly HorarioDaGrade[];
+  feriados: readonly FeriadoQualificado[];
+}>;
+```
+
+#### L32 — alias EntradaJornadaUtil
+
+```ts
+export type EntradaJornadaUtil = Readonly<{
+  janela: Janela;
+  calendario?: CalendarioQualificado;
+}>;
+```
+
+#### L37 — alias MotivoDaLacuna
+
+```ts
+export type MotivoDaLacuna =
+  | "sem-calendario"
+  | "fuso-invalido"
+  | "conversao-ambigua"
+  | "conversao-inexistente"
+  | "cobertura-parcial";
+```
+
+#### L44 — alias LacunaDeCalendario
+
+```ts
+export type LacunaDeCalendario = Readonly<{
+  motivo: MotivoDaLacuna;
+  /** Data civil afetada, quando conhecida. */
+  data?: string;
+  /** Intervalo absoluto somente quando demonstrado. */
+  intervalo?: Janela;
+}>;
+```
+
+#### L52 — alias JornadaUtil
+
+```ts
+export type JornadaUtil = Readonly<{
+  janela: Janela;
+  timezone: string | null;
+  /** Intervalos úteis, normalizados, dentro da cobertura. */
+  intervalos: readonly Janela[];
+  /** Feriados aplicados, por identidade (um dia é excluído uma única vez). */
+  feriadosAplicados: readonly string[];
+  /** Datas civis cobertas com zero jornada útil. */
+  diasSemJornada: readonly string[];
+  /** Parte da janela efetivamente examinada. */
+  cobertura: readonly Janela[];
+  lacunas: readonly LacunaDeCalendario[];
+  /** Vocabulário de Conhecimento; não é política universal de precedência. */
+  estado: Conhecimento<null>["estado"];
+  proveniencia: Readonly<{
+    calendario: string | null;
+    versao: string | null;
+    grade: number;
+    feriados: readonly string[];
+  }>;
+}>;
+```
+
+### [src/modules/sla/engine/contracts/consumptionTargetCompatibility.ts](../src/modules/sla/engine/contracts/consumptionTargetCompatibility.ts)
+
+#### L3 — alias DimensaoDeCompatibilidade
+
+```ts
+export type DimensaoDeCompatibilidade =
+  | "solicitacao"
+  | "ciclo"
+  | "execucao"
+  | "politica"
+  | "versao"
+  | "instante"
+  | "unidade"
+  | "precisao"
+  | "integridade"
+  | "suficiencia"
+  | "proveniencia";
+```
+
+#### L16 — alias ReferenciasDaAvaliacao
+
+```ts
+export type ReferenciasDaAvaliacao = Readonly<{
+  solicitacao: string;
+  ciclo?: string;
+  execucao?: string;
+  politica: string;
+  versao: string;
+  instanteDeAvaliacao: number;
+  corte: Referencia;
+  unidade: "ms";
+  precisao: "ms";
+}>;
+```
+
+#### L28 — alias EvidenciaDaCompatibilidade
+
+```ts
+export type EvidenciaDaCompatibilidade = Readonly<{
+  origem: "consumo" | "alvo";
+  referencia: ReferenciasDaAvaliacao;
+  proveniencia: readonly string[];
+  conhecimento: Conhecimento<null>["estado"];
+  /** Identidade da execução que produziu o resultado. null = insuficiente; ausente = não fornecida. */
+  execucao?: string | null;
+}>;
+```
+
+#### L37 — alias QualificacaoDaDimensao
+
+```ts
+export type QualificacaoDaDimensao = "demonstrada" | "declarada" | "desconhecida" | "incompativel";
+```
+
+#### L39 — alias DeclaracaoDeCompatibilidade
+
+```ts
+export type DeclaracaoDeCompatibilidade = Readonly<{
+  dimensoes: Readonly<Partial<Record<DimensaoDeCompatibilidade, QualificacaoDaDimensao>>>;
+  autoridade: string;
+}>;
+```
+
+#### L44 — alias EntradaCompatibilidade
+
+```ts
+export type EntradaCompatibilidade = Readonly<{
+  consumo: EvidenciaDaCompatibilidade;
+  alvo: EvidenciaDaCompatibilidade;
+  declaracao?: DeclaracaoDeCompatibilidade;
+}>;
+```
+
+#### L50 — alias ResultadoDaDimensao
+
+```ts
+export type ResultadoDaDimensao = Readonly<{
+  dimensao: DimensaoDeCompatibilidade;
+  resultado: "compativel" | "incompativel" | "insuficiente";
+  fundamento: string;
+}>;
+```
+
+#### L56 — alias ResultadoCompatibilidade
+
+```ts
+export type ResultadoCompatibilidade = Readonly<{
+  estado: Conhecimento<null>["estado"];
+  dimensoes: readonly ResultadoDaDimensao[];
+  limitacoes: readonly string[];
+  proveniencia: Readonly<{
+    consumo: readonly string[];
+    alvo: readonly string[];
+    declaracao: string | null;
+  }>;
+}>;
+```
+
+### [src/modules/sla/engine/contracts/evaluationCandidates.ts](../src/modules/sla/engine/contracts/evaluationCandidates.ts)
+
+#### L4 — alias ParametrosDeSelecao
+
+```ts
+export type ParametrosDeSelecao = Readonly<{
+  agora: number;
+  horizonteEmMs: number;
+  expediente?: readonly Janela[];
+  pagina?: Readonly<{ visualizadas: readonly string[]; proximaPagina: readonly string[] }>;
+}>;
+```
+
+#### L11 — alias AvaliacaoAnterior
+
+```ts
+export type AvaliacaoAnterior = Readonly<{
+  instanteDeAvaliacao: number;
+  validoAte: number;
+  condicoes: readonly string[];
+}>;
+```
+
+#### L17 — alias EventoModificador
+
+```ts
+export type EventoModificador = Readonly<{
+  identidade: string;
+  solicitacao: string;
+  instante: number;
+  tipo: "status" | "prioridade" | "pausa" | "politica" | "calendario";
+}>;
+```
+
+#### L24 — alias SolicitacaoParaProcessar
+
+```ts
+export type SolicitacaoParaProcessar = Readonly<{
+  solicitacao: string;
+  /** Próximo marco temporal determinável pelos componentes certificados. */
+  proximaTransicaoTemporal?: number;
+  condicoesAtuais: readonly string[];
+  elegibilidade: "elegivel" | "suspensa" | "nao-elegivel";
+  evidencia: "suficiente" | "insuficiente" | "divergente";
+}>;
+```
+
+#### L33 — alias EntradaSelecao
+
+```ts
+export type EntradaSelecao = Readonly<{
+  parametros: ParametrosDeSelecao;
+  solicitacoes: readonly SolicitacaoParaProcessar[];
+  avaliacoes: Readonly<Record<string, AvaliacaoAnterior>>;
+  eventos: readonly EventoModificador[];
+}>;
+```
+
+#### L40 — alias MotivoDaCandidatura
+
+```ts
+export type MotivoDaCandidatura =
+  "evento-modificador" | "marco-temporal" | "sobre-demanda" | "proxima-pagina" | "reconciliacao";
+```
+
+#### L42 — alias ClasseDePrioridade
+
+```ts
+export type ClasseDePrioridade = "invalidacao" | "temporal" | "interativa" | "reconciliacao";
+```
+
+#### L44 — alias Modalidade
+
+```ts
+export type Modalidade = "recuperacao" | "transicao-prevista" | "recalculo";
+```
+
+#### L45 — alias Relevancia
+
+```ts
+export type Relevancia = "interativa" | "global";
+```
+
+#### L47 — alias Candidatura
+
+```ts
+export type Candidatura = Readonly<{
+  solicitacao: string;
+  /** Identidade determinística, compatível com deduplicação posterior. */
+  identidade: string;
+  motivo: MotivoDaCandidatura;
+  classeDePrioridade: ClasseDePrioridade;
+  instanteDeterminante: number;
+  conhecimento: Conhecimento<null>["estado"];
+  modalidade: Modalidade;
+  relevancia: Relevancia;
+  foraDaPagina: boolean;
+  previsao?: Readonly<{ validaAte: number; aproveitada: false }>;
+}>;
+```
+
+#### L61 — alias NaoElegivel
+
+```ts
+export type NaoElegivel = Readonly<{
+  solicitacao: string;
+  motivo:
+    | "previsao-valida"
+    | "fora-do-horizonte"
+    | "elegibilidade"
+    | "sem-necessidade-demonstrada"
+    | "sem-relevancia";
+}>;
+```
+
+#### L71 — alias ResultadoSelecao
+
+```ts
+export type ResultadoSelecao = Readonly<{
+  candidaturas: readonly Candidatura[];
+  naoElegiveis: readonly NaoElegivel[];
+  necessitaReconciliacao: boolean;
+  dentroDoExpediente: boolean | null;
+  limitacoes: readonly string[];
+}>;
+```
+
+### [src/modules/sla/engine/contracts/evaluationChangeCommunication.ts](../src/modules/sla/engine/contracts/evaluationChangeCommunication.ts)
+
+#### L4 — alias AlteracaoDisponibilizada
+
+```ts
+export type AlteracaoDisponibilizada = Readonly<{
+  identidade: string;
+  solicitacao: string;
+  execucaoRef?: string;
+  versao: string;
+  referencia: string;
+  instante: number;
+  impacto: "composicao" | "ordenacao" | "filtragem";
+  global: boolean;
+  pagina?: string;
+  autorizada: boolean;
+  custodia: string | null;
+}>;
+```
+
+#### L19 — alias ParametrosDeComunicacao
+
+```ts
+export type ParametrosDeComunicacao = Readonly<{
+  agora: number;
+  janelaDeConsolidacaoEmMs: number;
+  maximoDeSolicitacoes?: number;
+}>;
+```
+
+#### L25 — alias EntradaComunicacao
+
+```ts
+export type EntradaComunicacao = Readonly<{
+  parametros: ParametrosDeComunicacao;
+  alteracoes: readonly AlteracaoDisponibilizada[];
+  escopo: Readonly<{ solicitacoes: readonly string[]; pagina?: string }>;
+  ultimaSincronizacao?: number;
+}>;
+```
+
+#### L32 — alias ComunicacaoConsolidada
+
+```ts
+export type ComunicacaoConsolidada = Readonly<{
+  identidade: string;
+  janela: Readonly<{ inicio: number; fim: number }>;
+  /** Solicitações distintas impactadas, ordenadas. */
+  solicitacoes: readonly string[];
+  quantidadeDeSolicitacoes: number;
+  /** Identidades originais preservadas. */
+  alteracoes: readonly string[];
+  versoes: readonly string[];
+  referencias: readonly string[];
+  impacto: readonly ("composicao" | "ordenacao" | "filtragem")[];
+  global: boolean;
+  /** Disponibilizada pelo motor; a sincronização pelo consumidor é distinta. */
+  disponibilizada: true;
+  sincronizada: false;
+}>;
+```
+
+#### L49 — alias MotivoDeIgnoracao
+
+```ts
+export type MotivoDeIgnoracao =
+  "nao-autorizada" | "fora-do-escopo" | "duplicada" | "sem-solicitacao" | "ja-sincronizada";
+```
+
+#### L52 — alias ResultadoComunicacao
+
+```ts
+export type ResultadoComunicacao = Readonly<{
+  comunicacoes: readonly ComunicacaoConsolidada[];
+  ignoradas: readonly Readonly<{ identidade: string; motivo: MotivoDeIgnoracao }>[];
+  conhecimento: Conhecimento<null>["estado"];
+  limitacoes: readonly string[];
+}>;
+```
+
+### [src/modules/sla/engine/contracts/evaluationCoordination.ts](../src/modules/sla/engine/contracts/evaluationCoordination.ts)
+
+#### L4 — alias ParametrosDeCoordenacao
+
+```ts
+export type ParametrosDeCoordenacao = Readonly<{
+  agora: number;
+  maxConcorrencia: number;
+  tamanhoDoLote: number;
+  intervaloEntreLotesEmMs: number;
+  esperaMaximaEmMs: number;
+  reservaInterativa: number;
+}>;
+```
+
+#### L13 — alias EventoTardio
+
+```ts
+export type EventoTardio = Readonly<{
+  identidade: string;
+  ocorrencia: number;
+  disponibilidade: number;
+  solicitacao: string;
+  execucao?: string;
+}>;
+```
+
+#### L21 — alias TrabalhoDeAvaliacao
+
+```ts
+export type TrabalhoDeAvaliacao = Readonly<{
+  identidade: string;
+  solicitacao: string;
+  ciclo?: string;
+  execucao?: string;
+  prioridade: number;
+  prioridadeHerdada?: number;
+  interativo: boolean;
+  enfileiradoEm: number;
+  corteDasEvidencias: number;
+  estado: "pendente" | "em-execucao" | "interrompido";
+  modalidade: "recuperacao" | "transicao-prevista" | "recalculo";
+  conhecimento: Conhecimento<null>["estado"];
+}>;
+```
+
+#### L36 — alias EntradaCoordenacao
+
+```ts
+export type EntradaCoordenacao = Readonly<{
+  parametros: ParametrosDeCoordenacao;
+  trabalhos: readonly TrabalhoDeAvaliacao[];
+  eventosTardios?: readonly EventoTardio[];
+}>;
+```
+
+#### L42 — alias TrabalhoSelecionado
+
+```ts
+export type TrabalhoSelecionado = Readonly<{
+  identidade: string;
+  solicitacao: string;
+  prioridadeEfetiva: number;
+  modalidade: TrabalhoDeAvaliacao["modalidade"];
+  interativo: boolean;
+  promovidoPorEspera: boolean;
+  motivo: "prioridade" | "interativo" | "recuperacao";
+}>;
+```
+
+#### L52 — alias ResultadoCoordenacao
+
+```ts
+export type ResultadoCoordenacao = Readonly<{
+  selecionados: readonly TrabalhoSelecionado[];
+  adiados: readonly string[];
+  deduplicados: readonly string[];
+  /** Trabalhos com acontecimento tardio: exigem nova avaliação e não podem ser concluídos como antes. */
+  invalidados: readonly string[];
+  recuperaveis: readonly string[];
+  protegidos: readonly string[];
+  proximoAcionamentoEm?: number;
+  conhecimento: Conhecimento<null>["estado"];
+  limitacoes: readonly string[];
+}>;
+```
+
+### [src/modules/sla/engine/contracts/evaluationPublication.ts](../src/modules/sla/engine/contracts/evaluationPublication.ts)
+
+#### L5 — alias ResultadoDisponibilizado
+
+```ts
+export type ResultadoDisponibilizado = Readonly<{
+  evaluationId: string;
+  solicitacao: string;
+  cicloRef: string | null;
+  execucaoRef: string;
+  policyVersionId: number | null;
+  knowledgeState: LinhaDeAvaliacao["knowledge_state"];
+  publicavel: boolean;
+  instanteAvaliacao: number;
+  corte: number;
+  supersededBy: string | null;
+  consolidadoEm: number | null;
+  proveniencia: readonly string[];
+}>;
+```
+
+#### L20 — alias ConsultaDeDisponibilizacao
+
+```ts
+export type ConsultaDeDisponibilizacao = Readonly<{
+  solicitacao: string;
+  execucaoRef?: string;
+  instanteDaConsulta: number;
+  corteDaConsulta: number;
+  autorizado: boolean;
+  custodia: string | null;
+}>;
+```
+
+#### L29 — alias EstadoDeDisponibilidade
+
+```ts
+export type EstadoDeDisponibilidade =
+  | "valido-atual"
+  | "desatualizado"
+  | "insuficiente"
+  | "divergente"
+  | "inexistente"
+  | "nao-autorizado";
+```
+
+#### L37 — alias ResultadoDaDisponibilizacao
+
+```ts
+export type ResultadoDaDisponibilizacao = Readonly<{
+  estado: EstadoDeDisponibilidade;
+  avaliacao?: ResultadoDisponibilizado;
+  /** Todas as representações, sem reclassificação retroativa. */
+  historico: readonly ResultadoDisponibilizado[];
+  conhecimento: Conhecimento<null>["estado"];
+  limitacoes: readonly string[];
+  proveniencia: readonly string[];
+}>;
+```
+
+### [src/modules/sla/engine/contracts/evaluationTriggers.ts](../src/modules/sla/engine/contracts/evaluationTriggers.ts)
+
+#### L5 — alias EventoOperacional
+
+```ts
+export type EventoOperacional = Readonly<{
+  identidade: string;
+  solicitacao: string;
+  execucao?: string;
+  ciclo?: string;
+  instante: number;
+  disponivelEm?: number;
+  tipo: "status" | "prioridade" | "pausa" | "politica" | "calendario" | "metadado" | "irrelevante";
+  /** Para política/configuração: instante a partir do qual a alteração se aplica. */
+  aplicavelEm?: number;
+}>;
+```
+
+#### L18 — alias ParametrosDeAcionamento
+
+```ts
+export type ParametrosDeAcionamento = Readonly<{
+  agora: number;
+  corte: number;
+  janelaDeConsolidacaoEmMs: number;
+  limiteDeEsperaEmMs: number;
+}>;
+```
+
+#### L25 — alias EntradaAcionamento
+
+```ts
+export type EntradaAcionamento = Readonly<{
+  parametros: ParametrosDeAcionamento;
+  eventos: readonly EventoOperacional[];
+  /** Resultado efetivo de OPS-001. */
+  selecao: ResultadoSelecao;
+  avaliacoes?: Readonly<Record<string, Readonly<{ instanteDeAvaliacao: number }>>>;
+}>;
+```
+
+#### L33 — alias MotivoDoAcionamento
+
+```ts
+export type MotivoDoAcionamento =
+  | "consumo"
+  | "meta"
+  | "classificacao"
+  | "identidade"
+  | "condicoes-temporais"
+  | "politica"
+  | "calendario"
+  | "fila";
+```
+
+#### L42 — alias ModalidadeDoAcionamento
+
+```ts
+export type ModalidadeDoAcionamento = "recuperacao" | "transicao-prevista" | "recalculo";
+```
+
+#### L44 — alias Acionamento
+
+```ts
+export type Acionamento = Readonly<{
+  /** Chave determinística e idempotente. */
+  identidade: string;
+  solicitacao: string;
+  execucao?: string;
+  ciclo?: string;
+  motivos: readonly MotivoDoAcionamento[];
+  /** Identidades dos acontecimentos originais preservadas. */
+  eventos: readonly string[];
+  instanteDeterminante: number;
+  modalidade: ModalidadeDoAcionamento;
+  conhecimento: Conhecimento<null>["estado"];
+  consolidado: boolean;
+}>;
+```
+
+#### L59 — alias EventoNaoAcionado
+
+```ts
+export type EventoNaoAcionado = Readonly<{
+  evento: string;
+  motivo:
+    "irrelevante" | "indisponivel" | "insuficiente" | "conflitante" | "fora-de-aplicabilidade";
+}>;
+```
+
+#### L65 — alias ResultadoAcionamento
+
+```ts
+export type ResultadoAcionamento = Readonly<{
+  acionamentos: readonly Acionamento[];
+  naoAcionados: readonly EventoNaoAcionado[];
+  necessitaReconciliacao: boolean;
+  limitacoes: readonly string[];
+}>;
+```
+
+### [src/modules/sla/engine/contracts/executionIdentity.ts](../src/modules/sla/engine/contracts/executionIdentity.ts)
+
+#### L3 — alias TipoDeAcontecimento
+
+```ts
+export type TipoDeAcontecimento =
+  | "criacao"
+  | "encerramento"
+  | "cancelamento"
+  | "reabertura"
+  | "prioridade"
+  | "meta"
+  | "pausa"
+  | "retomada";
+```
+
+#### L14 — alias AcontecimentoDeExecucao
+
+```ts
+export type AcontecimentoDeExecucao = Readonly<{
+  identidade: string;
+  tipo: TipoDeAcontecimento;
+  instante: number;
+  referencia: Referencia;
+  /** Identidade qualificada da obrigação de SLA, quando conhecida. */
+  obrigacao?: string;
+  motivo?: string;
+  referenciaDeReabertura?: string;
+}>;
+```
+
+#### L25 — alias EntradaIdentidade
+
+```ts
+export type EntradaIdentidade = Readonly<{
+  solicitacao: string;
+  corte: Referencia;
+  acontecimentos: readonly AcontecimentoDeExecucao[];
+  /** `requests.reopen_ref` qualificado, quando disponível. */
+  referenciaDeReabertura?: string;
+  /** `requests.last_reopened_at` qualificado, quando disponível. */
+  ultimaReabertura?: number;
+  /** Suficiência do conjunto de acontecimentos, atestada externamente. */
+  coberturaDeAcontecimentos: "comprovada" | "nao-demonstrada";
+  /** Precedência causal qualificada entre acontecimentos simultâneos, se houver. */
+  precedenciasQualificadas?: readonly (readonly [string, string])[];
+}>;
+```
+
+#### L43 — alias IdentidadeDeExecucao
+
+```ts
+export type IdentidadeDeExecucao = Readonly<{
+  solicitacao: string;
+  ciclo: string;
+  execucao: string;
+  obrigacao: string | null;
+  inicio: number;
+  fim?: number;
+  estado: "aberta" | "encerrada";
+  proveniencia: readonly string[];
+  referencias: readonly Referencia[];
+}>;
+```
+
+#### L55 — alias ResultadoIdentidade
+
+```ts
+export type ResultadoIdentidade = Readonly<{
+  solicitacao: string;
+  corte: Referencia;
+  execucoes: readonly IdentidadeDeExecucao[];
+  conhecimento: Conhecimento<null>["estado"];
+  excluidas: readonly string[];
+  limitacoes: readonly string[];
+}>;
+```
+
+### [src/modules/sla/engine/contracts/executionSuspension.ts](../src/modules/sla/engine/contracts/executionSuspension.ts)
+
+#### L6 — alias ReferenciaDePertenca
+
+```ts
+export type ReferenciaDePertenca = Readonly<{
+  solicitacao: string;
+  ciclo: string;
+  execucao: string;
+  evidencia: readonly [string, ...string[]];
+}>;
+```
+
+#### L13 — alias SuspensaoAssociavel
+
+```ts
+export type SuspensaoAssociavel = Readonly<{
+  suspensao: SuspensaoQualificada;
+  pertenca?: ReferenciaDePertenca;
+}>;
+```
+
+#### L18 — alias EntradaAssociacao
+
+```ts
+export type EntradaAssociacao = Readonly<{
+  execucao: IdentidadeDeExecucao;
+  corte: Referencia;
+  suspensoes: readonly SuspensaoAssociavel[];
+  /** Cobertura atestada do histórico de suspensões. */
+  coberturaDeSuspensoes?: readonly Janela[];
+}>;
+```
+
+#### L26 — alias SuspensaoDaExecucao
+
+```ts
+export type SuspensaoDaExecucao = Readonly<{
+  identidade: string;
+  /** Recorte do intervalo original pela execução e pelo corte. */
+  intervalo: Janela;
+  original: Janela;
+  motivo: string;
+  referencia: Referencia;
+  origem: SuspensaoQualificada["origem"];
+  estado: "vigente" | "encerrada";
+}>;
+```
+
+#### L37 — alias ResultadoAssociacao
+
+```ts
+export type ResultadoAssociacao = Readonly<{
+  /** Execução recebida, preservada sem alteração. */
+  execucao: IdentidadeDeExecucao;
+  associadas: readonly SuspensaoDaExecucao[];
+  /** União das suspensões associadas, recortada pela execução. */
+  composicao: readonly Janela[];
+  naoPertencentes: readonly string[];
+  exteriores: readonly string[];
+  insuficientes: readonly string[];
+  divergentes: readonly string[];
+  excluidas: readonly string[];
+  cobertura: readonly Janela[];
+  conhecimento: Conhecimento<null>["estado"];
+  limitacoes: readonly string[];
+  proveniencia: Readonly<{
+    execucao: string;
+    suspensoes: readonly string[];
+    composicao: readonly string[];
+  }>;
+}>;
+```
+
+### [src/modules/sla/engine/contracts/foundation.ts](../src/modules/sla/engine/contracts/foundation.ts)
+
+#### L2 — alias Instante
+
+```ts
+export type Instante = number;
+```
+
+#### L3 — alias Duracao
+
+```ts
+export type Duracao = number;
+```
+
+#### L4 — alias Janela
+
+```ts
+export type Janela = Readonly<{ inicio: Instante; fim: Instante }>;
+```
+
+#### L5 — alias Referencia
+
+```ts
+export type Referencia = Readonly<{
+  origem: string;
+  revisao: string;
+  asOf: Instante;
+  precisao: "ms";
+  fusoDeclarado: string;
+}>;
+```
+
+#### L12 — alias Fato
+
+```ts
+export type Fato<T> = Readonly<{ identidade: string; referencia: Referencia; conteudo: T }>;
+```
+
+#### L14 — alias Lacunas
+
+```ts
+type Lacunas = readonly [string, ...string[]];
+```
+
+#### L15 — alias Conhecimento
+
+```ts
+export type Conhecimento<T> =
+  | { readonly estado: "determinado"; readonly valor: T }
+  | { readonly estado: "ausente"; readonly fonte: string }
+  | { readonly estado: "insuficiente"; readonly lacunas: Lacunas }
+  | { readonly estado: "divergente"; readonly evidencias: readonly [string, string] }
+  | {
+      readonly estado: "parcial";
+      readonly parcela: T;
+      readonly cobertura: readonly [Janela, ...Janela[]];
+      readonly lacunas: Lacunas;
+    };
+```
+
+#### L27 — alias Operacao
+
+```ts
+export type Operacao<T> =
+  | { readonly ok: true; readonly valor: T }
+  | {
+      readonly ok: false;
+      readonly motivo: string;
+      readonly posicao?: number;
+      readonly lado?: "esquerda" | "direita";
+    };
+```
+
+### [src/modules/sla/engine/contracts/identityDiagnosis.ts](../src/modules/sla/engine/contracts/identityDiagnosis.ts)
+
+#### L9 — alias RepresentacaoHistorica
+
+```ts
+export type RepresentacaoHistorica = Readonly<{
+  solicitacao: string;
+  ciclo?: string;
+  registro: string;
+  representacao: string;
+  acontecimento?: string;
+  revisao?: Referencia;
+  status: string;
+  instanteEfetivo?: number;
+  instanteDeRegistro?: number;
+  disponibilidade: Referencia;
+  assinatura: string;
+}>;
+```
+
+#### L23 — alias AchadoDeIdentidade
+
+```ts
+export type AchadoDeIdentidade =
+  | Readonly<{ tipo: "repetida"; registros: readonly [string, string] }>
+  | Readonly<{ tipo: "equivalente"; registros: readonly [string, string] }>
+  | Readonly<{ tipo: "mesmo-acontecimento-equivalente"; registros: readonly [string, string] }>
+  | Readonly<{ tipo: "mesmo-acontecimento-incompativel"; registros: readonly [string, string] }>
+  | Readonly<{ tipo: "distinta"; registros: readonly [string, string] }>
+  | Readonly<{ tipo: "identidade-insuficiente"; registros: readonly [string, string] }>
+  | Readonly<{ tipo: "ciclos-distintos"; registros: readonly [string, string] }>
+  | Readonly<{
+      tipo: "revisao-sem-prevalencia";
+      registros: readonly [string, string];
+      revisoes: readonly [Referencia, Referencia];
+      autoridadeDeclarada?: string;
+    }>
+  | Readonly<{ tipo: "colisao"; identificador: string; usos: readonly string[] }>;
+```
+
+#### L39 — alias DiagnosticoDeIdentidade
+
+```ts
+export type DiagnosticoDeIdentidade = Readonly<{
+  solicitacao: string;
+  corte: Referencia;
+  /** Reutiliza o vocabulário de Conhecimento sem inventar carga parcial temporal. */
+  estado: Conhecimento<null>["estado"];
+  representacoes: readonly RepresentacaoHistorica[];
+  achados: readonly AchadoDeIdentidade[];
+  /** Registros cuja disponibilidade é posterior ao corte. */
+  excluidas: readonly string[];
+}>;
+```
+
+#### L50 — alias EntradaDiagnostico
+
+```ts
+export type EntradaDiagnostico = Readonly<{
+  solicitacao: string;
+  corte: Referencia;
+  representacoes: readonly RepresentacaoHistorica[];
+  /** Presença de autoridade declarada não elege vencedor. */
+  autoridadeDePrevalencia?: string;
+}>;
+```
+
+### [src/modules/sla/engine/contracts/operationalFacts.ts](../src/modules/sla/engine/contracts/operationalFacts.ts)
+
+#### L13 — alias Conteudo
+
+```ts
+type Conteudo = Readonly<
+  {
+    solicitacao: string;
+    escritor?: string;
+    composto?: string;
+    contexto?: string;
+  } & (
+    | { tipo: "evento"; acao: string; efetivo?: Instante }
+    | { tipo: "transicao"; origem?: string; destino?: string; efetivo?: Instante }
+    | { tipo: "snapshot"; estado: string; observado?: Instante }
+  )
+>;
+```
+
+#### L27 — alias ObservacaoOperacional
+
+```ts
+export type ObservacaoOperacional = Readonly<{
+  registro: string;
+  fato: Fato<Conteudo>;
+}>;
+```
+
+#### L32 — alias Precedencia
+
+```ts
+export type Precedencia = Readonly<{
+  antes: string;
+  depois: string;
+  evidencia: string;
+  referencia: Referencia;
+}>;
+```
+
+#### L40 — alias CoberturaHistorica
+
+```ts
+export type CoberturaHistorica = Readonly<{
+  evidencia: string;
+  referencia: Referencia;
+  conhecida: readonly Janela[];
+  completa: readonly Janela[];
+}>;
+```
+
+#### L47 — alias LoteDeObservacoes
+
+```ts
+export type LoteDeObservacoes = Readonly<
+  {
+    solicitacao: string;
+    corte: Referencia;
+    // Escopo explícito de pontos discretos: inicio <= t < fim, t <= corte.asOf.
+    janela: Janela;
+    fonte: string;
+  } & (
+    | { estado: "ausente" }
+    | {
+        estado: "presente";
+        observacoes: readonly ObservacaoOperacional[];
+        precedencias: readonly Precedencia[];
+        cobertura?: CoberturaHistorica;
+      }
+  )
+>;
+```
+
+#### L65 — alias Par
+
+```ts
+export type Par = readonly [string, string];
+```
+
+#### L66 — alias FatosNormalizados
+
+```ts
+export type FatosNormalizados = Readonly<{
+  fatos: readonly Fato<Conteudo>[];
+  diretas: readonly Precedencia[];
+  obrigatorias: readonly Par[];
+  incomparaveis: readonly Par[];
+}>;
+```
+
+#### L74 — alias Normalizacao
+
+```ts
+export type Normalizacao = Readonly<{
+  lote: LoteDeObservacoes;
+  conhecimento: Conhecimento<FatosNormalizados>;
+  ordemConhecida?: FatosNormalizados;
+  aceitas: readonly ObservacaoOperacional[];
+  diretas: readonly Precedencia[];
+  exteriores: readonly string[];
+  semInstante: readonly string[];
+  pendentes: readonly Precedencia[];
+  conhecida: readonly Janela[];
+  completa: readonly Janela[];
+  lacunasTemporais: readonly Janela[];
+}>;
+```
+
+### [src/modules/sla/engine/contracts/policyBinding.ts](../src/modules/sla/engine/contracts/policyBinding.ts)
+
+#### L11 — alias Criacao
+
+```ts
+type Criacao = Readonly<{ solicitacao: string; instante: Instante }>;
+```
+
+#### L12 — alias CriacaoOrdinaria
+
+```ts
+export type CriacaoOrdinaria = Fato<Criacao & { readonly natureza: "ordinaria" }>;
+```
+
+#### L13 — alias EventoDeOrigem
+
+```ts
+export type EventoDeOrigem =
+  | CriacaoOrdinaria
+  | Fato<
+      Criacao & {
+        readonly natureza: "reabertura" | "preexistente" | "retroativa" | "indefinida";
+      }
+    >;
+```
+
+#### L21 — alias Versao
+
+```ts
+type Versao = Readonly<{ versao: string; numero: number; criadaEm: Instante }>;
+```
+
+#### L25 — alias AtivacaoQualificada
+
+```ts
+export type AtivacaoQualificada = Fato<
+  Versao &
+    Readonly<{
+      estado: "ativada";
+      ativadaEm: Instante;
+      vigenciaDesde: Instante;
+      corteAplicacao: Instante;
+      limite: Readonly<{ tipo: "fim" | "confirmadaAte"; instante: Instante }> | null;
+    }>
+>;
+```
+
+#### L35 — alias EvidenciaVersao
+
+```ts
+export type EvidenciaVersao = AtivacaoQualificada | Fato<Versao & { readonly estado: "rascunho" }>;
+```
+
+#### L38 — alias AtestadoHistorico
+
+```ts
+export type AtestadoHistorico = Fato<
+  Criacao &
+    Readonly<{
+      criacao: string;
+      abrangencia: "integral" | "incompleta";
+    }>
+>;
+```
+
+#### L46 — alias EntradaVinculo
+
+```ts
+export type EntradaVinculo = Readonly<{
+  solicitacao: string;
+  corte: Referencia;
+  criacao: EventoDeOrigem;
+  historico:
+    | Readonly<{ estado: "ausente"; fonte: string; referencia: Referencia }>
+    | Readonly<{
+        estado: "presente";
+        versoes: readonly EvidenciaVersao[];
+        atestados: readonly AtestadoHistorico[];
+      }>;
+}>;
+```
+
+#### L59 — alias VinculoDeCriacao
+
+```ts
+export type VinculoDeCriacao = Readonly<{
+  solicitacao: string;
+  criacao: CriacaoOrdinaria;
+  versao: string;
+  corte: Referencia;
+  fundamento: "vigência inequívoca na criação ordinária";
+  ativacoes: readonly AtivacaoQualificada[];
+  atestados: readonly AtestadoHistorico[];
+}>;
+```
+
+#### L69 — alias AvaliacaoVinculo
+
+```ts
+export type AvaliacaoVinculo = Readonly<{
+  conhecimento: Conhecimento<VinculoDeCriacao>;
+  entrada: EntradaVinculo;
+  excluidas: readonly string[];
+}>;
+```
+
+### [src/modules/sla/engine/contracts/provenance.ts](../src/modules/sla/engine/contracts/provenance.ts)
+
+#### L10 — alias ProvenienciaDeMudanca
+
+```ts
+export type ProvenienciaDeMudanca = Readonly<{
+  /** Identidade histórica usada pela trajetória (06). */
+  acontecimento: string;
+  /** Identidade versionada do fato (03). */
+  identidade: string;
+  referencia: Referencia;
+  escritor?: string;
+  contexto?: string;
+}>;
+```
+
+#### L20 — alias ProvenienciaDePrecedencia
+
+```ts
+export type ProvenienciaDePrecedencia = Readonly<{
+  antes: string;
+  depois: string;
+  rotulo: string;
+  referencia: Referencia;
+}>;
+```
+
+#### L27 — alias ProvenienciaDeInterpretacao
+
+```ts
+export type ProvenienciaDeInterpretacao = Readonly<{
+  /** Identidade da evidência de interpretação no consumidor (06). */
+  evidencia: string;
+  status: string;
+  /** Identidade da observação de Status (05). */
+  identidade: string;
+  /** Corte usado pela interpretação (05). */
+  referencia: Referencia;
+  provas: readonly string[];
+  classificacao: ClassificacaoConsume;
+}>;
+```
+
+#### L39 — alias ProvenienciaDaNormalizacao
+
+```ts
+export type ProvenienciaDaNormalizacao = Readonly<{
+  /** Estado de conhecimento da fonte, preservado sem conversão. */
+  estado: "determinado" | "ausente" | "insuficiente" | "divergente" | "parcial";
+  mudancas: readonly ProvenienciaDeMudanca[];
+  /** Associações que não puderam ser transportadas, com o motivo por identidade. */
+  naoTransportadas: readonly string[];
+}>;
+```
+
+#### L47 — alias ProvenienciaDeSegmento
+
+```ts
+export type ProvenienciaDeSegmento = Readonly<{
+  intervalo: Janela;
+  classificacao: ClassificacaoConsume;
+  provas: readonly string[];
+}>;
+```
+
+#### L53 — alias ProvenienciaDeExclusao
+
+```ts
+export type ProvenienciaDeExclusao = Readonly<{
+  intervalo: Janela;
+  motivo: MotivoExclusao;
+}>;
+```
+
+#### L59 — alias ProvenienciaDeSustentacao
+
+```ts
+export type ProvenienciaDeSustentacao = Readonly<{
+  /** Identidade da evidência de interpretação no consumidor (06). */
+  evidencia: string;
+  status: string;
+  segmentos: readonly ProvenienciaDeSegmento[];
+  excluidos: readonly ProvenienciaDeExclusao[];
+}>;
+```
+
+#### L67 — alias ProvenienciaDoTrajeto
+
+```ts
+export type ProvenienciaDoTrajeto = Readonly<{
+  solicitacao: string;
+  janela: Janela;
+  corte: Referencia;
+  mudancas: readonly ProvenienciaDeMudanca[];
+  precedencias: readonly ProvenienciaDePrecedencia[];
+  interpretacoes: readonly ProvenienciaDeInterpretacao[];
+  sustentacoes: readonly ProvenienciaDeSustentacao[];
+  naoTransportadas: readonly string[];
+}>;
+```
+
+### [src/modules/sla/engine/contracts/slaEvaluation.ts](../src/modules/sla/engine/contracts/slaEvaluation.ts)
+
+#### L6 — alias EncerramentoDaExecucao
+
+```ts
+export type EncerramentoDaExecucao = Readonly<{ instante: number; referencia: Referencia }>;
+```
+
+#### L8 — alias EntradaAvaliacao
+
+```ts
+export type EntradaAvaliacao = Readonly<{
+  consumo: ResultadoCooperacao;
+  alvo: EntradaAlvo;
+  compatibilidade: CompatibilidadeConsumoAlvo;
+  referencias: Readonly<{ consumo: ReferenciasDaAvaliacao; alvo: ReferenciasDaAvaliacao }>;
+  encerramento?: EncerramentoDaExecucao;
+}>;
+```
+
+#### L16 — alias ClassificacaoSla
+
+```ts
+export type ClassificacaoSla = "em-curso" | "no-limite" | "violado" | "cumprido";
+```
+
+#### L18 — alias AvaliacaoDeterminada
+
+```ts
+export type AvaliacaoDeterminada = Readonly<{
+  consumoEmMs: number;
+  alvoEmMs: number;
+  saldoEmMs: number;
+  percentual: number;
+  comparacao: "inferior" | "igual" | "superior";
+  classificacao: ClassificacaoSla;
+  meta: Readonly<{ identidade: string; camada: string }>;
+  proveniencia: readonly string[];
+}>;
+```
+
+#### L29 — alias ResultadoAvaliacao
+
+```ts
+export type ResultadoAvaliacao = Readonly<{
+  conhecimento: Conhecimento<AvaliacaoDeterminada>;
+  entrada: EntradaAvaliacao;
+  limitacoes: readonly string[];
+}>;
+```
+
+### [src/modules/sla/engine/contracts/statusMetadata.ts](../src/modules/sla/engine/contracts/statusMetadata.ts)
+
+#### L13 — alias Status
+
+```ts
+type Status = Readonly<{ status: string; nome?: string }>;
+```
+
+#### L14 — alias ObservacaoStatus
+
+```ts
+export type ObservacaoStatus = Fato<Status & { readonly instante: Instante }>;
+```
+
+#### L17 — alias Extremo
+
+```ts
+type Extremo = Readonly<{ instante: Instante; incluido: boolean | null }>;
+```
+
+#### L18 — alias LinhaStatus
+
+```ts
+export type LinhaStatus = Fato<
+  Status &
+    Readonly<{
+      grade: string;
+      inicio: Extremo;
+      fim: Extremo;
+      modoTemporal: string | null;
+      etapa: string | null;
+      nextStageId: number | null;
+    }>
+>;
+```
+
+#### L30 — alias GradeQualificada
+
+```ts
+export type GradeQualificada =
+  | Readonly<{ estado: "ausente"; fonte: string; referencia: Referencia }>
+  | Readonly<{ estado: "presente"; grade: string; linhas: readonly LinhaStatus[] }>;
+```
+
+#### L34 — alias ConsultaStatus
+
+```ts
+export type ConsultaStatus = Readonly<{
+  observacao: ObservacaoStatus;
+  corte: Referencia;
+  catalogo: GradeQualificada;
+}>;
+```
+
+#### L40 — alias ClassificacaoConsume
+
+```ts
+export type ClassificacaoConsume =
+  | Readonly<{ etapa: "assignment"; contexto: "triage" | "mapping" }>
+  | Readonly<{ etapa: "triage" | "mapping" | "development" | "homologation"; contexto: null }>;
+```
+
+#### L44 — alias MotivoExclusao
+
+```ts
+export type MotivoExclusao =
+  | "fronteira-indeterminada"
+  | "sem-evidencia"
+  | "modo-exterior"
+  | "classificacao-nao-demonstrada"
+  | "evidencia-contraditoria";
+```
+
+#### L52 — alias SegmentoDeSustentacao
+
+```ts
+export type SegmentoDeSustentacao = Readonly<{
+  intervalo: Janela;
+  classificacao: ClassificacaoConsume;
+  provas: readonly string[];
+}>;
+```
+
+#### L58 — alias RegiaoExcluida
+
+```ts
+export type RegiaoExcluida = Readonly<{
+  intervalo: Janela;
+  motivo: MotivoExclusao;
+}>;
+```
+
+#### L64 — alias SustentacaoIntervalar
+
+```ts
+export type SustentacaoIntervalar = Readonly<{
+  segmentos: readonly SegmentoDeSustentacao[];
+  excluidos: readonly RegiaoExcluida[];
+}>;
+```
+
+#### L69 — alias ContextoTemporalStatus
+
+```ts
+export type ContextoTemporalStatus = ClassificacaoConsume &
+  Readonly<{
+    modo: "consume";
+    observacao: ObservacaoStatus;
+    corte: Referencia;
+    provas: readonly LinhaStatus[];
+    // Extensão temporal demonstrada pelas provas disponíveis. Não é vigência oficial.
+    // extensao reúne todas as regiões conexas sustentadas; componente é a que contém
+    // o instante consultado; suporte é o maior subintervalo uniforme dentro dela;
+    // uniforme só é falso quando há variação demonstrada, nunca por desconhecimento.
+    extensao: readonly Janela[];
+    componente: Janela;
+    suporte: Janela;
+    uniforme: boolean;
+    // Sustentação por segmento: preserva quais provas sustentam cada trecho e por
+    // que os demais foram excluídos. Não declara vigência nem estabilidade oficiais.
+    sustentacao: SustentacaoIntervalar;
+  }>;
+```
+
+#### L88 — alias ResultadoStatus
+
+```ts
+export type ResultadoStatus = Operacao<
+  Readonly<{
+    conhecimento: Conhecimento<ContextoTemporalStatus>;
+    entrada: ConsultaStatus;
+    excluidas: readonly string[];
+  }>
+>;
+```
+
+### [src/modules/sla/engine/contracts/statusModeConsumption.ts](../src/modules/sla/engine/contracts/statusModeConsumption.ts)
+
+#### L5 — alias LinhaDeGradeQualificada
+
+```ts
+export type LinhaDeGradeQualificada = Readonly<{
+  status: string;
+  nome?: string;
+  core?: boolean;
+  modo: ModoDeSla;
+  vigencia: Janela;
+  referencia: Referencia;
+  revisao: string;
+  terminalidade: "terminal" | "nao-terminal" | "desconhecida";
+  pausaOperacional: boolean;
+}>;
+```
+
+#### L17 — alias EntradaModo
+
+```ts
+export type EntradaModo = Readonly<{
+  status: string;
+  instante: number;
+  corte: Referencia;
+  referenciaDaGrade: string;
+  completudeDaGrade: "comprovada" | "nao-demonstrada";
+  grade: readonly LinhaDeGradeQualificada[];
+}>;
+```
+
+#### L26 — alias ClassificacaoDeModo
+
+```ts
+export type ClassificacaoDeModo = Readonly<{
+  status: string;
+  modo: ModoDeSla;
+  vigencia: Janela;
+  referencia: Referencia;
+  revisao: string;
+  terminalidade: "terminal" | "nao-terminal" | "desconhecida";
+  pausaOperacional: boolean;
+  proveniencia: readonly string[];
+}>;
+```
+
+#### L37 — alias ResultadoModo
+
+```ts
+export type ResultadoModo = Readonly<{
+  conhecimento: Conhecimento<ClassificacaoDeModo>;
+  entrada: EntradaModo;
+  candidatas: readonly string[];
+  limitacoes: readonly string[];
+}>;
+```
+
+### [src/modules/sla/engine/contracts/statusTrajectory.ts](../src/modules/sla/engine/contracts/statusTrajectory.ts)
+
+#### L15 — alias Interpretacao
+
+```ts
+type Interpretacao =
+  | ({ modo: "consume" } & ClassificacaoConsume)
+  | {
+      modo:
+        | "pause"
+        | "wait"
+        | "close_cycle_wait"
+        | "close_cycle"
+        | "close_terminal"
+        | "none"
+        | "desconhecido";
+    }
+  | { modo: "contraditorio"; par: readonly [string, string] };
+```
+
+#### L30 — alias Dado
+
+```ts
+type Dado = Readonly<
+  { solicitacao: string } & (
+    | { tipo: "inicial"; antesDe: Instante; status: string }
+    | { tipo: "historico"; janela: Janela; completo: boolean; destinoNoInstante: boolean | null }
+    | {
+        tipo: "mudanca";
+        acontecimento: string;
+        instante: Instante;
+        origem: string;
+        destino: string;
+      }
+    | { tipo: "precedencia"; antes: string; depois: string }
+    | { tipo: "snapshot"; instante: Instante; status: string }
+    | {
+        tipo: "interpretacao";
+        status: string;
+        vigencia: Janela;
+        estavel: boolean;
+        valor: Readonly<Interpretacao>;
+      }
+  )
+>;
+```
+
+#### L53 — alias EvidenciaTrajeto
+
+```ts
+export type EvidenciaTrajeto = Fato<Dado>;
+```
+
+#### L54 — alias EntradaTrajeto
+
+```ts
+export type EntradaTrajeto = Readonly<{
+  solicitacao: string;
+  janela: Janela;
+  corte: Referencia;
+  evidencias: readonly EvidenciaTrajeto[];
+}>;
+```
+
+#### L60 — alias TrechoStatus
+
+```ts
+export type TrechoStatus = Readonly<{
+  intervalo: Janela;
+  status: string;
+  entradaPor: string;
+  classificacao: ClassificacaoConsume;
+  provas: readonly string[];
+}>;
+```
+
+#### L67 — alias Trajeto
+
+```ts
+export type Trajeto = Readonly<{
+  solicitacao: string;
+  janela: Janela;
+  corte: Referencia;
+  trechos: readonly TrechoStatus[];
+  mudancas: readonly string[];
+  sustentacao: readonly string[];
+}>;
+```
+
+#### L75 — alias ResultadoTrajeto
+
+```ts
+export type ResultadoTrajeto = Operacao<
+  Readonly<{
+    conhecimento: Conhecimento<Trajeto>;
+    entrada: EntradaTrajeto;
+    excluidas: readonly string[];
+  }>
+>;
+```
+
+### [src/modules/sla/engine/contracts/targetResolution.ts](../src/modules/sla/engine/contracts/targetResolution.ts)
+
+#### L4 — alias MetaCandidata
+
+```ts
+export type MetaCandidata = Readonly<{
+  identidade: string;
+  versaoDaPolitica: string;
+  etapa: string;
+  contexto?: string;
+  prioridade: number;
+  minutos: number;
+  referencia: Referencia;
+  aplicabilidade: "aplicavel" | "exterior" | "desconhecida";
+}>;
+```
+
+#### L16 — alias SubstitutoDeMeta
+
+```ts
+export type SubstitutoDeMeta = Readonly<{
+  tipo: "prazo-manual" | "override";
+  minutos: number;
+  estado: "aplicavel" | "ausente-comprovado" | "desconhecido" | "exterior";
+  referencia: Referencia;
+  /** Execução de origem qualificada (EXE-001). */
+  execucao?: string;
+  /** Pertencimento qualificado à execução avaliada. */
+  pertencimento?: "pertencente" | "exterior" | "desconhecido";
+}>;
+```
+
+#### L28 — alias VinculoQualificado
+
+```ts
+export type VinculoQualificado = Readonly<{
+  versaoDaPolitica: string;
+  etapa: string;
+  contexto?: string;
+  prioridade?: number;
+  /** A aplicabilidade histórica é qualificada externamente (D08). */
+  prioridadeQualificada?: boolean;
+  referencia: Referencia;
+}>;
+```
+
+#### L38 — alias EntradaAlvo
+
+```ts
+export type EntradaAlvo = Readonly<{
+  solicitacao: string;
+  ciclo?: string;
+  corte: Referencia;
+  vinculo: VinculoQualificado;
+  metas: readonly MetaCandidata[];
+  substitutos?: readonly SubstitutoDeMeta[];
+  /** Completude do conjunto de metas é qualificação externa, não inferida. */
+  completudeDasMetas: "comprovada" | "nao-demonstrada";
+  /** Cobertura dos substitutos (prazo manual/override) também é externa. */
+  coberturaDeSubstitutos: "comprovada" | "nao-demonstrada";
+  /** Identidade qualificada da execução (EXE-001), quando disponível. */
+  execucao?: string;
+  /** Camadas substitutivas qualificadas (override, prazo manual). */
+  camadas?: readonly CamadaDeMeta[];
+  /** Limites da meta manual, quando aplicáveis. */
+  limitesDaManual?: LimitesDaManual;
+}>;
+```
+
+#### L57 — alias AlvoDeterminado
+
+```ts
+export type AlvoDeterminado = Readonly<{
+  solicitacao: string;
+  versaoDaPolitica: string;
+  etapa: string;
+  contexto: string | null;
+  prioridade?: number;
+  meta?: Readonly<{ identidade: string; minutos: number; referencia: Referencia }>;
+  alvoEmMs: number;
+}>;
+```
+
+#### L67 — alias ResultadoAlvo
+
+```ts
+export type ResultadoAlvo = Readonly<{
+  conhecimento: Conhecimento<AlvoDeterminado>;
+  entrada: EntradaAlvo;
+  candidatas: readonly string[];
+  limitacoes: readonly string[];
+}>;
+```
+
+#### L74 — alias CompatibilidadeConsumoAlvo
+
+```ts
+export type CompatibilidadeConsumoAlvo = Readonly<{
+  solicitacao: boolean;
+  ciclo: boolean;
+  politica: boolean;
+  versao: boolean;
+  prioridade: boolean;
+  unidade: boolean;
+  calendario: boolean;
+  duracao: boolean;
+  corte: boolean;
+  proveniencia: boolean;
+  /** Declaração externa; não substitui verificação estrutural. */
+  autoridade: string;
+}>;
+```
+
+#### L89 — alias SaldoCondicionado
+
+```ts
+export type SaldoCondicionado = Readonly<{
+  conhecimento: Conhecimento<null>["estado"];
+  alvoEmMs?: number;
+  consumoEmMs?: number;
+  saldoEmMs?: number;
+  comparacao?: "inferior" | "igual" | "superior";
+  limitacoes: readonly string[];
+  proveniencia: Readonly<{
+    alvo: string;
+    versao?: string;
+    prioridade?: number;
+    meta?: string;
+    consumo: string;
+    compatibilidade: string;
+  }>;
+}>;
+```
+
+#### L107 — alias CamadaDeMeta
+
+```ts
+export type CamadaDeMeta = Readonly<{
+  tipo: "override" | "prazo-manual";
+  minutos: number;
+  estado: "aplicavel" | "ausente-comprovado" | "exterior" | "desconhecido";
+  referencia: Referencia;
+  contexto?: string;
+  /** Execução de origem qualificada (EXE-001). */
+  execucao?: string;
+  /** Pertencimento qualificado à execução avaliada. */
+  pertencimento?: "pertencente" | "exterior" | "desconhecido";
+}>;
+```
+
+#### L119 — alias LimitesDaManual
+
+```ts
+export type LimitesDaManual = Readonly<
+  | { estado: "conhecidos"; minutosMin: number; minutosMax: number }
+  | { estado: "nao-aplicaveis" }
+  | { estado: "desconhecidos" }
+>;
+```
+
+#### L125 — alias EntradaMetaEfetiva
+
+```ts
+export type EntradaMetaEfetiva = Readonly<{
+  alvo: EntradaAlvo;
+  /** Identidade da execução avaliada, produzida por EXE-001. */
+  execucao?: string;
+  camadas?: readonly CamadaDeMeta[];
+  /** Contexto normativo, por exemplo "distribuicao". */
+  contexto?: string;
+  limitesDaManual?: LimitesDaManual;
+}>;
+```
+
+#### L135 — alias MetaEfetiva
+
+```ts
+export type MetaEfetiva = Readonly<{
+  alvoEmMs: number;
+  camada: "override" | "prazo-manual" | "matriz";
+  versaoDaPolitica: string;
+  prioridade?: number;
+  meta?: Readonly<{ identidade: string; minutos: number; referencia: Referencia }>;
+  matrizEmMs?: number;
+  manualEmMs?: number;
+  overrideEmMs?: number;
+  proveniencia: readonly string[];
+  limitacoes: readonly string[];
+}>;
+```
+
+#### L148 — alias ResultadoMetaEfetiva
+
+```ts
+export type ResultadoMetaEfetiva = Readonly<{
+  conhecimento: Conhecimento<MetaEfetiva>;
+  entrada: EntradaMetaEfetiva;
+  limitacoes: readonly string[];
+}>;
+```
+
+### [src/modules/sla/engine/contracts/temporalCooperation.ts](../src/modules/sla/engine/contracts/temporalCooperation.ts)
+
+#### L14 — alias EvidenciaDeIdentidade
+
+```ts
+export type EvidenciaDeIdentidade = Readonly<{
+  solicitacao: string;
+  corte: Referencia;
+  acontecimentos: readonly AcontecimentoDeExecucao[];
+  referenciaDeReabertura?: string;
+  ultimaReabertura?: number;
+  coberturaDeAcontecimentos: "comprovada" | "nao-demonstrada";
+}>;
+```
+
+#### L24 — alias CompatibilidadeDeclarada
+
+```ts
+export type CompatibilidadeDeclarada = Readonly<{
+  id: string;
+  grupo: string;
+  procedencia: string;
+  evidencias: readonly [string, ...string[]];
+}>;
+```
+
+#### L31 — alias EntradaCooperacao
+
+```ts
+export type EntradaCooperacao = Readonly<{
+  trajeto: Trajeto;
+  /** Associação explícita entre a evidência de interpretação usada por 06 e o resultado real de 05. */
+  interpretacoes: readonly Readonly<{ evidencia: string; contexto: ContextoTemporalStatus }>[];
+  suspensoes: readonly SuspensaoQualificada[];
+  ciclo?: JanelaDeCiclo;
+  coberturaDeSuspensoes: readonly Janela[];
+  calendario: CalendarioQualificado;
+  janelaDeMedida: Janela;
+  compatibilidade: CompatibilidadeDeclarada;
+  /** Identidade qualificada da execução; ausente não é pertencimento presumido. */
+  identidade?: EvidenciaDeIdentidade;
+}>;
+```
+
+#### L45 — alias ProvenienciaDaCooperacao
+
+```ts
+export type ProvenienciaDaCooperacao = Readonly<{
+  trajeto: Readonly<{ solicitacao: string; janela: Janela; corte: Referencia }>;
+  trechos: readonly Readonly<{
+    identidade: string;
+    origem: Janela;
+    modo: string;
+    provas: readonly string[];
+  }>[];
+  perdas: readonly string[];
+  qualificacoes: readonly string[];
+  execucao: Readonly<{
+    identidade: string | null;
+    pertencimento: "demonstrado" | "insuficiente" | "contraditorio";
+    evidencias: readonly string[];
+  }>;
+}>;
+```
+
+#### L62 — alias ResultadoCooperacao
+
+```ts
+export type ResultadoCooperacao = Readonly<{
+  janelaDeMedida: Janela;
+  efeitos: EfeitosQualificados;
+  jornada: JornadaUtil;
+  atividade: readonly Janela[];
+  util: readonly Janela[];
+  suspensao: readonly Janela[];
+  medida?: Medida;
+  estadoMedida?: "determinado" | "parcial" | "insuficiente" | "divergente" | "ausente";
+  conhecimento: "determinado" | "parcial" | "divergente" | "insuficiente";
+  proveniencia: ProvenienciaDaCooperacao;
+  limitacoes: readonly string[];
+}>;
+```
+
+### [src/modules/sla/engine/contracts/temporalEffects.ts](../src/modules/sla/engine/contracts/temporalEffects.ts)
+
+#### L8 — alias ModoDeSla
+
+```ts
+export type ModoDeSla =
+  "consume" | "pause" | "wait" | "close_cycle_wait" | "close_cycle" | "close_terminal" | "none";
+```
+
+#### L12 — alias TrechoQualificado
+
+```ts
+export type TrechoQualificado = Readonly<{
+  identidade: string;
+  intervalo: Janela;
+  status: string;
+  classificacao: ClassificacaoConsume;
+  modo: ModoDeSla;
+  provas: readonly string[];
+}>;
+```
+
+#### L22 — alias SuspensaoQualificada
+
+```ts
+export type SuspensaoQualificada = Readonly<{
+  identidade: string;
+  intervalo: Janela;
+  motivo: string;
+  referencia: Referencia;
+  origem: "ledger-manual" | "status" | "outra";
+  ciclo?: string;
+  autoridade?: string;
+  /** Aberta: sem término efetivo; `conhecidaAte` só existe com continuidade comprovada. */
+  aberta?: boolean;
+  conhecidaAte?: number;
+}>;
+```
+
+#### L35 — alias JanelaDeCiclo
+
+```ts
+export type JanelaDeCiclo = Readonly<{ identidade: string; janela: Janela }>;
+```
+
+#### L37 — alias EntradaEfeitos
+
+```ts
+export type EntradaEfeitos = Readonly<{
+  janela: Janela;
+  corte: Referencia;
+  trechos: readonly TrechoQualificado[];
+  suspensoes?: readonly SuspensaoQualificada[];
+  /** Janela do ciclo qualificada externamente. Sem ela, pertencimento não é afirmado. */
+  ciclo?: JanelaDeCiclo;
+  /** Cobertura atestada do histórico de suspensões. Sem ela, lista vazia não prova ausência. */
+  coberturaDeSuspensoes?: readonly Janela[];
+}>;
+```
+
+#### L48 — alias EfeitoTemporal
+
+```ts
+export type EfeitoTemporal = Readonly<{
+  tipo: "encerramento-ciclo" | "encerramento-terminal" | "espera";
+  intervalo: Janela;
+  modo: ModoDeSla;
+  fontes: readonly string[];
+  ciclo?: string;
+}>;
+```
+
+#### L61 — alias Incompatibilidade
+
+```ts
+export type Incompatibilidade = Readonly<{
+  tipo: "modo" | "classificacao" | "identidade";
+  registros: readonly [string, string];
+  regiao: Janela;
+  efeitosComprometidos: readonly string[];
+}>;
+```
+
+#### L73 — alias EfeitosQualificados
+
+```ts
+export type EfeitosQualificados = Readonly<{
+  janela: Janela;
+  atividade: readonly Janela[];
+  pausa: readonly Janela[];
+  suspensao: readonly Janela[];
+  atividadeEfetiva: readonly Janela[];
+  espera: readonly Janela[];
+  encerramentos: readonly EfeitoTemporal[];
+  ciclo: readonly Janela[];
+  cobertura: readonly Janela[];
+  /** Regiões em que a ocupação não é compatível; não recebem efeito determinado. */
+  regioesConflitantes: readonly Janela[];
+  incompatibilidades: readonly Incompatibilidade[];
+  /** O que não pôde ser afirmado, com motivo e identidade. */
+  naoQualificado: readonly string[];
+  estado: Conhecimento<null>["estado"];
+  proveniencia: Readonly<{
+    modos: readonly ModoDeSla[];
+    suspensoes: readonly string[];
+    ciclo: string | null;
+  }>;
+}>;
+```
+
+### [src/modules/sla/engine/contracts/temporalMeasure.ts](../src/modules/sla/engine/contracts/temporalMeasure.ts)
+
+#### L14 — alias Janelas
+
+```ts
+export type Janelas = readonly Janela[];
+```
+
+#### L15 — alias Serie
+
+```ts
+export type Serie = Readonly<{
+  solicitacao: string;
+  ciclo: string;
+  cobertura: Janelas;
+  janelas: Janelas;
+  pontos?: readonly Instante[];
+}>;
+```
+
+#### L23 — alias Fonte
+
+```ts
+export type Fonte = Conhecimento<Fato<Serie>>;
+```
+
+#### L24 — alias Papel
+
+```ts
+export type Papel = "ativos" | "uteis" | "suspensos";
+```
+
+#### L25 — alias Corte
+
+```ts
+export type Corte = Readonly<{ id: string; referencia: Referencia }>;
+```
+
+#### L28 — alias Vinculo
+
+```ts
+export type Vinculo = Readonly<{
+  id: string;
+  grupo: string;
+  procedencia: string;
+  solicitacao: string;
+  ciclo: string;
+  corte: string;
+  asOf: Instante;
+  finalidade: "medida-temporal";
+  fontes: Readonly<Record<Papel, string>>;
+  abrangencia: Janelas;
+  pontos?: readonly Instante[];
+  conclusao: "compativel" | "conflito";
+  evidencias: readonly [string, ...string[]];
+}>;
+```
+
+#### L44 — alias EntradaMedida
+
+```ts
+export type EntradaMedida = Readonly<
+  Record<Papel, Fonte> & {
+    solicitacao: string;
+    ciclo: string;
+    inicioDaAnalise: Instante;
+    asOf: Instante;
+    referenciaDoCorte: Corte;
+    vinculosDeCompatibilidade: readonly Vinculo[];
+  }
+>;
+```
+
+#### L56 — alias Sustentacao
+
+```ts
+export type Sustentacao = Readonly<{
+  grupo: string;
+  procedencia: string;
+  regiao: Janelas;
+  ponto?: Instante;
+  ids: readonly string[];
+  suficientes: readonly string[];
+  dispensaveis: readonly string[];
+}>;
+```
+
+#### L66 — alias Medida
+
+```ts
+export type Medida = Readonly<{
+  solicitacao: string;
+  ciclo: string;
+  corte: Corte;
+  cobertura: Janelas;
+  intervalosEfetivos: Janelas;
+  duracao: Duracao;
+  lacunasTemporais: Janelas;
+  proveniencia: Readonly<{
+    fontes: Readonly<Record<Papel, Fato<Serie>>>;
+    vinculos: readonly Vinculo[];
+    alternativas: readonly Sustentacao[];
+    redundantes: readonly Sustentacao[];
+    exteriores: readonly string[];
+  }>;
+}>;
+```
+
+### [src/modules/sla/engine/domain/interpretStatus.ts](../src/modules/sla/engine/domain/interpretStatus.ts)
+
+#### L13 — alias Dados
+
+```ts
+type Dados = LinhaStatus["conteudo"];
+```
+
+#### L69 — alias Qualificacao
+
+```ts
+type Qualificacao = Pick<
+  ContextoTemporalStatus,
+  "extensao" | "componente" | "suporte" | "uniforme" | "sustentacao"
+>;
+```
+
+#### L74 — alias Celula
+
+```ts
+type Celula = Readonly<{
+  inicio: number;
+  fim: number;
+  classificacao?: ClassificacaoConsume;
+  provas: readonly string[];
+  motivo?: MotivoExclusao;
+}>;
+```
+
+### [src/modules/sla/engine/domain/intervals.ts](../src/modules/sla/engine/domain/intervals.ts)
+
+#### L3 — alias Conjunto
+
+```ts
+type Conjunto = readonly Janela[];
+```
+
+#### L4 — alias Resultado
+
+```ts
+type Resultado = Operacao<Conjunto>;
+```
+
+### [src/modules/sla/engine/domain/measure.ts](../src/modules/sla/engine/domain/measure.ts)
+
+#### L20 — alias Resultado
+
+```ts
+type Resultado = Operacao<Conhecimento<Medida>>;
+```
+
+#### L41 — alias Parte
+
+```ts
+type Parte = { id: string; regiao: Janelas };
+```
+
+#### L42 — alias Grupo
+
+```ts
+type Grupo = { grupo: string; procedencia: string; partes: Parte[] };
+```
+
+#### L80 — alias Trilha
+
+```ts
+type Trilha = Pick<Medida["proveniencia"], "alternativas" | "redundantes" | "exteriores">;
+```
+
+### [src/modules/sla/engine/domain/reconstructStatusTrajectory.ts](../src/modules/sla/engine/domain/reconstructStatusTrajectory.ts)
+
+#### L11 — alias Dado
+
+```ts
+type Dado = EvidenciaTrajeto["conteudo"];
+```
+
+#### L12 — alias Prova
+
+```ts
+type Prova<T extends Dado["tipo"]> = Fato<Extract<Dado, { tipo: T }>>;
+```
+
+### [src/modules/sla/engine/domain/transportProvenance.ts](../src/modules/sla/engine/domain/transportProvenance.ts)
+
+#### L19 — alias MapaDeEventos
+
+```ts
+export type MapaDeEventos = readonly (readonly [string, string])[];
+```
+
+### [src/modules/sla/engine/domain/usefulTime.ts](../src/modules/sla/engine/domain/usefulTime.ts)
+
+#### L13 — alias Civil
+
+```ts
+type Civil = Readonly<{ ano: number; mes: number; dia: number; hora: number; minuto: number }>;
+```
+
+#### L14 — alias CivilComSegundos
+
+```ts
+type CivilComSegundos = Civil & Readonly<{ segundo: number }>;
+```
+
 ### [src/modules/sla/sla.audit.ts](../src/modules/sla/sla.audit.ts)
 
 #### L18 — alias SlaVersionBlocks
@@ -5066,6 +7591,537 @@ export interface SlaPolicyVersionWrite {
 }
 ```
 
+### [src/modules/sla/slaAuditSource.ts](../src/modules/sla/slaAuditSource.ts)
+
+#### L11 — alias LinhaDeAuditoria
+
+```ts
+export type LinhaDeAuditoria = Readonly<{
+  audit_id: number;
+  user_id: number | null;
+  entity_type: string;
+  entity_id: string;
+  action_type: string;
+  request_protocol: string | null;
+  previous_value: string | null;
+  new_value: string | null;
+  occurred_at: Date | string;
+}>;
+```
+
+#### L23 — alias EntradaAuditoria
+
+```ts
+export type EntradaAuditoria = Readonly<{
+  solicitacao: string;
+  corte: Referencia;
+  janela: Janela;
+  /** Instante da leitura, fornecido explicitamente; não se usa relógio implícito. */
+  instanteDaAquisicao: number;
+  cobertura?: Readonly<{
+    evidencia: string;
+    referencia: Referencia;
+    conhecida: readonly Janela[];
+    completa: readonly Janela[];
+  }>;
+}>;
+```
+
+### [src/modules/sla/slaConfigurationSource.ts](../src/modules/sla/slaConfigurationSource.ts)
+
+#### L31 — alias ProvaReabertura
+
+```ts
+type ProvaReabertura = Fato<
+  Readonly<{
+    solicitacao: string;
+    ciclo: string;
+    evento: string;
+    instante: number;
+    ativacao: AtivacaoQualificada;
+  }>
+>;
+```
+
+#### L40 — alias Grade
+
+```ts
+type Grade = Readonly<{
+  catalogo: Extract<GradeQualificada, { estado: "presente" }>;
+  modos: Pick<EntradaModo, "grade" | "completudeDaGrade" | "referenciaDaGrade">;
+}>;
+```
+
+#### L44 — alias EntradaConfiguracao
+
+```ts
+export type EntradaConfiguracao = Readonly<{
+  identidade: EntradaIdentidade;
+  execucao: string;
+  instanteDaAquisicao: number;
+  criacao?: Pick<EntradaVinculo, "criacao" | "historico">;
+  reabertura?: ProvaReabertura;
+  territorio?: Fato<{ solicitacao: string; ciclo: string; estado: string; municipio: string }>;
+  // A grade histórica não está em statuses. A fonte responde pela revisão aplicável.
+  lerGrade?: (
+    versao: string,
+    corte: Referencia,
+  ) => Promise<Fato<Grade & { versao: string }> | undefined>;
+}>;
+```
+
+#### L92 — alias Bloco
+
+```ts
+type Bloco = z.infer<typeof bloco>;
+```
+
+#### L124 — alias Vinculo
+
+```ts
+type Vinculo = Readonly<{
+  ciclo: string;
+  evento: string;
+  inicio: number;
+  ativacao: AtivacaoQualificada;
+  prova: string;
+}>;
+```
+
+#### L315 — alias Configuracao
+
+```ts
+type Configuracao = Readonly<{
+  vinculo: Vinculo;
+  referencia: Referencia;
+  versao: string;
+  estadoNaAquisicao: Bloco["state"];
+  intervalosDeOrigem: readonly number[];
+  etapas: readonly Bloco["etapas"][number][];
+  metas: Conhecimento<readonly MetaCandidata[]>;
+  limitesDaManual: LimitesDaManual;
+  coberturaDeSubstitutos: "nao-demonstrada";
+  calendario: Conhecimento<CalendarioQualificado>;
+  grade: Conhecimento<Fato<Grade>>;
+}>;
+```
+
+#### L328 — alias ResultadoConfiguracao
+
+```ts
+export type ResultadoConfiguracao = Readonly<{
+  entrada: EntradaConfiguracao;
+  conhecimento: Conhecimento<Configuracao>;
+}>;
+```
+
+### [src/modules/sla/slaEvaluation.repository.ts](../src/modules/sla/slaEvaluation.repository.ts)
+
+#### L4 — alias EstadoDeConhecimento
+
+```ts
+export type EstadoDeConhecimento =
+  "determinado" | "ausente" | "insuficiente" | "divergente" | "parcial";
+```
+
+#### L14 — alias EntradaDeAvaliacao
+
+```ts
+export type EntradaDeAvaliacao = Readonly<{
+  requestId: number;
+  cicloRef?: string;
+  execucaoRef: string;
+  policyVersionId?: number;
+  priorityId?: number;
+  stageKey?: string;
+  context?: string;
+  targetMs?: number;
+  consumedMs?: number;
+  balanceMs?: number;
+  percentual?: number;
+  classification?: string;
+  knowledgeState: EstadoDeConhecimento;
+  publicavel: boolean;
+  instanteAvaliacao: number;
+  corte: number;
+  proveniencia: Readonly<Record<string, unknown>>;
+  payload?: Readonly<Record<string, unknown>>;
+}>;
+```
+
+#### L35 — alias LinhaDeAvaliacao
+
+```ts
+export type LinhaDeAvaliacao = Readonly<{
+  evaluation_id: string;
+  request_id: string | number;
+  ciclo_ref: string | null;
+  execucao_ref: string;
+  policy_version_id: number | null;
+  priority_id: number | null;
+  stage_key: string | null;
+  context: string | null;
+  target_ms: string | null;
+  consumed_ms: string | null;
+  balance_ms: string | null;
+  percentual: string | null;
+  classification: string | null;
+  knowledge_state: EstadoDeConhecimento;
+  publicavel: boolean;
+  instante_avaliacao: Date;
+  corte: Date;
+  proveniencia: unknown;
+  payload: unknown;
+  computed_at: Date;
+  superseded_by: string | null;
+  consolidado_em: Date | null;
+}>;
+```
+
+#### L60 — alias ResultadoRegistro
+
+```ts
+export type ResultadoRegistro = Readonly<{
+  evaluationId: string;
+  idempotente: boolean;
+  substituida?: string;
+}>;
+```
+
+#### L105 — alias Atual
+
+```ts
+type Atual = Pick<LinhaDeAvaliacao, "evaluation_id" | "corte" | "instante_avaliacao"> & {
+  identica: boolean;
+};
+```
+
+#### L233 — alias OpcoesDeConsulta
+
+```ts
+export type OpcoesDeConsulta = Readonly<{
+  execucaoRef?: string;
+  somenteCorrente?: boolean;
+  inicio?: number;
+  fim?: number;
+}>;
+```
+
+### [src/modules/sla/slaEvaluationExecutor.ts](../src/modules/sla/slaEvaluationExecutor.ts)
+
+#### L14 — alias Condicoes
+
+```ts
+export type Condicoes = Pick<Oferta, "candidato" | "anterior" | "selecao" | "acionamento"> &
+  Readonly<{
+    demandaGlobal?: boolean;
+    reuso?: {
+      assinatura: string;
+      politica: number;
+      validoAte: number;
+      previsao?: {
+        instante: number;
+        prova: string;
+        validaAte: number;
+        classificacao?: import("./engine/contracts/slaEvaluation.ts").ClassificacaoSla;
+      };
+    };
+    avaliacaoId?: string;
+    transicao?: { avaliacaoId: string; instante: number; prova: string };
+  }>;
+```
+
+#### L31 — alias Fontes
+
+```ts
+type Fontes = Readonly<{
+  verificar: (l: Lease) => Promise<Condicoes>;
+  preparar: (l: Lease) => Promise<EntradaOperacional>;
+}>;
+```
+
+#### L35 — alias Resultado
+
+```ts
+type Resultado =
+  | { estado: "obsoleto" | "inelegivel" }
+  | { estado: "recuperacao" | "recalculo"; avaliacaoId: string }
+  | { estado: "transicao-prevista"; avaliacaoId: string; instante: number; prova: string };
+```
+
+### [src/modules/sla/slaEvaluationQueue.ts](../src/modules/sla/slaEvaluationQueue.ts)
+
+#### L22 — alias Escopo
+
+```ts
+type Escopo = Readonly<{ requestId: number; solicitacao: string; ciclo: string; execucao: string }>;
+```
+
+#### L23 — alias Oferta
+
+```ts
+export type Oferta = Escopo &
+  Readonly<{
+    prioridade: number;
+    prioridadeHerdada?: number;
+    // Identidade da necessidade entre páginas e usuários, independente do acesso.
+    revisaoDaDemanda?: string;
+    demandaGlobal?: boolean;
+    selecao: ParametrosDeSelecao;
+    acionamento: ParametrosDeAcionamento;
+    candidato: SolicitacaoParaProcessar;
+    anterior?: AvaliacaoAnterior;
+    eventos: readonly EventoOperacional[];
+  }>;
+```
+
+#### L36 — alias Lease
+
+```ts
+export type Lease = Escopo &
+  Readonly<{
+    id: string;
+    prioridade: number;
+    geracao: string;
+    token: string;
+    executor: string;
+    expiraEm: number;
+    modalidade: ModalidadeDoAcionamento;
+    corte: number;
+    eventos: readonly EventoOperacional[];
+  }>;
+```
+
+#### L48 — alias Limites
+
+```ts
+export type Limites = Omit<ParametrosDeCoordenacao, "agora"> & { duracaoLeaseEmMs: number };
+```
+
+#### L49 — alias Linha
+
+```ts
+type Linha = {
+  work_id: string;
+  request_id: string;
+  protocol: string;
+  cycle_ref: string;
+  execution_ref: string;
+  generation: string;
+  completed_generation: string;
+  pending: boolean;
+  queued_ms: string;
+  evidence_ms: string;
+  priority: string;
+  interactive: boolean;
+  mode: ModalidadeDoAcionamento;
+  lease_token: string | null;
+};
+```
+
+### [src/modules/sla/slaEvaluationStrategies.ts](../src/modules/sla/slaEvaluationStrategies.ts)
+
+#### L18 — alias Reuso
+
+```ts
+type Reuso = NonNullable<Condicoes["reuso"]>;
+```
+
+#### L19 — alias Item
+
+```ts
+export type Item = Omit<Oferta, "anterior" | "revisaoDaDemanda" | "demandaGlobal"> & {
+  politica: number;
+  tecnologia: string;
+  revisaoDasEvidencias: string;
+  calendario: string;
+  validoAte: number;
+  previsao?: Reuso["previsao"];
+  impactoGlobal: boolean;
+};
+```
+
+#### L28 — alias Estrategias
+
+```ts
+export type Estrategias = {
+  antecedenciaEmMs: number;
+  prioridades: { atual: number; seguinte: number; externa: number };
+  reconciliar: boolean;
+  recursos: "ocioso" | "normal" | "interativo" | "pausado";
+};
+```
+
+#### L34 — alias Vigencia
+
+```ts
+type Vigencia = {
+  request_id: number | string;
+  ciclo_ref: string | null;
+  execucao_ref: string;
+  evaluation_id: string;
+  policy_version_id: number | null;
+  publicavel: boolean;
+  knowledge_state: string;
+  instante_avaliacao: Date;
+  corte: Date;
+  reuso: unknown;
+};
+```
+
+#### L279 — alias Fontes
+
+```ts
+type Fontes = {
+  verificar: (l: Lease) => Promise<Item>;
+  preparar: (l: Lease) => Promise<EntradaOperacional>;
+  ceder: (l: Lease) => boolean;
+};
+```
+
+### [src/modules/sla/slaFactsAdapter.ts](../src/modules/sla/slaFactsAdapter.ts)
+
+#### L15 — alias RegistroDeStatus
+
+```ts
+export type RegistroDeStatus = Readonly<{
+  auditoria: string;
+  protocolo: string;
+  acao: "transicao" | "reabertura" | "snapshot";
+  ocorridoEm?: number;
+  disponivelEm: number;
+  escritor?: string;
+  statusAnterior?: string;
+  statusNovo?: string;
+  referencia: Referencia;
+}>;
+```
+
+#### L27 — alias EntradaAdaptacao
+
+```ts
+export type EntradaAdaptacao = Readonly<{
+  solicitacao: string;
+  corte: Referencia;
+  janela: Janela;
+  registros: readonly RegistroDeStatus[];
+  cobertura?: Readonly<{
+    evidencia: string;
+    referencia: Referencia;
+    conhecida: readonly Janela[];
+    completa: readonly Janela[];
+  }>;
+}>;
+```
+
+#### L40 — alias ResultadoAdaptacao
+
+```ts
+export type ResultadoAdaptacao = Readonly<{
+  lote: Extract<LoteDeObservacoes, { estado: "presente" }>;
+  /** Registros recebidos que não puderam ser qualificados; nunca convertidos por suposição. */
+  naoQualificados: readonly string[];
+  limitacoes: readonly string[];
+}>;
+```
+
+### [src/modules/sla/slaOperationalEvaluation.ts](../src/modules/sla/slaOperationalEvaluation.ts)
+
+#### L49 — alias Registro
+
+```ts
+type Registro = Readonly<{
+  fato: string;
+  ocorridoEm: number;
+  registradoEm: number;
+  disponivelEm: number;
+  anterior: string;
+  novo: string;
+  origem: string;
+  destino: string;
+}>;
+```
+
+#### L59 — alias Provas
+
+```ts
+type Provas = Readonly<{
+  solicitacao: string;
+  ciclo: string;
+  execucao: string;
+  versao: string;
+  identidade: Omit<
+    EntradaIdentidade,
+    | "solicitacao"
+    | "corte"
+    | "ultimaReabertura"
+    | "referenciaDeReabertura"
+    | "precedenciasQualificadas"
+  >;
+  statusInicial: string;
+  destinoNoInstante: boolean;
+  auditoria: CoberturaHistorica;
+  registros: readonly Registro[];
+  precedencias: readonly Precedencia[];
+  coberturaDeSuspensoes: readonly Janela[];
+  pausas: readonly { id: string; pertenca: ReferenciaDePertenca; conhecidaAte?: number }[];
+  prioridade: { id: number; evento: string };
+  completudeDasMetas: EntradaAlvo["completudeDasMetas"];
+  coberturaDeSubstitutos: EntradaAlvo["coberturaDeSubstitutos"];
+  camadas?: EntradaAlvo["camadas"];
+  compatibilidade: CompatibilidadeConsumoAlvo;
+  produtores: EntradaCooperacao["compatibilidade"];
+}>;
+```
+
+#### L86 — alias EntradaOperacional
+
+```ts
+export type EntradaOperacional = EntradaContexto &
+  Readonly<{
+    provas?: Fato<Provas>;
+    projetarAte?: number;
+    configuracao?: Pick<EntradaConfiguracao, "criacao" | "reabertura" | "territorio" | "lerGrade">;
+  }>;
+```
+
+#### L92 — alias Config
+
+```ts
+type Config = Extract<ResultadoConfiguracao["conhecimento"], { estado: "determinado" }>["valor"];
+```
+
+#### L93 — alias ResultadoOperacional
+
+```ts
+export type ResultadoOperacional = Pick<ResultadoAvaliacao, "conhecimento" | "limitacoes"> &
+  Readonly<{
+    entrada: EntradaOperacional;
+    avaliacao?: ResultadoAvaliacao;
+    fatos?: FatosNormalizados;
+    previsao?: MarcoProjetado;
+    fontes?: Readonly<{
+      solicitacao: readonly string[];
+      politica: Referencia;
+      vinculo: Config["vinculo"];
+      grade: Referencia;
+      suspensoes: readonly string[];
+    }>;
+  }>;
+```
+
+#### L110 — class Interrupcao
+
+```ts
+class Interrupcao extends Error {
+  readonly resultado: Operacao<ResultadoOperacional>;
+  constructor(resultado: Operacao<ResultadoOperacional>) {
+    super("composição interrompida");
+    this.resultado = resultado;
+  }
+}
+```
+
 ### [src/modules/sla/slaPause.repository.ts](../src/modules/sla/slaPause.repository.ts)
 
 #### L29 — alias SlaRequestRow
@@ -5169,6 +8225,348 @@ interface MillisecondsInterval {
   start: number;
   end: number;
 }
+```
+
+### [src/modules/sla/slaPublication.repository.ts](../src/modules/sla/slaPublication.repository.ts)
+
+#### L8 — alias Posicao
+
+```ts
+export type Posicao = {
+  instante: number;
+  marcas: Record<string, { versao: string; ordem: number }>;
+  alteracoes: (AlteracaoDisponibilizada & { inicio: number; recibo?: string })[];
+};
+```
+
+#### L13 — alias Chave
+
+```ts
+export type Chave = { user_id: number; view_hash: string };
+```
+
+### [src/modules/sla/slaPublication.ts](../src/modules/sla/slaPublication.ts)
+
+#### L14 — alias Visao
+
+```ts
+export type Visao = {
+  usuario: number;
+  identidade: string;
+  classes: readonly ClassificacaoSla[];
+  janelaEmMs: 60000;
+};
+```
+
+#### L35 — alias Consulta
+
+```ts
+type Consulta = {
+  agora: number;
+  corte: number;
+  inicio: number;
+  tamanho: number;
+  estrategias: Estrategias;
+};
+```
+
+#### L42 — alias Fonte
+
+```ts
+type Fonte = (
+  trx: Knex.Transaction,
+  autorizadas: ReadonlyMap<number, string>,
+) => Promise<readonly Item[]>;
+```
+
+#### L46 — alias AvisoPublicado
+
+```ts
+export type AvisoPublicado = ComunicacaoConsolidada & { recibo: string };
+```
+
+#### L47 — alias Aviso
+
+```ts
+type Aviso = AvisoPublicado;
+```
+
+#### L48 — alias Porta
+
+```ts
+type Porta = {
+  agora: () => number;
+  agendar: (espera: number, executar: () => Promise<void>) => () => void;
+  comunicar: (aviso: Aviso) => Promise<void>;
+};
+```
+
+#### L132 — alias Publicada
+
+```ts
+type Publicada = NonNullable<ReturnType<typeof projetar>>;
+```
+
+### [src/modules/sla/slaQueueWebSocket.contract.ts](../src/modules/sla/slaQueueWebSocket.contract.ts)
+
+#### L9 — alias SlaQueueErrorCode
+
+```ts
+export type SlaQueueErrorCode =
+  "mensagem_invalida" | "sessao_encerrada" | "acesso_revogado" | "interno";
+```
+
+#### L12 — interface SlaQueuePendingSummary
+
+```ts
+export interface SlaQueuePendingSummary {
+  readonly janelas: number;
+  readonly solicitacoesDistintas: number;
+  readonly protocolos: readonly string[];
+}
+```
+
+#### L27 — alias SlaQueueServerMessage
+
+```ts
+export type SlaQueueServerMessage =
+  | {
+      readonly v: 1;
+      readonly tipo: "pronto";
+      readonly custodia: "all" | "assigned";
+      readonly pendentes: SlaQueuePendingSummary;
+    }
+  | {
+      readonly v: 1;
+      readonly tipo: "janela";
+      readonly janelaId: string;
+      readonly inicio: number;
+      readonly fim: number;
+      readonly protocolos: readonly string[];
+      readonly solicitacoesDistintas: number;
+      readonly impacto: readonly ("composicao" | "ordenacao" | "filtragem")[];
+      readonly global: boolean;
+      readonly pendentes: SlaQueuePendingSummary;
+    }
+  | {
+      readonly v: 1;
+      readonly tipo: "confirmacao";
+      readonly janelaId: string;
+      readonly efetivada: boolean;
+      readonly pendentes: SlaQueuePendingSummary;
+    }
+  | {
+      readonly v: 1;
+      readonly tipo: "estado";
+      readonly pendentes: SlaQueuePendingSummary;
+    }
+  | {
+      readonly v: 1;
+      readonly tipo: "erro";
+      readonly codigo: SlaQueueErrorCode;
+      readonly mensagem: string;
+    };
+```
+
+#### L78 — alias SlaQueueClientMessage
+
+```ts
+export type SlaQueueClientMessage = z.infer<typeof slaQueueClientMessageSchema>;
+```
+
+### [src/modules/sla/slaQueueWebSocket.ts](../src/modules/sla/slaQueueWebSocket.ts)
+
+#### L37 — interface SlaQueueWebSocketServer
+
+```ts
+export interface SlaQueueWebSocketServer {
+  readonly path: string;
+  readonly protocol: string;
+  /**
+   * Entrega uma Comunicação Consolidada aos sockets do destinatário. É a porta
+   * que a ligação operacional da fila usa como destino de avisos; sem sockets
+   * vivos o aviso permanece no estado persistido para a próxima retomada.
+   */
+  notify(userId: number, notice: AvisoPublicado): Promise<void>;
+  close(): Promise<void>;
+}
+```
+
+#### L49 — alias PublicationPort
+
+```ts
+type PublicationPort = Parameters<typeof abrirPublicacao>[2];
+```
+
+#### L51 — interface SlaQueueWebSocketOptions
+
+```ts
+export interface SlaQueueWebSocketOptions {
+  readonly connection?: Knex;
+  readonly agora?: PublicationPort["agora"];
+  readonly agendar?: PublicationPort["agendar"];
+}
+```
+
+#### L57 — interface PendingWindow
+
+```ts
+interface PendingWindow {
+  readonly requestIds: readonly number[];
+  readonly protocols: readonly string[];
+}
+```
+
+#### L62 — interface SocketState
+
+```ts
+interface SocketState {
+  readonly userId: number;
+  readonly token: string;
+  readonly ipAddress: string | undefined;
+  isAlive: boolean;
+  /** Recibos já entregues nesta conexão; a reconexão recomeça o conjunto. */
+  readonly entregues: Set<string>;
+  /** Janelas entregues e ainda não confirmadas, com o recorte autorizado. */
+  readonly pendentes: Map<string, PendingWindow>;
+  /** Serializa revalidação e entrega para preservar a ordem dos avisos. */
+  deliveryChain: Promise<void>;
+}
+```
+
+#### L75 — interface UserObserver
+
+```ts
+interface UserObserver {
+  readonly publication: ReturnType<typeof abrirPublicacao>;
+  readonly sockets: Set<WebSocket>;
+}
+```
+
+### [src/modules/sla/slaRequestContext.ts](../src/modules/sla/slaRequestContext.ts)
+
+#### L11 — alias LinhaDeSolicitacao
+
+```ts
+export type LinhaDeSolicitacao = Readonly<{
+  request_id: number;
+  protocol: string;
+  status_id: number | null;
+  priority_id: number | null;
+  reopen_ref: string | null;
+  last_reopened_at: Date | string | null;
+  created_at: Date | string;
+}>;
+```
+
+#### L21 — alias ContextoDaSolicitacao
+
+```ts
+export type ContextoDaSolicitacao = Readonly<{
+  solicitacao: string;
+  protocolo: string;
+  criadaEm: number;
+  statusCorrente: number | null;
+  prioridadeCorrente: number | null;
+  referenciaDeReabertura: string | null;
+  ultimaReabertura: number | null;
+  corte: Referencia;
+  instanteDaAquisicao: number;
+  /** Projeção corrente, não reconstrução histórica. */
+  projecaoCorrente: true;
+  proveniencia: readonly string[];
+}>;
+```
+
+#### L36 — alias EntradaContexto
+
+```ts
+export type EntradaContexto = Readonly<{
+  solicitacao: string;
+  corte: Referencia;
+  instanteDaAquisicao: number;
+}>;
+```
+
+#### L42 — alias ResultadoContexto
+
+```ts
+export type ResultadoContexto = Readonly<{
+  conhecimento: Conhecimento<ContextoDaSolicitacao>;
+  entrada: EntradaContexto;
+  limitacoes: readonly string[];
+}>;
+```
+
+### [src/modules/sla/slaSuspensionSource.ts](../src/modules/sla/slaSuspensionSource.ts)
+
+#### L14 — alias LinhaDePausa
+
+```ts
+export type LinhaDePausa = Readonly<{
+  pause_id: string;
+  request_id: number | string;
+  reason: "requester" | "third_party";
+  justification: string;
+  dependency_description: string;
+  supplier_name: string | null;
+  external_protocol: string | null;
+  status_id_at_pause: number | null;
+  status_name_at_pause: string | null;
+  started_at: Date | string;
+  ended_at: Date | string | null;
+  created_by_user_id: number | null;
+  ended_by_user_id: number | null;
+  resume_note: string | null;
+  created_at: Date | string;
+}>;
+```
+
+#### L32 — alias EntradaSuspensoes
+
+```ts
+export type EntradaSuspensoes = Readonly<{
+  solicitacao: string;
+  corte: Referencia;
+  instanteDaAquisicao: number;
+  cobertura?: readonly Janela[];
+}>;
+```
+
+#### L39 — alias SuspensaoAdquirida
+
+```ts
+export type SuspensaoAdquirida = Readonly<{
+  /** Snapshot da aquisição, sem atribuir os dados de encerramento ao corte histórico. */
+  registroNaAquisicao: LinhaDePausa;
+  suspensao: SuspensaoQualificada;
+  estadoNoCorte: "aberta" | "encerrada";
+  evidencias: readonly string[];
+}>;
+```
+
+#### L47 — alias ResultadoSuspensoes
+
+```ts
+export type ResultadoSuspensoes = Readonly<{
+  conhecimento: Conhecimento<readonly SuspensaoAdquirida[]>;
+  entrada: EntradaSuspensoes;
+  naoQualificadas: readonly string[];
+  limitacoes: readonly string[];
+}>;
+```
+
+### [src/modules/sla/slaTemporalProjection.ts](../src/modules/sla/slaTemporalProjection.ts)
+
+#### L5 — alias MarcoProjetado
+
+```ts
+export type MarcoProjetado = Readonly<{
+  instante: number;
+  validaAte: number;
+  prova: string;
+  classificacao: "no-limite" | "violado";
+}>;
 ```
 
 ### [src/modules/users/users.repository.ts](../src/modules/users/users.repository.ts)
@@ -6248,6 +9646,65 @@ export interface StatusChangedNotificationInput extends Omit<
 }
 ```
 
+### [src/shared/requestMonitoring.repository.ts](../src/shared/requestMonitoring.repository.ts)
+
+#### L12 — interface InactivityThresholdRow
+
+```ts
+interface InactivityThresholdRow {
+  inactivity_threshold_ms: number | string;
+}
+```
+
+### [src/shared/requestMonitoring.ts](../src/shared/requestMonitoring.ts)
+
+#### L10 — interface RequestStoppedInput
+
+```ts
+export interface RequestStoppedInput {
+  /** A solicitação ainda não está em Status terminal. */
+  readonly isOpen: boolean;
+  /** Tempo sem movimentação reconhecida, em milissegundos. */
+  readonly idleMilliseconds: number;
+  /** Limite configurável de inatividade, em milissegundos. */
+  readonly inactivityThresholdMs: number;
+}
+```
+
+#### L20 — interface RequestMonitoringInput
+
+```ts
+export interface RequestMonitoringInput {
+  /** Abertura original (`requests.created_at`); não reinicia em reabertura. */
+  readonly createdAt: Date | string;
+  /** Última movimentação reconhecida; sem evento próprio, é a abertura. */
+  readonly lastActivityAt: Date | string;
+  /** A solicitação ainda não está em Status terminal. */
+  readonly isOpen: boolean;
+  /** Limite configurável de inatividade, em milissegundos. */
+  readonly inactivityThresholdMs: number;
+  /** Momento atual (tempo corrido), injetado. */
+  readonly now: Date;
+}
+```
+
+#### L34 — interface RequestMonitoring
+
+```ts
+export interface RequestMonitoring {
+  /** Última movimentação reconhecida em ISO 8601. */
+  readonly lastActivityAt: string;
+  /** Tempo decorrido desde a abertura original, em milissegundos. */
+  readonly ageMilliseconds: number;
+  /** Tempo decorrido desde a última movimentação reconhecida. */
+  readonly idleMilliseconds: number;
+  /** Aberta e inativa por mais que o limite configurado. */
+  readonly isStopped: boolean;
+  /** A fila agrega o atraso oficial ao sinal de inatividade. */
+  readonly requiresAttention: boolean;
+}
+```
+
 ### [src/shared/storage/fileStorage.ts](../src/shared/storage/fileStorage.ts)
 
 #### L8 — interface SavedAttachment
@@ -6282,6 +9739,28 @@ export interface ZipEntry {
   name: string;
   content: Buffer;
   modifiedAt: Date;
+}
+```
+
+### [src/shared/transport/websocket.ts](../src/shared/transport/websocket.ts)
+
+#### L13 — alias WebSocketUpgradeHandler
+
+```ts
+export type WebSocketUpgradeHandler = (
+  request: IncomingMessage,
+  socket: Duplex,
+  head: Buffer,
+) => void;
+```
+
+#### L19 — interface WebSocketUpgradeRouter
+
+```ts
+export interface WebSocketUpgradeRouter {
+  /** Registra um caminho e devolve a função que remove o registro. */
+  register(path: string, handler: WebSocketUpgradeHandler): () => void;
+  close(): void;
 }
 ```
 
@@ -7018,10 +10497,45 @@ export interface RequestSummary {
 }
 ```
 
-#### L24 — interface QueueMetricsResponse
+#### L25 — alias SlaClassification
+
+```ts
+export type SlaClassification = "em-curso" | "no-limite" | "violado" | "cumprido";
+```
+
+#### L28 — alias SlaReasonCode
+
+```ts
+export type SlaReasonCode =
+  | "sem-avaliacao"
+  | "sem-prioridade"
+  | "aguardando-publicacao"
+  | "politica-inaplicavel"
+  | "configuracao-incompleta"
+  | "historico-insuficiente"
+  | "informacao-insuficiente"
+  | "nao-classificado";
+```
+
+#### L38 — interface SlaReason
+
+```ts
+export interface SlaReason {
+  code: SlaReasonCode;
+  label: string;
+  stage?: string;
+  policyVersion?: string;
+}
+```
+
+#### L45 — interface QueueMetricsResponse
 
 ```ts
 export interface QueueMetricsResponse {
+  stoppedRequests?: number;
+  slaOverdueRequests?: number;
+  slaIndeterminateRequests?: number;
+  attentionRequests?: number;
   totalRequests: number;
   unassignedRequests: number;
   inProgressRequests: number;
@@ -7029,25 +10543,25 @@ export interface QueueMetricsResponse {
 }
 ```
 
-#### L31 — alias QueuePriorityFilter
+#### L56 — alias QueuePriorityFilter
 
 ```ts
 export type QueuePriorityFilter = RequestPriority | "nenhum";
 ```
 
-#### L35 — alias QueueSortBy
+#### L60 — alias QueueSortBy
 
 ```ts
 export type QueueSortBy = (typeof QUEUE_SORT_BY)[number];
 ```
 
-#### L39 — alias QueueSortOrder
+#### L64 — alias QueueSortOrder
 
 ```ts
 export type QueueSortOrder = (typeof QUEUE_SORT_ORDER)[number];
 ```
 
-#### L42 — interface QueueFilterQuery
+#### L67 — interface QueueFilterQuery
 
 ```ts
 export interface QueueFilterQuery {
@@ -7065,7 +10579,7 @@ export interface QueueFilterQuery {
 }
 ```
 
-#### L57 — interface QueueSortQuery
+#### L82 — interface QueueSortQuery
 
 ```ts
 export interface QueueSortQuery {
@@ -7074,22 +10588,23 @@ export interface QueueSortQuery {
 }
 ```
 
-#### L63 — alias QueueExportQuery
+#### L88 — alias QueueExportQuery
 
 ```ts
 export type QueueExportQuery = QueueFilterQuery & QueueSortQuery;
 ```
 
-#### L66 — interface QueueQuery
+#### L91 — interface QueueQuery
 
 ```ts
 export interface QueueQuery extends QueueFilterQuery, QueueSortQuery {
+  monitoring?: "stopped" | "overdue" | "attention" | "indeterminate";
   page: number;
   pageSize: number;
 }
 ```
 
-#### L71 — interface QueueAssignee
+#### L97 — interface QueueAssignee
 
 ```ts
 export interface QueueAssignee {
@@ -7098,16 +10613,24 @@ export interface QueueAssignee {
 }
 ```
 
-#### L76 — interface QueueItem
+#### L102 — interface QueueItem
 
 ```ts
 export interface QueueItem extends RequestSummary {
+  monitoring?:
+    | (import("../requestMonitoring.ts").RequestMonitoring & {
+        entryOrder: number;
+        isSlaOverdue: boolean | null;
+        slaClassification?: SlaClassification | null;
+        slaReasons?: SlaReason[] | null;
+      })
+    | null;
   requesterEmail: string;
   assigneeId: string | null;
 }
 ```
 
-#### L81 — interface QueueResponse
+#### L115 — interface QueueResponse
 
 ```ts
 export interface QueueResponse extends PaginatedResponse<QueueItem> {
@@ -7684,20 +11207,23 @@ interface GroupedIssues {
 
 ### [src/bootstrap.ts](../src/bootstrap.ts)
 
-- L22 — variável: `httpServer`
-- L23 — variável: `conversationWebSocket`
-- L24 — variável: `closed`
-- L39 — parâmetro: `reject`
-- L39 — parâmetro: `resolve`
-- L39 — retorno da função: `<anônima>()`
-- L40 — parâmetro: `error`
-- L40 — retorno da função: `<anônima>()`
-- L48 — variável: `appServer`
-- L50 — parâmetro: `reject`
-- L50 — parâmetro: `resolve`
-- L50 — retorno da função: `<anônima>()`
-- L51 — variável: `onError`
-- L53 — retorno da função: `<anônima>()`
+- L32 — variável: `httpServer`
+- L33 — variável: `upgradeRouter`
+- L34 — variável: `conversationWebSocket`
+- L35 — variável: `slaQueueWebSocket`
+- L37 — variável: `slaOperational`
+- L40 — variável: `closed`
+- L60 — parâmetro: `reject`
+- L60 — parâmetro: `resolve`
+- L60 — retorno da função: `<anônima>()`
+- L61 — parâmetro: `error`
+- L61 — retorno da função: `<anônima>()`
+- L69 — variável: `appServer`
+- L71 — parâmetro: `reject`
+- L71 — parâmetro: `resolve`
+- L71 — retorno da função: `<anônima>()`
+- L72 — variável: `onError`
+- L74 — retorno da função: `<anônima>()`
 
 ### [src/configs.ts](../src/configs.ts)
 
@@ -7712,8 +11238,8 @@ interface GroupedIssues {
 - L60 — variável: `Config`
 - L65 — parâmetro: `s`
 - L65 — retorno da função: `<anônima>()`
-- L101 — variável: `num`
-- L102 — variável: `unit`
+- L107 — variável: `num`
+- L108 — variável: `unit`
 
 ### [src/database/conection.ts](../src/database/conection.ts)
 
@@ -7969,21 +11495,21 @@ interface GroupedIssues {
 ### [src/docs/schemas/queue.ts](../src/docs/schemas/queue.ts)
 
 - L1 — variável: `QueueMetrics`
-- L12 — variável: `QueueAssignee`
-- L21 — variável: `QueueItem`
-- L73 — variável: `QueueResponse`
-- L97 — variável: `MappingParticipant`
-- L111 — variável: `MappingParticipantInput`
-- L125 — variável: `MappingAssignee`
-- L141 — variável: `MappingResponse`
-- L212 — variável: `MappingHistoryResponse`
-- L233 — variável: `MappingPayload`
-- L286 — variável: `MappingAppointment`
-- L340 — variável: `MappingAppointmentHistoryEntry`
-- L365 — variável: `MappingAppointmentsResponse`
-- L383 — variável: `CreateMappingAppointmentPayload`
-- L410 — variável: `CancelMappingAppointmentPayload`
-- L423 — variável: `RescheduleMappingAppointmentPayload`
+- L32 — variável: `QueueAssignee`
+- L41 — variável: `QueueItem`
+- L158 — variável: `QueueResponse`
+- L182 — variável: `MappingParticipant`
+- L196 — variável: `MappingParticipantInput`
+- L210 — variável: `MappingAssignee`
+- L226 — variável: `MappingResponse`
+- L297 — variável: `MappingHistoryResponse`
+- L318 — variável: `MappingPayload`
+- L371 — variável: `MappingAppointment`
+- L425 — variável: `MappingAppointmentHistoryEntry`
+- L450 — variável: `MappingAppointmentsResponse`
+- L468 — variável: `CreateMappingAppointmentPayload`
+- L495 — variável: `CancelMappingAppointmentPayload`
+- L508 — variável: `RescheduleMappingAppointmentPayload`
 
 ### [src/docs/schemas/reports.ts](../src/docs/schemas/reports.ts)
 
@@ -8806,60 +12332,57 @@ interface GroupedIssues {
 
 ### [src/modules/conversations/conversations.websocket.ts](../src/modules/conversations/conversations.websocket.ts)
 
-- L16 — variável: `CONVERSATION_WS_PATH`
-- L19 — variável: `MAX_CLIENT_PAYLOAD_BYTES`
-- L20 — variável: `HEARTBEAT_INTERVAL_MS`
-- L21 — variável: `WS_CLOSE_SESSION_REVOKED`
-- L43 — variável: `part`
-- L44 — variável: `separator`
-- L47 — variável: `key`
-- L97 — variável: `wss`
-- L101 — variável: `clients`
-- L104 — variável: `principal`
-- L110 — variável: `permissions`
-- L137 — variável: `actor`
-- L139 — variável: `error`
-- L171 — variável: `enqueueDelivery`
-- L182 — variável: `context`
-- L192 — retorno da função: `<anônima>()`
-- L197 — variável: `broadcastEvent`
-- L198 — variável: `payload`
-- L200 — variável: `[socket, state]`
-- L208 — variável: `unsubscribeEvents`
-- L210 — variável: `broadcastTyping`
-- L215 — variável: `payload`
-- L221 — variável: `[socket, state]`
-- L231 — variável: `handleClientMessage`
-- L248 — variável: `parsed`
-- L259 — variável: `context`
-- L283 — variável: `kind`
-- L289 — variável: `handleUpgrade`
-- L291 — variável: `pathname`
-- L297 — variável: `origin`
-- L304 — variável: `token`
-- L310 — variável: `principal`
-- L316 — variável: `permissions`
-- L328 — variável: `ipAddress`
-- L333 — parâmetro: `webSocket`
-- L333 — retorno da função: `<anônima>()`
-- L344 — retorno da função: `<anônima>()`
-- L348 — parâmetro: `isBinary`
-- L348 — parâmetro: `raw`
-- L348 — retorno da função: `<anônima>()`
-- L358 — retorno da função: `<anônima>()`
-- L367 — retorno da função: `<anônima>()`
-- L368 — retorno da função: `<anônima>()`
-- L370 — variável: `error`
-- L371 — variável: `statusCode`
-- L379 — retorno da função: `<anônima>()`
-- L379 — variável: `heartbeat`
-- L380 — variável: `socket`
-- L381 — variável: `state`
-- L396 — variável: `closed`
-- L407 — variável: `socket`
-- L411 — parâmetro: `resolve`
-- L411 — retorno da função: `<anônima>()`
-- L412 — retorno da função: `<anônima>()`
+- L22 — variável: `CONVERSATION_WS_PATH`
+- L25 — variável: `MAX_CLIENT_PAYLOAD_BYTES`
+- L26 — variável: `HEARTBEAT_INTERVAL_MS`
+- L27 — variável: `WS_CLOSE_SESSION_REVOKED`
+- L65 — variável: `wss`
+- L69 — variável: `clients`
+- L72 — variável: `principal`
+- L78 — variável: `permissions`
+- L105 — variável: `actor`
+- L107 — variável: `error`
+- L139 — variável: `enqueueDelivery`
+- L150 — variável: `context`
+- L160 — retorno da função: `<anônima>()`
+- L165 — variável: `broadcastEvent`
+- L166 — variável: `payload`
+- L168 — variável: `[socket, state]`
+- L176 — variável: `unsubscribeEvents`
+- L178 — variável: `broadcastTyping`
+- L183 — variável: `payload`
+- L189 — variável: `[socket, state]`
+- L199 — variável: `handleClientMessage`
+- L216 — variável: `parsed`
+- L227 — variável: `context`
+- L251 — variável: `kind`
+- L257 — variável: `handleUpgrade`
+- L259 — variável: `origin`
+- L266 — variável: `token`
+- L272 — variável: `principal`
+- L278 — variável: `permissions`
+- L290 — variável: `ipAddress`
+- L295 — parâmetro: `webSocket`
+- L295 — retorno da função: `<anônima>()`
+- L306 — retorno da função: `<anônima>()`
+- L310 — parâmetro: `isBinary`
+- L310 — parâmetro: `raw`
+- L310 — retorno da função: `<anônima>()`
+- L320 — retorno da função: `<anônima>()`
+- L329 — retorno da função: `<anônima>()`
+- L330 — retorno da função: `<anônima>()`
+- L332 — variável: `error`
+- L333 — variável: `statusCode`
+- L339 — variável: `unregisterUpgrade`
+- L341 — retorno da função: `<anônima>()`
+- L341 — variável: `heartbeat`
+- L342 — variável: `socket`
+- L343 — variável: `state`
+- L358 — variável: `closed`
+- L369 — variável: `socket`
+- L373 — parâmetro: `resolve`
+- L373 — retorno da função: `<anônima>()`
+- L374 — retorno da função: `<anônima>()`
 
 ### [src/modules/DTOs/users/UpdateProfileRequest.dto.ts](../src/modules/DTOs/users/UpdateProfileRequest.dto.ts)
 
@@ -10658,11 +14181,11 @@ interface GroupedIssues {
 
 ### [src/modules/queue/queue.controller.ts](../src/modules/queue/queue.controller.ts)
 
-- L8 — variável: `getMetricsController`
-- L9 — variável: `metrics`
-- L14 — variável: `centralizedQueue`
-- L15 — variável: `parsed`
-- L21 — variável: `result`
+- L9 — variável: `getMetricsController`
+- L10 — variável: `metrics`
+- L18 — variável: `centralizedQueue`
+- L19 — variável: `parsed`
+- L25 — variável: `result`
 
 ### [src/modules/queue/queue.filters.ts](../src/modules/queue/queue.filters.ts)
 
@@ -10693,26 +14216,32 @@ interface GroupedIssues {
 
 - L18 — variável: `IN_PROGRESS_STATUS_NAMES`
 - L26 — variável: `fetchQueueMetrics`
-- L27 — variável: `query`
-- L42 — variável: `result`
-- L49 — retorno da função: `<anônima>()`
-- L68 — variável: `findQueueRequests`
-- L71 — variável: `{ limit, offset }`
-- L73 — variável: `baseQuery`
-- L97 — variável: `countQuery`
-- L99 — variável: `itemsQuery`
-- L117 — variável: `[countResult, items]`
-- L118 — variável: `total`
-- L129 — variável: `fetchAllDepartments`
-- L130 — variável: `rows`
-- L138 — variável: `seen`
-- L140 — parâmetro: `row`
-- L140 — retorno da função: `<anônima>()`
-- L141 — parâmetro: `department`
-- L141 — retorno da função: `<anônima>()`
-- L142 — variável: `key`
-- L149 — variável: `fetchAllAssignees`
-- L150 — variável: `profileIds`
+- L28 — parâmetro: `connection`
+- L30 — variável: `query`
+- L49 — variável: `result`
+- L56 — retorno da função: `<anônima>()`
+- L75 — parâmetro: `connection`
+- L75 — retorno da função: `queueBase()`
+- L98 — variável: `findQueueRequests`
+- L100 — parâmetro: `connection`
+- L101 — parâmetro: `allMatches`
+- L103 — variável: `{ limit, offset }`
+- L104 — variável: `baseQuery`
+- L107 — variável: `countQuery`
+- L109 — variável: `itemsQuery`
+- L126 — variável: `items`
+- L131 — variável: `[countResult, items]`
+- L132 — variável: `total`
+- L143 — variável: `fetchAllDepartments`
+- L144 — variável: `rows`
+- L152 — variável: `seen`
+- L154 — parâmetro: `row`
+- L154 — retorno da função: `<anônima>()`
+- L155 — parâmetro: `department`
+- L155 — retorno da função: `<anônima>()`
+- L156 — variável: `key`
+- L163 — variável: `fetchAllAssignees`
+- L164 — variável: `profileIds`
 
 ### [src/modules/queue/queue.router.ts](../src/modules/queue/queue.router.ts)
 
@@ -10732,29 +14261,387 @@ interface GroupedIssues {
 
 ### [src/modules/queue/queue.service.ts](../src/modules/queue/queue.service.ts)
 
-- L21 — variável: `resolveQueueScope`
-- L22 — variável: `scope`
-- L36 — variável: `resolveNoteCustodianUserId`
-- L37 — variável: `custody`
-- L45 — variável: `getQueueMetricsService`
-- L56 — variável: `listQueueService`
-- L60 — variável: `{ page, pageSize, assigneeId, sortBy, sortOrder, ...queueFilters }`
-- L61 — variável: `offset`
-- L63 — variável: `repoUnassigned`
-- L64 — variável: `repoAssigneeId`
-- L66 — variável: `scopedUserId`
-- L67 — variável: `noteCustodianUserId`
-- L69 — variável: `[{ items, total }, assignees, departments]`
-- L87 — variável: `totalPages`
-- L90 — variável: `effectivePage`
-- L92 — parâmetro: `item`
-- L92 — retorno da função: `<anônima>()`
-- L92 — variável: `formattedData`
+- L26 — variável: `resolveQueueScope`
+- L27 — variável: `scope`
+- L41 — variável: `resolveNoteCustodianUserId`
+- L42 — variável: `custody`
+- L50 — variável: `getQueueMetricsService`
+- L63 — variável: `listQueueService`
+- L69 — variável: `{ page, pageSize, assigneeId, sortBy, sortOrder, monitoring, ...queueFilters }`
+- L70 — variável: `offset`
+- L72 — variável: `repoUnassigned`
+- L73 — variável: `repoAssigneeId`
+- L75 — variável: `scopedUserId`
+- L76 — variável: `noteCustodianUserId`
+- L78 — variável: `params`
+- L91 — variável: `[{ items, total }, assignees, departments]`
+- L97 — variável: `totalPages`
+- L100 — variável: `effectivePage`
+- L102 — parâmetro: `item`
+- L102 — retorno da função: `<anônima>()`
+- L102 — variável: `formattedData`
 
 ### [src/modules/queue/queue.sort.ts](../src/modules/queue/queue.sort.ts)
 
 - L10 — variável: `SORT_COLUMNS`
 - L34 — variável: `direction`
+
+### [src/modules/queue/queueMonitoring.repository.ts](../src/modules/queue/queueMonitoring.repository.ts)
+
+- L25 — variável: `SLA_MONITORING_PROFILES`
+- L28 — parâmetro: `profile`
+- L28 — retorno da função: `<anônima>()`
+- L32 — retorno da função: `role()`
+- L41 — retorno da função: `openQueuePublication()`
+- L51 — variável: `publication`
+- L53 — parâmetro: `notice`
+- L53 — retorno da função: `<anônima>()`
+- L57 — retorno da função: `read()`
+- L58 — variável: `now`
+- L59 — variável: `result`
+- L67 — parâmetro: `allowed`
+- L67 — parâmetro: `trx`
+- L67 — retorno da função: `<anônima>()`
+- L71 — variável: `items`
+- L72 — variável: `unique`
+- L73 — variável: `item`
+- L77 — parâmetro: `i`
+- L77 — retorno da função: `<anônima>()`
+- L81 — parâmetro: `l`
+- L81 — retorno da função: `<anônima>()`
+- L93 — retorno da função: `<anônima>()`
+- L102 — variável: `profile`
+- L117 — retorno da função: `snapshot()`
+- L126 — retorno da função: `<anônima>()`
+- L126 — variável: `capture`
+- L127 — variável: `grant`
+- L136 — variável: `data`
+- L137 — variável: `threshold`
+- L138 — variável: `base`
+- L140 — variável: `rank`
+- L151 — variável: `query`
+- L163 — variável: `protocols`
+- L164 — variável: `reasons`
+- L169 — variável: `delays`
+- L172 — parâmetro: `now`
+- L172 — parâmetro: `trx`
+- L172 — retorno da função: `<anônima>()`
+- L176 — parâmetro: `trx`
+- L176 — retorno da função: `<anônima>()`
+- L182 — variável: `{ data, facts, threshold, now, reasons }`
+- L183 — variável: `signals`
+- L184 — variável: `f`
+- L186 — variável: `delay`
+- L215 — variável: `rows`
+- L236 — parâmetro: `r`
+- L236 — retorno da função: `<anônima>()`
+- L256 — retorno da função: `monitoredPage()`
+- L262 — variável: `{ data, signals, reasons }`
+- L266 — parâmetro: `trx`
+- L266 — retorno da função: `<anônima>()`
+- L267 — parâmetro: `i`
+- L267 — parâmetro: `value`
+- L267 — retorno da função: `<anônima>()`
+- L267 — retorno da função: `<anônima>()`
+- L268 — parâmetro: `value`
+- L268 — retorno da função: `<anônima>()`
+- L270 — parâmetro: `i`
+- L270 — retorno da função: `<anônima>()`
+- L273 — variável: `explicar`
+- L276 — variável: `m`
+- L280 — parâmetro: `i`
+- L280 — retorno da função: `<anônima>()`
+- L280 — variável: `items`
+- L284 — variável: `matches`
+- L285 — parâmetro: `{ monitoring: m }`
+- L285 — retorno da função: `<anônima>()`
+- L300 — retorno da função: `monitoredMetrics()`
+- L305 — parâmetro: `trx`
+- L305 — retorno da função: `<anônima>()`
+- L305 — variável: `{ data, signals }`
+- L308 — variável: `rows`
+- L311 — parâmetro: `r`
+- L311 — retorno da função: `<anônima>()`
+- L312 — parâmetro: `r`
+- L312 — retorno da função: `<anônima>()`
+- L313 — parâmetro: `r`
+- L313 — retorno da função: `<anônima>()`
+- L314 — parâmetro: `r`
+- L314 — retorno da função: `<anônima>()`
+
+### [src/modules/queue/queueSla.operational.ts](../src/modules/queue/queueSla.operational.ts)
+
+- L20 — variável: `GRUPO_DE_PRODUCAO`
+- L21 — variável: `AUTORIDADE`
+- L108 — variável: `ms`
+- L110 — variável: `t`
+- L113 — variável: `dataCivil`
+- L115 — variável: `m`
+- L118 — variável: `d`
+- L122 — retorno da função: `<anônima>()`
+- L122 — variável: `hash`
+- L125 — variável: `{ ativadaEm, vigenciaDesde, corteAplicacao, limite }`
+- L144 — parâmetro: `fusoFallback`
+- L146 — variável: `rows`
+- L169 — variável: `r`
+- L170 — variável: `criadaEm`
+- L171 — variável: `ativadaEm`
+- L172 — variável: `corteAplicacao`
+- L175 — variável: `timezone`
+- L176 — variável: `civil`
+- L178 — variável: `inicio`
+- L206 — parâmetro: `a`
+- L206 — parâmetro: `b`
+- L206 — retorno da função: `<anônima>()`
+- L207 — parâmetro: `i`
+- L207 — parâmetro: `x`
+- L207 — retorno da função: `<anônima>()`
+- L208 — variável: `seguinte`
+- L209 — variável: `limite`
+- L221 — parâmetro: `a`
+- L221 — retorno da função: `<anônima>()`
+- L225 — retorno da função: `lerGradeDeStatus()`
+- L226 — retorno da função: `<anônima>()`
+- L227 — variável: `rows`
+- L267 — variável: `revisao`
+- L272 — parâmetro: `r`
+- L272 — retorno da função: `<anônima>()`
+- L287 — parâmetro: `r`
+- L287 — variável: `modos`
+- L326 — variável: `r`
+- L346 — variável: `requestId`
+- L347 — variável: `criadaEm`
+- L348 — variável: `statusCorrente`
+- L349 — variável: `prioridadeCorrente`
+- L359 — variável: `ultimaReabertura`
+- L361 — variável: `ativacoes`
+- L368 — variável: `ativaAgora`
+- L370 — parâmetro: `a`
+- L370 — retorno da função: `<anônima>()`
+- L371 — variável: `fuso`
+- L380 — variável: `auditoria`
+- L387 — parâmetro: `l`
+- L387 — retorno da função: `<anônima>()`
+- L387 — variável: `mapeadas`
+- L388 — variável: `statusRows`
+- L392 — parâmetro: `s`
+- L392 — retorno da função: `<anônima>()`
+- L392 — variável: `idPorNome`
+- L404 — variável: `coberturaComprovada`
+- L405 — variável: `{ linha, registro }`
+- L406 — variável: `ocorridoEm`
+- L411 — variável: `acao`
+- L424 — variável: `novo`
+- L425 — variável: `anterior`
+- L426 — variável: `destino`
+- L427 — variável: `origem`
+- L428 — variável: `transicao`
+- L458 — parâmetro: `a`
+- L458 — parâmetro: `b`
+- L458 — retorno da função: `<anônima>()`
+- L460 — parâmetro: `p`
+- L460 — retorno da função: `<anônima>()`
+- L460 — variável: `pausas`
+- L461 — variável: `criada`
+- L464 — parâmetro: `p`
+- L464 — retorno da função: `<anônima>()`
+- L464 — variável: `pausasNoCorte`
+- L465 — variável: `inicio`
+- L469 — variável: `statusInicial`
+- L471 — variável: `ultimoDestino`
+- L472 — variável: `destinoNoInstante`
+- L477 — variável: `identidade`
+- L487 — variável: `derivada`
+- L490 — variável: `execucoes`
+- L491 — parâmetro: `x`
+- L491 — retorno da função: `<anônima>()`
+- L491 — variável: `execucao`
+- L495 — variável: `ativacaoNaCriacao`
+- L498 — variável: `ativacaoDeTrabalho`
+- L500 — variável: `versao`
+- L502 — variável: `lerGrade`
+- L503 — variável: `gradeFato`
+- L506 — variável: `metas`
+- L513 — variável: `etapaCorrente`
+- L514 — parâmetro: `l`
+- L514 — retorno da função: `<anônima>()`
+- L516 — variável: `contexts`
+- L518 — parâmetro: `l`
+- L518 — retorno da função: `<anônima>()`
+- L519 — parâmetro: `l`
+- L519 — retorno da função: `<anônima>()`
+- L523 — parâmetro: `p`
+- L523 — retorno da função: `<anônima>()`
+- L523 — variável: `prioridades`
+- L524 — variável: `temMetas`
+- L526 — parâmetro: `c`
+- L526 — retorno da função: `<anônima>()`
+- L527 — parâmetro: `p`
+- L527 — retorno da função: `<anônima>()`
+- L529 — parâmetro: `m`
+- L529 — retorno da função: `<anônima>()`
+- L537 — variável: `revisao`
+- L544 — parâmetro: `p`
+- L544 — retorno da função: `<anônima>()`
+- L545 — parâmetro: `a`
+- L545 — retorno da função: `<anônima>()`
+- L566 — parâmetro: `p`
+- L566 — retorno da função: `<anônima>()`
+- L567 — variável: `fim`
+- L568 — variável: `aberta`
+- L596 — parâmetro: `rows`
+- L596 — retorno da função: `<anônima>()`
+- L597 — parâmetro: `p`
+- L597 — retorno da função: `<anônima>()`
+- L598 — variável: `inicio`
+- L599 — variável: `fim`
+- L600 — variável: `criada`
+- L632 — parâmetro: `now`
+- L632 — parâmetro: `requests`
+- L632 — parâmetro: `trx`
+- L632 — retorno da função: `<anônima>()`
+- L634 — variável: `state`
+- L635 — variável: `c`
+- L647 — variável: `politica`
+- L648 — variável: `eventos`
+- L680 — variável: `asOf`
+- L681 — variável: `c`
+- L683 — variável: `ativacao`
+- L684 — parâmetro: `a`
+- L684 — retorno da função: `<anônima>()`
+- L684 — variável: `criacaoEvento`
+- L686 — variável: `prioridadeEvento`
+- L688 — parâmetro: `a`
+- L688 — retorno da função: `<anônima>()`
+- L691 — parâmetro: `i`
+- L691 — parâmetro: `t`
+- L691 — retorno da função: `<anônima>()`
+- L691 — variável: `precedencias`
+- L692 — variável: `seguinte`
+- L720 — parâmetro: `a`
+- L720 — retorno da função: `<anônima>()`
+- L745 — parâmetro: `a`
+- L745 — retorno da função: `<anônima>()`
+- L757 — parâmetro: `t`
+- L757 — retorno da função: `<anônima>()`
+- L758 — parâmetro: `t`
+- L758 — retorno da função: `<anônima>()`
+- L770 — parâmetro: `p`
+- L770 — retorno da função: `<anônima>()`
+- L819 — parâmetro: `lease`
+- L819 — retorno da função: `<anônima>()`
+
+### [src/modules/queue/queueSla.repository.ts](../src/modules/queue/queueSla.repository.ts)
+
+- L62 — variável: `query`
+- L76 — variável: `states`
+- L77 — variável: `r`
+- L78 — variável: `requestId`
+- L79 — variável: `createdAt`
+- L80 — variável: `reopenedAt`
+- L107 — variável: `evidence`
+- L108 — variável: `unique`
+- L109 — variável: `proof`
+- L110 — variável: `id`
+- L113 — variável: `{ horizonteEmMs, ...trigger }`
+- L115 — variável: `[requestId, state]`
+- L116 — variável: `proof`
+
+### [src/modules/queue/queueSla.runtime.ts](../src/modules/queue/queueSla.runtime.ts)
+
+- L19 — variável: `producao`
+- L23 — parâmetro: `error`
+- L23 — retorno da função: `<anônima>()`
+- L28 — parâmetro: `error`
+- L28 — retorno da função: `<anônima>()`
+- L50 — retorno da função: `<anônima>()`
+- L52 — parâmetro: `_lease`
+- L52 — parâmetro: `verified`
+- L52 — retorno da função: `<anônima>()`
+- L58 — retorno da função: `<anônima>()`
+
+### [src/modules/queue/queueSla.service.ts](../src/modules/queue/queueSla.service.ts)
+
+- L39 — retorno da função: `connectQueueSla()`
+- L40 — variável: `{ clock, strategies, selection, evidence, intervalMs }`
+- L41 — variável: `bounds`
+- L50 — parâmetro: `x`
+- L50 — retorno da função: `<anônima>()`
+- L61 — variável: `observers`
+- L62 — variável: `reads`
+- L63 — variável: `closed`
+- L66 — variável: `current`
+- L68 — variável: `publication`
+- L73 — parâmetro: `notice`
+- L73 — retorno da função: `<anônima>()`
+- L76 — parâmetro: `allowed`
+- L76 — parâmetro: `now`
+- L76 — parâmetro: `trx`
+- L76 — retorno da função: `<anônima>()`
+- L77 — variável: `candidates`
+- L78 — variável: `demand`
+- L79 — variável: `candidate`
+- L85 — parâmetro: `capture`
+- L85 — retorno da função: `read()`
+- L89 — retorno da função: `<anônima>()`
+- L89 — variável: `result`
+- L90 — parâmetro: `i`
+- L90 — retorno da função: `<anônima>()`
+- L90 — variável: `missing`
+- L94 — variável: `pagina`
+- L97 — parâmetro: `i`
+- L97 — retorno da função: `<anônima>()`
+- L107 — retorno da função: `release()`
+- L111 — retorno da função: `refresh()`
+- L112 — variável: `observer`
+- L115 — variável: `error`
+- L120 — retorno da função: `load()`
+- L121 — parâmetro: `trx`
+- L121 — retorno da função: `<anônima>()`
+- L126 — retorno da função: `dispatch()`
+- L128 — variável: `candidates`
+- L130 — variável: `admitted`
+- L134 — retorno da função: `run()`
+- L137 — variável: `error`
+- L142 — variável: `verified`
+- L143 — variável: `batch`
+- L144 — parâmetro: `lease`
+- L144 — retorno da função: `<anônima>()`
+- L145 — parâmetro: `lease`
+- L145 — retorno da função: `<anônima>()`
+- L146 — variável: `[candidate]`
+- L151 — parâmetro: `lease`
+- L151 — retorno da função: `<anônima>()`
+- L152 — variável: `candidate`
+- L157 — variável: `result`
+- L162 — retorno da função: `schedule()`
+- L163 — retorno da função: `<anônima>()`
+- L167 — variável: `error`
+- L179 — retorno da função: `<anônima>()`
+- L180 — retorno da função: `<anônima>()`
+- L181 — retorno da função: `<anônima>()`
+- L182 — retorno da função: `close()`
+- L186 — variável: `id`
+
+### [src/modules/queue/queueSlaReasons.ts](../src/modules/queue/queueSlaReasons.ts)
+
+- L35 — variável: `p`
+- L36 — variável: `conhecimento`
+- L40 — variável: `lacunas`
+- L41 — variável: `limitacoes`
+- L43 — parâmetro: `x`
+- L49 — variável: `m`
+- L77 — variável: `out`
+- L78 — retorno da função: `<anônima>()`
+- L78 — variável: `add`
+- L79 — variável: `key`
+- L82 — variável: `e`
+- L87 — variável: `stage`
+- L88 — variável: `policyVersion`
+- L92 — variável: `extra`
+- L100 — variável: `mapped`
+- L101 — variável: `message`
+- L102 — variável: `code`
 
 ### [src/modules/reports/dashboardIndicators.repository.ts](../src/modules/reports/dashboardIndicators.repository.ts)
 
@@ -11587,6 +15474,1201 @@ interface GroupedIssues {
 - L263 — variável: `newCategory`
 - L298 — variável: `committedNotifications`
 
+### [src/modules/sla/engine/contracts/foundation.ts](../src/modules/sla/engine/contracts/foundation.ts)
+
+- L53 — variável: `{ inicio, fim }`
+- L106 — variável: `ids`
+- L122 — parâmetro: `item`
+- L122 — retorno da função: `<anônima>()`
+- L123 — variável: `j`
+
+### [src/modules/sla/engine/contracts/operationalFacts.ts](../src/modules/sla/engine/contracts/operationalFacts.ts)
+
+- L119 — parâmetro: `j`
+- L119 — retorno da função: `<anônima>()`
+- L124 — variável: `w`
+- L131 — variável: `registros`
+- L132 — variável: `o`
+- L143 — variável: `p`
+- L153 — variável: `c`
+
+### [src/modules/sla/engine/contracts/policyBinding.ts](../src/modules/sla/engine/contracts/policyBinding.ts)
+
+- L120 — variável: `l`
+- L141 — variável: `h`
+- L146 — variável: `ids`
+- L147 — variável: `v`
+- L151 — variável: `a`
+
+### [src/modules/sla/engine/contracts/statusMetadata.ts](../src/modules/sla/engine/contracts/statusMetadata.ts)
+
+- L138 — variável: `g`
+- L141 — variável: `ids`
+- L142 — variável: `l`
+
+### [src/modules/sla/engine/contracts/statusTrajectory.ts](../src/modules/sla/engine/contracts/statusTrajectory.ts)
+
+- L137 — variável: `v`
+- L160 — variável: `ids`
+- L161 — variável: `e`
+
+### [src/modules/sla/engine/contracts/temporalMeasure.ts](../src/modules/sla/engine/contracts/temporalMeasure.ts)
+
+- L109 — parâmetro: `y`
+- L145 — variável: `corte`
+- L153 — variável: `papel`
+
+### [src/modules/sla/engine/domain/associateExecutionSuspensions.ts](../src/modules/sla/engine/domain/associateExecutionSuspensions.ts)
+
+- L24 — variável: `s`
+- L38 — variável: `p`
+- L68 — parâmetro: `j`
+- L68 — retorno da função: `<anônima>()`
+- L77 — variável: `s`
+- L80 — variável: `exec`
+- L82 — variável: `fimEfetivo`
+- L98 — variável: `item`
+- L99 — variável: `s`
+- L104 — variável: `recorte`
+- L109 — variável: `p`
+- L136 — variável: `fim`
+- L153 — variável: `efetivo`
+- L160 — variável: `j`
+- L172 — variável: `composicao`
+- L174 — variável: `coberturaBruta`
+- L176 — variável: `cobertura`
+- L178 — variável: `falta`
+- L180 — variável: `coberturaComprovada`
+- L183 — variável: `conhecimento`
+- L207 — parâmetro: `x`
+- L207 — retorno da função: `<anônima>()`
+- L208 — parâmetro: `j`
+- L208 — retorno da função: `<anônima>()`
+
+### [src/modules/sla/engine/domain/consolidateChangeCommunication.ts](../src/modules/sla/engine/domain/consolidateChangeCommunication.ts)
+
+- L53 — variável: `p`
+- L63 — variável: `a`
+- L66 — variável: `escopo`
+- L68 — variável: `vistas`
+- L70 — variável: `a`
+- L94 — variável: `ordenadas`
+- L95 — parâmetro: `x`
+- L95 — parâmetro: `y`
+- L95 — retorno da função: `<anônima>()`
+- L101 — variável: `porIdentidade`
+- L102 — variável: `i`
+- L104 — variável: `inicio`
+- L105 — variável: `fim`
+- L108 — parâmetro: `g`
+- L108 — retorno da função: `<anônima>()`
+- L108 — variável: `solicitacoes`
+- L109 — variável: `identidade`
+- L117 — parâmetro: `g`
+- L117 — retorno da função: `<anônima>()`
+- L118 — parâmetro: `g`
+- L118 — retorno da função: `<anônima>()`
+- L119 — parâmetro: `g`
+- L119 — retorno da função: `<anônima>()`
+- L121 — parâmetro: `g`
+- L121 — retorno da função: `<anônima>()`
+- L123 — parâmetro: `g`
+- L123 — retorno da função: `<anônima>()`
+- L131 — parâmetro: `c`
+- L131 — retorno da função: `<anônima>()`
+- L135 — variável: `conhecimento`
+- L137 — parâmetro: `x`
+- L137 — retorno da função: `<anônima>()`
+- L144 — parâmetro: `x`
+- L144 — parâmetro: `y`
+- L144 — retorno da função: `<anônima>()`
+
+### [src/modules/sla/engine/domain/coordinateEvaluationWork.ts](../src/modules/sla/engine/domain/coordinateEvaluationWork.ts)
+
+- L34 — variável: `efetiva`
+- L52 — variável: `p`
+- L68 — variável: `t`
+- L71 — variável: `e`
+- L85 — parâmetro: `t`
+- L85 — retorno da função: `<anônima>()`
+- L85 — variável: `emExecucao`
+- L86 — parâmetro: `t`
+- L86 — retorno da função: `<anônima>()`
+- L86 — variável: `identidadesEmExecucao`
+- L88 — variável: `pendentes`
+- L89 — variável: `t`
+- L95 — variável: `anterior`
+- L104 — variável: `invalidados`
+- L105 — variável: `e`
+- L106 — variável: `t`
+- L116 — variável: `recuperaveis`
+- L117 — parâmetro: `t`
+- L117 — retorno da função: `<anônima>()`
+- L118 — parâmetro: `t`
+- L118 — retorno da função: `<anônima>()`
+- L119 — variável: `vagas`
+- L120 — parâmetro: `t`
+- L120 — retorno da função: `<anônima>()`
+- L120 — variável: `disponiveis`
+- L121 — parâmetro: `t`
+- L121 — retorno da função: `<anônima>()`
+- L121 — variável: `interativos`
+- L122 — parâmetro: `t`
+- L122 — retorno da função: `<anônima>()`
+- L122 — variável: `outros`
+- L123 — variável: `reservadas`
+- L124 — variável: `capacidadeNaoInterativa`
+- L125 — retorno da função: `<anônima>()`
+- L125 — variável: `ordem`
+- L127 — variável: `ea`
+- L128 — variável: `eb`
+- L133 — variável: `ordenadosInterativos`
+- L134 — parâmetro: `a`
+- L134 — parâmetro: `b`
+- L134 — retorno da função: `<anônima>()`
+- L134 — variável: `ordenadosOutros`
+- L135 — variável: `esperaA`
+- L136 — variável: `esperaB`
+- L140 — variável: `limiteInterativo`
+- L145 — retorno da função: `<anônima>()`
+- L145 — variável: `adicionar`
+- L160 — variável: `t`
+- L162 — variável: `restante`
+- L163 — variável: `t`
+- L175 — parâmetro: `x`
+- L175 — retorno da função: `<anônima>()`
+- L175 — variável: `selecionadosIds`
+- L176 — variável: `adiados`
+- L177 — parâmetro: `id`
+- L177 — retorno da função: `<anônima>()`
+- L181 — parâmetro: `id`
+- L181 — retorno da função: `<anônima>()`
+- L185 — variável: `conhecimento`
+- L186 — parâmetro: `t`
+- L186 — retorno da função: `<anônima>()`
+- L187 — parâmetro: `x`
+- L187 — retorno da função: `<anônima>()`
+- L200 — parâmetro: `t`
+- L200 — retorno da função: `<anônima>()`
+
+### [src/modules/sla/engine/domain/deriveExecutionIdentity.ts](../src/modules/sla/engine/domain/deriveExecutionIdentity.ts)
+
+- L9 — variável: `TIPOS`
+- L19 — variável: `ESTADO`
+- L39 — retorno da função: `<anônima>()`
+- L39 — variável: `mudaEstado`
+- L47 — parâmetro: `a`
+- L47 — retorno da função: `<anônima>()`
+- L47 — variável: `ids`
+- L48 — parâmetro: `[x, y]`
+- L48 — retorno da função: `<anônima>()`
+- L48 — variável: `arestas`
+- L49 — variável: `restantes`
+- L52 — variável: `livres`
+- L53 — parâmetro: `a`
+- L53 — retorno da função: `<anônima>()`
+- L55 — parâmetro: `[x, y]`
+- L55 — parâmetro: `r`
+- L55 — retorno da função: `<anônima>()`
+- L55 — retorno da função: `<anônima>()`
+- L59 — variável: `escolhido`
+- L86 — parâmetro: `p`
+- L86 — retorno da função: `<anônima>()`
+- L91 — variável: `vistas`
+- L92 — variável: `a`
+- L99 — variável: `exclusao`
+- L100 — parâmetro: `a`
+- L100 — retorno da função: `<anônima>()`
+- L102 — parâmetro: `a`
+- L102 — retorno da função: `<anônima>()`
+- L102 — variável: `excluidas`
+- L103 — parâmetro: `a`
+- L103 — retorno da função: `<anônima>()`
+- L103 — variável: `excluidasSet`
+- L104 — parâmetro: `a`
+- L104 — retorno da função: `<anônima>()`
+- L104 — variável: `disponiveis`
+- L105 — variável: `ordenados`
+- L106 — parâmetro: `a`
+- L106 — parâmetro: `b`
+- L106 — retorno da função: `<anônima>()`
+- L113 — variável: `indices`
+- L114 — variável: `criado`
+- L115 — variável: `aberta`
+- L116 — variável: `cicloAtual`
+- L127 — variável: `divergente`
+- L128 — variável: `insuficiente`
+- L130 — retorno da função: `<anônima>()`
+- L130 — variável: `abrir`
+- L131 — variável: `ciclo`
+- L132 — variável: `execucao`
+- L154 — retorno da função: `<anônima>()`
+- L154 — variável: `fechar`
+- L156 — variável: `fim`
+- L157 — variável: `provas`
+- L158 — variável: `refs`
+- L163 — variável: `pos`
+- L176 — retorno da função: `<anônima>()`
+- L176 — variável: `anexar`
+- L181 — variável: `pos`
+- L190 — retorno da função: `<anônima>()`
+- L190 — variável: `tratarEstado`
+- L234 — variável: `i`
+- L235 — variável: `instanteAtual`
+- L239 — variável: `estaduais`
+- L240 — parâmetro: `a`
+- L240 — retorno da função: `<anônima>()`
+- L240 — variável: `continuidades`
+- L241 — variável: `a`
+- L262 — variável: `ordem`
+- L270 — parâmetro: `a`
+- L270 — retorno da função: `<anônima>()`
+- L276 — variável: `a`
+- L292 — variável: `conhecimento`
+
+### [src/modules/sla/engine/domain/diagnoseIdentity.ts](../src/modules/sla/engine/domain/diagnoseIdentity.ts)
+
+- L35 — retorno da função: `<anônima>()`
+- L35 — variável: `chaveRevisao`
+- L38 — retorno da função: `<anônima>()`
+- L38 — variável: `chaveRepresentacao`
+- L40 — retorno da função: `par()`
+- L44 — retorno da função: `acrescentar()`
+- L45 — variável: `usos`
+- L65 — variável: `r`
+- L70 — variável: `excluidas`
+- L71 — parâmetro: `r`
+- L71 — retorno da função: `<anônima>()`
+- L72 — parâmetro: `r`
+- L72 — retorno da função: `<anônima>()`
+- L74 — variável: `representacoes`
+- L75 — parâmetro: `r`
+- L75 — retorno da função: `<anônima>()`
+- L79 — variável: `i`
+- L80 — variável: `j`
+- L81 — variável: `[a, b]`
+- L82 — variável: `registros`
+- L119 — variável: `porRegistro`
+- L120 — variável: `porRepresentacao`
+- L121 — variável: `porAcontecimento`
+- L122 — variável: `r`
+- L129 — variável: `[identificador, usos]`
+- L132 — variável: `[identificador, usos]`
+- L135 — variável: `[identificador, usos]`
+- L138 — variável: `identificador`
+- L144 — retorno da função: `<anônima>()`
+- L144 — variável: `chaveAchado`
+- L148 — parâmetro: `x`
+- L148 — parâmetro: `y`
+- L148 — retorno da função: `<anônima>()`
+- L152 — parâmetro: `a`
+- L152 — retorno da função: `<anônima>()`
+- L152 — variável: `tipos`
+- L155 — parâmetro: `t`
+- L155 — retorno da função: `<anônima>()`
+
+### [src/modules/sla/engine/domain/evaluateSla.ts](../src/modules/sla/engine/domain/evaluateSla.ts)
+
+- L27 — variável: `saldo`
+- L29 — variável: `s`
+- L36 — variável: `estado`
+- L53 — variável: `compat`
+- L71 — variável: `estado`
+- L86 — variável: `percentual`
+- L87 — variável: `classificacao`
+
+### [src/modules/sla/engine/domain/interpretStatus.ts](../src/modules/sla/engine/domain/interpretStatus.ts)
+
+- L14 — variável: `externos`
+- L47 — variável: `m`
+- L48 — variável: `n`
+- L54 — variável: `x`
+- L55 — variável: `y`
+- L62 — variável: `{ inicio, fim }`
+- L63 — variável: `a`
+- L64 — variável: `b`
+- L82 — retorno da função: `<anônima>()`
+- L82 — variável: `assinatura`
+- L95 — variável: `pontos`
+- L96 — variável: `indeterminados`
+- L97 — parâmetro: `x`
+- L97 — parâmetro: `y`
+- L97 — retorno da função: `<anônima>()`
+- L97 — variável: `ordenadas`
+- L100 — variável: `l`
+- L102 — variável: `{ inicio, fim }`
+- L113 — variável: `iv`
+- L119 — parâmetro: `x`
+- L119 — parâmetro: `y`
+- L119 — retorno da função: `<anônima>()`
+- L119 — variável: `cortes`
+- L121 — variável: `i`
+- L122 — variável: `inicio`
+- L123 — variável: `fim`
+- L125 — variável: `ativos`
+- L126 — parâmetro: `r`
+- L126 — retorno da função: `<anônima>()`
+- L127 — parâmetro: `r`
+- L127 — retorno da função: `<anônima>()`
+- L128 — parâmetro: `x`
+- L128 — parâmetro: `y`
+- L128 — retorno da função: `<anônima>()`
+- L129 — parâmetro: `l`
+- L129 — retorno da função: `<anônima>()`
+- L129 — variável: `provas`
+- L134 — parâmetro: `l`
+- L134 — retorno da função: `<anônima>()`
+- L136 — parâmetro: `l`
+- L136 — retorno da função: `<anônima>()`
+- L136 — variável: `classes`
+- L137 — parâmetro: `c`
+- L137 — retorno da função: `<anônima>()`
+- L139 — variável: `contraditorio`
+- L140 — variável: `x`
+- L141 — variável: `y`
+- L153 — variável: `c`
+- L155 — variável: `ultima`
+- L159 — variável: `atual`
+- L160 — variável: `ultimoUniforme`
+- L172 — variável: `c`
+- L174 — variável: `ultimo`
+- L196 — variável: `c`
+- L198 — variável: `ultimo`
+- L209 — variável: `normal`
+- L210 — variável: `extensao`
+- L212 — parâmetro: `j`
+- L212 — retorno da função: `<anônima>()`
+- L212 — variável: `componente`
+- L213 — parâmetro: `j`
+- L213 — retorno da função: `<anônima>()`
+- L213 — variável: `suporte`
+- L225 — variável: `{ observacao, corte, catalogo }`
+- L227 — variável: `saida`
+- L231 — retorno da função: `<anônima>()`
+- L231 — variável: `falta`
+- L232 — retorno da função: `<anônima>()`
+- L232 — variável: `disponivel`
+- L238 — variável: `conhecida`
+- L239 — variável: `linhas`
+- L240 — variável: `{ instante, status }`
+- L249 — variável: `fronteira`
+- L250 — variável: `l`
+- L251 — variável: `x`
+- L253 — variável: `pertence`
+- L258 — parâmetro: `a`
+- L258 — parâmetro: `b`
+- L258 — retorno da função: `<anônima>()`
+- L259 — variável: `a`
+- L260 — parâmetro: `l`
+- L260 — retorno da função: `<anônima>()`
+- L260 — variável: `b`
+- L264 — variável: `primeira`
+- L268 — parâmetro: `{ conteudo: x }`
+- L268 — retorno da função: `<anônima>()`
+- L273 — variável: `modo`
+- L275 — variável: `classe`
+- L276 — parâmetro: `l`
+- L276 — retorno da função: `<anônima>()`
+
+### [src/modules/sla/engine/domain/intervals.ts](../src/modules/sla/engine/domain/intervals.ts)
+
+- L13 — variável: `posicao`
+- L14 — variável: `item`
+- L18 — parâmetro: `a`
+- L18 — parâmetro: `b`
+- L18 — retorno da função: `<anônima>()`
+- L20 — variável: `atual`
+- L22 — variável: `ultima`
+- L26 — variável: `fusao`
+- L39 — variável: `a`
+- L41 — variável: `b`
+- L47 — parâmetro: `a`
+- L47 — parâmetro: `b`
+- L47 — retorno da função: `<anônima>()`
+- L51 — parâmetro: `a`
+- L51 — parâmetro: `b`
+- L51 — retorno da função: `<anônima>()`
+- L53 — variável: `i`
+- L54 — variável: `j`
+- L56 — variável: `x`
+- L57 — variável: `y`
+- L59 — variável: `inicio`
+- L60 — variável: `fim`
+- L70 — parâmetro: `a`
+- L70 — parâmetro: `b`
+- L70 — retorno da função: `<anônima>()`
+- L72 — variável: `j`
+- L73 — variável: `x`
+- L74 — variável: `inicio`
+- L76 — variável: `corte`
+
+### [src/modules/sla/engine/domain/measure.ts](../src/modules/sla/engine/domain/measure.ts)
+
+- L21 — variável: `papeis`
+- L30 — parâmetro: `x`
+- L30 — retorno da função: `<anônima>()`
+- L45 — variável: `{ grupo, procedencia, partes }`
+- L46 — parâmetro: `p`
+- L46 — retorno da função: `<anônima>()`
+- L46 — variável: `ids`
+- L62 — parâmetro: `p`
+- L62 — retorno da função: `<anônima>()`
+- L62 — variável: `uniao`
+- L64 — variável: `regiao`
+- L67 — variável: `parte`
+- L68 — variável: `falta`
+- L72 — parâmetro: `p`
+- L72 — parâmetro: `p`
+- L72 — retorno da função: `<anônima>()`
+- L72 — retorno da função: `<anônima>()`
+- L72 — variável: `outras`
+- L73 — variável: `exclusiva`
+- L83 — variável: `grupos`
+- L85 — variável: `v`
+- L88 — variável: `recorte`
+- L96 — variável: `chave`
+- L107 — variável: `g`
+- L108 — variável: `prova`
+- L114 — variável: `candidata`
+- L115 — variável: `suficiente`
+- L117 — variável: `outra`
+- L119 — variável: `fora`
+- L134 — variável: `erro`
+- L136 — variável: `w`
+- L138 — variável: `pontual`
+- L139 — variável: `corte`
+- L140 — variável: `ids`
+- L145 — variável: `pontoCoberto`
+- L148 — variável: `papel`
+- L149 — variável: `estado`
+- L153 — variável: `f`
+- L157 — variável: `s`
+- L158 — variável: `fora`
+- L165 — variável: `interna`
+- L166 — variável: `externa`
+- L172 — parâmetro: `i`
+- L172 — parâmetro: `j`
+- L172 — retorno da função: `<anônima>()`
+- L180 — variável: `comum`
+- L185 — variável: `ativos`
+- L186 — variável: `uteis`
+- L187 — variável: `suspensos`
+- L190 — variável: `v`
+- L193 — variável: `trecho`
+- L222 — parâmetro: `a`
+- L222 — parâmetro: `b`
+- L222 — retorno da função: `<anônima>()`
+- L223 — variável: `trilha`
+- L226 — variável: `prova`
+- L228 — variável: `cobertura`
+- L229 — variável: `l`
+- L231 — variável: `a`
+- L233 — variável: `u`
+- L235 — variável: `e`
+- L237 — variável: `total`
+- L238 — variável: `[posicao, segmento]`
+- L239 — variável: `soma`
+- L254 — variável: `[primeira, ...resto]`
+
+### [src/modules/sla/engine/domain/normalizeFacts.ts](../src/modules/sla/engine/domain/normalizeFacts.ts)
+
+- L13 — retorno da função: `<anônima>()`
+- L13 — variável: `comparar`
+- L14 — retorno da função: `<anônima>()`
+- L14 — variável: `ref`
+- L18 — variável: `c`
+- L19 — variável: `dados`
+- L41 — retorno da função: `ordem()`
+- L42 — parâmetro: `id`
+- L42 — retorno da função: `<anônima>()`
+- L42 — variável: `sucessores`
+- L43 — variável: `p`
+- L44 — variável: `alcance`
+- L47 — variável: `origem`
+- L48 — variável: `vistos`
+- L49 — variável: `pilha`
+- L51 — variável: `atual`
+- L54 — variável: `proximo`
+- L59 — variável: `a`
+- L60 — variável: `b`
+- L69 — variável: `{ janela, corte, solicitacao }`
+- L70 — variável: `janelaAlvo`
+- L89 — variável: `observacoes`
+- L90 — parâmetro: `a`
+- L90 — parâmetro: `b`
+- L90 — retorno da função: `<anônima>()`
+- L92 — parâmetro: `a`
+- L92 — parâmetro: `b`
+- L92 — retorno da função: `<anônima>()`
+- L92 — variável: `precedencias`
+- L93 — variável: `lote`
+- L94 — variável: `c`
+- L95 — variável: `conhecida`
+- L97 — variável: `completa`
+- L99 — variável: `excesso`
+- L102 — variável: `disponivel`
+- L104 — variável: `limite`
+- L109 — variável: `alcance`
+- L110 — variável: `vista`
+- L112 — variável: `prova`
+- L114 — variável: `falta`
+- L122 — variável: `trilha`
+- L140 — variável: `representantes`
+- L141 — variável: `conflitos`
+- L142 — variável: `fora`
+- L143 — variável: `registrosExternos`
+- L144 — variável: `o`
+- L145 — variável: `{ identidade, referencia, conteudo }`
+- L146 — variável: `t`
+- L158 — variável: `anterior`
+- L165 — variável: `o`
+- L166 — variável: `id`
+- L173 — variável: `ids`
+- L174 — variável: `o`
+- L175 — variável: `id`
+- L177 — variável: `c`
+- L186 — variável: `p`
+- L191 — variável: `conflito`
+- L195 — variável: `relacoes`
+- L202 — variável: `valor`
+- L209 — variável: `[primeira, ...resto]`
+
+### [src/modules/sla/engine/domain/qualifyEvaluationPublication.ts](../src/modules/sla/engine/domain/qualifyEvaluationPublication.ts)
+
+- L9 — variável: `ms`
+- L11 — variável: `t`
+- L17 — variável: `instanteAvaliacao`
+- L18 — variável: `corte`
+- L71 — variável: `doEscopo`
+- L73 — parâmetro: `a`
+- L73 — retorno da função: `<anônima>()`
+- L78 — parâmetro: `x`
+- L78 — parâmetro: `y`
+- L78 — retorno da função: `<anônima>()`
+- L93 — parâmetro: `a`
+- L93 — retorno da função: `<anônima>()`
+- L93 — variável: `correntes`
+- L103 — parâmetro: `a`
+- L103 — retorno da função: `<anônima>()`
+- L107 — variável: `atual`
+- L108 — variável: `base`
+- L131 — variável: `reutilizavel`
+
+### [src/modules/sla/engine/domain/qualifyEvaluationTriggers.ts](../src/modules/sla/engine/domain/qualifyEvaluationTriggers.ts)
+
+- L43 — variável: `motivosDoEvento`
+- L81 — variável: `p`
+- L92 — variável: `e`
+- L99 — variável: `unicos`
+- L100 — variável: `e`
+- L104 — variável: `eventosPorSolicitacao`
+- L105 — variável: `e`
+- L118 — variável: `lista`
+- L123 — variável: `porSolicitacao`
+- L124 — variável: `c`
+- L125 — variável: `lista`
+- L131 — parâmetro: `x`
+- L131 — parâmetro: `y`
+- L131 — retorno da função: `<anônima>()`
+- L131 — variável: `[solicitacao, candidaturas]`
+- L134 — variável: `eventos`
+- L135 — parâmetro: `x`
+- L135 — parâmetro: `y`
+- L135 — retorno da função: `<anônima>()`
+- L137 — variável: `avaliacao`
+- L138 — variável: `modificadorPosterior`
+- L139 — parâmetro: `e`
+- L139 — retorno da função: `<anônima>()`
+- L141 — variável: `motivos`
+- L142 — variável: `c`
+- L147 — variável: `e`
+- L147 — variável: `m`
+- L148 — parâmetro: `c`
+- L148 — retorno da função: `<anônima>()`
+- L148 — variável: `conhecimentos`
+- L149 — variável: `conhecimento`
+- L156 — variável: `modalidade`
+- L157 — parâmetro: `c`
+- L157 — retorno da função: `<anônima>()`
+- L159 — parâmetro: `c`
+- L159 — retorno da função: `<anônima>()`
+- L162 — variável: `instantes`
+- L163 — parâmetro: `c`
+- L163 — retorno da função: `<anônima>()`
+- L164 — parâmetro: `e`
+- L164 — retorno da função: `<anônima>()`
+- L166 — variável: `instanteDeterminante`
+- L167 — parâmetro: `x`
+- L167 — parâmetro: `y`
+- L167 — retorno da função: `<anônima>()`
+- L167 — variável: `motivosOrdenados`
+- L168 — variável: `identidade`
+- L174 — parâmetro: `e`
+- L174 — retorno da função: `<anônima>()`
+- L182 — parâmetro: `x`
+- L182 — parâmetro: `y`
+- L182 — retorno da função: `<anônima>()`
+- L185 — parâmetro: `x`
+- L185 — parâmetro: `y`
+- L185 — retorno da função: `<anônima>()`
+- L186 — parâmetro: `c`
+- L186 — retorno da função: `<anônima>()`
+- L188 — parâmetro: `a`
+- L188 — retorno da função: `<anônima>()`
+- L188 — variável: `necessitaReconciliacao`
+
+### [src/modules/sla/engine/domain/reconstructStatusTrajectory.ts](../src/modules/sla/engine/domain/reconstructStatusTrajectory.ts)
+
+- L17 — variável: `{ solicitacao, janela, corte }`
+- L18 — variável: `{ inicio, fim }`
+- L19 — retorno da função: `<anônima>()`
+- L19 — variável: `dentro`
+- L21 — variável: `disponiveis`
+- L22 — parâmetro: `e`
+- L22 — retorno da função: `<anônima>()`
+- L29 — parâmetro: `a`
+- L29 — parâmetro: `b`
+- L29 — retorno da função: `<anônima>()`
+- L31 — retorno da função: `de()`
+- L32 — parâmetro: `e`
+- L34 — variável: `saida`
+- L38 — retorno da função: `<anônima>()`
+- L38 — variável: `falta`
+- L39 — retorno da função: `<anônima>()`
+- L39 — variável: `conflito`
+- L43 — variável: `iniciais`
+- L44 — parâmetro: `e`
+- L44 — retorno da função: `<anônima>()`
+- L46 — variável: `inicial`
+- L48 — parâmetro: `e`
+- L48 — retorno da função: `<anônima>()`
+- L48 — variável: `oposta`
+- L51 — variável: `historicos`
+- L52 — parâmetro: `e`
+- L52 — retorno da função: `<anônima>()`
+- L57 — parâmetro: `e`
+- L57 — retorno da função: `<anônima>()`
+- L57 — variável: `h`
+- L59 — parâmetro: `e`
+- L59 — retorno da função: `<anônima>()`
+- L59 — variável: `parcial`
+- L62 — variável: `todas`
+- L63 — variável: `mudancas`
+- L64 — parâmetro: `e`
+- L64 — retorno da função: `<anônima>()`
+- L65 — parâmetro: `a`
+- L65 — parâmetro: `b`
+- L65 — retorno da função: `<anônima>()`
+- L66 — parâmetro: `e`
+- L66 — retorno da função: `<anônima>()`
+- L66 — variável: `sustentacao`
+- L67 — variável: `tempos`
+- L68 — variável: `e`
+- L69 — variável: `x`
+- L71 — parâmetro: `p`
+- L71 — retorno da função: `<anônima>()`
+- L71 — variável: `outra`
+- L73 — variável: `y`
+- L81 — parâmetro: `e`
+- L81 — retorno da função: `<anônima>()`
+- L84 — parâmetro: `e`
+- L84 — parâmetro: `i`
+- L84 — retorno da função: `<anônima>()`
+- L88 — variável: `sucessores`
+- L89 — variável: `e`
+- L90 — variável: `{ antes, depois }`
+- L91 — variável: `a`
+- L92 — variável: `b`
+- L99 — parâmetro: `m`
+- L99 — retorno da função: `<anônima>()`
+- L101 — variável: `proximos`
+- L108 — variável: `metadados`
+- L109 — variável: `fotos`
+- L110 — variável: `status`
+- L111 — variável: `cursor`
+- L112 — variável: `entradaPor`
+- L116 — variável: `e`
+- L117 — variável: `x`
+- L123 — variável: `aplicaveis`
+- L124 — parâmetro: `{ conteudo: x }`
+- L124 — retorno da função: `<anônima>()`
+- L127 — variável: `primeira`
+- L129 — variável: `e`
+- L130 — variável: `v`
+- L133 — variável: `a`
+- L134 — variável: `b`
+- L135 — variável: `x`
+- L136 — variável: `y`
+- L144 — variável: `u`
+- L145 — variável: `v`
+- L155 — parâmetro: `e`
+- L155 — retorno da função: `<anônima>()`
+- L157 — variável: `valor`
+- L158 — variável: `e`
+- L159 — variável: `x`
+- L160 — variável: `v`
+- L173 — parâmetro: `{ conteudo: x }`
+- L173 — retorno da função: `<anônima>()`
+- L185 — parâmetro: `e`
+- L185 — retorno da função: `<anônima>()`
+- L190 — variável: `e`
+- L191 — variável: `x`
+- L197 — variável: `erro`
+- L204 — variável: `erro`
+- L213 — parâmetro: `e`
+- L213 — retorno da função: `<anônima>()`
+
+### [src/modules/sla/engine/domain/resolvePolicyBinding.ts](../src/modules/sla/engine/domain/resolvePolicyBinding.ts)
+
+- L21 — retorno da função: `comparar()`
+- L25 — retorno da função: `situacao()`
+- L26 — variável: `{ ativadaEm, vigenciaDesde, corteAplicacao, limite }`
+- L36 — retorno da função: `incompativeis()`
+- L37 — variável: `x`
+- L38 — variável: `y`
+- L45 — variável: `p`
+- L46 — variável: `q`
+- L56 — variável: `{ corte, criacao, solicitacao, historico: h }`
+- L58 — variável: `saida`
+- L62 — retorno da função: `<anônima>()`
+- L62 — variável: `insuficiente`
+- L63 — retorno da função: `<anônima>()`
+- L63 — variável: `conflito`
+- L64 — retorno da função: `<anônima>()`
+- L64 — variável: `disponivel`
+- L70 — variável: `conhecida`
+- L71 — variável: `versoes`
+- L72 — variável: `provas`
+- L73 — variável: `t`
+- L85 — variável: `atestados`
+- L86 — parâmetro: `a`
+- L86 — retorno da função: `<anônima>()`
+- L92 — parâmetro: `a`
+- L92 — retorno da função: `<anônima>()`
+- L92 — variável: `integral`
+- L93 — parâmetro: `a`
+- L93 — retorno da função: `<anônima>()`
+- L93 — variável: `incompleto`
+- L96 — variável: `porId`
+- L97 — variável: `porNumero`
+- L99 — variável: `incerta`
+- L100 — variável: `fronteira`
+- L101 — variável: `v`
+- L102 — variável: `x`
+- L103 — variável: `anterior`
+- L104 — variável: `mesmoNumero`
+- L121 — variável: `outra`
+- L127 — variável: `s`
+- L132 — parâmetro: `v`
+- L132 — retorno da função: `<anônima>()`
+- L132 — variável: `aplicaveis`
+- L133 — variável: `primeira`
+- L135 — parâmetro: `v`
+- L135 — retorno da função: `<anônima>()`
+- L135 — variável: `outra`
+
+### [src/modules/sla/engine/domain/resolveStatusMode.ts](../src/modules/sla/engine/domain/resolveStatusMode.ts)
+
+- L40 — retorno da função: `<anônima>()`
+- L40 — variável: `chaveLinha`
+- L60 — variável: `l`
+- L63 — parâmetro: `l`
+- L63 — retorno da função: `<anônima>()`
+- L63 — variável: `daIdentidade`
+- L64 — parâmetro: `l`
+- L64 — retorno da função: `<anônima>()`
+- L64 — variável: `daReferencia`
+- L65 — parâmetro: `l`
+- L65 — retorno da função: `<anônima>()`
+- L65 — variável: `disponiveis`
+- L66 — variável: `aplicaveis`
+- L67 — parâmetro: `l`
+- L67 — retorno da função: `<anônima>()`
+- L69 — variável: `candidatas`
+- L72 — parâmetro: `l`
+- L72 — retorno da função: `<anônima>()`
+- L73 — parâmetro: `l`
+- L73 — retorno da função: `<anônima>()`
+- L78 — variável: `saida`
+- L84 — variável: `assinaturas`
+- L85 — parâmetro: `l`
+- L85 — retorno da função: `<anônima>()`
+- L93 — variável: `primeira`
+
+### [src/modules/sla/engine/domain/resolveTarget.ts](../src/modules/sla/engine/domain/resolveTarget.ts)
+
+- L13 — variável: `MS_POR_MINUTO`
+- L86 — variável: `m`
+- L87 — variável: `s`
+- L91 — variável: `s`
+- L113 — variável: `correspondentes`
+- L114 — parâmetro: `m`
+- L114 — retorno da função: `<anônima>()`
+- L120 — parâmetro: `m`
+- L120 — retorno da função: `<anônima>()`
+- L120 — variável: `candidatas`
+- L122 — variável: `porIdentidade`
+- L123 — variável: `m`
+- L124 — variável: `anterior`
+- L138 — variável: `unicas`
+- L139 — parâmetro: `m`
+- L139 — retorno da função: `<anônima>()`
+- L139 — variável: `aplicaveis`
+- L140 — parâmetro: `m`
+- L140 — retorno da função: `<anônima>()`
+- L140 — variável: `desconhecidas`
+- L159 — variável: `m`
+- L160 — variável: `alvoEmMs`
+- L227 — variável: `alvo`
+- L236 — variável: `alvoDeterminado`
+- L238 — variável: `proveniencia`
+- L260 — variável: `alvoValor`
+- L267 — variável: `estado`
+- L275 — variável: `declaradas`
+- L286 — parâmetro: `x`
+- L286 — retorno da função: `<anônima>()`
+- L291 — variável: `consumoEmMs`
+- L292 — variável: `saldoEmMs`
+- L352 — variável: `c`
+- L357 — parâmetro: `s`
+- L357 — retorno da função: `<anônima>()`
+- L368 — variável: `c`
+- L394 — retorno da função: `<anônima>()`
+- L394 — variável: `resultado`
+- L397 — variável: `tipo`
+- L398 — parâmetro: `c`
+- L398 — retorno da função: `<anônima>()`
+- L405 — variável: `distribuicao`
+- L406 — parâmetro: `c`
+- L406 — retorno da função: `<anônima>()`
+- L406 — variável: `override`
+- L435 — parâmetro: `c`
+- L435 — retorno da função: `<anônima>()`
+- L435 — variável: `manual`
+- L444 — parâmetro: `c`
+- L444 — retorno da função: `<anônima>()`
+- L444 — variável: `manual`
+- L454 — variável: `lim`
+- L498 — variável: `matriz`
+- L501 — variável: `e`
+- L514 — variável: `v`
+
+### [src/modules/sla/engine/domain/selectEvaluationCandidates.ts](../src/modules/sla/engine/domain/selectEvaluationCandidates.ts)
+
+- L41 — variável: `p`
+- L47 — parâmetro: `j`
+- L47 — retorno da função: `<anônima>()`
+- L55 — variável: `protocolos`
+- L56 — variável: `s`
+- L71 — variável: `a`
+- L82 — variável: `e`
+- L94 — variável: `visualizadas`
+- L95 — variável: `proximaPagina`
+- L96 — variável: `dentroDoExpediente`
+- L99 — parâmetro: `j`
+- L99 — retorno da função: `<anônima>()`
+- L100 — variável: `porIdentidade`
+- L103 — retorno da função: `<anônima>()`
+- L103 — variável: `registrar`
+- L104 — variável: `anterior`
+- L107 — retorno da função: `<anônima>()`
+- L107 — variável: `naoElegivel`
+- L112 — variável: `s`
+- L113 — variável: `interativa`
+- L114 — variável: `anterior`
+- L115 — variável: `eventos`
+- L117 — parâmetro: `e`
+- L117 — retorno da função: `<anônima>()`
+- L121 — parâmetro: `x`
+- L121 — parâmetro: `y`
+- L121 — retorno da função: `<anônima>()`
+- L122 — variável: `primeiroEvento`
+- L155 — variável: `marco`
+- L156 — variável: `condicoes`
+- L157 — variável: `previsaoValida`
+- L160 — parâmetro: `c`
+- L160 — retorno da função: `<anônima>()`
+- L191 — variável: `instanteDeterminante`
+- L203 — parâmetro: `c`
+- L203 — retorno da função: `<anônima>()`
+- L246 — variável: `candidaturas`
+- L247 — parâmetro: `x`
+- L247 — parâmetro: `y`
+- L247 — retorno da função: `<anônima>()`
+- L252 — parâmetro: `x`
+- L252 — parâmetro: `y`
+- L252 — retorno da função: `<anônima>()`
+- L259 — parâmetro: `c`
+- L259 — retorno da função: `<anônima>()`
+
+### [src/modules/sla/engine/domain/temporalCooperation.ts](../src/modules/sla/engine/domain/temporalCooperation.ts)
+
+- L26 — parâmetro: `m`
+- L26 — retorno da função: `<anônima>()`
+- L28 — variável: `id`
+- L29 — parâmetro: `x`
+- L29 — retorno da função: `<anônima>()`
+- L29 — variável: `s`
+- L44 — variável: `porEvidencia`
+- L45 — variável: `i`
+- L47 — variável: `perdas`
+- L55 — variável: `t`
+- L56 — parâmetro: `p`
+- L56 — parâmetro: `x`
+- L56 — retorno da função: `<anônima>()`
+- L56 — retorno da função: `<anônima>()`
+- L56 — variável: `interpretacao`
+- L57 — variável: `identidade`
+- L91 — variável: `r`
+- L112 — variável: `aplicaveis`
+- L113 — parâmetro: `e`
+- L113 — retorno da função: `<anônima>()`
+- L129 — parâmetro: `e`
+- L129 — retorno da função: `<anônima>()`
+- L132 — variável: `e`
+- L142 — variável: `w`
+- L144 — variável: `mapeado`
+- L145 — variável: `efeitos`
+- L154 — variável: `jornada`
+- L158 — variável: `A`
+- L160 — variável: `U`
+- L162 — variável: `S`
+- L164 — variável: `cobA`
+- L166 — variável: `cobU`
+- L168 — variável: `cobS`
+- L218 — variável: `aDentro`
+- L220 — variável: `uDentro`
+- L222 — variável: `sDentro`
+- L225 — variável: `asOf`
+- L226 — variável: `referencia`
+- L233 — variável: `ciclo`
+- L234 — variável: `serie`
+- L267 — variável: `medida`
+- L269 — variável: `c`
+- L270 — variável: `estadoMedida`
+- L271 — variável: `valor`
+- L281 — variável: `efeitosParciais`
+
+### [src/modules/sla/engine/domain/temporalEffects.ts](../src/modules/sla/engine/domain/temporalEffects.ts)
+
+- L36 — parâmetro: `j`
+- L36 — retorno da função: `<anônima>()`
+- L51 — variável: `c`
+- L95 — variável: `w`
+- L109 — variável: `t`
+- L111 — variável: `s`
+- L118 — retorno da função: `<anônima>()`
+- L118 — variável: `assinatura`
+- L120 — variável: `interseccao`
+- L121 — variável: `inicio`
+- L122 — variável: `fim`
+- L127 — variável: `i`
+- L128 — variável: `j`
+- L129 — variável: `[x, y]`
+- L133 — variável: `regiao`
+- L135 — variável: `registros`
+- L168 — parâmetro: `a`
+- L168 — parâmetro: `b`
+- L168 — retorno da função: `<anônima>()`
+- L169 — variável: `ka`
+- L170 — variável: `kb`
+- L173 — variável: `conflitos`
+- L181 — variável: `modos`
+- L182 — variável: `cicloId`
+- L184 — variável: `t`
+- L185 — variável: `rec`
+- L190 — variável: `primeiro`
+- L237 — variável: `s`
+- L248 — variável: `fim`
+- L260 — variável: `rec`
+- L267 — variável: `atestada`
+- L272 — variável: `faltaSuspensao`
+- L276 — variável: `ativBruta`
+- L278 — variável: `ativ`
+- L280 — variável: `susp`
+- L282 — variável: `efetiva`
+- L284 — variável: `pausBruta`
+- L286 — variável: `paus`
+- L288 — variável: `espBruta`
+- L290 — variável: `esp`
+- L292 — variável: `cob`
+- L294 — variável: `faltante`
+- L297 — parâmetro: `e`
+- L297 — retorno da função: `<anônima>()`
+- L297 — variável: `encerramentosFinais`
+- L298 — variável: `comprometido`
+- L299 — parâmetro: `j`
+- L299 — retorno da função: `<anônima>()`
+- L307 — variável: `c`
+- L312 — parâmetro: `x`
+- L312 — retorno da função: `<anônima>()`
+- L312 — variável: `bloqueioAberto`
+- L313 — parâmetro: `x`
+- L313 — retorno da função: `<anônima>()`
+- L313 — variável: `bloqueioCiclo`
+- L314 — parâmetro: `x`
+- L314 — retorno da função: `<anônima>()`
+- L314 — variável: `bloqueioCobertura`
+- L315 — parâmetro: `i`
+- L315 — retorno da função: `<anônima>()`
+- L315 — variável: `material`
+- L316 — parâmetro: `i`
+- L316 — retorno da função: `<anônima>()`
+- L316 — variável: `identidade`
+- L317 — variável: `estado`
+
+### [src/modules/sla/engine/domain/transportProvenance.ts](../src/modules/sla/engine/domain/transportProvenance.ts)
+
+- L25 — variável: `c`
+- L64 — parâmetro: `l`
+- L64 — retorno da função: `<anônima>()`
+- L78 — variável: `ordenados`
+- L79 — parâmetro: `s`
+- L79 — retorno da função: `<anônima>()`
+- L80 — parâmetro: `a`
+- L80 — parâmetro: `b`
+- L80 — retorno da função: `<anônima>()`
+- L81 — variável: `cursor`
+- L82 — variável: `j`
+- L102 — parâmetro: `s`
+- L102 — retorno da função: `<anônima>()`
+- L107 — parâmetro: `e`
+- L107 — retorno da função: `<anônima>()`
+- L120 — variável: `mapa`
+- L121 — variável: `[versao, evento]`
+- L122 — variável: `anterior`
+- L130 — variável: `o`
+- L131 — variável: `c`
+- L133 — variável: `evento`
+- L138 — variável: `r`
+- L145 — variável: `p`
+- L171 — parâmetro: `m`
+- L171 — retorno da função: `<anônima>()`
+- L171 — variável: `eventos`
+- L172 — variável: `acontecimento`
+- L175 — parâmetro: `i`
+- L175 — retorno da função: `<anônima>()`
+- L175 — variável: `provas`
+- L176 — variável: `trecho`
+- L177 — variável: `prova`
+- L181 — variável: `sustentacoes`
+- L182 — variável: `trecho`
+- L183 — parâmetro: `x`
+- L183 — retorno da função: `<anônima>()`
+- L183 — variável: `s`
+- L192 — parâmetro: `x`
+- L192 — retorno da função: `<anônima>()`
+- L200 — parâmetro: `x`
+- L200 — retorno da função: `<anônima>()`
+
+### [src/modules/sla/engine/domain/usefulTime.ts](../src/modules/sla/engine/domain/usefulTime.ts)
+
+- L25 — variável: `m`
+- L27 — variável: `h`
+- L28 — variável: `min`
+- L67 — variável: `chaves`
+- L68 — variável: `g`
+- L70 — variável: `chave`
+- L74 — variável: `ids`
+- L75 — variável: `f`
+- L101 — variável: `data`
+- L104 — variável: `p`
+- L105 — retorno da função: `<anônima>()`
+- L105 — variável: `valor`
+- L106 — parâmetro: `x`
+- L106 — retorno da função: `<anônima>()`
+- L106 — variável: `v`
+- L109 — variável: `ano`
+- L110 — variável: `mes`
+- L111 — variável: `dia`
+- L112 — variável: `hora`
+- L113 — variável: `minuto`
+- L114 — variável: `segundo`
+- L144 — variável: `p`
+- L154 — variável: `f`
+- L156 — variável: `alvo`
+- L159 — variável: `antes`
+- L160 — variável: `depois`
+- L163 — parâmetro: `x`
+- L163 — retorno da função: `<anônima>()`
+- L163 — variável: `candidatos`
+- L165 — variável: `p`
+- L208 — variável: `w`
+- L215 — variável: `cal`
+- L216 — variável: `f`
+- L219 — variável: `inicioCivil`
+- L220 — variável: `fimCivil`
+- L223 — variável: `mapaFeriados`
+- L224 — variável: `h`
+- L225 — variável: `lista`
+- L235 — variável: `limite`
+- L236 — retorno da função: `<anônima>()`
+- L236 — variável: `pad`
+- L239 — variável: `cursor`
+- L243 — variável: `d`
+- L244 — variável: `a`
+- L245 — variável: `m`
+- L246 — variável: `dd`
+- L247 — variável: `data`
+- L248 — variável: `semana`
+- L249 — variável: `seguinte`
+- L250 — variável: `inicioDia`
+- L254 — variável: `fimDia`
+- L275 — variável: `noRecorte`
+- L279 — variável: `doDia`
+- L288 — variável: `daGrade`
+- L289 — variável: `falhou`
+- L290 — variável: `g`
+- L293 — variável: `mi`
+- L294 — variável: `mf`
+- L300 — variável: `cs`
+- L304 — variável: `cf`
+- L313 — variável: `recorte`
+- L318 — variável: `norm`
+- L325 — variável: `uteisFinal`
+- L327 — variável: `coberturaFinal`
+- L329 — variável: `faltante`
+- L331 — variável: `j`
+- L333 — variável: `estado`
+
+### [src/modules/sla/engine/domain/validateConsumptionTargetCompatibility.ts](../src/modules/sla/engine/domain/validateConsumptionTargetCompatibility.ts)
+
+- L23 — variável: `ESTADOS`
+- L33 — variável: `r`
+- L69 — variável: `c`
+- L70 — variável: `a`
+- L71 — variável: `d`
+- L75 — retorno da função: `<anônima>()`
+- L75 — variável: `registrar`
+- L82 — retorno da função: `<anônima>()`
+- L82 — variável: `comparar`
+- L86 — parâmetro: `incompativelSeDiferente`
+- L89 — variável: `igual`
+- L100 — variável: `ec`
+- L101 — variável: `ea`
+- L132 — variável: `integridade`
+- L138 — variável: `ic`
+- L139 — variável: `ia`
+- L140 — variável: `pior`
+- L152 — variável: `provas`
+- L160 — variável: `dimensao`
+- L161 — variável: `q`
+- L163 — parâmetro: `x`
+- L163 — retorno da função: `<anônima>()`
+- L163 — variável: `pos`
+- L164 — variável: `atual`
+- L166 — variável: `novo`
+- L174 — variável: `novo`
+- L188 — parâmetro: `x`
+- L188 — retorno da função: `<anônima>()`
+- L188 — variável: `incompat`
+- L189 — parâmetro: `x`
+- L189 — retorno da função: `<anônima>()`
+- L189 — variável: `insuf`
+- L190 — variável: `estado`
+- L193 — parâmetro: `x`
+- L193 — retorno da função: `<anônima>()`
+
 ### [src/modules/sla/sla.audit.ts](../src/modules/sla/sla.audit.ts)
 
 - L41 — parâmetro: `left`
@@ -11799,6 +16881,479 @@ interface GroupedIssues {
 - L320 — variável: `stages`
 - L321 — variável: `enabledStages`
 
+### [src/modules/sla/slaAuditSource.ts](../src/modules/sla/slaAuditSource.ts)
+
+- L37 — variável: `acaoDeSla`
+- L51 — variável: `acao`
+- L53 — variável: `ocorridoEm`
+- L60 — variável: `protocolo`
+- L62 — variável: `escritor`
+- L63 — variável: `statusAnterior`
+- L64 — variável: `statusNovo`
+- L85 — retorno da função: `construirConsultaDeAuditoria()`
+- L100 — parâmetro: `b`
+- L100 — retorno da função: `<anônima>()`
+- L125 — variável: `l`
+- L126 — variável: `r`
+- L133 — variável: `seguro`
+- L134 — variável: `cobertura`
+- L142 — variável: `observado`
+- L143 — variável: `adaptado`
+- L151 — variável: `extra`
+
+### [src/modules/sla/slaConfigurationSource.ts](../src/modules/sla/slaConfigurationSource.ts)
+
+- L58 — variável: `id`
+- L59 — variável: `bloco`
+- L96 — variável: `resultado`
+- L132 — variável: `r`
+- L134 — variável: `{ solicitacao, corte }`
+- L135 — parâmetro: `x`
+- L135 — retorno da função: `<anônima>()`
+- L135 — variável: `exec`
+- L140 — variável: `ciclo`
+- L141 — parâmetro: `x`
+- L141 — retorno da função: `<anônima>()`
+- L141 — variável: `primeira`
+- L142 — variável: `evento`
+- L143 — parâmetro: `a`
+- L143 — retorno da função: `<anônima>()`
+- L146 — variável: `base`
+- L149 — variável: `v`
+- L156 — variável: `k`
+- L159 — variável: `{ criacao, ativacoes }`
+- L162 — variável: `ativacao`
+- L170 — variável: `p`
+- L182 — variável: `x`
+- L190 — variável: `{ ativacao }`
+- L211 — variável: `l`
+- L232 — variável: `grade`
+- L233 — variável: `h`
+- L234 — parâmetro: `t`
+- L234 — retorno da função: `<anônima>()`
+- L242 — variável: `feriados`
+- L243 — variável: `f`
+- L244 — variável: `criacao`
+- L249 — variável: `t`
+- L260 — variável: `local`
+- L270 — variável: `versao`
+- L287 — variável: `corte`
+- L289 — variável: `g`
+- L293 — variável: `{ catalogo, modos }`
+- L300 — parâmetro: `l`
+- L300 — retorno da função: `<anônima>()`
+- L301 — parâmetro: `l`
+- L301 — retorno da função: `<anônima>()`
+- L306 — parâmetro: `l`
+- L306 — retorno da função: `<anônima>()`
+- L343 — variável: `saida`
+- L347 — variável: `r`
+- L351 — variável: `v`
+- L352 — variável: `a`
+- L353 — variável: `versao`
+- L363 — variável: `parse`
+- L365 — variável: `b`
+- L378 — variável: `data`
+- L379 — variável: `inicio`
+- L401 — parâmetro: `m`
+- L401 — variável: `metas`
+- L402 — parâmetro: `x`
+- L402 — retorno da função: `<anônima>()`
+- L402 — variável: `habilitada`
+- L421 — variável: `d`
+- L430 — parâmetro: `h`
+- L430 — retorno da função: `<anônima>()`
+
+### [src/modules/sla/slaEvaluation.repository.ts](../src/modules/sla/slaEvaluation.repository.ts)
+
+- L104 — variável: `ms`
+- L108 — variável: `superior`
+- L112 — retorno da função: `mapear()`
+- L156 — variável: `dados`
+- L158 — parâmetro: `trx`
+- L158 — retorno da função: `<anônima>()`
+- L166 — variável: `campos`
+- L167 — retorno da função: `<anônima>()`
+- L167 — variável: `tupla`
+- L168 — variável: `atual`
+- L176 — parâmetro: `c`
+- L176 — parâmetro: `c`
+- L176 — retorno da função: `<anônima>()`
+- L176 — retorno da função: `<anônima>()`
+- L196 — variável: `[novo]`
+- L202 — variável: `retirada`
+- L207 — variável: `promovida`
+- L221 — variável: `erro`
+- L246 — variável: `{ inicio, fim }`
+- L253 — variável: `q`
+- L258 — variável: `linhas`
+- L272 — variável: `n`
+
+### [src/modules/sla/slaEvaluation.service.ts](../src/modules/sla/slaEvaluation.service.ts)
+
+- L14 — variável: `registrarAvaliacao`
+- L19 — variável: `recuperarAvaliacoes`
+- L25 — variável: `consolidarAvaliacao`
+
+### [src/modules/sla/slaEvaluationExecutor.ts](../src/modules/sla/slaEvaluationExecutor.ts)
+
+- L42 — variável: `obsoleto`
+- L44 — parâmetro: `trx`
+- L44 — retorno da função: `<anônima>()`
+- L44 — variável: `ok`
+- L45 — variável: `r`
+- L55 — variável: `erro`
+- L66 — variável: `resultado`
+- L69 — variável: `erro`
+- L76 — variável: `estado`
+- L78 — variável: `plano`
+- L89 — retorno da função: `<anônima>()`
+- L91 — variável: `anterior`
+- L93 — variável: `marcador`
+- L95 — variável: `consulta`
+- L100 — variável: `resultado`
+- L110 — parâmetro: `e`
+- L110 — retorno da função: `<anônima>()`
+- L113 — variável: `avaliacaoId`
+- L114 — variável: `transicao`
+- L124 — variável: `mudou`
+- L126 — parâmetro: `trx`
+- L126 — retorno da função: `<anônima>()`
+- L126 — variável: `ok`
+- L146 — variável: `erro`
+- L153 — variável: `entrada`
+- L154 — variável: `p`
+- L166 — variável: `r`
+- L179 — variável: `{ conhecimento, avaliacao, fontes: origens, limitacoes }`
+- L180 — variável: `valor`
+- L181 — variável: `alvo`
+- L219 — parâmetro: `a`
+- L219 — retorno da função: `<anônima>()`
+- L225 — parâmetro: `{ fato, ocorridoEm, registradoEm, disponivelEm }`
+- L225 — retorno da função: `<anônima>()`
+- L232 — parâmetro: `e`
+- L232 — retorno da função: `<anônima>()`
+
+### [src/modules/sla/slaEvaluationQueue.ts](../src/modules/sla/slaEvaluationQueue.ts)
+
+- L65 — variável: `fila`
+- L66 — variável: `controle`
+- L67 — variável: `recibos`
+- L68 — variável: `relogio`
+- L69 — variável: `liberar`
+- L73 — retorno da função: `planejarOferta()`
+- L74 — variável: `{ solicitacao, ciclo, execucao, anterior, acionamento: p }`
+- L76 — parâmetro: `x`
+- L76 — retorno da função: `<anônima>()`
+- L86 — variável: `unicos`
+- L87 — variável: `e`
+- L98 — variável: `eventos`
+- L100 — variável: `e`
+- L108 — variável: `instante`
+- L116 — variável: `avaliacoes`
+- L117 — variável: `s`
+- L128 — variável: `r`
+- L130 — variável: `a`
+- L131 — variável: `c`
+- L140 — parâmetro: `id`
+- L140 — retorno da função: `<anônima>()`
+- L140 — variável: `fontes`
+- L141 — variável: `valida`
+- L145 — parâmetro: `x`
+- L145 — retorno da função: `<anônima>()`
+- L160 — variável: `plano`
+- L162 — variável: `chave`
+- L163 — variável: `prioridade`
+- L164 — parâmetro: `trx`
+- L164 — retorno da função: `<anônima>()`
+- L165 — variável: `pedido`
+- L184 — variável: `l`
+- L186 — variável: `geracao`
+- L187 — variável: `demanda`
+- L188 — parâmetro: `f`
+- L188 — retorno da função: `<anônima>()`
+- L188 — variável: `fontes`
+- L195 — variável: `novas`
+- L201 — variável: `anteriores`
+- L205 — parâmetro: `f`
+- L205 — retorno da função: `<anônima>()`
+- L208 — parâmetro: `f`
+- L208 — retorno da função: `<anônima>()`
+- L208 — variável: `porId`
+- L209 — variável: `f`
+- L216 — variável: `atributos`
+- L226 — parâmetro: `f`
+- L226 — retorno da função: `<anônima>()`
+- L237 — variável: `modo`
+- L273 — parâmetro: `apenasInterativas`
+- L282 — parâmetro: `trx`
+- L282 — retorno da função: `<anônima>()`
+- L283 — variável: `controleAtual`
+- L285 — variável: `agora`
+- L286 — variável: `parametros`
+- L287 — variável: `validacao`
+- L291 — variável: `ativos`
+- L292 — variável: `ocupados`
+- L295 — variável: `vagas`
+- L297 — retorno da função: `<anônima>()`
+- L297 — variável: `disponiveis`
+- L300 — parâmetro: `q`
+- L300 — retorno da função: `<anônima>()`
+- L303 — variável: `antigas`
+- L307 — retorno da função: `<anônima>()`
+- L307 — variável: `candidatas`
+- L313 — variável: `interativas`
+- L314 — variável: `outras`
+- L316 — variável: `reserva`
+- L317 — variável: `alternar`
+- L318 — variável: `lote`
+- L319 — retorno da função: `incluir()`
+- L325 — parâmetro: `l`
+- L325 — retorno da função: `<anônima>()`
+- L325 — variável: `restantes`
+- L327 — variável: `plano`
+- L336 — parâmetro: `l`
+- L336 — retorno da função: `<anônima>()`
+- L336 — variável: `mapa`
+- L337 — variável: `t`
+- L338 — variável: `l`
+- L343 — variável: `expiraEm`
+- L345 — variável: `ids`
+- L346 — variável: `tokens`
+- L355 — parâmetro: `t`
+- L355 — retorno da função: `<anônima>()`
+- L355 — variável: `porTrabalho`
+- L363 — variável: `eventos`
+- L370 — variável: `porId`
+- L371 — variável: `r`
+- L372 — variável: `lista`
+- L376 — parâmetro: `l`
+- L376 — retorno da função: `<anônima>()`
+- L394 — retorno da função: `vigente()`
+- L430 — variável: `expirou`
+- L432 — parâmetro: `trx`
+- L432 — retorno da função: `<anônima>()`
+- L434 — variável: `id`
+- L435 — variável: `n`
+- L444 — variável: `erro`
+- L452 — retorno da função: `consultarVigencia()`
+- L469 — retorno da função: `situacaoDaFila()`
+- L470 — variável: `r`
+
+### [src/modules/sla/slaEvaluationStrategies.ts](../src/modules/sla/slaEvaluationStrategies.ts)
+
+- L46 — retorno da função: `<anônima>()`
+- L46 — variável: `chave`
+- L48 — retorno da função: `<anônima>()`
+- L48 — variável: `hash`
+- L49 — retorno da função: `validar()`
+- L50 — variável: `{ atual, seguinte, externa }`
+- L61 — retorno da função: `validarItem()`
+- L62 — variável: `{ agora, horizonteEmMs, expediente }`
+- L64 — parâmetro: `x`
+- L64 — retorno da função: `<anônima>()`
+- L71 — parâmetro: `j`
+- L71 — retorno da função: `<anônima>()`
+- L93 — variável: `t`
+- L115 — retorno da função: `planejarAtualizacao()`
+- L118 — variável: `{ agora, horizonteEmMs, pagina, expediente }`
+- L119 — variável: `atual`
+- L120 — variável: `seguinte`
+- L121 — variável: `interativa`
+- L122 — variável: `assinatura`
+- L138 — variável: `cache`
+- L139 — variável: `compativel`
+- L149 — variável: `t`
+- L151 — variável: `informado`
+- L152 — variável: `marco`
+- L153 — variável: `devido`
+- L154 — variável: `antes`
+- L159 — parâmetro: `j`
+- L159 — retorno da função: `<anônima>()`
+- L161 — parâmetro: `j`
+- L161 — retorno da função: `<anônima>()`
+- L167 — variável: `prevista`
+- L176 — variável: `valido`
+- L180 — variável: `usarTransicao`
+- L181 — variável: `reutilizar`
+- L182 — variável: `residual`
+- L183 — variável: `global`
+- L184 — variável: `prioridade`
+- L192 — variável: `candidato`
+- L195 — variável: `anterior`
+- L221 — variável: `plano`
+- L222 — variável: `eventosQualificados`
+- L223 — parâmetro: `f`
+- L223 — retorno da função: `<anônima>()`
+- L229 — variável: `admitir`
+- L250 — retorno da função: `vigencias()`
+- L252 — parâmetro: `i`
+- L252 — retorno da função: `<anônima>()`
+- L254 — parâmetro: `r`
+- L254 — retorno da função: `<anônima>()`
+- L256 — retorno da função: `solicitarAtualizacoes()`
+- L258 — variável: `atuais`
+- L259 — variável: `indicadores`
+- L268 — variável: `i`
+- L269 — variável: `a`
+- L271 — variável: `estado`
+- L285 — retorno da função: `processarAtualizacoes()`
+- L293 — variável: `lote`
+- L297 — variável: `atuais`
+- L298 — parâmetro: `erro`
+- L298 — retorno da função: `<anônima>()`
+- L299 — parâmetro: `l`
+- L299 — retorno da função: `<anônima>()`
+- L303 — variável: `resultados`
+- L304 — parâmetro: `l`
+- L304 — retorno da função: `<anônima>()`
+- L310 — variável: `i`
+- L311 — variável: `id`
+- L314 — variável: `r`
+- L318 — variável: `atualizada`
+- L326 — parâmetro: `e`
+- L326 — parâmetro: `f`
+- L326 — retorno da função: `<anônima>()`
+- L326 — retorno da função: `<anônima>()`
+- L333 — variável: `a`
+- L334 — variável: `resultado`
+- L335 — retorno da função: `<anônima>()`
+- L341 — variável: `e`
+- L347 — variável: `indicadores`
+- L357 — variável: `r`
+
+### [src/modules/sla/slaFactsAdapter.ts](../src/modules/sla/slaFactsAdapter.ts)
+
+- L82 — variável: `r`
+- L85 — variável: `c`
+- L91 — parâmetro: `j`
+- L91 — retorno da função: `<anônima>()`
+- L93 — parâmetro: `j`
+- L93 — retorno da função: `<anônima>()`
+- L102 — variável: `r`
+- L144 — parâmetro: `a`
+- L144 — parâmetro: `b`
+- L144 — retorno da função: `<anônima>()`
+
+### [src/modules/sla/slaOperationalEvaluation.ts](../src/modules/sla/slaOperationalEvaluation.ts)
+
+- L140 — retorno da função: `normalizar()`
+- L141 — variável: `a`
+- L152 — parâmetro: `r`
+- L152 — retorno da função: `<anônima>()`
+- L152 — variável: `provas`
+- L154 — parâmetro: `o`
+- L154 — retorno da função: `<anônima>()`
+- L154 — variável: `observacoes`
+- L155 — variável: `c`
+- L160 — parâmetro: `a`
+- L160 — retorno da função: `<anônima>()`
+- L164 — variável: `r`
+- L191 — variável: `n`
+- L195 — retorno da função: `interpretar()`
+- L202 — variável: `{ solicitacao, corte }`
+- L203 — variável: `grade`
+- L204 — variável: `{ catalogo, modos }`
+- L222 — parâmetro: `d`
+- L222 — retorno da função: `<anônima>()`
+- L228 — variável: `entradas`
+- L229 — variável: `f`
+- L230 — variável: `c`
+- L246 — parâmetro: `a`
+- L246 — parâmetro: `b`
+- L246 — retorno da função: `<anônima>()`
+- L247 — variável: `suporteAte`
+- L249 — variável: `[i, { status, inicio }]`
+- L250 — variável: `fim`
+- L252 — variável: `modo`
+- L261 — parâmetro: `l`
+- L261 — retorno da função: `<anônima>()`
+- L271 — variável: `evidencia`
+- L272 — variável: `contexto`
+- L291 — variável: `l`
+- L309 — variável: `trajeto`
+- L317 — retorno da função: `identificar()`
+- L318 — variável: `{ solicitacao, corte }`
+- L319 — variável: `prova`
+- L328 — variável: `p`
+- L356 — variável: `derivada`
+- L360 — variável: `eventos`
+- L361 — parâmetro: `a`
+- L361 — retorno da função: `<anônima>()`
+- L364 — parâmetro: `a`
+- L364 — retorno da função: `<anônima>()`
+- L365 — parâmetro: `a`
+- L365 — retorno da função: `<anônima>()`
+- L368 — parâmetro: `x`
+- L368 — retorno da função: `<anônima>()`
+- L368 — variável: `exec`
+- L370 — variável: `janela`
+- L372 — variável: `ids`
+- L373 — variável: `fechamento`
+- L374 — parâmetro: `a`
+- L374 — retorno da função: `<anônima>()`
+- L377 — variável: `prioridade`
+- L378 — parâmetro: `a`
+- L378 — retorno da função: `<anônima>()`
+- L384 — parâmetro: `a`
+- L384 — retorno da função: `<anônima>()`
+- L399 — retorno da função: `associar()`
+- L405 — variável: `{ solicitacao, corte, instanteDaAquisicao }`
+- L406 — variável: `{ p, exec, janela, execucoes }`
+- L407 — parâmetro: `x`
+- L407 — retorno da função: `<anônima>()`
+- L407 — variável: `ciclos`
+- L408 — variável: `pausas`
+- L416 — parâmetro: `l`
+- L416 — retorno da função: `<anônima>()`
+- L418 — variável: `adquiridas`
+- L419 — parâmetro: `x`
+- L419 — retorno da função: `<anônima>()`
+- L419 — variável: `porId`
+- L421 — parâmetro: `{ suspensao, evidencias }`
+- L421 — retorno da função: `<anônima>()`
+- L421 — variável: `suspensoes`
+- L422 — parâmetro: `x`
+- L422 — retorno da função: `<anônima>()`
+- L424 — variável: `prova`
+- L445 — variável: `associacao`
+- L459 — parâmetro: `a`
+- L459 — retorno da função: `<anônima>()`
+- L460 — parâmetro: `l`
+- L460 — retorno da função: `<anônima>()`
+- L468 — variável: `{ solicitacao, corte, instanteDaAquisicao }`
+- L469 — variável: `ctx`
+- L475 — variável: `escopo`
+- L476 — variável: `{ p, identidade, exec, janela, fechamento }`
+- L478 — variável: `config`
+- L492 — variável: `calendario`
+- L493 — variável: `fatos`
+- L494 — variável: `{ trajeto, interpretacoes, grade, suporteAte }`
+- L495 — variável: `ultimo`
+- L499 — variável: `{ etapa, contexto }`
+- L502 — parâmetro: `t`
+- L502 — retorno da função: `<anônima>()`
+- L506 — parâmetro: `s`
+- L506 — retorno da função: `<anônima>()`
+- L508 — variável: `associacao`
+- L509 — variável: `consumo`
+- L518 — parâmetro: `s`
+- L518 — retorno da função: `<anônima>()`
+- L524 — variável: `metas`
+- L528 — parâmetro: `x`
+- L528 — retorno da função: `<anônima>()`
+- L531 — parâmetro: `x`
+- L531 — retorno da função: `<anônima>()`
+- L552 — variável: `base`
+- L561 — variável: `avaliacao`
+- L579 — variável: `previsao`
+- L634 — variável: `isolamento`
+- L637 — parâmetro: `trx`
+- L637 — retorno da função: `<anônima>()`
+- L639 — parâmetro: `trx`
+- L639 — retorno da função: `<anônima>()`
+- L643 — variável: `erro`
+
 ### [src/modules/sla/slaPause.controller.ts](../src/modules/sla/slaPause.controller.ts)
 
 - L9 — variável: `parsed`
@@ -11902,6 +17457,283 @@ interface GroupedIssues {
 - L94 — parâmetro: `interval`
 - L94 — parâmetro: `total`
 - L94 — retorno da função: `<anônima>()`
+
+### [src/modules/sla/slaPublication.repository.ts](../src/modules/sla/slaPublication.repository.ts)
+
+- L14 — variável: `tabela`
+- L25 — variável: `grants`
+- L39 — retorno da função: `autorizadas()`
+- L40 — variável: `escopo`
+- L42 — variável: `q`
+- L51 — parâmetro: `r`
+- L51 — retorno da função: `<anônima>()`
+- L65 — variável: `escopo`
+- L69 — variável: `query`
+- L79 — parâmetro: `l`
+- L79 — retorno da função: `<anônima>()`
+- L82 — retorno da função: `materiais()`
+- L119 — retorno da função: `comPosicao()`
+- L130 — variável: `iniciou`
+- L133 — parâmetro: `trx`
+- L133 — retorno da função: `<anônima>()`
+- L134 — variável: `acesso`
+- L144 — variável: `linha`
+- L147 — variável: `retorno`
+- L153 — variável: `erro`
+
+### [src/modules/sla/slaPublication.ts](../src/modules/sla/slaPublication.ts)
+
+- L55 — parâmetro: `espera`
+- L55 — parâmetro: `executar`
+- L55 — retorno da função: `<anônima>()`
+- L56 — retorno da função: `<anônima>()`
+- L56 — variável: `timer`
+- L59 — retorno da função: `<anônima>()`
+- L62 — retorno da função: `<anônima>()`
+- L62 — variável: `hash`
+- L68 — retorno da função: `<anônima>()`
+- L68 — variável: `chave`
+- L74 — retorno da função: `projetar()`
+- L80 — variável: `linha`
+- L82 — variável: `dados`
+- L83 — variável: `reuso`
+- L84 — variável: `plano`
+- L85 — variável: `{ anterior, avaliacaoId, transicao }`
+- L93 — variável: `resultado`
+- L106 — variável: `base`
+- L116 — variável: `t`
+- L133 — retorno da função: `registrar()`
+- L143 — variável: `grupos`
+- L144 — variável: `l`
+- L145 — variável: `id`
+- L146 — variável: `grupo`
+- L151 — variável: `[id, g]`
+- L153 — variável: `id`
+- L154 — variável: `a`
+- L155 — variável: `b`
+- L157 — variável: `impacto`
+- L158 — variável: `versao`
+- L159 — variável: `ultima`
+- L160 — variável: `inicio`
+- L180 — retorno da função: `abrirPublicacao()`
+- L191 — variável: `id`
+- L193 — variável: `encerrada`
+- L194 — retorno da função: `programar()`
+- L198 — retorno da função: `<anônima>()`
+- L202 — retorno da função: `emitir()`
+- L204 — parâmetro: `_trx`
+- L204 — parâmetro: `acesso`
+- L204 — parâmetro: `estado`
+- L204 — retorno da função: `<anônima>()`
+- L204 — variável: `lote`
+- L205 — variável: `agora`
+- L207 — parâmetro: `a`
+- L207 — retorno da função: `<anônima>()`
+- L210 — variável: `resultado`
+- L212 — parâmetro: `a`
+- L212 — retorno da função: `<anônima>()`
+- L214 — parâmetro: `a`
+- L214 — retorno da função: `<anônima>()`
+- L217 — parâmetro: `a`
+- L217 — retorno da função: `<anônima>()`
+- L217 — variável: `porId`
+- L220 — variável: `c`
+- L225 — variável: `recibo`
+- L226 — parâmetro: `k`
+- L226 — retorno da função: `<anônima>()`
+- L228 — variável: `k`
+- L233 — variável: `a`
+- L235 — retorno da função: `publicar()`
+- L247 — parâmetro: `acesso`
+- L247 — parâmetro: `estado`
+- L247 — parâmetro: `trx`
+- L247 — retorno da função: `<anônima>()`
+- L247 — variável: `snapshot`
+- L248 — variável: `itens`
+- L249 — parâmetro: `i`
+- L249 — retorno da função: `<anônima>()`
+- L249 — variável: `autorizados`
+- L250 — variável: `{ linhas, eventos }`
+- L251 — parâmetro: `i`
+- L251 — retorno da função: `<anônima>()`
+- L253 — variável: `porId`
+- L254 — parâmetro: `r`
+- L254 — retorno da função: `<anônima>()`
+- L256 — variável: `pendentes`
+- L257 — variável: `e`
+- L258 — variável: `k`
+- L262 — variável: `vistos`
+- L263 — variável: `i`
+- L264 — variável: `k`
+- L268 — variável: `r`
+- L270 — variável: `valor`
+- L279 — parâmetro: `a`
+- L279 — parâmetro: `b`
+- L279 — retorno da função: `<anônima>()`
+- L284 — variável: `agora`
+- L286 — parâmetro: `x`
+- L286 — retorno da função: `<anônima>()`
+- L286 — variável: `ids`
+- L287 — variável: `pagina`
+- L288 — parâmetro: `a`
+- L288 — retorno da função: `<anônima>()`
+- L288 — variável: `primeira`
+- L290 — parâmetro: `l`
+- L290 — retorno da função: `<anônima>()`
+- L298 — retorno da função: `confirmar()`
+- L300 — parâmetro: `_trx`
+- L300 — parâmetro: `estado`
+- L300 — retorno da função: `<anônima>()`
+- L301 — variável: `antes`
+- L302 — parâmetro: `a`
+- L302 — retorno da função: `<anônima>()`
+- L309 — retorno da função: `<anônima>()`
+- L310 — retorno da função: `fechar()`
+
+### [src/modules/sla/slaQueueWebSocket.contract.ts](../src/modules/sla/slaQueueWebSocket.contract.ts)
+
+- L4 — variável: `SLA_QUEUE_WS_PATH`
+- L6 — variável: `SLA_QUEUE_WS_PROTOCOL`
+- L7 — variável: `SLA_QUEUE_CONTRACT_VERSION`
+- L65 — variável: `slaQueueClientMessageSchema`
+
+### [src/modules/sla/slaQueueWebSocket.ts](../src/modules/sla/slaQueueWebSocket.ts)
+
+- L32 — variável: `MAX_CLIENT_PAYLOAD_BYTES`
+- L33 — variável: `HEARTBEAT_INTERVAL_MS`
+- L34 — variável: `WS_CLOSE_SESSION_REVOKED`
+- L35 — variável: `WS_CLOSE_ACCESS_REVOKED`
+- L84 — parâmetro: `protocol`
+- L84 — retorno da função: `<anônima>()`
+- L89 — variável: `protocols`
+- L90 — variável: `window`
+- L91 — variável: `protocol`
+- L93 — variável: `sorted`
+- L108 — parâmetro: `id`
+- L108 — retorno da função: `<anônima>()`
+- L116 — variável: `protocols`
+- L117 — variável: `id`
+- L118 — variável: `protocol`
+- L139 — variável: `connection`
+- L140 — variável: `agora`
+- L141 — variável: `agendar`
+- L143 — parâmetro: `error`
+- L143 — retorno da função: `<anônima>()`
+- L145 — variável: `wss`
+- L148 — parâmetro: `protocols`
+- L148 — retorno da função: `<anônima>()`
+- L151 — variável: `clients`
+- L152 — variável: `observers`
+- L171 — variável: `state`
+- L175 — variável: `observer`
+- L186 — variável: `current`
+- L189 — variável: `publication`
+- L192 — parâmetro: `aviso`
+- L192 — retorno da função: `<anônima>()`
+- L201 — retorno da função: `<anônima>()`
+- L208 — variável: `principal`
+- L216 — variável: `permissions`
+- L220 — variável: `scope`
+- L229 — variável: `error`
+- L248 — parâmetro: `trx`
+- L248 — retorno da função: `<anônima>()`
+- L261 — variável: `requestIds`
+- L262 — variável: `pending`
+- L263 — variável: `id`
+- L266 — variável: `authorized`
+- L267 — variável: `changed`
+- L274 — variável: `[receipt, pending]`
+- L275 — variável: `protocols`
+- L297 — variável: `observer`
+- L299 — variável: `requestIds`
+- L301 — variável: `socket`
+- L302 — variável: `state`
+- L305 — retorno da função: `<anônima>()`
+- L309 — variável: `authorized`
+- L315 — variável: `protocols`
+- L318 — variável: `existing`
+- L375 — variável: `parsed`
+- L387 — variável: `observer`
+- L397 — retorno da função: `<anônima>()`
+- L403 — parâmetro: `candidate`
+- L403 — retorno da função: `<anônima>()`
+- L403 — variável: `known`
+- L417 — variável: `efetivada`
+- L419 — variável: `candidate`
+- L420 — variável: `other`
+- L435 — variável: `candidate`
+- L436 — variável: `other`
+- L437 — retorno da função: `<anônima>()`
+- L456 — variável: `error`
+- L461 — variável: `handleUpgrade`
+- L464 — variável: `origin`
+- L477 — variável: `token`
+- L483 — variável: `principal`
+- L493 — variável: `permissions`
+- L497 — variável: `scope`
+- L498 — variável: `ipAddress`
+- L509 — parâmetro: `webSocket`
+- L509 — retorno da função: `<anônima>()`
+- L521 — variável: `observer`
+- L524 — retorno da função: `<anônima>()`
+- L528 — parâmetro: `isBinary`
+- L528 — parâmetro: `raw`
+- L528 — retorno da função: `<anônima>()`
+- L534 — retorno da função: `<anônima>()`
+- L540 — retorno da função: `<anônima>()`
+- L541 — retorno da função: `<anônima>()`
+- L550 — retorno da função: `<anônima>()`
+- L554 — variável: `error`
+- L555 — variável: `statusCode`
+- L561 — variável: `unregisterUpgrade`
+- L563 — retorno da função: `<anônima>()`
+- L563 — variável: `heartbeat`
+- L564 — variável: `socket`
+- L565 — variável: `state`
+- L580 — variável: `closed`
+- L592 — variável: `pendingObservers`
+- L594 — variável: `observer`
+- L596 — variável: `socket`
+- L599 — variável: `socket`
+- L601 — parâmetro: `resolve`
+- L601 — retorno da função: `<anônima>()`
+- L602 — retorno da função: `<anônima>()`
+
+### [src/modules/sla/slaRequestContext.ts](../src/modules/sla/slaRequestContext.ts)
+
+- L48 — variável: `ms`
+- L50 — variável: `t`
+- L132 — variável: `criadaEm`
+
+### [src/modules/sla/slaSuspensionSource.ts](../src/modules/sla/slaSuspensionSource.ts)
+
+- L54 — variável: `ms`
+- L56 — variável: `t`
+- L61 — retorno da função: `construirConsultaDeSuspensoes()`
+- L92 — variável: `inicio`
+- L93 — variável: `criacao`
+- L97 — variável: `fimOriginal`
+- L102 — variável: `fim`
+- L104 — variável: `aberta`
+- L144 — parâmetro: `j`
+- L144 — retorno da função: `<anônima>()`
+- L157 — variável: `l`
+- L158 — variável: `m`
+- L166 — parâmetro: `x`
+- L166 — retorno da função: `<anônima>()`
+- L170 — variável: `semAtestacao`
+- L171 — parâmetro: `j`
+- L171 — retorno da função: `<anônima>()`
+
+### [src/modules/sla/slaTemporalProjection.ts](../src/modules/sla/slaTemporalProjection.ts)
+
+- L30 — variável: `jornada`
+- L33 — variável: `restante`
+- L34 — variável: `intervalos`
+- L35 — variável: `[indice, j]`
+- L36 — variável: `duracao`
+- L41 — variável: `marco`
+- L44 — variável: `validaAte`
 
 ### [src/modules/users/users.controller.ts](../src/modules/users/users.controller.ts)
 
@@ -12636,6 +18468,26 @@ interface GroupedIssues {
 - L50 — variável: `value`
 - L56 — variável: `code`
 
+### [src/shared/requestMonitoring.repository.ts](../src/shared/requestMonitoring.repository.ts)
+
+- L17 — parâmetro: `connection`
+- L18 — variável: `row`
+- L26 — variável: `threshold`
+- L49 — variável: `protocolRef`
+- L50 — variável: `requestIdRef`
+- L97 — variável: `createdAtRef`
+
+### [src/shared/requestMonitoring.ts](../src/shared/requestMonitoring.ts)
+
+- L48 — variável: `timestamp`
+- L66 — variável: `nowMs`
+- L67 — variável: `createdAtMs`
+- L68 — variável: `lastActivityAtMs`
+- L69 — variável: `idleMilliseconds`
+- L70 — variável: `isStopped`
+- L85 — retorno da função: `queueSignal()`
+- L91 — variável: `activity`
+
 ### [src/shared/storage/fileStorage.ts](../src/shared/storage/fileStorage.ts)
 
 - L19 — variável: `digest`
@@ -12711,6 +18563,21 @@ interface GroupedIssues {
 - L149 — variável: `candidate`
 - L150 — variável: `copy`
 
+### [src/shared/transport/websocket.ts](../src/shared/transport/websocket.ts)
+
+- L39 — variável: `handlers`
+- L41 — variável: `onUpgrade`
+- L42 — variável: `pathname`
+- L43 — variável: `handler`
+- L56 — parâmetro: `handler`
+- L56 — parâmetro: `path`
+- L56 — retorno da função: `register()`
+- L66 — retorno da função: `<anônima>()`
+- L70 — retorno da função: `close()`
+- L81 — variável: `part`
+- L82 — variável: `separator`
+- L85 — variável: `key`
+
 ### [src/shared/types/criteria.ts](../src/shared/types/criteria.ts)
 
 - L22 — parâmetro: `[key, id]`
@@ -12729,8 +18596,8 @@ interface GroupedIssues {
 
 ### [src/shared/types/queue.types.ts](../src/shared/types/queue.types.ts)
 
-- L34 — variável: `QUEUE_SORT_BY`
-- L38 — variável: `QUEUE_SORT_ORDER`
+- L59 — variável: `QUEUE_SORT_BY`
+- L63 — variável: `QUEUE_SORT_ORDER`
 
 ### [src/shared/types/requests.ts](../src/shared/types/requests.ts)
 
@@ -12996,7 +18863,15 @@ interface GroupedIssues {
 
 ### [src/modules/queue/queue.repository.ts](../src/modules/queue/queue.repository.ts)
 
-- L42 — variável: `result`
+- L49 — variável: `result`
+
+### [src/modules/queue/queueMonitoring.repository.ts](../src/modules/queue/queueMonitoring.repository.ts)
+
+- L127 — variável: `grant`
+
+### [src/modules/queue/queueSlaReasons.ts](../src/modules/queue/queueSlaReasons.ts)
+
+- L43 — parâmetro: `x`
 
 ### [src/modules/reports/dashboardIndicators.repository.ts](../src/modules/reports/dashboardIndicators.repository.ts)
 
@@ -13028,9 +18903,171 @@ interface GroupedIssues {
 
 - L133 — variável: `row`
 
+### [src/modules/sla/engine/contracts/foundation.ts](../src/modules/sla/engine/contracts/foundation.ts)
+
+- L122 — parâmetro: `item`
+
+### [src/modules/sla/engine/contracts/operationalFacts.ts](../src/modules/sla/engine/contracts/operationalFacts.ts)
+
+- L119 — parâmetro: `j`
+- L132 — variável: `o`
+- L143 — variável: `p`
+
+### [src/modules/sla/engine/contracts/policyBinding.ts](../src/modules/sla/engine/contracts/policyBinding.ts)
+
+- L147 — variável: `v`
+- L151 — variável: `a`
+
+### [src/modules/sla/engine/contracts/statusMetadata.ts](../src/modules/sla/engine/contracts/statusMetadata.ts)
+
+- L142 — variável: `l`
+
+### [src/modules/sla/engine/contracts/statusTrajectory.ts](../src/modules/sla/engine/contracts/statusTrajectory.ts)
+
+- L161 — variável: `e`
+
+### [src/modules/sla/engine/domain/associateExecutionSuspensions.ts](../src/modules/sla/engine/domain/associateExecutionSuspensions.ts)
+
+- L68 — parâmetro: `j`
+- L77 — variável: `s`
+- L98 — variável: `item`
+- L99 — variável: `s`
+- L109 — variável: `p`
+
+### [src/modules/sla/engine/domain/consolidateChangeCommunication.ts](../src/modules/sla/engine/domain/consolidateChangeCommunication.ts)
+
+- L63 — variável: `a`
+- L70 — variável: `a`
+
+### [src/modules/sla/engine/domain/coordinateEvaluationWork.ts](../src/modules/sla/engine/domain/coordinateEvaluationWork.ts)
+
+- L68 — variável: `t`
+- L71 — variável: `e`
+- L85 — parâmetro: `t`
+- L86 — parâmetro: `t`
+- L86 — retorno da função: `<anônima>()`
+- L89 — variável: `t`
+- L105 — variável: `e`
+
+### [src/modules/sla/engine/domain/deriveExecutionIdentity.ts](../src/modules/sla/engine/domain/deriveExecutionIdentity.ts)
+
+- L86 — parâmetro: `p`
+- L92 — variável: `a`
+- L100 — parâmetro: `a`
+- L102 — parâmetro: `a`
+- L102 — retorno da função: `<anônima>()`
+- L103 — parâmetro: `a`
+- L103 — retorno da função: `<anônima>()`
+- L104 — parâmetro: `a`
+- L106 — parâmetro: `a`
+- L106 — parâmetro: `b`
+- L235 — variável: `instanteAtual`
+
+### [src/modules/sla/engine/domain/diagnoseIdentity.ts](../src/modules/sla/engine/domain/diagnoseIdentity.ts)
+
+- L65 — variável: `r`
+- L71 — parâmetro: `r`
+- L72 — parâmetro: `r`
+- L72 — retorno da função: `<anônima>()`
+- L75 — parâmetro: `r`
+- L122 — variável: `r`
+
+### [src/modules/sla/engine/domain/qualifyEvaluationPublication.ts](../src/modules/sla/engine/domain/qualifyEvaluationPublication.ts)
+
+- L73 — parâmetro: `a`
+- L78 — parâmetro: `x`
+- L78 — parâmetro: `y`
+- L93 — parâmetro: `a`
+- L103 — parâmetro: `a`
+- L103 — retorno da função: `<anônima>()`
+- L107 — variável: `atual`
+
+### [src/modules/sla/engine/domain/qualifyEvaluationTriggers.ts](../src/modules/sla/engine/domain/qualifyEvaluationTriggers.ts)
+
+- L92 — variável: `e`
+- L100 — variável: `e`
+- L124 — variável: `c`
+- L186 — parâmetro: `c`
+- L186 — retorno da função: `<anônima>()`
+
+### [src/modules/sla/engine/domain/resolveStatusMode.ts](../src/modules/sla/engine/domain/resolveStatusMode.ts)
+
+- L60 — variável: `l`
+- L63 — parâmetro: `l`
+- L64 — parâmetro: `l`
+- L65 — parâmetro: `l`
+- L67 — parâmetro: `l`
+- L72 — parâmetro: `l`
+- L73 — parâmetro: `l`
+- L85 — parâmetro: `l`
+- L93 — variável: `primeira`
+
+### [src/modules/sla/engine/domain/resolveTarget.ts](../src/modules/sla/engine/domain/resolveTarget.ts)
+
+- L86 — variável: `m`
+- L114 — parâmetro: `m`
+- L120 — parâmetro: `m`
+- L120 — retorno da função: `<anônima>()`
+- L123 — variável: `m`
+- L352 — variável: `c`
+
+### [src/modules/sla/engine/domain/selectEvaluationCandidates.ts](../src/modules/sla/engine/domain/selectEvaluationCandidates.ts)
+
+- L47 — parâmetro: `j`
+- L56 — variável: `s`
+- L82 — variável: `e`
+- L99 — parâmetro: `j`
+- L112 — variável: `s`
+- L117 — parâmetro: `e`
+- L121 — parâmetro: `x`
+- L121 — parâmetro: `y`
+- L122 — variável: `primeiroEvento`
+- L155 — variável: `marco`
+- L191 — variável: `instanteDeterminante`
+
+### [src/modules/sla/engine/domain/temporalEffects.ts](../src/modules/sla/engine/domain/temporalEffects.ts)
+
+- L36 — parâmetro: `j`
+- L109 — variável: `t`
+- L129 — variável: `[x, y]`
+- L184 — variável: `t`
+
+### [src/modules/sla/engine/domain/usefulTime.ts](../src/modules/sla/engine/domain/usefulTime.ts)
+
+- L68 — variável: `g`
+- L75 — variável: `f`
+
 ### [src/modules/sla/sla.repository.ts](../src/modules/sla/sla.repository.ts)
 
 - L346 — variável: `result`
+
+### [src/modules/sla/slaConfigurationSource.ts](../src/modules/sla/slaConfigurationSource.ts)
+
+- L96 — variável: `resultado`
+
+### [src/modules/sla/slaEvaluationQueue.ts](../src/modules/sla/slaEvaluationQueue.ts)
+
+- L165 — variável: `pedido`
+- L208 — parâmetro: `f`
+- L283 — variável: `controleAtual`
+- L355 — parâmetro: `t`
+- L371 — variável: `r`
+- L470 — variável: `r`
+
+### [src/modules/sla/slaEvaluationStrategies.ts](../src/modules/sla/slaEvaluationStrategies.ts)
+
+- L298 — parâmetro: `erro`
+
+### [src/modules/sla/slaFactsAdapter.ts](../src/modules/sla/slaFactsAdapter.ts)
+
+- L82 — variável: `r`
+- L91 — parâmetro: `j`
+- L93 — parâmetro: `j`
+- L102 — variável: `r`
+
+### [src/modules/sla/slaOperationalEvaluation.ts](../src/modules/sla/slaOperationalEvaluation.ts)
+
+- L634 — variável: `isolamento`
 
 ### [src/modules/sla/slaPause.repository.ts](../src/modules/sla/slaPause.repository.ts)
 
@@ -13039,6 +19076,15 @@ interface GroupedIssues {
 - L279 — variável: `row`
 - L291 — variável: `row`
 - L390 — variável: `locked`
+
+### [src/modules/sla/slaPublication.repository.ts](../src/modules/sla/slaPublication.repository.ts)
+
+- L144 — variável: `linha`
+
+### [src/modules/sla/slaSuspensionSource.ts](../src/modules/sla/slaSuspensionSource.ts)
+
+- L144 — parâmetro: `j`
+- L171 — parâmetro: `j`
 
 ### [src/modules/users/users.repository.ts](../src/modules/users/users.repository.ts)
 
