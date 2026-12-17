@@ -92,6 +92,7 @@ export const listQueueService = async (
   const formattedData = items.map((item) => ({
     protocol: item.protocol,
     createdAt: toIso(item.createdAt),
+    demandTitle: item.demandTitle,
     processName: item.processName,
     priority: item.priority,
     status: item.status,
