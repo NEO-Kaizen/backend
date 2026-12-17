@@ -1,5 +1,7 @@
 import { createServer, type Server as HttpServer } from "node:http";
 import { app } from "./app.ts";
+import Config from "./configs.ts";
+import { startQueueSla, type QueueSlaRuntime } from "./modules/queue/queueSla.runtime.ts";
 import {
   attachConversationWebSocket,
   type ConversationWebSocketServer,
@@ -22,6 +24,7 @@ export interface AppServer {
   readonly httpServer: HttpServer;
   readonly conversationWebSocket: ConversationWebSocketServer;
   readonly slaQueueWebSocket: SlaQueueWebSocketServer;
+  readonly slaOperational?: QueueSlaRuntime;
   close(): Promise<void>;
 }
 
@@ -30,16 +33,22 @@ export function createAppServer(): AppServer {
   const upgradeRouter = createWebSocketUpgradeRouter(httpServer);
   const conversationWebSocket = attachConversationWebSocket(upgradeRouter);
   const slaQueueWebSocket = attachSlaQueueWebSocket(upgradeRouter);
+  // Ativação controlada: o Motor só entra no ciclo quando o ambiente habilita.
+  const slaOperational = Config.SLA_OPERATIONAL_ENABLED
+    ? startQueueSla(app, slaQueueWebSocket.notify)
+    : undefined;
   let closed = false;
 
   return {
     httpServer,
     conversationWebSocket,
     slaQueueWebSocket,
+    ...(slaOperational ? { slaOperational } : {}),
     close: async (): Promise<void> => {
       if (closed) return;
       closed = true;
 
+      slaOperational?.close();
       await conversationWebSocket.close();
       await slaQueueWebSocket.close();
       upgradeRouter.close();

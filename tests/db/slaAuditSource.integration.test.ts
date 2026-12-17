@@ -138,6 +138,5 @@ it("plano de execução da consulta real", async () => {
   const texto = (plano.rows as Record<string, string>[])
     .map((r) => Object.values(r)[0] ?? "")
     .join("\n");
-  console.log("PLANO\n" + texto);
   expect(texto.length).toBeGreaterThan(0);
 });

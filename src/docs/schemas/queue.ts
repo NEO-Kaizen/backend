@@ -72,7 +72,41 @@ export const QueueItem = {
         isSlaOverdue: {
           type: "boolean",
           nullable: true,
-          description: "Nulo quando indeterminado.",
+          description: "Nulo quando indeterminado. A classificação é sempre a publicada.",
+        },
+        slaClassification: {
+          type: "string",
+          nullable: true,
+          enum: ["em-curso", "no-limite", "violado", "cumprido", null],
+          description: "Classificação publicada pelo Motor de SLA. Nula quando não há publicação.",
+        },
+        slaReasons: {
+          type: "array",
+          nullable: true,
+          description:
+            "Motivos curados da indeterminação (apenas quando isSlaOverdue é nulo). Não expõe payload interno.",
+          items: {
+            type: "object",
+            required: ["code", "label"],
+            properties: {
+              code: {
+                type: "string",
+                enum: [
+                  "sem-avaliacao",
+                  "sem-prioridade",
+                  "aguardando-publicacao",
+                  "politica-inaplicavel",
+                  "configuracao-incompleta",
+                  "historico-insuficiente",
+                  "informacao-insuficiente",
+                  "nao-classificado",
+                ],
+              },
+              label: { type: "string" },
+              stage: { type: "string" },
+              policyVersion: { type: "string" },
+            },
+          },
         },
         requiresAttention: { type: "boolean", description: "Parada ou com atraso oficial." },
         entryOrder: {

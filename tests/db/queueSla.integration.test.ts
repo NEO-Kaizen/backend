@@ -507,8 +507,18 @@ it("RF01 operacional: PER real, previsão, atraso automático, evento RF14 e com
       consumed_ms: "14400000",
       proveniencia: { reuso: { previsao: { instante: start + 1, classificacao: "violado" } } },
     });
+    // Releituras sem mudança e com avaliação válida não criam trabalho,
+    // não recompõem e não persistem outra avaliação.
+    const trabalho = () =>
+      db("sla_evaluation_work")
+        .where({ request_id: 9001 })
+        .first("generation", "completed_generation", "pending");
+    const antesDaReleitura = await trabalho();
+    const avaliacoesAntes = (await db("sla_evaluations").count("* as n").first())?.n;
     for (let n = 0; n < 2; n++)
       expect(await query()).toMatchObject({ data: [{ monitoring: { isSlaOverdue: false } }] });
+    expect(await trabalho()).toEqual(antesDaReleitura);
+    expect((await db("sla_evaluations").count("* as n").first())?.n).toBe(avaliacoesAntes);
     expect(await metrics()).toMatchObject({ slaOverdueRequests: 0, slaIndeterminateRequests: 0 });
     expect((await analyst.get("/queue/metrics")).body).toMatchObject({
       totalRequests: 0,

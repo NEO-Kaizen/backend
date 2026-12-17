@@ -21,6 +21,27 @@ export interface RequestSummary {
   requesterAvatarUrl: string | null;
 }
 
+/** Classificação publicada pelo Motor de SLA; nunca recalculada na fila. */
+export type SlaClassification = "em-curso" | "no-limite" | "violado" | "cumprido";
+
+/** Códigos estáveis da explicação de SLA indeterminado. */
+export type SlaReasonCode =
+  | "sem-avaliacao"
+  | "sem-prioridade"
+  | "aguardando-publicacao"
+  | "politica-inaplicavel"
+  | "configuracao-incompleta"
+  | "historico-insuficiente"
+  | "informacao-insuficiente"
+  | "nao-classificado";
+
+export interface SlaReason {
+  code: SlaReasonCode;
+  label: string;
+  stage?: string;
+  policyVersion?: string;
+}
+
 export interface QueueMetricsResponse {
   stoppedRequests?: number;
   slaOverdueRequests?: number;
@@ -83,6 +104,8 @@ export interface QueueItem extends RequestSummary {
     | (import("../requestMonitoring.ts").RequestMonitoring & {
         entryOrder: number;
         isSlaOverdue: boolean | null;
+        slaClassification?: SlaClassification | null;
+        slaReasons?: SlaReason[] | null;
       })
     | null;
   requesterEmail: string;

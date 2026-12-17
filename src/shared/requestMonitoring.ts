@@ -82,12 +82,18 @@ export function computeRequestMonitoring(input: RequestMonitoringInput): Request
   };
 }
 
-export function queueSignal(input: RequestMonitoringInput, entryOrder: number, overdue?: boolean) {
+export function queueSignal(
+  input: RequestMonitoringInput,
+  entryOrder: number,
+  overdue?: boolean,
+  classification?: "em-curso" | "no-limite" | "violado" | "cumprido",
+) {
   const activity = computeRequestMonitoring(input);
   return {
     ...activity,
     entryOrder,
     isSlaOverdue: overdue ?? null,
+    slaClassification: classification ?? null,
     requiresAttention: activity.isStopped || overdue === true,
   };
 }

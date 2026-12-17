@@ -627,7 +627,8 @@ describe("RF01 com HTTP, PER, OPS e PUB", () => {
         total: 4,
         data: [{ protocol: "TESTE-0004", monitoring: { entryOrder: 4, requiresAttention: false } }],
       });
-      expect(counts).toHaveLength(2);
+      // Duas consultas da publicação + uma consulta em lote dos motivos de SLA.
+      expect(counts).toHaveLength(3);
       counts.length = 0;
       expect(await listQueue("sortBy=protocol&sortOrder=asc")).toMatchObject({
         data: [
@@ -646,7 +647,8 @@ describe("RF01 com HTTP, PER, OPS e PUB", () => {
           { monitoring: { isStopped: false, isSlaOverdue: false, requiresAttention: false } },
         ],
       });
-      expect(counts).toHaveLength(2);
+      // Duas consultas da publicação + uma consulta em lote dos motivos de SLA.
+      expect(counts).toHaveLength(3);
       expect((await client.get("/queue/metrics")).body).toMatchObject({
         totalRequests: 4,
         overdueRequests: 1,

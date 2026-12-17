@@ -8,7 +8,13 @@ import {
   buildLastActivityLeftJoinSql,
   fetchInactivityThresholdMs,
 } from "../../shared/requestMonitoring.repository.ts";
-import type { QueueItem, QueueQuery } from "../../shared/types/queue.types.ts";
+import type {
+  QueueItem,
+  QueueQuery,
+  SlaClassification,
+  SlaReason,
+} from "../../shared/types/queue.types.ts";
+import { composeSlaReasons } from "./queueSlaReasons.ts";
 import type { FindQueueParams } from "../DTOs/queue/queue.dto.ts";
 import { abrirPublicacao, visaoRf01 } from "../sla/slaPublication.ts";
 import type { Estrategias, Item } from "../sla/slaEvaluationStrategies.ts";
@@ -71,7 +77,12 @@ export function openQueuePublication(
         return [...unique.values()].filter((i) => i !== null);
       },
     );
-    return new Map(result.linhas.map((l) => [l.solicitacao, l.classificacao === "violado"]));
+    return new Map(
+      result.linhas.map((l) => [
+        l.solicitacao,
+        { overdue: l.classificacao === "violado", classification: l.classificacao },
+      ]),
+    );
   }
   return {
     userId,
@@ -109,7 +120,9 @@ async function snapshot<T>(
   context: MonitoringContext,
   read: (trx: Knex.Transaction) => Promise<T>,
   pageProtocols?: (value: T) => string[],
+  reasonProtocols?: (value: T) => string[],
 ) {
+  type Delay = Readonly<{ overdue: boolean; classification: SlaClassification }>;
   const capture = async (trx: Knex.Transaction, now: number) => {
     const grant = await role(trx, id)
       .join("profile_permissions as g", "p.profile_id", "g.profile_id")
@@ -147,10 +160,13 @@ async function snapshot<T>(
       );
     if (pageProtocols) query.whereIn("r.protocol", pageProtocols(data));
     const facts: Fact[] = await query;
-    return { data, threshold, now, facts };
+    const protocols = reasonProtocols ? [...new Set(reasonProtocols(data))] : [];
+    const reasons =
+      protocols.length > 0 ? await readSlaReasons(trx, protocols) : new Map<string, SlaReason[]>();
+    return { data, threshold, now, facts, reasons };
   };
   let captured: Awaited<ReturnType<typeof capture>> | undefined;
-  let delays = new Map<string, boolean>();
+  let delays = new Map<string, Delay>();
   if (context.publication) {
     if (context.publication.userId !== id) throw new AppError("Publicação de outro usuário.", 403);
     delays = await context.publication.read(async (trx, now) => {
@@ -163,20 +179,78 @@ async function snapshot<T>(
     });
   }
   if (!captured) throw new Error("Snapshot ausente.");
-  const { data, facts, threshold, now } = captured;
+  const { data, facts, threshold, now, reasons } = captured;
   const signals = new Map<string, Signal>();
   for (const f of facts) {
     if (f.terminal) continue;
+    const delay = delays.get(f.protocol);
     signals.set(
       f.protocol,
       queueSignal(
         { ...f, isOpen: true, now: new Date(now), inactivityThresholdMs: threshold },
         Number(f.entryOrder),
-        delays.get(f.protocol),
+        delay?.overdue,
+        delay?.classification,
       ),
     );
   }
-  return { data, signals };
+  return { data, signals, reasons };
+}
+
+type LatestEvaluation = Readonly<{
+  protocol: string;
+  priority_id: number | null;
+  knowledge_state: string | null;
+  publicavel: boolean | null;
+  payload: unknown;
+  stage_key: string | null;
+  policy_version_id: number | string | null;
+}>;
+
+/** Uma consulta em lote para a página; nunca uma por linha. */
+async function readSlaReasons(
+  trx: Knex.Transaction,
+  protocols: readonly string[],
+): Promise<Map<string, SlaReason[]>> {
+  const rows = (await trx("requests as r")
+    .joinRaw(
+      `LEFT JOIN LATERAL (
+        SELECT e.knowledge_state, e.publicavel, e.payload, e.stage_key, e.policy_version_id
+        FROM sla_evaluations e
+        WHERE e.request_id = r.request_id
+        ORDER BY e.instante_avaliacao DESC, e.evaluation_id DESC
+        LIMIT 1
+      ) e ON TRUE`,
+    )
+    .select(
+      "r.protocol",
+      "r.priority_id",
+      "e.knowledge_state",
+      "e.publicavel",
+      "e.payload",
+      "e.stage_key",
+      "e.policy_version_id",
+    )
+    .whereIn("r.protocol", [...protocols])) as LatestEvaluation[];
+  return new Map(
+    rows.map((r) => [
+      r.protocol,
+      composeSlaReasons({
+        priorityId: r.priority_id,
+        ...(r.knowledge_state === null
+          ? {}
+          : {
+              evaluation: {
+                knowledgeState: r.knowledge_state,
+                publicavel: r.publicavel === true,
+                payload: r.payload,
+                stage: r.stage_key,
+                policyVersionId: r.policy_version_id,
+              },
+            }),
+      }),
+    ]),
+  );
 }
 
 export async function monitoredPage(
@@ -185,14 +259,27 @@ export async function monitoredPage(
   context: MonitoringContext,
   filter: QueueQuery["monitoring"],
 ) {
-  const { data, signals } = await snapshot(
+  const { data, signals, reasons } = await snapshot(
     id,
     params.scopedUserId,
     context,
     (trx) => findQueueRequests(params, trx, !!filter),
-    filter ? undefined : (page) => page.items.map((i) => i.protocol),
+    filter ? undefined : (value) => value.items.map((i) => i.protocol),
+    (value) =>
+      (filter ? value.items.slice(params.offset, params.offset + params.limit) : value.items).map(
+        (i) => i.protocol,
+      ),
   );
-  const items = data.items.map((i) => ({ ...i, monitoring: signals.get(i.protocol) ?? null }));
+  const explicar = <T extends { protocol: string; monitoring?: QueueItem["monitoring"] }>(
+    item: T,
+  ): T => {
+    const m = item.monitoring;
+    if (!m || m.isSlaOverdue !== null) return item;
+    return { ...item, monitoring: { ...m, slaReasons: reasons.get(item.protocol) ?? null } };
+  };
+  const items = data.items.map((i) =>
+    explicar({ ...i, monitoring: signals.get(i.protocol) ?? null }),
+  );
   if (!filter) return { items, total: data.total };
   const matches = items.filter(
     ({ monitoring: m }) =>
@@ -205,7 +292,7 @@ export async function monitoredPage(
       }[filter],
   );
   return {
-    items: matches.slice(params.offset, params.offset + params.limit),
+    items: matches.slice(params.offset, params.offset + params.limit).map(explicar),
     total: matches.length,
   };
 }
