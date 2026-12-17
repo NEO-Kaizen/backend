@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { hashPassword } from "../../src/shared/utils/passwordHandler.ts";
 import type { UserRow } from "../../src/shared/types/user.ts";
+import { STATUS_IDS } from "../../src/shared/types/status.ts";
+import { recordAudit } from "../../src/shared/audit/auditLogger.ts";
 
 /**
  * Banco de testes real (PostgreSQL descartável).
@@ -80,6 +82,82 @@ export const testDb = knex({
   },
 });
 
+interface TestStatusTransitionOptions {
+  source?: Knex | Knex.Transaction;
+  actionType?:
+    | "request.status_change"
+    | "request.override_status_admin"
+    | "request.status_override"
+    | "request.reopen"
+    | "request.triage";
+  userId?: number | null;
+}
+
+/**
+ * Atualiza uma solicitação em fixtures de teste mantendo o mesmo invariante
+ * da aplicação: Status novo + auditoria correspondente na mesma transação.
+ */
+export async function updateRequestStatusForTest(
+  protocol: string,
+  statusId: number,
+  options: TestStatusTransitionOptions = {},
+): Promise<void> {
+  const apply = async (trx: Knex.Transaction): Promise<void> => {
+    const request = await trx("requests as r")
+      .join("statuses as currentStatus", "currentStatus.status_id", "r.status_id")
+      .where("r.protocol", protocol)
+      .first<{ status_id: number; name: string }>("r.status_id", "currentStatus.name");
+    if (!request) throw new Error(`Solicitação não encontrada: ${protocol}`);
+
+    const target = await trx("statuses")
+      .where({ status_id: statusId })
+      .first<{ name: string }>("name");
+    if (!target) throw new Error(`Status não encontrado: ${statusId}`);
+    if (request.status_id === statusId) return;
+
+    await recordAudit(trx, {
+      entityType: "request",
+      entityId: protocol,
+      actionType: options.actionType ?? "request.status_change",
+      userId: options.userId ?? null,
+      previousValue: request.name,
+      newValue: target.name,
+      changeOrigin: options.userId ? "admin" : "system",
+    });
+
+    await trx("requests").where({ protocol }).update({ status_id: statusId });
+  };
+
+  if (options.source) {
+    const source = options.source;
+    if ("commit" in source && "rollback" in source) {
+      await apply(source as Knex.Transaction);
+      return;
+    }
+  }
+
+  await testDb.transaction(apply);
+}
+
+const SLA_FACTORY_MIGRATION_URL = new URL(
+  "../../migrations/20261205120200_seed_default_sla_policy.js",
+  import.meta.url,
+).href;
+
+/**
+ * Reexecuta a migration de dados da versão de fábrica da Política de SLA.
+ *
+ * O reset apaga as versões (os filhos caem em cascata) e precisa recriá-las.
+ * A migration é idempotente e também garante as prioridades da matriz.
+ */
+export async function recreateFactorySlaPolicy(): Promise<void> {
+  const migration = (await import(SLA_FACTORY_MIGRATION_URL)) as {
+    up: (knex: Knex) => Promise<void>;
+  };
+
+  await testDb.transaction((trx) => migration.up(trx));
+}
+
 /**
  * Sobe todas as migrations pendentes e os dados de referência que não são
  * criados por migration (criteria e priorities vivem nos seeds). Os seeds
@@ -88,7 +166,7 @@ export const testDb = knex({
 export async function ensureMigrated(): Promise<void> {
   await testDb.migrate.latest();
 
-  for (const seed of ["002_criteria.js", "003_priorities.js"]) {
+  for (const seed of ["002_criteria.js", "003_priorities.js", "014_base_profile_permissions.js"]) {
     await testDb.seed.run({
       directory: resolve(ROOT_DIR, "seeds/requester_request"),
       specific: seed,
@@ -115,10 +193,19 @@ export async function resetTestDb(): Promise<void> {
   // de falha de auditoria ativo para os testes seguintes.
   await restoreAuditWrites();
 
+  // A versão de fábrica da Política de SLA é recriada do zero antes do
+  // truncate: o reset apaga as versões (filhos em cascata) e reexecuta a
+  // migration de dados idempotente. Ela audita a criação/ativação de bootstrap;
+  // o truncate de `audit_history` logo abaixo remove esses eventos do baseline
+  // dos testes que ainda assumem a trilha vazia.
+  await testDb("sla_policy_versions").del();
+  await recreateFactorySlaPolicy();
+
   await testDb.transaction(async (trx) => {
     await trx.raw("SET LOCAL session_replication_role = replica");
     await trx.raw(`
-      TRUNCATE TABLE audit_history, requests, requesters, details_professional, users
+      TRUNCATE TABLE audit_history, request_public_projections, requests, requesters,
+        details_professional, users, profile_permissions
       RESTART IDENTITY CASCADE
     `);
   });
@@ -132,6 +219,38 @@ export async function resetTestDb(): Promise<void> {
   await testDb("system_themes").insert({ theme_id: 1 });
   await testDb("system_settings").insert({ settings_id: 1, theme_id: 1 });
   await testDb("profiles").update({ is_active: true });
+
+  // Allowlists do corpus de duplicidade (issues #209/#210) e flags usados
+  // pelos PATCHes de configuração (#212): o reset devolve o baseline das
+  // migrations — categorias ativas e publicáveis, status ativos e elegíveis,
+  // exceto os desfechos 10, 13, 17 e 19. O 16 (Concluído) passou a ser
+  // elegível na #210, dentro da janela configurável.
+  const RESTRICTED_STATUS_ID = 11; // Priorizado (seed canônico)
+  const INELIGIBLE_STATUS_IDS = [10, 13, 19, STATUS_IDS.canceled] as const;
+  const COMPLETED_STATUS_IDS = [STATUS_IDS.completed, STATUS_IDS.canceled] as const;
+
+  await testDb("categories").update({ status: "active", is_publicly_listable: true });
+  await testDb("statuses").update({
+    is_active: true,
+    is_terminal: false,
+    is_restricted: false,
+    is_duplicate_corpus_eligible: true,
+  });
+  await testDb("statuses")
+    .where({ status_id: RESTRICTED_STATUS_ID })
+    .update({ is_restricted: true });
+  await testDb("statuses").whereIn("status_id", COMPLETED_STATUS_IDS).update({ is_terminal: true });
+  await testDb("statuses")
+    .whereIn("status_id", INELIGIBLE_STATUS_IDS)
+    .update({ is_duplicate_corpus_eligible: false });
+
+  // Restaura a matriz de Permissões dos perfis base (idempotente) depois de
+  // testes que editem concessões/flags.
+  await testDb.seed.run({
+    directory: resolve(ROOT_DIR, "seeds/requester_request"),
+    specific: "014_base_profile_permissions.js",
+    extension: "js",
+  });
 }
 
 export async function closeTestDb(): Promise<void> {
@@ -153,7 +272,9 @@ interface InsertUserInput {
 /** Insere um usuário real com a senha (hash bcrypt) indicada. */
 export async function insertUser(input: InsertUserInput = {}): Promise<UserRow> {
   const profileName = input.profileName ?? "analista";
-  const profile = await testDb("profiles").where({ name: profileName }).first("profile_id");
+  const profile = await testDb("profiles")
+    .whereRaw("lower(name) = lower(?)", [profileName])
+    .first("profile_id");
 
   if (!profile) {
     throw new Error(`Perfil de teste não encontrado: ${profileName}`);
@@ -214,6 +335,16 @@ export async function failAuditWrites(): Promise<void> {
 export async function restoreAuditWrites(): Promise<void> {
   await testDb.raw("DROP TRIGGER IF EXISTS test_fail_audit_write ON audit_history");
   await testDb.raw("DROP FUNCTION IF EXISTS test_fail_audit_write()");
+}
+
+/** Insere um profissional vinculado a um usuário, devolvendo o professional_id. */
+export async function insertProfessional(userId: number, jobTitle = "Analista"): Promise<string> {
+  const [row] = (await testDb("details_professional")
+    .insert({ user_id: userId, job_title: jobTitle })
+    .returning("professional_id")) as Array<{ professional_id: string }>;
+
+  if (!row) throw new Error("Falha ao inserir profissional de teste.");
+  return row.professional_id;
 }
 
 export type TestKnex = Knex;

@@ -20,19 +20,27 @@ OpenAPI deve ser corrigida se descrever o comportamento errado.
 
 ## Índice
 
-| Documento                                              | Cobre                                                         |
-| ------------------------------------------------------ | ------------------------------------------------------------- |
-| [`requests-lifecycle.md`](requests-lifecycle.md)       | Ciclo de vida da solicitação, catálogo de Status e transições |
-| [`triage.md`](triage.md)                               | Triagem sequencial, campos condicionais e status de saída     |
-| [`assignment.md`](assignment.md)                       | Responsável de triagem, designado de mapeamento e RN-010      |
-| [`pending-items.md`](pending-items.md)                 | Pendências por campo, respostas, revisão e anexos             |
-| [`internal-observations.md`](internal-observations.md) | Linha do tempo de notas/eventos e checkpoint de leitura       |
-| [`audit-trail.md`](audit-trail.md)                     | Auditoria append-only, catálogo e origens                     |
-| [`portal-config.md`](portal-config.md)                 | Configuração do portal, categorias, status e assets           |
-| [`users-and-profiles.md`](users-and-profiles.md)       | Extensões de solicitante/profissional e autoatendimento       |
-| [`reports.md`](reports.md)                             | Dashboard, métricas e exportação CSV                          |
-| [`notifications.md`](notifications.md)                 | Eventos, audiência, allowlist e entrega SSE                   |
-| [`public-tracking.md`](public-tracking.md)             | Modo de acesso, identidade do solicitante e anti-enumeração   |
+| Documento                                                | Cobre                                                                 |
+| -------------------------------------------------------- | --------------------------------------------------------------------- |
+| [`requests-lifecycle.md`](requests-lifecycle.md)         | Ciclo de vida da solicitação, catálogo de Status e transições         |
+| [`triage.md`](triage.md)                                 | Triagem sequencial, campos condicionais e status de saída             |
+| [`prioritization.md`](prioritization.md)                 | Calculadora de Priorização e Sugestão de prioridade (RF30)            |
+| [`assignment.md`](assignment.md)                         | Responsável de triagem, designado de mapeamento e RN-010              |
+| [`pending-items.md`](pending-items.md)                   | Pendências por campo, respostas, revisão e anexos                     |
+| [`conversations.md`](conversations.md)                   | Conversa da solicitação, estados, mensagens e tempo real              |
+| [`conversation-websocket.md`](conversation-websocket.md) | Protocolo do WebSocket da Conversa (eventos, assinatura e reconexão)  |
+| [`internal-observations.md`](internal-observations.md)   | Linha do tempo de notas/eventos e checkpoint de leitura               |
+| [`audit-trail.md`](audit-trail.md)                       | Auditoria append-only, catálogo e origens                             |
+| [`portal-config.md`](portal-config.md)                   | Configuração do portal, categorias, status e assets                   |
+| [`users-and-profiles.md`](users-and-profiles.md)         | Extensões de solicitante/profissional e autoatendimento               |
+| [`reports.md`](reports.md)                               | Dashboard, métricas e exportação CSV                                  |
+| [`notifications.md`](notifications.md)                   | Eventos, audiência, allowlist e entrega SSE                           |
+| [`public-tracking.md`](public-tracking.md)               | Modo de acesso, identidade do solicitante e anti-enumeração           |
+| [`session-idle.md`](session-idle.md)                     | Janela de inatividade, renovação e expiração da sessão                |
+| [`request-search.md`](request-search.md)                 | Busca por conteúdo, filtros de data/departamento e ordenação          |
+| [`duplicate-detection.md`](duplicate-detection.md)       | Alerta de duplicidade, corpus, texto tarjado, janela e confiança      |
+| [`sla.md`](sla.md)                                       | Política de SLA parametrizável, versões, metas, calendário e gatilhos |
+| [`sla-pause-resume.md`](sla-pause-resume.md)             | Pausa e retomada do SLA: motivos, invariantes e fronteira             |
 
 ## Decisões pendentes
 
@@ -42,7 +50,7 @@ vez de inventar uma regra nova:
 
 - `free` como destino de conclusão de triagem/mapeamento (hoje só
   `conclusion_only` é aceito).
-- Gestor como Responsável (hoje só `analista` é atribuível).
+- Perfil de leitura como Responsável (só perfis com flag de Atribuibilidade são designáveis).
 - Identificador público do responsável (`professional_id` × `user_id`).
 - Código único para erro de validação (`400` × `422`).
 - Escopo de autoatendimento de `PUT /users/me`.

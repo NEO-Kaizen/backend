@@ -22,6 +22,8 @@ export interface SystemSettingsRow {
   platform_name: string;
   solicitation_mode: SolicitationMode;
   protocol_mask: string;
+  duplicate_detection_enabled: boolean;
+  duplicate_completed_window_months: number;
   theme_id: number | null;
   logo_light_url: string | null;
   logo_dark_url: string | null;
@@ -32,6 +34,7 @@ export interface SystemSettingsRow {
   login_image_dark_url: string | null;
   favicon_light_url: string | null;
   favicon_dark_url: string | null;
+  inactivity_threshold_ms: number | string;
   updated_by: number | null;
   created_at: Date;
   updated_at: Date | null;

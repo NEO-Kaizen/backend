@@ -1,41 +1,33 @@
-import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { expect } from "vitest";
-import { app } from "../../src/app.ts";
+import { listenAppServer, type AppServer } from "../../src/bootstrap.ts";
+import { CONVERSATION_WS_PATH } from "../../src/modules/conversations/conversations.websocket.ts";
 import Config from "../../src/configs.ts";
 
 export interface TestServer {
   baseUrl: string;
+  /** URL do WebSocket da Conversa, já no mesmo HTTP server dos testes. */
+  wsUrl: string;
   close: () => Promise<void>;
 }
 
 /**
- * Sobe o app Express em uma porta efêmera (0) e devolve a base URL.
- * Cada arquivo de teste E2E cria e derruba o seu servidor no `beforeAll`/
- * `afterAll`, garantindo isolamento entre arquivos.
+ * Sobe o mesmo bootstrap de produção (HTTP + WebSocket da Conversa) em uma
+ * porta efêmera (0) e devolve as URLs HTTP/WS. O `afterAll` fecha as duas
+ * bordas de uma vez. Cada arquivo de teste cria e derruba o seu servidor.
  */
 export async function startTestServer(): Promise<TestServer> {
-  const server: Server = await new Promise((resolve, reject) => {
-    const instance = app.listen(0, "127.0.0.1", () => resolve(instance));
-    instance.once("error", reject);
-  });
+  const appServer: AppServer = await listenAppServer(0, "127.0.0.1");
 
-  const address = server.address() as AddressInfo;
-  let closed = false;
+  const address = appServer.httpServer.address() as AddressInfo;
+  const baseUrl = `http://127.0.0.1:${address.port}`;
 
   return {
-    baseUrl: `http://127.0.0.1:${address.port}`,
-    close: async () => {
-      if (closed) return;
-      closed = true;
-      server.closeIdleConnections();
-      server.closeAllConnections();
-      await new Promise<void>((resolve, reject) => {
-        server.close((error) => (error ? reject(error) : resolve()));
-      });
-    },
+    baseUrl,
+    wsUrl: `ws://127.0.0.1:${address.port}${CONVERSATION_WS_PATH}`,
+    close: () => appServer.close(),
   };
 }
 
@@ -222,13 +214,19 @@ export interface ErrorEnvelope {
   status: "error";
   statusCode: number;
   message: string;
+  code?: string;
   fields?: Record<string, string>;
 }
 
 /** Valida o envelope padrão de erro (`errorHandler`) e o content-type JSON. */
 export function expectErrorEnvelope<T>(
   result: HttpResult<T>,
-  expected: { statusCode: number; message?: string | RegExp; fields?: Record<string, string> },
+  expected: {
+    statusCode: number;
+    message?: string | RegExp;
+    code?: string;
+    fields?: Record<string, string>;
+  },
 ): void {
   expect(result.headers.get("content-type")).toContain("application/json");
   expect(result.body).toMatchObject({
@@ -244,6 +242,10 @@ export function expectErrorEnvelope<T>(
     } else {
       expect(body.message).toMatch(expected.message);
     }
+  }
+
+  if (expected.code !== undefined) {
+    expect(body.code).toBe(expected.code);
   }
 
   if (expected.fields !== undefined) {

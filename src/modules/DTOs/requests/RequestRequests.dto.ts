@@ -34,11 +34,21 @@ export interface UpdateInternalRequestPayload {
   complementary?: ComplementaryBlock;
 }
 
+export interface UpdateRequesterRequestPayload extends UpdateInternalRequestPayload {
+  schedulePreferences?: SchedulePreferences;
+  removeAttachmentIds?: string[];
+}
+
 export interface ListRequestsQuery {
   email: string;
   status?: string;
   page: number;
   pageSize: number;
+  /**
+   * Inclui a foto do solicitante. Só com sessão autenticada: na consulta
+   * anônima por e-mail a foto não é exposta (evita associar rosto a e-mail).
+   */
+  includeRequesterAvatar?: boolean;
 }
 
 /**
@@ -46,7 +56,9 @@ export interface ListRequestsQuery {
  * `AUTHENTICATED` o e-mail vem da sessão (não da query); em `PUBLIC`, o
  * controller já garante a presença do parâmetro.
  */
-export type ListRequestsInput = Omit<ListRequestsQuery, "email"> & { email?: string };
+export type ListRequestsInput = Omit<ListRequestsQuery, "email" | "includeRequesterAvatar"> & {
+  email?: string;
+};
 
 /**
  * Resposta do `PATCH /requests/:protocol/status` (issue #124 — Motor de Status

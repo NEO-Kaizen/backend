@@ -168,7 +168,9 @@ export const RequestSummary = {
     "priority",
     "status",
     "assignee",
+    "mappingAssignee",
     "requesterName",
+    "requesterAvatarUrl",
   ],
   properties: {
     protocol: { type: "string", example: "MAAT-8K3P-9X2M" },
@@ -182,7 +184,19 @@ export const RequestSummary = {
     },
     status: { $ref: "#/components/schemas/RequestStatus" },
     assignee: { ...nullableString, example: "Analista Teste" },
+    mappingAssignee: {
+      ...nullableString,
+      description:
+        "Nome do Designado do mapeamento (`requests.mapping_professional_id`). `null` sem designação.",
+      example: "Analista Mapeamento",
+    },
     requesterName: { type: "string", example: "Maria Silva" },
+    requesterAvatarUrl: {
+      ...nullableString,
+      description:
+        "Foto de perfil da conta vinculada ao solicitante. Sempre `null` na consulta anônima por e-mail.",
+      example: "/uploads/avatars/101-foto.jpg",
+    },
   },
 };
 
@@ -322,12 +336,21 @@ export const CorrectionAlert = {
 
 export const InternalAttachment = {
   type: "object",
-  required: ["fileName", "mimeType", "sizeBytes", "downloadUrl", "canDownload"],
+  required: ["id", "fileName", "mimeType", "sizeBytes", "origin", "downloadUrl", "canDownload"],
   properties: {
+    id: { type: "string", format: "uuid" },
     fileName: { type: "string", example: "comprovante.pdf" },
     mimeType: { type: "string", example: "application/pdf" },
     sizeBytes: { type: "integer", example: 1024 },
-    downloadUrl: { ...nullableString, example: "/uploads/requests/abc.pdf" },
+    origin: {
+      type: "string",
+      enum: ["request", "pending_item"],
+      description: "Origem do anexo na solicitação.",
+    },
+    downloadUrl: {
+      ...nullableString,
+      example: "/requests/MAAT-8K3P-9X2M/attachments/9b2c1d8e-7f6a-4c5b-8a90-123456789abc",
+    },
     canDownload: { type: "boolean", example: true },
   },
 };
@@ -429,6 +452,38 @@ export const UpdateInternalRequestPayload = {
   },
 };
 
+export const RequesterUpdatePayload = {
+  type: "object",
+  required: ["requester", "demand", "operational"],
+  description:
+    "Edição do titular. `schedulePreferences` ausente preserva os horários; quando presente substitui todos. Anexos podem ser adicionados e os da própria solicitação removidos logicamente por `removeAttachmentIds`.",
+  properties: {
+    requester: { $ref: "#/components/schemas/UpdateRequesterBlock" },
+    demand: { $ref: "#/components/schemas/DemandBlock" },
+    operational: { $ref: "#/components/schemas/OperationalBlock" },
+    complementary: { $ref: "#/components/schemas/ComplementaryBlock" },
+    schedulePreferences: {
+      type: "array",
+      minItems: 1,
+      maxItems: 3,
+      uniqueItems: true,
+      items: {
+        type: "string",
+        pattern: "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])T([01]\\d|2[0-3]):[0-5]\\d$",
+        example: "2026-09-15T13:30",
+      },
+      description:
+        "Se presente, substitui as preferências atuais. De 1 a 3 datas/horas distintas, reais e no formato `AAAA-MM-DDTHH:MM`.",
+    },
+    removeAttachmentIds: {
+      type: "array",
+      items: { type: "string", format: "uuid" },
+      description:
+        "IDs de anexos ativos originados na própria solicitação a remover ao salvar. Anexos de Pendência, Conversa, outra solicitação ou já removidos não são aceitos.",
+    },
+  },
+};
+
 export const PublicOperationalImpacts = {
   type: "object",
   required: [
@@ -485,13 +540,21 @@ export const RequesterOperational = {
 
 export const RequesterAttachment = {
   type: "object",
-  required: ["id", "fileName", "mimeType", "sizeBytes", "downloadUrl", "canDownload"],
+  required: ["id", "fileName", "mimeType", "sizeBytes", "origin", "downloadUrl", "canDownload"],
   properties: {
-    id: { type: "string" },
+    id: { type: "string", format: "uuid" },
     fileName: { type: "string" },
     mimeType: { type: "string" },
     sizeBytes: { type: "integer" },
-    downloadUrl: { type: "string" },
+    origin: {
+      type: "string",
+      enum: ["request", "pending_item"],
+      description: "Origem do anexo no acompanhamento.",
+    },
+    downloadUrl: {
+      type: "string",
+      example: "/requests/MAAT-8K3P-9X2M/attachments/9b2c1d8e-7f6a-4c5b-8a90-123456789abc",
+    },
     canDownload: { type: "boolean" },
   },
 };
@@ -508,6 +571,7 @@ export const PublicRequestDetails = {
     "requester",
     "demand",
     "impacts",
+    "attachments",
   ],
   properties: {
     protocol: { type: "string", example: "MAAT-8K3P-9X2M" },
@@ -523,6 +587,83 @@ export const PublicRequestDetails = {
     requester: { $ref: "#/components/schemas/RequesterBlock" },
     demand: { $ref: "#/components/schemas/DemandBlock" },
     impacts: { $ref: "#/components/schemas/PublicOperationalImpacts" },
+    attachments: {
+      type: "array",
+      description: "Anexos originais da solicitação e das Pendências.",
+      items: { $ref: "#/components/schemas/RequesterAttachment" },
+    },
+  },
+};
+
+export const ReopenRequestPayload = {
+  type: "object",
+  additionalProperties: false,
+  required: ["justification", "closureRef"],
+  properties: {
+    justification: {
+      type: "string",
+      minLength: 1,
+      maxLength: 4000,
+      description:
+        "Justificativa obrigatória. Os limites se aplicam após remover espaços das extremidades.",
+    },
+    closureRef: {
+      type: "string",
+      format: "uuid",
+      description: "Referência do encerramento atual.",
+    },
+  },
+};
+
+export const ReopenRequestResponse = {
+  type: "object",
+  required: ["protocol", "statusId", "status"],
+  properties: {
+    protocol: { type: "string", example: "MAAT-8K3P-9X2M" },
+    statusId: { type: "integer", enum: [1] },
+    status: { type: "string", enum: ["Solicitação enviada"] },
+  },
+};
+
+export const CancelRequestPayload = {
+  type: "object",
+  additionalProperties: false,
+  required: ["justification"],
+  properties: {
+    justification: {
+      type: "string",
+      minLength: 1,
+      pattern: "^\\s*\\S(?:[\\s\\S]{0,3998}\\S)?\\s*$",
+      description:
+        "Justificativa obrigatória, com limite aplicado após remover espaços nas extremidades.",
+    },
+    cancelCycleRef: {
+      type: "string",
+      minLength: 1,
+      maxLength: 64,
+      description:
+        "Referência do ciclo lida no acompanhamento (`initial` ou o UUID da reabertura vigente). A omissão só é aceita no ciclo inicial.",
+    },
+  },
+};
+
+export const CancelRequestResponse = {
+  type: "object",
+  required: ["status"],
+  properties: { status: { type: "string", enum: ["Cancelado"] } },
+};
+
+/** Resposta da edição do titular (RF27, issue #261). */
+export const RequesterUpdateResponse = {
+  type: "object",
+  required: ["protocol", "updated"],
+  properties: {
+    protocol: { type: "string", example: "MAAT-8K3P-9X2M" },
+    updated: {
+      type: "boolean",
+      description:
+        "`false` quando o payload não alterou nenhum campo: nesse caso não houve UPDATE nem auditoria.",
+    },
   },
 };
 
@@ -538,6 +679,9 @@ export const RequesterRequestDetails = {
     "requester",
     "demand",
     "operational",
+    "canCancel",
+    "canEdit",
+    "canReopen",
     "schedulePreferences",
     "mappingDate",
     "attachments",
@@ -556,6 +700,28 @@ export const RequesterRequestDetails = {
     requester: { $ref: "#/components/schemas/RequesterBlock" },
     demand: { $ref: "#/components/schemas/DemandBlock" },
     operational: { $ref: "#/components/schemas/RequesterOperational" },
+    canCancel: {
+      type: "boolean",
+      description: "Indica elegibilidade atual para o titular autenticado.",
+    },
+    cancelCycleRef: {
+      type: "string",
+      description:
+        "Referência opaca do ciclo atual (`initial` ou o UUID da reabertura). Presente somente quando canCancel é verdadeiro.",
+    },
+    canEdit: {
+      type: "boolean",
+      description: "Indica se o titular autenticado pode editar: Solicitação enviada sem triagem.",
+    },
+    canReopen: {
+      type: "boolean",
+      description: "Verdadeiro para o titular direto com encerramento vigente em 16 ou 17.",
+    },
+    closureRef: {
+      type: "string",
+      format: "uuid",
+      description: "Presente somente quando canReopen é verdadeiro.",
+    },
     complementary: { $ref: "#/components/schemas/ComplementaryBlock" },
     schedulePreferences: {
       type: "array",
@@ -568,6 +734,27 @@ export const RequesterRequestDetails = {
       items: { $ref: "#/components/schemas/RequesterAttachment" },
     },
   },
+  oneOf: [
+    { properties: { canReopen: { type: "boolean", enum: [true] } }, required: ["closureRef"] },
+    {
+      properties: { canReopen: { type: "boolean", enum: [false] } },
+      not: { required: ["closureRef"] },
+    },
+  ],
+  allOf: [
+    {
+      oneOf: [
+        {
+          properties: { canCancel: { type: "boolean", enum: [true] } },
+          required: ["cancelCycleRef"],
+        },
+        {
+          properties: { canCancel: { type: "boolean", enum: [false] } },
+          not: { required: ["cancelCycleRef"] },
+        },
+      ],
+    },
+  ],
 };
 
 export const PublicTrackingResponse = {

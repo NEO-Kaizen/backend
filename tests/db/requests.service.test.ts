@@ -1,6 +1,8 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeRequestPayload } from "../helpers/factories.ts";
 import { closeTestDb, insertUser, resetTestDb, testDb } from "../helpers/testDb.ts";
+import type { RequesterUpdatePayload } from "../../src/modules/requests/requests.schema.ts";
+import { toDateTimeMinutes } from "../../src/shared/utils/date.ts";
 
 vi.mock("../../src/database/conection.ts", async () => {
   const { testDb } = await import("../helpers/testDb.ts");
@@ -8,6 +10,8 @@ vi.mock("../../src/database/conection.ts", async () => {
 });
 
 const requestsService = await import("../../src/modules/requests/requests.service.ts");
+const { updateRequesterRequest } =
+  await import("../../src/modules/requests/requests-requester-update.service.ts");
 
 beforeEach(async () => {
   await resetTestDb();
@@ -18,6 +22,62 @@ afterAll(async () => {
 });
 
 describe("requests.service (Postgres real)", () => {
+  it("substitui horários no PATCH e preserva-os quando schedulePreferences é omitido", async () => {
+    const user = await insertUser({
+      fullName: "Maria Solicitante",
+      email: "maria@neo.com",
+      profileName: "solicitante",
+    });
+    const createPayload = makeRequestPayload();
+    const created = await requestsService.registerRequest(createPayload, [], user.user_id);
+    const updatePayload: RequesterUpdatePayload = {
+      requester: {
+        area: createPayload.requester.area,
+        department: createPayload.requester.department,
+        manager: createPayload.requester.manager,
+        additionalContact: createPayload.requester.additionalContact,
+      },
+      demand: createPayload.demand,
+      operational: createPayload.operational,
+      complementary: createPayload.complementary,
+      schedulePreferences: ["2099-12-29T11:00"],
+    };
+
+    await expect(
+      updateRequesterRequest(
+        created.protocol,
+        updatePayload,
+        [],
+        { id: user.user_id, email: user.email },
+        "127.0.0.1",
+      ),
+    ).resolves.toEqual({ protocol: created.protocol, updated: true });
+
+    const request = await testDb("requests").where({ protocol: created.protocol }).first();
+    const preferences = await testDb("request_time_preferences")
+      .where({ request_id: request.request_id })
+      .orderBy("scheduled_for", "asc");
+    expect(preferences).toHaveLength(1);
+    expect(preferences.map((preference) => toDateTimeMinutes(preference.scheduled_for))).toEqual([
+      "2099-12-29T11:00",
+    ]);
+
+    const { schedulePreferences: _schedulePreferences, ...withoutSchedule } = updatePayload;
+    await expect(
+      updateRequesterRequest(
+        created.protocol,
+        withoutSchedule,
+        [],
+        { id: user.user_id, email: user.email },
+        "127.0.0.1",
+      ),
+    ).resolves.toEqual({ protocol: created.protocol, updated: false });
+
+    await expect(
+      testDb("request_time_preferences").where({ request_id: request.request_id }),
+    ).resolves.toHaveLength(1);
+  });
+
   it("persiste a solicitação, o requester e as preferências de horário", async () => {
     const response = await requestsService.registerRequest(makeRequestPayload(), []);
 
@@ -53,6 +113,7 @@ describe("requests.service (Postgres real)", () => {
         fileName: "documento.pdf",
         mimeType: "application/pdf",
         sizeBytes: 1234,
+        contentHash: "0".repeat(64),
         storageKey: "documento.pdf",
         storagePath: "/tmp/nao-existe/documento.pdf",
       },
@@ -151,6 +212,52 @@ describe("requests.service (Postgres real)", () => {
     });
   });
 
+  it("expõe a foto do solicitante só na listagem autenticada", async () => {
+    const user = await insertUser({
+      fullName: "Maria do Cadastro",
+      email: "cadastro@neo.com",
+      profileName: "solicitante",
+    });
+    await testDb("users")
+      .where({ user_id: user.user_id })
+      .update({ avatar_url: "/uploads/avatars/1-foto.jpg" });
+    await requestsService.registerRequest(makeRequestPayload(), [], user.user_id);
+
+    const authenticatedPage = await requestsService.listRequestsByEmail(
+      { page: 1, pageSize: 10 },
+      user.user_id,
+    );
+    const anonymousPage = await requestsService.listRequestsByEmail({
+      email: "cadastro@neo.com",
+      page: 1,
+      pageSize: 10,
+    });
+
+    expect(authenticatedPage.data[0]?.requesterAvatarUrl).toBe("/uploads/avatars/1-foto.jpg");
+    expect(anonymousPage.data[0]?.requesterAvatarUrl).toBeNull();
+  });
+
+  it("lista o Designado do mapeamento da solicitação", async () => {
+    const { protocol } = await requestsService.registerRequest(makeRequestPayload(), []);
+    const mappingUser = await insertUser({
+      fullName: "Mapeador Custódia",
+      email: "mapeador.custodia@neo.com",
+    });
+    const [professional] = (await testDb("details_professional")
+      .insert({ user_id: mappingUser.user_id, job_title: "Analista" })
+      .returning("professional_id")) as Array<{ professional_id: string }>;
+
+    const query = { email: "maria@neo.com", page: 1, pageSize: 10 };
+    const before = await requestsService.listRequestsByEmail(query);
+    await testDb("requests")
+      .where({ protocol })
+      .update({ mapping_professional_id: professional?.professional_id });
+    const after = await requestsService.listRequestsByEmail(query);
+
+    expect(before.data[0]?.mappingAssignee).toBeNull();
+    expect(after.data[0]?.mappingAssignee).toBe("Mapeador Custódia");
+  });
+
   it("não grava solicitação quando a categoria não existe", async () => {
     const payload = makeRequestPayload();
     payload.demand.category = "Categoria inexistente";
@@ -174,6 +281,7 @@ describe("requests.service (Postgres real)", () => {
           fileName: "vazio.pdf",
           mimeType: "application/pdf",
           sizeBytes: 0, // CHECK size_bytes > 0 falha depois do INSERT da request
+          contentHash: "0".repeat(64),
           storageKey: "vazio.pdf",
           storagePath: "/tmp/nao-existe/vazio.pdf",
         },
@@ -207,7 +315,7 @@ describe("requests.service (Postgres real)", () => {
     ).rejects.toMatchObject({ statusCode: 400 });
   });
 
-  it("rejeita anexo com content_type fora da lista e com tamanho acima de 10 MB", async () => {
+  it("rejeita anexo com content_type fora da lista e com tamanho acima de 30 MB", async () => {
     const response = await requestsService.registerRequest(makeRequestPayload(), []);
     const request = await testDb("requests").where({ protocol: response.protocol }).first();
 
@@ -227,7 +335,7 @@ describe("requests.service (Postgres real)", () => {
         file_name: "grande.pdf",
         file_path: "grande.pdf",
         content_type: "application/pdf",
-        size_bytes: 10 * 1024 * 1024 + 1,
+        size_bytes: 30 * 1024 * 1024 + 1,
       }),
     ).rejects.toThrow(/ck_attachments_size_bytes|check constraint/i);
   });

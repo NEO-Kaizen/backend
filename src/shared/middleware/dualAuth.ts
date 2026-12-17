@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { AppError } from "../errors/AppError.ts";
 import { authMiddleware } from "./auth.ts";
+import { PUBLIC_IDENTITY_ERROR } from "../access/publicIdentity.ts";
 import { parseRequesterIdentity } from "../utils/requesterIdentity.ts";
 
 /**
@@ -33,7 +34,7 @@ export async function requesterDualAuth(
   );
 
   if (!identity) {
-    next(new AppError("Valide seus dados para acompanhar esta solicitação.", 401));
+    next(new AppError(PUBLIC_IDENTITY_ERROR, 401));
     return;
   }
 

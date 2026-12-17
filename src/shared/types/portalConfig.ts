@@ -110,6 +110,7 @@ export interface PortalCategory {
   name: string;
   description: string;
   isActive: boolean;
+  isPubliclyListable: boolean;
 }
 
 /**
@@ -142,12 +143,16 @@ export interface PortalStatus {
   isCore: boolean;
   isPublic: boolean;
   isTerminal: boolean;
+  readonly isPaused: boolean;
   triageMode: StatusMode;
   mappingMode: StatusMode;
   isRestricted: boolean;
   tone: StatusTone;
   isActive: boolean;
+  isDuplicateCorpusEligible: boolean;
 }
+
+export type PortalStatusPatch = Omit<PortalStatus, "isPaused">;
 
 // Critérios fixos de priorização (allowlist das chaves aceitas).
 export const PRIORITIZATION_CRITERIA = [
@@ -182,6 +187,13 @@ export interface PortalConfig {
   prioritizationWeights: PrioritizationWeights;
 }
 
+/**
+ * Resposta de `GET /portal-config/sections`: a mesma projeção da configuração,
+ * recortada pelas chaves de leitura da seção. Membro ausente = seção que o ator
+ * não pode ler (contrato RBAC § 7).
+ */
+export type PortalSections = Partial<PortalConfig>;
+
 export type AccessSection = Pick<PortalConfig, "solicitationMode">;
 export type IdentitySection = Pick<PortalConfig, "platformName" | "protocolMask">;
 export type ThemeSection = Pick<PortalConfig, "theme">;
@@ -190,6 +202,16 @@ export type CategoriesSection = Pick<PortalConfig, "categories">;
 export type StatusesSection = Pick<PortalConfig, "statuses">;
 export type PrioritizationWeightsSection = Pick<PortalConfig, "prioritizationWeights">;
 
+/**
+ * Configuração da detecção de duplicidade editada pelo Administrador (#212).
+ * O par `enabled`/`completedWindowMonths` viaja junto por controller, service e
+ * repository; o tipo evita que os dois valores sejam passados separadamente.
+ */
+export interface DuplicateDetectionSettings {
+  enabled: boolean;
+  completedWindowMonths: number;
+}
+
 /** Linha da tabela `categories` — projeção usada pelo portal config. */
 export interface CategoryRow {
   category_id: number;
@@ -197,6 +219,7 @@ export interface CategoryRow {
   description: string | null;
   status: "active" | "inactive";
   display_order: number | null;
+  is_publicly_listable: boolean;
 }
 
 /** Linha da tabela `statuses` — projeção usada pelo portal config (v4). */
@@ -207,9 +230,11 @@ export interface StatusRow {
   is_core: boolean;
   is_restricted: boolean;
   is_terminal: boolean;
+  is_paused: boolean;
   triage_mode: StatusMode;
   mapping_mode: StatusMode;
   tone: StatusTone;
   order_number: number;
   is_active: boolean;
+  is_duplicate_corpus_eligible: boolean;
 }

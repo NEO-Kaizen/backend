@@ -1,5 +1,9 @@
 import type { Knex } from "knex";
 import db from "../../database/conection.ts";
+import {
+  findAssignableProfileIds,
+  profileHasAssignablePermissions,
+} from "../../shared/access/assignability.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { generateProtocol } from "../../shared/protocol/generateProtocol.ts";
 import type { SavedAttachment } from "../../shared/storage/fileStorage.ts";
@@ -34,8 +38,85 @@ import type {
   RequestSummary,
 } from "../DTOs/requests/RequestResponse.dto.ts";
 import type { PaginatedResponse } from "../../shared/types/pagination.ts";
+import { publishRequestProjection } from "../duplicates/projection.ts";
+import { buildConcludedAtUpdate } from "./concludedAt.ts";
 
-const INITIAL_STATUS = "Solicitação enviada";
+export const INITIAL_REQUEST_STATUS = "Solicitação enviada";
+import { applyStatusTransition } from "./statusTransition.ts";
+
+interface LockedRequestClosure {
+  request_id: string;
+  status_id: number;
+  closure_ref: string | null;
+  meeting_scheduled_for: string | null;
+  meeting_link: string | null;
+}
+
+export async function lockRequestByDirectOwner(
+  trx: Knex.Transaction,
+  protocol: string,
+  requesterUserId: number,
+): Promise<LockedRequestClosure | undefined> {
+  return trx<LockedRequestClosure>("requests")
+    .where("protocol", protocol)
+    .andWhere("requester_user_id", requesterUserId)
+    .forNoKeyUpdate()
+    .select(trx.raw("to_json(meeting_scheduled_for) #>> '{}' AS meeting_scheduled_for"))
+    .first("request_id", "status_id", "closure_ref", "meeting_link");
+}
+
+interface RequestWriteState {
+  status_id: number;
+  closure_ref: string | null;
+  reopen_ref: string | null;
+  professional_id: string | null;
+  mapping_professional_id: string | null;
+}
+
+export async function lockRequestForWrite(
+  trx: Knex.Transaction,
+  requestId: string,
+): Promise<RequestWriteState | undefined> {
+  return trx<RequestWriteState>("requests")
+    .where("request_id", requestId)
+    .forNoKeyUpdate()
+    .select(trx.raw("reopen_ref"))
+    .first("status_id", "closure_ref", "professional_id", "mapping_professional_id");
+}
+
+export async function clearReopenedRequestProjections(
+  trx: Knex.Transaction,
+  request: LockedRequestClosure,
+): Promise<{ scheduledFor: string | null; link: string | null } | undefined> {
+  const { request_id, meeting_scheduled_for, meeting_link } = request;
+  let previousMeeting: { scheduledFor: string | null; link: string | null } | undefined;
+  if (meeting_scheduled_for !== null || meeting_link !== null) {
+    const mapping = await trx("mappings")
+      .where({ request_id, scheduled_for: meeting_scheduled_for, meeting_link })
+      .first("mapping_id");
+    if (!mapping) {
+      previousMeeting = { scheduledFor: meeting_scheduled_for, link: meeting_link };
+    }
+  }
+  // O relógio da transação pode ser anterior à aquisição do lock.
+  const reopenedAt = trx.raw("statement_timestamp()");
+  await trx("requests")
+    .where({ request_id })
+    .update({
+      professional_id: null,
+      mapping_professional_id: null,
+      meeting_scheduled_for: null,
+      meeting_link: null,
+      priority_id: null,
+      screening_result: null,
+      last_reopened_at: reopenedAt,
+      // Identidade imutável do ciclo: não depende do relógio nem do fuso.
+      reopen_ref: trx.raw("gen_random_uuid()"),
+      updated_at: reopenedAt,
+      last_external_update_at: reopenedAt,
+    });
+  return previousMeeting;
+}
 
 interface YesNoDetailColumns {
   flag: boolean | null;
@@ -54,7 +135,10 @@ function yesNoDetail(value: YesNoDetail | undefined): YesNoDetailColumns {
   return { flag: null, detail: null };
 }
 
-async function findActiveCategoryId(name: string, trx: Knex.Transaction): Promise<number | null> {
+export async function findActiveCategoryId(
+  name: string,
+  trx: Knex.Transaction,
+): Promise<number | null> {
   const row: { category_id: number } | undefined = await trx("categories")
     .where({ name, status: "active" })
     .first("category_id");
@@ -275,7 +359,16 @@ async function saveTimePreferences(
   );
 }
 
-async function saveAttachments(
+export async function replaceTimePreferences(
+  requestId: string,
+  preferences: string[],
+  trx: Knex.Transaction,
+): Promise<void> {
+  await trx("request_time_preferences").where({ request_id: requestId }).delete();
+  await saveTimePreferences(requestId, preferences, trx);
+}
+
+export async function saveAttachments(
   requestId: string,
   attachments: SavedAttachment[],
   uploadedBy: string,
@@ -310,7 +403,7 @@ export async function createRequest(
       throw new AppError("Categoria inválida — selecione uma opção da lista.", 400);
     }
 
-    const statusId = await findStatusId(INITIAL_STATUS, trx);
+    const statusId = await findStatusId(INITIAL_REQUEST_STATUS, trx);
     const requesterId = await resolveRequesterId(request.requester, requesterUserId ?? null, trx);
     const saved = await insertRequest(
       request,
@@ -327,9 +420,12 @@ export async function createRequest(
 
     await saveAttachments(saved.request_id, attachments, email, trx);
 
+    // Projeção pública do RF16 na MESMA transação da criação (issue #209).
+    await publishRequestProjection(trx, saved.request_id);
+
     return {
       protocol: saved.protocol,
-      status: INITIAL_STATUS,
+      status: INITIAL_REQUEST_STATUS,
       createdAt: saved.created_at.toISOString(),
     } satisfies CreateRequestResponse;
   });
@@ -347,7 +443,9 @@ interface RequestSummaryRow {
   priority: RequestPriority | null;
   status: RequestStatus;
   assignee: string | null;
+  mapping_assignee: string | null;
   requester_name: string;
+  requester_avatar_url: string | null;
   created_at: Date;
 }
 
@@ -370,6 +468,17 @@ function baseSummaryQuery(query: ListRequestsQuery) {
       "requests.professional_id",
     )
     .leftJoin("users as assignee_user", "assignee_user.user_id", "details_professional.user_id")
+    .leftJoin("users as requester_user", "requester_user.user_id", "requesters.user_id")
+    .leftJoin(
+      "details_professional as mapping_custodian",
+      "mapping_custodian.professional_id",
+      "requests.mapping_professional_id",
+    )
+    .leftJoin(
+      "users as mapping_custodian_user",
+      "mapping_custodian_user.user_id",
+      "mapping_custodian.user_id",
+    )
     .where("requesters.corporate_email", query.email)
     .modify((builder) => {
       if (query.status) {
@@ -396,7 +505,9 @@ export async function findRequestsByRequesterEmail(
       priority: "priorities.level",
       status: db.raw(PUBLIC_STATUS_SUMMARY_SQL),
       assignee: "assignee_user.full_name",
+      mapping_assignee: "mapping_custodian_user.full_name",
       requester_name: "requesters.full_name",
+      requester_avatar_url: "requester_user.avatar_url",
       created_at: "requests.created_at",
     })
     .orderBy("requests.created_at", "desc")
@@ -411,7 +522,9 @@ export async function findRequestsByRequesterEmail(
       priority: row.priority,
       status: row.status,
       assignee: row.assignee,
+      mappingAssignee: row.mapping_assignee,
       requesterName: row.requester_name,
+      requesterAvatarUrl: query.includeRequesterAvatar ? row.requester_avatar_url : null,
     })),
     page: query.page,
     pageSize: query.pageSize,
@@ -424,6 +537,7 @@ export async function findRequestsByRequesterEmail(
 export interface RequestWithOwner {
   detail: RequestDetail;
   requesterEmail: string;
+  requesterUserId: number | null;
 }
 
 export async function findRequestByProtocolWithOwner(
@@ -455,6 +569,7 @@ export async function findRequestByProtocolWithOwner(
       "r.meeting_link as meetingLink",
       "r.last_external_update_at as lastUpdate",
       "requester.corporate_email as requesterEmail",
+      "r.requester_user_id as requesterUserId",
     )
     .where("r.protocol", protocol)
     .first();
@@ -487,6 +602,7 @@ export async function findRequestByProtocolWithOwner(
       conclusion: null,
     } satisfies RequestDetail,
     requesterEmail: response.requesterEmail ?? "",
+    requesterUserId: response.requesterUserId ?? null,
   };
 }
 
@@ -495,6 +611,7 @@ export async function findRequestByProtocolWithOwner(
 /** Anexo de solicitação — projeção de `attachments` usada no detalhe. */
 export interface RequestAttachmentRow {
   attachment_id: string;
+  pending_item_id: string | null;
   file_name: string;
   content_type: string;
   size_bytes: string; // bigint do pg
@@ -507,10 +624,11 @@ export interface SchedulePreferenceRow {
 
 export async function findInternalRequestByProtocol(
   protocol: string,
+  source: Knex | Knex.Transaction = db,
 ): Promise<InternalRequestRow | null> {
-  const hasMapping = await db.schema.hasColumn("requests", "mapping_professional_id");
+  const hasMapping = await source.schema.hasColumn("requests", "mapping_professional_id");
 
-  let query = db("requests")
+  let query = source("requests")
     .where({ "requests.protocol": protocol })
     .leftJoin("requesters", "requesters.requester_id", "requests.requester_id")
     .leftJoin("categories", "categories.category_id", "requests.category_id")
@@ -548,6 +666,10 @@ export async function findInternalRequestByProtocol(
     // Dono da solicitação quando criada em modo AUTHENTICATED (#53) — base do
     // owner-check do acompanhamento (GET /requests/:protocol/tracking).
     "requests.requester_user_id",
+    "requests.status_id",
+    "requests.closure_ref",
+    hasHistoricalTriage(source),
+    "requests.reopen_ref",
 
     "requests.protocol",
     "requests.title",
@@ -590,7 +712,7 @@ export async function findInternalRequestByProtocol(
     "requests.updated_at",
     "categories.name as category",
     "statuses.name as status",
-    db.raw(
+    source.raw(
       "CASE WHEN statuses.is_public = TRUE THEN statuses.name ELSE COALESCE(public_status.name, (SELECT fallback.name FROM statuses AS fallback WHERE fallback.status_id = 1)) END as public_status",
     ),
     "priorities.level as priority",
@@ -613,10 +735,10 @@ export async function findInternalRequestByProtocol(
         "mapping_user.email as mapping_email",
       ]
     : [
-        db.raw("NULL::uuid as mapping_professional_id"),
-        db.raw("NULL::int as mapping_user_id"),
-        db.raw("NULL::text as mapping_name"),
-        db.raw("NULL::text as mapping_email"),
+        source.raw("NULL::uuid as mapping_professional_id"),
+        source.raw("NULL::int as mapping_user_id"),
+        source.raw("NULL::text as mapping_name"),
+        source.raw("NULL::text as mapping_email"),
       ];
 
   const request: InternalRequestRow | undefined = await query
@@ -628,30 +750,58 @@ export async function findInternalRequestByProtocol(
 
 export async function findAttachmentsByRequestId(
   requestId: string,
+  source: Knex | Knex.Transaction = db,
 ): Promise<RequestAttachmentRow[]> {
-  const rows: RequestAttachmentRow[] = await db("attachments")
+  // Somente origens `request` e `pending_item`. Anexos de Mensagem da Conversa
+  // ficam na própria Conversa, inclusive os removidos.
+  const rows: RequestAttachmentRow[] = await source("attachments")
     .where({ request_id: requestId })
-    .select("attachment_id", "file_name", "content_type", "size_bytes")
+    .whereNull("conversation_message_id")
+    .whereNull("removed_at")
+    .select("attachment_id", "pending_item_id", "file_name", "content_type", "size_bytes")
     .orderBy("uploaded_at", "asc");
   return rows;
 }
 
 export async function findSchedulePreferencesByRequestId(
   requestId: string,
+  trx?: Knex.Transaction,
 ): Promise<SchedulePreferenceRow[]> {
-  const rows: SchedulePreferenceRow[] = await db("request_time_preferences")
+  const query = trx ? trx("request_time_preferences") : db("request_time_preferences");
+  const rows: SchedulePreferenceRow[] = await query
     .where({ request_id: requestId })
     .select("scheduled_for")
     .orderBy("scheduled_for", "asc");
   return rows;
 }
 
+export async function countAttachmentsByRequestId(
+  requestId: string,
+  trx: Knex.Transaction,
+): Promise<number> {
+  const row = await trx("attachments")
+    .where({ request_id: requestId })
+    .whereNull("removed_at")
+    .count({ count: "attachment_id" })
+    .first();
+  return Number(row?.count ?? 0);
+}
+
 export async function findEvaluationByProtocol(
   protocol: string,
 ): Promise<{ score: number; classification: string } | undefined> {
   const row = await db("prioritization_evaluations")
-    .where({ protocol })
-    .first("score", "classification");
+    .join("requests", "requests.protocol", "prioritization_evaluations.protocol")
+    .where("requests.protocol", protocol)
+    .andWhere((query) => {
+      query
+        .whereNull("requests.last_reopened_at")
+        .orWhereRaw("?? >= ??", [
+          "prioritization_evaluations.calculated_at",
+          "requests.last_reopened_at",
+        ]);
+    })
+    .first("prioritization_evaluations.score", "prioritization_evaluations.classification");
 
   if (!row) return undefined;
 
@@ -661,16 +811,23 @@ export async function findEvaluationByProtocol(
   };
 }
 
-/** Perfil que pode ser Responsável — regras em `docs/rules/assignment.md`: só Analista. */
-export const ASSIGNABLE_PROFILES = ["analista"] as const;
-
+/**
+ * Diretório de `GET /requests/assignees`: é global de propósito, porque a Fila
+ * usa a mesma lista para filtrar por responsável. A omissão do criador da
+ * solicitação vive no diretório de `GET /users/analysts?protocol=`, que é o
+ * usado pelo modal de atribuição.
+ */
 export async function findActiveAssignees(): Promise<AssigneeSummary[]> {
+  const profileIds = await findAssignableProfileIds();
+  if (profileIds.length === 0) return [];
+
   return db("details_professional as dp")
     .join("users as u", "u.user_id", "dp.user_id")
     .join("profiles as p", "p.profile_id", "u.profile_id")
     .where("dp.status", "active")
     .andWhere("u.is_active", true)
-    .whereIn("p.name", ASSIGNABLE_PROFILES)
+    .andWhere("p.is_active", true)
+    .whereIn("p.profile_id", profileIds)
     .select({
       id: "dp.professional_id",
       name: "u.full_name",
@@ -680,6 +837,8 @@ export async function findActiveAssignees(): Promise<AssigneeSummary[]> {
     })
     .orderBy("u.full_name", "asc");
 }
+
+export { profileHasAssignablePermissions };
 
 /** Candidato a responsável por user_id (contrato usa users.user_id string). */
 export async function findAssignmentCandidateByUserId(
@@ -703,7 +862,10 @@ export async function findAssignmentCandidateByUserId(
       email: "u.email",
       professional_status: "dp.status",
       user_is_active: "u.is_active",
-      profile_name: "p.name",
+      profile_id: "p.profile_id",
+      profile_is_active: "p.is_active",
+      is_assignable_triage: "p.is_assignable_triage",
+      is_assignable_mapping: "p.is_assignable_mapping",
     });
 }
 
@@ -723,21 +885,31 @@ export async function findAssignmentCandidateById(
       email: "u.email",
       professional_status: "dp.status",
       user_is_active: "u.is_active",
-      profile_name: "p.name",
+      profile_id: "p.profile_id",
+      profile_is_active: "p.is_active",
+      is_assignable_triage: "p.is_assignable_triage",
+      is_assignable_mapping: "p.is_assignable_mapping",
     });
 }
 
 export async function findAssignmentContextByProtocol(
   protocol: string,
+  source: Knex | Knex.Transaction = db,
 ): Promise<AssignmentContextRow | undefined> {
-  const hasMapping = await db.schema.hasColumn("requests", "mapping_professional_id");
+  const hasMapping = await source.schema.hasColumn("requests", "mapping_professional_id");
 
   const columns: Record<string, string> = {
     request_id: "requests.request_id",
     protocol: "requests.protocol",
+    created_at: "requests.created_at",
+    title: "requests.title",
     professional_id: "requests.professional_id",
     status: "statuses.name",
+    status_id: "requests.status_id",
+    closure_ref: "requests.closure_ref",
+    category: "categories.name",
     screening_result: "requests.screening_result",
+    requester_user_id: "requests.requester_user_id",
     assignee_user_id: "dp.user_id",
   };
 
@@ -746,8 +918,9 @@ export async function findAssignmentContextByProtocol(
     columns["mapping_assignee_user_id"] = "dpm.user_id";
   }
 
-  const query = db("requests")
+  const query = source("requests")
     .join("statuses", "statuses.status_id", "requests.status_id")
+    .join("categories", "categories.category_id", "requests.category_id")
     .leftJoin("details_professional as dp", "dp.professional_id", "requests.professional_id");
   if (hasMapping) {
     query.leftJoin(
@@ -757,7 +930,10 @@ export async function findAssignmentContextByProtocol(
     );
   }
 
-  const row = await query.where("requests.protocol", protocol).first(columns);
+  const row = await query
+    .where("requests.protocol", protocol)
+    .select(source.raw("requests.reopen_ref"))
+    .first(columns);
 
   if (!row) return undefined;
 
@@ -799,15 +975,63 @@ export async function updateStatus(
   trx: Knex.Transaction,
   requestId: string,
   statusName: RequestStatus,
+  expectedStatusName: RequestStatus,
   updatedBy: string,
 ): Promise<void> {
   const statusId = await findStatusId(statusName, trx);
+  const expectedStatusId = await findStatusId(expectedStatusName, trx);
 
-  await trx("requests").where({ request_id: requestId }).update({
-    status_id: statusId,
-    updated_by: updatedBy,
-    updated_at: trx.fn.now(),
+  // A RN-010 mantém a projeção pública anterior; o helper compartilhado
+  // atualiza `concluded_at` e reavalia a projeção de duplicidade.
+  await applyStatusTransition(trx, {
+    requestId,
+    target: { status_id: statusId, name: statusName, isPublic: false, isTerminal: false },
+    updatedBy,
+    expectedStatusId,
   });
+}
+
+interface CancellationContext {
+  request_id: string;
+  protocol: string;
+  requester_user_id: number | null;
+  status_id: number;
+  has_triage: boolean;
+  reopen_ref: string | null;
+}
+
+export async function lockRequestForCancellation(
+  trx: Knex.Transaction,
+  protocol: string,
+  requesterUserId: number,
+): Promise<{ request_id: string } | undefined> {
+  return trx("requests")
+    .where({ protocol, requester_user_id: requesterUserId })
+    .forNoKeyUpdate()
+    .first("request_id");
+}
+
+function hasHistoricalTriage(source: Knex | Knex.Transaction): Knex.Raw<boolean> {
+  const triages = source("triages")
+    .select("triages.request_id")
+    .where("triages.request_id", source.ref("requests.request_id"));
+  return source.raw("EXISTS (?) AS has_triage", [triages]);
+}
+
+export async function findCancellationContext(
+  requestId: string,
+  source: Knex | Knex.Transaction = db,
+): Promise<CancellationContext | undefined> {
+  return source("requests")
+    .where({ request_id: requestId })
+    .first(
+      "request_id",
+      "protocol",
+      "requester_user_id",
+      "status_id",
+      hasHistoricalTriage(source),
+      source.raw("requests.reopen_ref"),
+    );
 }
 
 // --- Motor de Status v4 (issue #124) — PATCH /requests/:protocol/status ------
@@ -816,9 +1040,12 @@ export async function updateStatus(
 export interface RequestStatusContext {
   request_id: string;
   protocol: string;
+  created_at: Date | string;
   title: string;
   requester_user_id: number | null;
   current_status_id: number | null;
+  closure_ref: string | null;
+  reopen_ref: string | null;
   current_status_name: string | null;
   current_is_terminal: boolean;
   current_is_restricted: boolean;
@@ -836,21 +1063,26 @@ export interface RequestStatusTarget {
   is_restricted: boolean;
   /** Alias camelCase mantido para os guards do serviço (projeção `is_public`). */
   isPublic: boolean;
+  /** Status encerra a solicitação; dispara o fechamento da pausa de SLA. */
+  isTerminal: boolean;
   triage_mode: StatusMode;
   mapping_mode: StatusMode;
 }
 
 export async function findRequestStatusContext(
   protocol: string,
+  source: Knex | Knex.Transaction = db,
 ): Promise<RequestStatusContext | undefined> {
-  const hasMappingColumn = await db.schema.hasColumn("requests", "mapping_professional_id");
+  const hasMappingColumn = await source.schema.hasColumn("requests", "mapping_professional_id");
 
   const columns: Record<string, string> = {
     request_id: "requests.request_id",
     protocol: "requests.protocol",
+    created_at: "requests.created_at",
     title: "requests.title",
     requester_user_id: "requests.requester_user_id",
     current_status_id: "requests.status_id",
+    closure_ref: "requests.closure_ref",
     current_status_name: "statuses.name",
     current_is_terminal: "statuses.is_terminal",
     current_is_restricted: "statuses.is_restricted",
@@ -860,8 +1092,9 @@ export async function findRequestStatusContext(
     columns["mapping_assignee_user_id"] = "dpm.user_id";
   }
 
-  const query = db("requests")
+  const query = source("requests")
     .join("statuses", "statuses.status_id", "requests.status_id")
+    .join("categories", "categories.category_id", "requests.category_id")
     .leftJoin("details_professional as dp", "dp.professional_id", "requests.professional_id");
   if (hasMappingColumn) {
     query.leftJoin(
@@ -871,7 +1104,10 @@ export async function findRequestStatusContext(
     );
   }
 
-  const row = await query.where("requests.protocol", protocol).first(columns);
+  const row = await query
+    .where("requests.protocol", protocol)
+    .select(source.raw("requests.reopen_ref"))
+    .first(columns);
   if (!row) return undefined;
 
   if (!hasMappingColumn) {
@@ -892,6 +1128,7 @@ export async function findRequestStatusTarget(
       "is_active",
       "is_restricted",
       "is_public",
+      "is_terminal",
       "triage_mode",
       "mapping_mode",
     )
@@ -904,6 +1141,7 @@ export async function findRequestStatusTarget(
               is_active: boolean;
               is_restricted: boolean;
               is_public: boolean;
+              is_terminal: boolean;
               triage_mode: StatusMode;
               mapping_mode: StatusMode;
             }
@@ -916,6 +1154,7 @@ export async function findRequestStatusTarget(
               is_active: row.is_active,
               is_restricted: row.is_restricted,
               isPublic: row.is_public,
+              isTerminal: row.is_terminal,
               triage_mode: row.triage_mode,
               mapping_mode: row.mapping_mode,
             }
@@ -929,11 +1168,17 @@ export async function updateStatusById(
   statusId: number,
   updatedBy: string,
 ): Promise<void> {
-  await trx("requests").where({ request_id: requestId }).update({
-    status_id: statusId,
-    updated_by: updatedBy,
-    updated_at: trx.fn.now(),
-  });
+  await trx("requests")
+    .where({ request_id: requestId })
+    .update({
+      status_id: statusId,
+      ...buildConcludedAtUpdate(trx, statusId),
+      updated_by: updatedBy,
+      updated_at: trx.fn.now(),
+    });
+
+  // Mudança de Status fora do Motor também republica/suprime a projeção.
+  await publishRequestProjection(trx, requestId);
 }
 
 // --- Atualização interna dos blocos (issue #88) -----------------------------
@@ -949,11 +1194,23 @@ export async function findProfessionalByUserId(
   return db("details_professional").where({ user_id: userId }).first("professional_id");
 }
 
+/**
+ * Extras da edição pelo titular (RF27): a rota nova grava `category_id`
+ * (resolvido do nome no service, mesmo contrato do POST) e toca
+ * `last_external_update_at` — a edição interna (/internal) não passa opções e
+ * mantém a semântica descrita acima.
+ */
+export interface RequestBlocksUpdateOptions {
+  categoryId?: number;
+  touchLastExternalUpdate?: boolean;
+}
+
 export async function updateRequestBlocks(
   trx: Knex.Transaction,
   requestId: string,
   payload: UpdateInternalRequestPayload,
   updatedBy: string,
+  options: RequestBlocksUpdateOptions = {},
 ): Promise<void> {
   const manualControls = yesNoDetail(payload.operational.hasManualControls);
   const processDocumentation = yesNoDetail(payload.complementary?.hasProcessDocumentation);
@@ -965,6 +1222,7 @@ export async function updateRequestBlocks(
     .where({ request_id: requestId })
     .update({
       // Demand block
+      ...(options.categoryId !== undefined ? { category_id: options.categoryId } : {}),
       title: payload.demand.title,
       request_type: payload.demand.requestType,
       process_name: payload.demand.processName,
@@ -1003,7 +1261,12 @@ export async function updateRequestBlocks(
 
       updated_by: updatedBy,
       updated_at: trx.fn.now(),
+      ...(options.touchLastExternalUpdate ? { last_external_update_at: trx.fn.now() } : {}),
     });
+
+  // Prazo/restrição (e demais campos do formulário) podem mudar a elegibilidade
+  // da projeção pública — republica/suprime na mesma transação.
+  await publishRequestProjection(trx, requestId);
 }
 
 export async function updateRequesterEditable(

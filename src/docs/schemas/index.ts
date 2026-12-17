@@ -1,7 +1,10 @@
-import { ErrorResponse, ValidationErrorResponse } from "./common.ts";
+import { ErrorResponse, ValidationErrorResponse, AuthenticationErrorResponse } from "./common.ts";
 
 import {
+  SessionProfileReference,
   AuthenticatedUser,
+  SessionInfo,
+  MeResponse,
   LoginRequest,
   LoginResponse,
   LogoutResponse,
@@ -10,15 +13,13 @@ import {
 } from "./auth.ts";
 
 import {
-  Role,
-  ProfileName,
   UserMetrics,
   UserSummary,
   UserListResponse,
   RequesterProfileBlock,
   ProfessionalProfileBlock,
   UserProfileResponse,
-  AssignAnalyst,
+  AssignableProfessional,
   RequesterInput,
   ProfessionalInput,
   CreateUserRequest,
@@ -54,11 +55,14 @@ import {
   InternalRequestDetail,
   UpdateRequesterBlock,
   UpdateInternalRequestPayload,
+  RequesterUpdatePayload,
   PublicOperationalImpacts,
   RequesterOperational,
   RequesterAttachment,
   PublicRequestDetails,
   RequesterRequestDetails,
+  ReopenRequestPayload,
+  ReopenRequestResponse,
   PublicTrackingResponse,
   AuthenticatedTrackingResponse,
   TrackingResponse,
@@ -66,6 +70,9 @@ import {
   AssignRequestPayload,
   AssignRequestResponse,
   AssignAnalystPayload,
+  CancelRequestPayload,
+  CancelRequestResponse,
+  RequesterUpdateResponse,
   UpdateStatusPayload,
   UpdateStatusResponse,
 } from "./request.ts";
@@ -79,11 +86,42 @@ import {
   MappingParticipantInput,
   MappingAssignee,
   MappingResponse,
-  MappingHistoryResponse,
   MappingPayload,
+  MappingAppointment,
+  MappingAppointmentHistoryEntry,
+  MappingAppointmentsResponse,
+  CreateMappingAppointmentPayload,
+  CancelMappingAppointmentPayload,
+  RescheduleMappingAppointmentPayload,
 } from "./queue.ts";
 
+import {
+  DuplicateCheckRequest,
+  DuplicateCheckDemand,
+  DuplicateAlertItem,
+  DuplicateCheckResponse,
+  DuplicateDetectionSettings,
+  DuplicateDetectionPatchBody,
+} from "./duplicates.ts";
+
 import { TriageAssignee, TriagemResponse, CreateTriagePayload } from "./triage.ts";
+
+import {
+  SlaStagePolicy,
+  SlaTarget,
+  SlaDevelopmentParams,
+  SlaCalendarInterval,
+  SlaHoliday,
+  SlaCalendar,
+  SlaConsumptionTrigger,
+  SlaPolicyActiveResponse,
+  SlaPolicyVersionSummary,
+  SlaPolicyVersion,
+  CreateSlaPolicyVersionRequest,
+  ActivateSlaPolicyVersionRequest,
+  SlaPolicyVersionListResponse,
+  SlaTimezoneListResponse,
+} from "./slaPolicy.ts";
 
 import {
   PendingFieldRef,
@@ -105,13 +143,28 @@ import {
   TimelineActor,
   TimelineNote,
   TimelineEvent,
-  TimelineItem,
-  TriageHistoryEntry,
-  MappingHistoryEntry,
   InternalNotesResponse,
   CreateInternalNoteRequest,
   MarkInternalNotesReadRequest,
 } from "./internalNotes.ts";
+
+import {
+  ConversationAuthor,
+  ConversationAttachment,
+  ConversationReference,
+  ConversationReferenceRequest,
+  ConversationMessage,
+  ConversationState,
+  ConversationResponse,
+  ConversationUnread,
+  ConversationReceipt,
+  MarkConversationReadRequest,
+  ConversationReadResponse,
+  ConversationStateResponse,
+  UpdateConversationResponseRequest,
+  CreateConversationMessageRequest,
+  UpdateConversationMessageRequest,
+} from "./conversation.ts";
 
 import {
   AuditActor,
@@ -128,14 +181,23 @@ import {
   DashboardCategoryMetric,
   DashboardTrendPoint,
   DashboardResponse,
+  SlaReportMode,
+  SlaReportTimeStats,
+  SlaReportOldestItem,
+  SlaReportCurrent,
+  SlaReportStage,
+  SlaReportStatus,
+  SlaReportResponse,
 } from "./reports.ts";
 
 import {
   PortalConfig,
+  PortalSections,
   PortalTheme,
   PortalAssets,
   PortalCategory,
   PortalStatus,
+  PortalStatusPatch,
   PrioritizationWeights,
   ThemeTokens,
   ThemeGradient,
@@ -154,9 +216,23 @@ import {
   PrioritizationCriteriaList,
   EvaluatePrioritizationRequest,
   EvaluatePrioritizationResponse,
+  SuggestPrioritizationRequest,
+  SuggestPrioritizationResponse,
+  PrioritySuggestion,
+  PrioritizationSuggestedCriterion,
+  PrioritizationSuggestionSource,
 } from "./prioritization.ts";
 
+import { StatusTimeInterval, StatusTimeByStatus, StatusTimeResponse } from "./audit.ts";
+
 import {
+  NotificationStatusChangedPayload,
+  NotificationMappingScheduledPayload,
+  NotificationPendingItemLifecyclePayload,
+  NotificationPendingItemRespondedPayload,
+  NotificationPendingItemRespondedUnassignedPayload,
+  NotificationResponsibleAssignedPayload,
+  NotificationConversationPayload,
   NotificationPayload,
   NotificationItem,
   NotificationListResponse,
@@ -165,12 +241,42 @@ import {
   NotificationMarkAllReadResponse,
 } from "./notifications.ts";
 
+import { RequestMutationAcknowledgement } from "./requestsInternal.ts";
+
+import {
+  Profile,
+  ProfileReference,
+  ProfileSnapshot,
+  ProfilePermission,
+  ProfileKeyCatalog,
+  ProfilePermissionCatalogEntry,
+  ProfileCreateRequest,
+  ProfileUpdateRequest,
+  ProfileStatusRequest,
+  ProfileStatusResponse,
+  ProfileDuplicateRequest,
+} from "./profile.ts";
+
+import {
+  SlaPauseActor,
+  SlaPauseStatusSnapshot,
+  SlaCurrentPause,
+  SlaPauseHistoryEntry,
+  SlaPauseStateResponse,
+  PauseSlaPayload,
+  ResumeSlaPayload,
+} from "./sla.ts";
+
 export const schemas = {
   ErrorResponse,
   ValidationErrorResponse,
+  AuthenticationErrorResponse,
 
   // Auth
+  SessionProfileReference,
   AuthenticatedUser,
+  SessionInfo,
+  MeResponse,
   LoginRequest,
   LoginResponse,
   LogoutResponse,
@@ -178,15 +284,13 @@ export const schemas = {
   ChangePasswordResponse,
 
   // Users
-  Role,
-  ProfileName,
   UserMetrics,
   UserSummary,
   UserListResponse,
   RequesterProfileBlock,
   ProfessionalProfileBlock,
   UserProfileResponse,
-  AssignAnalyst,
+  AssignableProfessional,
   RequesterInput,
   ProfessionalInput,
   CreateUserRequest,
@@ -221,11 +325,14 @@ export const schemas = {
   InternalRequestDetail,
   UpdateRequesterBlock,
   UpdateInternalRequestPayload,
+  RequesterUpdatePayload,
   PublicOperationalImpacts,
   RequesterOperational,
   RequesterAttachment,
   PublicRequestDetails,
   RequesterRequestDetails,
+  ReopenRequestPayload,
+  ReopenRequestResponse,
   PublicTrackingResponse,
   AuthenticatedTrackingResponse,
   TrackingResponse,
@@ -233,8 +340,19 @@ export const schemas = {
   AssignRequestPayload,
   AssignRequestResponse,
   AssignAnalystPayload,
+  CancelRequestPayload,
+  CancelRequestResponse,
+  RequesterUpdateResponse,
   UpdateStatusPayload,
   UpdateStatusResponse,
+
+  // Duplicate alert (RF16)
+  DuplicateCheckRequest,
+  DuplicateCheckDemand,
+  DuplicateAlertItem,
+  DuplicateCheckResponse,
+  DuplicateDetectionSettings,
+  DuplicateDetectionPatchBody,
 
   // Queue + mapping
   QueueMetrics,
@@ -245,8 +363,13 @@ export const schemas = {
   MappingParticipantInput,
   MappingAssignee,
   MappingResponse,
-  MappingHistoryResponse,
   MappingPayload,
+  MappingAppointment,
+  MappingAppointmentHistoryEntry,
+  MappingAppointmentsResponse,
+  CreateMappingAppointmentPayload,
+  CancelMappingAppointmentPayload,
+  RescheduleMappingAppointmentPayload,
 
   // Triage
   TriageAssignee,
@@ -272,12 +395,26 @@ export const schemas = {
   TimelineActor,
   TimelineNote,
   TimelineEvent,
-  TimelineItem,
-  TriageHistoryEntry,
-  MappingHistoryEntry,
   InternalNotesResponse,
   CreateInternalNoteRequest,
   MarkInternalNotesReadRequest,
+
+  // Conversa
+  ConversationAuthor,
+  ConversationAttachment,
+  ConversationReference,
+  ConversationReferenceRequest,
+  ConversationMessage,
+  ConversationState,
+  ConversationResponse,
+  ConversationUnread,
+  ConversationReceipt,
+  MarkConversationReadRequest,
+  ConversationReadResponse,
+  ConversationStateResponse,
+  UpdateConversationResponseRequest,
+  CreateConversationMessageRequest,
+  UpdateConversationMessageRequest,
 
   // Audit history
   AuditActor,
@@ -293,13 +430,22 @@ export const schemas = {
   DashboardCategoryMetric,
   DashboardTrendPoint,
   DashboardResponse,
+  SlaReportMode,
+  SlaReportTimeStats,
+  SlaReportOldestItem,
+  SlaReportCurrent,
+  SlaReportStage,
+  SlaReportStatus,
+  SlaReportResponse,
 
   // Portal config
   PortalConfig,
+  PortalSections,
   PortalTheme,
   PortalAssets,
   PortalCategory,
   PortalStatus,
+  PortalStatusPatch,
   PrioritizationWeights,
   ThemeTokens,
   ThemeGradient,
@@ -311,18 +457,72 @@ export const schemas = {
   PortalCategoriesPatchBody,
   PortalStatusesPatchBody,
   PortalPrioritizationWeightsPatchBody,
+  StatusTimeInterval,
+  StatusTimeByStatus,
+  StatusTimeResponse,
 
   // Prioritization
   PrioritizationCriterion,
   PrioritizationCriteriaList,
   EvaluatePrioritizationRequest,
   EvaluatePrioritizationResponse,
+  SuggestPrioritizationRequest,
+  SuggestPrioritizationResponse,
+  PrioritySuggestion,
+  PrioritizationSuggestedCriterion,
+  PrioritizationSuggestionSource,
+
+  // Perfis
+  Profile,
+  ProfileReference,
+  ProfileSnapshot,
+  ProfilePermission,
+  ProfileKeyCatalog,
+  ProfilePermissionCatalogEntry,
+  ProfileCreateRequest,
+  ProfileUpdateRequest,
+  ProfileStatusRequest,
+  ProfileStatusResponse,
+  ProfileDuplicateRequest,
+  RequestMutationAcknowledgement,
+
+  // SLA
+  SlaPauseActor,
+  SlaPauseStatusSnapshot,
+  SlaCurrentPause,
+  SlaPauseHistoryEntry,
+  SlaPauseStateResponse,
+  PauseSlaPayload,
+  ResumeSlaPayload,
 
   // Notifications
+  NotificationStatusChangedPayload,
+  NotificationMappingScheduledPayload,
+  NotificationPendingItemLifecyclePayload,
+  NotificationPendingItemRespondedPayload,
+  NotificationPendingItemRespondedUnassignedPayload,
+  NotificationResponsibleAssignedPayload,
+  NotificationConversationPayload,
   NotificationPayload,
   NotificationItem,
   NotificationListResponse,
   NotificationUnreadCountResponse,
   NotificationMarkReadResponse,
   NotificationMarkAllReadResponse,
+
+  // Política de SLA
+  SlaStagePolicy,
+  SlaTarget,
+  SlaDevelopmentParams,
+  SlaCalendarInterval,
+  SlaHoliday,
+  SlaCalendar,
+  SlaConsumptionTrigger,
+  SlaPolicyActiveResponse,
+  SlaPolicyVersionSummary,
+  SlaPolicyVersion,
+  CreateSlaPolicyVersionRequest,
+  ActivateSlaPolicyVersionRequest,
+  SlaPolicyVersionListResponse,
+  SlaTimezoneListResponse,
 } as const;

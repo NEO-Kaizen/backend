@@ -1,5 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFile } from "node:fs/promises";
+import path from "node:path";
+import Config from "../../src/configs.ts";
+import { BASE_PROFILES } from "../../src/shared/catalog/baseProfiles.ts";
 import {
   makeAuthState,
   makeCreateRequestResponse,
@@ -7,6 +10,7 @@ import {
   makeToken,
   makeTrackingResponse,
 } from "../helpers/factories.ts";
+import { withFakeDate } from "../helpers/clock.ts";
 import type { RequestDetail } from "../../src/modules/DTOs/requests/RequestResponse.dto.ts";
 import {
   cleanupTestUploads,
@@ -26,6 +30,7 @@ vi.mock("../../src/database/conection.ts", async () => {
 
 vi.mock("../../src/modules/auth/auth.repository.ts", () => ({
   getAuthState: vi.fn(),
+  listProfilePermissions: vi.fn(),
 }));
 
 vi.mock("../../src/modules/portalConfig/portalConfig.repository.ts", () => ({
@@ -57,8 +62,22 @@ beforeAll(async () => {
   server = await startTestServer();
 });
 
+function permissionRowsFor(profileLabel: string) {
+  const profile = BASE_PROFILES.find(
+    (candidate) => candidate.profileName.toLowerCase() === profileLabel.toLowerCase(),
+  );
+
+  return (profile?.permissions ?? []).map(({ key, custody }) => ({
+    permission_key: key,
+    custody,
+  }));
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
+  // Sessões destes testes são do Perfil Analista: as chaves internas usadas
+  // pelas rotas (request:write, request:status_change) vêm da matriz real.
+  vi.mocked(authRepository.listProfilePermissions).mockResolvedValue(permissionRowsFor("Analista"));
 });
 
 afterEach(() => {
@@ -172,6 +191,61 @@ describe("E2E — POST /requests (multipart: validação do payload)", () => {
     expectErrorEnvelope(response, { statusCode: 400, message: /Campos obrigatórios ausentes/ });
   });
 
+  it("rejeita preferência de horário passada em chamada direta", async () => {
+    publicMode();
+    const payload = makeRequestPayload();
+    payload.schedulePreferences = ["2026-12-10T11:29"];
+    const client = new TestClient(server.baseUrl);
+
+    const response = await withFakeDate(new Date("2026-12-10T14:30:00.000Z"), () =>
+      client.request("POST", "/requests", { rawBody: formWithPayload(payload) }),
+    );
+
+    expectErrorEnvelope(response, {
+      statusCode: 400,
+      message: /O horário de preferência deve ser posterior ao atual\./,
+    });
+    expect(service.registerRequest).not.toHaveBeenCalled();
+  });
+
+  it("rejeita preferência no mesmo minuto atual", async () => {
+    publicMode();
+    const payload = makeRequestPayload();
+    payload.schedulePreferences = ["2026-12-10T11:30"];
+    const client = new TestClient(server.baseUrl);
+
+    const response = await withFakeDate(new Date("2026-12-10T14:30:00.000Z"), () =>
+      client.request("POST", "/requests", { rawBody: formWithPayload(payload) }),
+    );
+
+    expectErrorEnvelope(response, {
+      statusCode: 400,
+      message: /O horário de preferência deve ser posterior ao atual\./,
+    });
+    expect(service.registerRequest).not.toHaveBeenCalled();
+  });
+
+  it("aceita preferência futura em America/Sao_Paulo mesmo anterior em UTC", async () => {
+    publicMode();
+    const payload = makeRequestPayload();
+    payload.schedulePreferences = ["2026-12-10T11:31"];
+    vi.mocked(service.registerRequest).mockResolvedValue(
+      makeCreateRequestResponse({ protocol: PROTOCOL }),
+    );
+    const client = new TestClient(server.baseUrl);
+
+    const response = await withFakeDate(new Date("2026-12-10T14:30:00.000Z"), () =>
+      client.request("POST", "/requests", { rawBody: formWithPayload(payload) }),
+    );
+
+    expect(response.status).toBe(201);
+    expect(service.registerRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ schedulePreferences: ["2026-12-10T11:31"] }),
+      [],
+      undefined,
+    );
+  });
+
   it("cria a solicitação com payload válido (201) e devolve o DTO completo", async () => {
     publicMode();
     const created = makeCreateRequestResponse({ protocol: PROTOCOL });
@@ -214,6 +288,7 @@ describe("E2E — POST /requests (multipart real)", () => {
 
     const storagePath = attachments?.[0]?.storagePath;
     expect(storagePath).toBeTruthy();
+    expect(storagePath?.startsWith(path.resolve(Config.ATTACHMENT_DIR))).toBe(true);
     await expect(readFile(storagePath!, "utf8")).resolves.toBe(content.toString("utf8"));
   });
 
@@ -339,7 +414,7 @@ describe("E2E — modo AUTHENTICATED", () => {
     const withEmail = await client.get("/requests?email=outra@neo.com", headers);
     expectErrorEnvelope(withEmail, {
       statusCode: 400,
-      message: "O parâmetro 'email' não é aceito no modo autenticado.",
+      message: "O parâmetro 'email' não é aceito com sessão autenticada.",
     });
     expect(service.listRequestsByEmail).not.toHaveBeenCalled();
 
@@ -382,7 +457,7 @@ describe("E2E — validação do PATCH interno", () => {
 
     const response = await client.request("PATCH", `/requests/${PROTOCOL}/internal`, {
       body: {},
-      headers: { cookie: `session_id=${makeToken({ role: "Analista" })}` },
+      headers: { cookie: `session_id=${makeToken()}` },
     });
 
     expectErrorEnvelope(response, {
@@ -429,7 +504,7 @@ describe("E2E — rotas internas exigem sessão", () => {
   it("valida o corpo da troca de status (400 sem justificativa)", async () => {
     publicMode();
     vi.mocked(authRepository.getAuthState).mockResolvedValue(makeAuthState());
-    const token = makeToken({ role: "Analista" });
+    const token = makeToken();
     const client = new TestClient(server.baseUrl);
 
     const response = await client.request("PATCH", `/requests/${PROTOCOL}/status`, {

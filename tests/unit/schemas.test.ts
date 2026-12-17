@@ -4,10 +4,11 @@ import {
   optionalText,
   requiredText,
 } from "../../src/shared/validation/fieldSchemas.ts";
-import { queueQuerySchema } from "../../src/modules/queue/queue.schemas.ts";
+import { queueFilterQuerySchema, queueQuerySchema } from "../../src/modules/queue/queue.schemas.ts";
 import { evaluateScoreSchema } from "../../src/modules/prioritization/prioritization.schema.ts";
 import {
   updateCategoriesSchema,
+  updateDuplicateDetectionSchema,
   updatePrioritizationWeightsSchema,
   updateStatusesSchema,
 } from "../../src/modules/portalConfig/portalConfig.schema.ts";
@@ -67,6 +68,104 @@ describe("queueQuerySchema", () => {
       queueQuerySchema.safeParse({ page: "1", pageSize: "10", priority: "Altíssima" }).success,
     ).toBe(false);
   });
+
+  it("aceita datas e departamento válidos e recusa intervalo invertido", () => {
+    const valid = queueQuerySchema.safeParse({
+      page: "1",
+      pageSize: "10",
+      createdFrom: "2026-11-01",
+      createdTo: "2026-11-30",
+      department: "  Desenvolvimento  ",
+    });
+    expect(valid.success).toBe(true);
+    if (valid.success) {
+      expect(valid.data).toMatchObject({
+        createdFrom: "2026-11-01",
+        createdTo: "2026-11-30",
+        department: "Desenvolvimento",
+      });
+    }
+
+    expect(
+      queueQuerySchema.safeParse({
+        page: "1",
+        pageSize: "10",
+        createdFrom: "2026-12-01",
+        createdTo: "2026-11-30",
+      }).success,
+    ).toBe(false);
+    expect(
+      queueQuerySchema.safeParse({ page: "1", pageSize: "10", createdFrom: "2026-13-01" }).success,
+    ).toBe(false);
+    const atLimit = queueQuerySchema.safeParse({
+      page: "1",
+      pageSize: "10",
+      department: `  ${"x".repeat(200)}  `,
+    });
+    expect(atLimit.success).toBe(true);
+    if (atLimit.success) {
+      expect(atLimit.data.department).toBe("x".repeat(200));
+    }
+
+    expect(
+      queueQuerySchema.safeParse({
+        page: "1",
+        pageSize: "10",
+        department: "x".repeat(201),
+      }).success,
+    ).toBe(false);
+  });
+
+  it("recusa campo e direção de ordenação fora do contrato", () => {
+    for (const sortBy of ["createdAt", "protocol", "status", "priority"]) {
+      const parsed = queueQuerySchema.safeParse({
+        page: "1",
+        pageSize: "10",
+        sortBy,
+        sortOrder: "asc",
+      });
+      expect(parsed.success, sortBy).toBe(true);
+    }
+
+    expect(
+      queueQuerySchema.safeParse({ page: "1", pageSize: "10", sortBy: "requests.created_at" })
+        .success,
+    ).toBe(false);
+    expect(
+      queueQuerySchema.safeParse({ page: "1", pageSize: "10", sortBy: "requesterName" }).success,
+    ).toBe(false);
+    expect(
+      queueQuerySchema.safeParse({ page: "1", pageSize: "10", sortBy: "assignee" }).success,
+    ).toBe(false);
+    expect(
+      queueQuerySchema.safeParse({ page: "1", pageSize: "10", sortOrder: "lateral" }).success,
+    ).toBe(false);
+  });
+
+  it("exportação CSV aceita os mesmos filtros e ordenação, mas não paginação", () => {
+    const parsed = queueFilterQuerySchema.safeParse({
+      search: "MAAT",
+      createdFrom: "2026-11-01",
+      createdTo: "2026-11-30",
+      department: "Desenvolvimento",
+      sortBy: "priority",
+      sortOrder: "desc",
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data).toMatchObject({ sortBy: "priority", sortOrder: "desc" });
+    }
+
+    expect(queueFilterQuerySchema.safeParse({ page: "1" }).success).toBe(false);
+    expect(queueFilterQuerySchema.safeParse({ pageSize: "10" }).success).toBe(false);
+    expect(queueFilterQuerySchema.safeParse({ sortBy: "requesterName" }).success).toBe(false);
+    expect(
+      queueFilterQuerySchema.safeParse({
+        createdFrom: "2026-12-01",
+        createdTo: "2026-11-30",
+      }).success,
+    ).toBe(false);
+  });
 });
 
 describe("evaluateScoreSchema", () => {
@@ -77,6 +176,16 @@ describe("evaluateScoreSchema", () => {
     expect(evaluateScoreSchema.safeParse({ notes: { urgencia: 6 } }).success).toBe(false);
     expect(evaluateScoreSchema.safeParse({ notes: { urgencia: 2.5 } }).success).toBe(false);
   });
+
+  it("aceita justificativa de até 1.000 caracteres e recusa acima disso", () => {
+    const notes = { urgencia: 5 };
+    expect(evaluateScoreSchema.safeParse({ notes, justification: "a".repeat(1_000) }).success).toBe(
+      true,
+    );
+    expect(evaluateScoreSchema.safeParse({ notes, justification: "a".repeat(1_001) }).success).toBe(
+      false,
+    );
+  });
 });
 
 describe("portalConfig.schema", () => {
@@ -85,6 +194,7 @@ describe("portalConfig.schema", () => {
     name: "Automação",
     description: "Automação de processos",
     isActive: true,
+    isPubliclyListable: true,
   };
 
   it("recusa categorias com nome duplicado (case-insensitive)", () => {
@@ -116,7 +226,18 @@ describe("portalConfig.schema", () => {
     isRestricted: false,
     tone: "info" as const,
     isActive: true,
+    isDuplicateCorpusEligible: true,
   };
+
+  it("exige isPubliclyListable e isDuplicateCorpusEligible (contrato required)", () => {
+    const { isPubliclyListable: _categoryFlag, ...categoryWithoutFlag } = category;
+    const { isDuplicateCorpusEligible: _statusFlag, ...statusWithoutFlag } = status;
+
+    expect(updateCategoriesSchema.safeParse({ categories: [categoryWithoutFlag] }).success).toBe(
+      false,
+    );
+    expect(updateStatusesSchema.safeParse({ statuses: [statusWithoutFlag] }).success).toBe(false);
+  });
 
   it("recusa status core desativado e status restrito com fluxo", () => {
     expect(
@@ -157,6 +278,32 @@ describe("portalConfig.schema", () => {
     expect(
       updatePrioritizationWeightsSchema.safeParse({
         prioritizationWeights: { ...weights, urgency: 11 },
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("updateDuplicateDetectionSchema", () => {
+  it("aceita os limites 1..36 e rejeita janela fora deles", () => {
+    for (const completedWindowMonths of [1, 36]) {
+      expect(
+        updateDuplicateDetectionSchema.safeParse({ enabled: true, completedWindowMonths }).success,
+      ).toBe(true);
+    }
+    for (const completedWindowMonths of [0, 37, 1.5]) {
+      expect(
+        updateDuplicateDetectionSchema.safeParse({ enabled: true, completedWindowMonths }).success,
+      ).toBe(false);
+    }
+  });
+
+  it("exige os dois campos e nenhum adicional", () => {
+    expect(updateDuplicateDetectionSchema.safeParse({ enabled: true }).success).toBe(false);
+    expect(
+      updateDuplicateDetectionSchema.safeParse({
+        enabled: true,
+        completedWindowMonths: 3,
+        extra: 1,
       }).success,
     ).toBe(false);
   });

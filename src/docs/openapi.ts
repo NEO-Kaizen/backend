@@ -34,6 +34,10 @@ export const openapiBase = {
     { name: "Solicitações", description: "Cadastro, consulta e atualização de solicitações" },
     { name: "Triagem", description: "Avaliação de triagem de solicitações" },
     { name: "Usuários", description: "Cadastro, listagem e métricas de usuários" },
+    {
+      name: "Perfis",
+      description: "Perfis base e customizados: catálogo de chaves, composição e ciclo de vida",
+    },
     { name: "Fila de atendimento", description: "Métricas, listagem e mapeamento da fila" },
     {
       name: "Configuração do portal",
@@ -44,7 +48,14 @@ export const openapiBase = {
     { name: "Auditoria", description: "Trilha de auditoria" },
     { name: "Notas internas", description: "Notas internas de solicitações" },
     { name: "Pendências", description: "Pendências e verificação pública" },
+    { name: "SLA", description: "Pausa e retomada do SLA de uma solicitação" },
+    { name: "Anexos", description: "Visualização e download de Anexos da solicitação (RF09)" },
+    { name: "Conversa", description: "Conversa entre Solicitante e Responsável" },
     { name: "Notificações", description: "Notificações in-app e entrega SSE" },
+    {
+      name: "Política de SLA",
+      description: "Versão vigente da Política de SLA: metas, calendário e gatilhos",
+    },
   ],
   security: [
     {

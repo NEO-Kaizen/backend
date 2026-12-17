@@ -24,17 +24,20 @@ Copie o arquivo de exemplo e ajuste as variáveis conforme necessário:
 cp .env.example .env
 ```
 
-| Variável           | Descrição                                                                                  | Exemplo / Padrão        |
-| ------------------ | ------------------------------------------------------------------------------------------ | ----------------------- |
-| `PORT`             | Porta do servidor HTTP                                                                     | `3000`                  |
-| `JWT_SECRET`       | Chave secreta usada para assinar e validar os tokens JWT                                   | `sua-chave-secreta`     |
-| `JWT_EXPIRES_IN`   | Tempo de expiração dos tokens gerados                                                      | `1d`                    |
-| `NODE_ENV`         | Ambiente de execução (`development`, `production`)                                         | `development`           |
-| `CORS_ORIGINS`     | Origens permitidas para requisições cross-origin, separadas por `,`                        | `http://localhost:5173` |
-| `COOKIE_NAME`      | Nome do cookie de sessão de autenticação                                                   | `session_id`            |
-| `PROTOCOL_FPE_KEY` | Chave secreta do FPE/Feistel que gera o protocolo não enumerável (obrigatória em produção) | `sua-chave-fpe`         |
-| `UPLOAD_DIR`       | Diretório onde os anexos das solicitações são gravados                                     | `uploads`               |
-| `SWAGGER_ENABLED`  | Habilita a documentação Swagger/OpenAPI (somente em desenvolvimento)                       | `true`                  |
+| Variável                         | Descrição                                                                                  | Exemplo / Padrão        |
+| -------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------- |
+| `PORT`                           | Porta do servidor HTTP                                                                     | `3000`                  |
+| `JWT_SECRET`                     | Chave secreta usada para assinar e validar os tokens JWT                                   | `sua-chave-secreta`     |
+| `JWT_EXPIRES_IN`                 | Tempo de expiração dos tokens gerados                                                      | `1d`                    |
+| `SESSION_IDLE_TIMEOUT_SECONDS`   | Janela de inatividade da sessão autenticada (RF23)                                         | `1800`                  |
+| `SESSION_WARNING_BEFORE_SECONDS` | Antecedência do aviso de expiração exibido pelo frontend (deve ser menor que o timeout)    | `60`                    |
+| `NODE_ENV`                       | Ambiente de execução (`development`, `production`)                                         | `development`           |
+| `CORS_ORIGINS`                   | Origens permitidas para requisições cross-origin, separadas por `,`                        | `http://localhost:5173` |
+| `COOKIE_NAME`                    | Nome do cookie de sessão de autenticação                                                   | `session_id`            |
+| `PROTOCOL_FPE_KEY`               | Chave secreta do FPE/Feistel que gera o protocolo não enumerável (obrigatória em produção) | `sua-chave-fpe`         |
+| `UPLOAD_DIR`                     | Diretório dos assets públicos (portal e avatares)                                          | `uploads`               |
+| `ATTACHMENT_DIR`                 | Diretório privado dos anexos de solicitação, Pendência e Conversa                          | `uploads/private`       |
+| `SWAGGER_ENABLED`                | Habilita a documentação Swagger/OpenAPI (somente em desenvolvimento)                       | `true`                  |
 
 ## Rodando com Docker
 
@@ -125,6 +128,7 @@ A documentação da persistência (autenticação, pedidos e configuração glob
 - [Persistência para autenticação](docs/database/authentication-persistence.md)
 - [Persistência dos pedidos (solicitações)](docs/database/requests-persistence.md)
 - [Persistência da configuração global](docs/database/system-settings-persistence.md)
+- [Persistência da pausa de SLA](docs/database/sla-pause-persistence.md)
 
 As regras de negócio ficam em [`docs/rules/`](docs/rules/README.md), as decisões
 difíceis de reverter em [`docs/adr/`](docs/adr/), e o contrato HTTP na
@@ -148,7 +152,7 @@ npm run db:setup
 
 > Se o histórico de migrations estiver inválido (por exemplo, após migrations renomeadas ou removidas), recrie o banco de desenvolvimento com `npm run docker:db:reset` (remove o volume) e depois `npm run docker:db:setup`.
 
-Os perfis iniciais da aplicação são inseridos automaticamente pela migration `insert_initial_profiles`.
+Os perfis iniciais da aplicação são inseridos automaticamente pela migration `insert_initial_profiles`; a composição de Permissões, a marca de Admin Root e as flags de Atribuibilidade são aplicadas de forma idempotente pelo seed `014_base_profile_permissions.js`. A conta Admin Root nasce do seed `015_admin_root_account.js` a partir de `ADMIN_ROOT_EMAIL`/`ADMIN_ROOT_PASSWORD`/`ADMIN_ROOT_NAME` (sem essas variáveis, o seed apenas avisa e não cria a conta); ela nasce com troca de senha obrigatória no primeiro login. A Política de SLA de fábrica (versão 1 ativa) nasce da migration de dados `20261205120200_seed_default_sla_policy.js`, que garante as quatro prioridades da matriz de forma não destrutiva antes de inserir a versão.
 
 Para desfazer o último lote de migrations:
 
@@ -277,7 +281,8 @@ src/
     │   └── errorHandler.ts # Middleware de captura e resposta global de erros
     ├── types/
     │   ├── express.d.ts    # Extensão da tipagem nativa do Express (ex: req.user)
-    │   └── role.ts         # Enum de perfis de usuário (Analista, Gestor, Administrador)
+    │   ├── profile.ts      # Tipos do Perfil e da composição de Permissões
+    │   └── user.ts         # Tipos de usuário, autenticação e sessão
     └── utils/
         └── jwtUtil.ts      # Geração e validação de tokens JWT assinados
 ```

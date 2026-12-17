@@ -8,6 +8,7 @@ import {
   type TestServer,
 } from "../helpers/http.ts";
 import { makeRequestPayload } from "../helpers/factories.ts";
+import { clearAllCaches } from "../../src/shared/cache/appCache.ts";
 import { closeTestDb, insertUser, resetTestDb, testDb } from "../helpers/testDb.ts";
 import Config from "../../src/configs.ts";
 
@@ -69,8 +70,12 @@ describe("HTTP real — POST /requests multipart", () => {
     // BIGINT chega como string no driver pg.
     expect(Number(attachments[0].size_bytes)).toBe(content.byteLength);
     await expect(
-      readFile(path.join(Config.UPLOAD_DIR, attachments[0].file_path), "utf8"),
+      readFile(path.join(Config.ATTACHMENT_DIR, attachments[0].file_path), "utf8"),
     ).resolves.toBe(content.toString("utf8"));
+
+    // O anexo privado não pode ser servido pela rota estática de assets.
+    const staticResponse = await client.get(`/uploads/${attachments[0].file_path}`);
+    expect(staticResponse.status).toBe(404);
 
     const listing = await client.get(`/requests?email=${encodeURIComponent("maria@neo.com")}`);
     expect(listing.status).toBe(200);
@@ -134,7 +139,7 @@ describe("HTTP real — POST /requests multipart", () => {
     const withEmail = await client.get("/requests?email=maria@neo.com");
     expect(withEmail.status).toBe(400);
     expect(withEmail.body).toMatchObject({
-      message: "O parâmetro 'email' não é aceito no modo autenticado.",
+      message: "O parâmetro 'email' não é aceito com sessão autenticada.",
     });
 
     const scoped = await client.get("/requests?page=1&pageSize=10");
@@ -144,6 +149,9 @@ describe("HTTP real — POST /requests multipart", () => {
     const sessionToken = client.getCookie("session_id")?.value;
     expect(sessionToken).toBeTruthy();
     await testDb("users").where({ user_id: user.user_id }).update({ is_active: false });
+    // Escrita direta no banco não passa pela invalidação do service; limpa o
+    // cache para exercitar a releitura (a app real invalidaria na escrita).
+    clearAllCaches();
 
     const deactivated = new TestClient(server.baseUrl);
     const blocked = await deactivated.get("/requests", {
