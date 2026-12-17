@@ -16,11 +16,20 @@ import {
   type StatusTarget,
 } from "../../../shared/notifications/statusChangedNotification.ts";
 import { publishRequestProjection } from "../../duplicates/projection.ts";
-import { lockRequestForWrite } from "../requests.repository.ts";
+import { findEvaluationByProtocol, lockRequestForWrite } from "../requests.repository.ts";
 import type { CreateTriagePayload, TriageAssessment } from "./triage.schema.ts";
 import type { NamedPermissionActor } from "../../../shared/access/permissionActor.ts";
 import * as repository from "./triage.repository.ts";
-import type { RequestContextRow, StatusRow } from "./triage.repository.ts";
+import type { RequestContextRow, ScreeningResult, StatusRow } from "./triage.repository.ts";
+
+/**
+ * Nomes canônicos dos Status de saída que carregam veredito de triagem.
+ * `Elegível`/`Não elegível` são Status não-core e podem ser renomeados no
+ * catálogo; a resolução por nome acompanha a dívida já registrada para a
+ * transição automática (RN09).
+ */
+const ELIGIBLE_EXIT_STATUS = "Elegível";
+const NOT_ELIGIBLE_EXIT_STATUS = "Não elegível";
 
 /** Custódia de escrita da Triagem: user_id ligado a `requests.professional_id` (§5 RBAC). */
 function hasTriageWriteCustody(
@@ -68,6 +77,7 @@ interface CommitTriageDecisionInput {
   triage: TriageAssessment;
   categoryId: number | null;
   exitStatus: StatusRow;
+  screeningResult: ScreeningResult | null;
   actor: NamedPermissionActor;
   ipAddress?: string;
 }
@@ -80,7 +90,8 @@ interface CommitTriageDecisionInput {
 async function commitTriageDecision(
   input: CommitTriageDecisionInput,
 ): Promise<CommittedNotification[]> {
-  const { protocol, request, triage, categoryId, exitStatus, actor, ipAddress } = input;
+  const { protocol, request, triage, categoryId, exitStatus, screeningResult, actor, ipAddress } =
+    input;
 
   return db.transaction(async (trx) => {
     const current = await lockRequestForWrite(trx, request.request_id);
@@ -92,6 +103,21 @@ async function commitTriageDecision(
     ) {
       throw new AppError("Ciclo ou custódia da solicitação mudou.", 409, "request_triage_conflict");
     }
+
+    // A ordem do fluxo é triagem → priorização → mapeamento: a priorização
+    // precisa existir antes da conclusão. A leitura acontece na mesma
+    // transação e depois do lock para não abrir janela entre a checagem e a
+    // gravação. `findEvaluationByProtocol` mantém o filtro de ciclo
+    // (`last_reopened_at`): avaliação anterior à reabertura não vale.
+    const evaluation = await findEvaluationByProtocol(protocol, trx);
+    if (!evaluation) {
+      throw new AppError(
+        "Conclua a priorização antes de finalizar a triagem.",
+        409,
+        "request_triage_conflict",
+      );
+    }
+
     await repository.insertTriage(request.request_id, triage, trx);
     await repository.applyRequestOutcome({
       protocol,
@@ -101,6 +127,7 @@ async function commitTriageDecision(
       lastTechnicalMessage: triage.lastTechnicalMessage,
       expectedStatusId: request.status_id,
       updatedBy: actor.email,
+      screeningResult,
       trx,
     });
 
@@ -257,6 +284,25 @@ export async function createTriage(
     );
   }
 
+  // Aderência é condição necessária (não suficiente) para elegibilidade:
+  // não aderente não pode ter saída `Elegível`; aderente ainda pode seguir
+  // para `Backlog` ou `Direcionado para outra área`.
+  if (payload.adherentToScope === "Não" && exitStatus.name === ELIGIBLE_EXIT_STATUS) {
+    throw new ValidationError(
+      {
+        exitStatus: "Solicitação não aderente ao escopo não pode ter saída Elegível.",
+      },
+      "Validação falhou",
+    );
+  }
+
+  const screeningResult: ScreeningResult | null =
+    exitStatus.name === ELIGIBLE_EXIT_STATUS
+      ? "elegivel"
+      : exitStatus.name === NOT_ELIGIBLE_EXIT_STATUS
+        ? "nao_elegivel"
+        : null;
+
   let categoryId: number | null = null;
   let categoryName = "";
   if (payload.changeCategory === "Sim") {
@@ -301,6 +347,7 @@ export async function createTriage(
     triage,
     categoryId,
     exitStatus,
+    screeningResult,
     actor,
     ipAddress,
   });

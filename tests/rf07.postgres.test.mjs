@@ -542,7 +542,7 @@ async function pauseAssignmentAfterRead(protocol, assign, whilePaused) {
 }
 
 for (const route of ["assignee", "internal/assignee"]) {
-  test(`RN-010 em ${route} não sobrescreve cancelamento após override`, async () => {
+  test(`atribuição em ${route} não sobrescreve cancelamento após override`, async () => {
     const request = await fixture(3);
     const candidate = await db("details_professional").where({ user_id: 101 }).first();
     await db("requests").where({ request_id: request.request_id }).update({
@@ -584,11 +584,11 @@ for (const route of ["assignee", "internal/assignee"]) {
       screening_result: "elegivel",
     });
     assert.equal((await assign(legitimate)).status, 200);
-    const advanced = await current(legitimate);
-    assert.equal(advanced.status_id, 5);
-    assert.equal(advanced.last_public_status_id, 3);
-    assert.equal(advanced.professional_id, candidate.professional_id);
-    assert.equal((await audit(legitimate, "request.status_change")).length, 1);
+    const assigned = await current(legitimate);
+    assert.equal(assigned.status_id, 3);
+    assert.equal(assigned.last_public_status_id, 3);
+    assert.equal(assigned.professional_id, candidate.professional_id);
+    assert.equal((await audit(legitimate, "request.status_change")).length, 0);
   });
 }
 

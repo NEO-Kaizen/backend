@@ -50,7 +50,7 @@ no mesmo PR.
   `requester`) e `system` nas ações sem ator humano.
 - `self` — ação do próprio usuário no autoatendimento.
 - `admin` — ação de Administrador.
-- `system` — ação automática (RN-010, transição de pendência, liberação de
+- `system` — ação automática (RN09, transição de pendência, liberação de
   responsável).
 - `requester`, `manual`, `internal` — conforme o fluxo que originou a ação.
 

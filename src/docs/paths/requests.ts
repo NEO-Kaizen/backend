@@ -387,6 +387,9 @@ export default {
       summary: "Criar triagem da solicitação",
       description:
         "Cria uma nova triagem (append — cada chamada gera um novo registro). A troca de categoria e a transição de status acontecem na mesma transação. " +
+        "A conclusão exige priorização vigente no ciclo (avaliação posterior à última reabertura): a ordem é triagem → priorização → mapeamento. " +
+        "Saída `Elegível` grava `screening_result = 'elegivel'`, saída `Não elegível` grava `nao_elegivel` e as demais conclusões gravam `NULL`. " +
+        "Solicitação não aderente ao escopo não pode ter saída `Elegível`. " +
         "Perfis: Administrador ou Analista responsável; Visualizador é somente leitura.",
       operationId: "saveTriage",
       security: [{ cookieAuth: [] }],
@@ -405,8 +408,12 @@ export default {
         "401": error("Sem sessão ou token inválido."),
         "403": error("Sem `triage:write` ou Custódia da linha."),
         "404": error("Protocolo inexistente (`request_not_found`)."),
-        "409": error("Conflito de estado (ex.: transição concorrente)."),
-        "422": error("Erro de validação da triagem; pode conter `fields`."),
+        "409": error(
+          "Conflito de estado (`request_triage_conflict`): transição concorrente, ciclo/custódia alterados ou priorização ausente/vencida.",
+        ),
+        "422": error(
+          "Erro de validação da triagem; pode conter `fields` (ex.: `fields.exitStatus` para não aderente com saída `Elegível`).",
+        ),
       },
     },
   },
@@ -632,7 +639,8 @@ export default {
       summary: "Atribuir responsável interno",
       description:
         "Define/remove o responsável de triagem (`assigneeId`) ou o designado do mapeamento (`mappingAssigneeId`) — exatamente um por chamada. " +
-        "Nesta rota ambos são `users.user_id` numérico em string. Exige `request:assign` + Custódia do Responsável da triagem ou do mapeamento corrente; na matriz base, só Administrador e Admin Root atribuem.",
+        "Nesta rota ambos são `users.user_id` numérico em string. Exige `request:assign` + Custódia do Responsável da triagem ou do mapeamento corrente; na matriz base, só Administrador e Admin Root atribuem. " +
+        "É o único gatilho da RN09: designar o mapeamento em uma solicitação `Elegível` avança o Status interno para `Aguardando mapeamento`, na mesma transação, com auditoria `system`. Atribuir o responsável de triagem não altera o Status.",
       operationId: "patchInternalAssignee",
       security: [{ cookieAuth: [] }],
       parameters: [protocolParam],
@@ -645,7 +653,11 @@ export default {
         },
       },
       responses: {
-        "200": { description: "Responsável atualizado.", ...json("InternalRequestDetail") },
+        "200": {
+          description:
+            "Responsável atualizado. O `status` reflete a RN09 quando a designação do mapeamento avança a solicitação.",
+          ...json("InternalRequestDetail"),
+        },
         "400": error(
           "Payload inválido (não informou exatamente um dos campos), responsável inativo ou perfil não atribuível.",
         ),

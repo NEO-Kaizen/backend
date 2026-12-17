@@ -5,6 +5,9 @@ import db from "../../../database/conection.ts";
 import { buildConcludedAtUpdate } from "../concludedAt.ts";
 import type { TriageAssessment } from "./triage.schema.ts";
 
+/** Veredito de triagem persistido em `requests.screening_result`. */
+export type ScreeningResult = "elegivel" | "nao_elegivel";
+
 export interface StatusRow {
   status_id: number;
   name: string;
@@ -202,6 +205,8 @@ export interface ApplyRequestOutcomeInput {
   lastTechnicalMessage: string | null;
   expectedStatusId: number;
   updatedBy: string;
+  /** Veredito da triagem; `NULL` nas saídas que não carregam elegibilidade. */
+  screeningResult: ScreeningResult | null;
   trx?: Knex.Transaction;
 }
 
@@ -214,6 +219,7 @@ export async function applyRequestOutcome(input: ApplyRequestOutcomeInput): Prom
     lastTechnicalMessage,
     expectedStatusId,
     updatedBy,
+    screeningResult,
     trx,
   } = input;
   const source = trx ?? db;
@@ -222,6 +228,9 @@ export async function applyRequestOutcome(input: ApplyRequestOutcomeInput): Prom
     updated_by: updatedBy,
     updated_at: source.fn.now(),
     status_id: statusId,
+    // Veredito da triagem: `elegivel`/`nao_elegivel` nas saídas
+    // correspondentes e `NULL` nas demais conclusões.
+    screening_result: screeningResult,
     ...buildConcludedAtUpdate(source as Knex.Transaction, statusId),
   };
 

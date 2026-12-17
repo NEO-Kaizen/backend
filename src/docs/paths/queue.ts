@@ -122,7 +122,8 @@ export default {
         "Campo ausente mantém o valor atual; `null` limpa; `participants` substitui a lista por completo. " +
         "`completeMapping: true` exige `targetStatus`; quando o destino é `Mapeamento agendado` (id 6), exige reunião válida (modalidade, data, duração e link/local); " +
         "para os demais destinos exige `justification` e, se o destino for público, `lastTechnicalMessage`. " +
-        "Conteúdo exige `mapping:write` + Custódia do mapeamento corrente; designação (`mappingAssigneeId`) exige `request:assign` + Custódia do Responsável da triagem ou do mapeamento corrente.",
+        "Conteúdo exige `mapping:write` + Custódia do mapeamento corrente; designação (`mappingAssigneeId`) exige `request:assign` + Custódia do Responsável da triagem ou do mapeamento corrente. " +
+        "A designação feita aqui não dispara a RN09: o avanço automático de `Elegível` para `Aguardando mapeamento` é exclusivo de `PATCH /requests/{protocol}/internal/assignee`.",
       operationId: "putMapping",
       security: [{ cookieAuth: [] }],
       parameters: [protocolParam],

@@ -219,7 +219,7 @@ na aplicação, independente do Protocolo; ele permanece o mesmo entre
 publicação, supressão e republicação.
 
 A publicação roda na mesma transação da criação, edição, transição de Status,
-desfecho da Triagem, pendências/RN-010 e revisão de campos. A atualização do
+desfecho da Triagem, pendências/RN09 e revisão de campos. A atualização do
 índice é best-effort: o poll reconcilia a defasagem de 30–60 s.
 
 ## Flag e allowlists

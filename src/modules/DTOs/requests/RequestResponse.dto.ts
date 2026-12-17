@@ -44,6 +44,6 @@ export interface AssigneeSummary {
 export interface AssignRequestResponse {
   protocol: string;
   assignee: { id: string; name: string; email: string } | null;
-  /** Status após a operação — muda para "Aguardando mapeamento" quando a RN-010 dispara. */
+  /** Status após a operação — atribuir responsável de triagem não altera o Status (RN09). */
   status: RequestStatus;
 }
