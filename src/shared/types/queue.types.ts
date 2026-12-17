@@ -4,6 +4,7 @@ import type { PaginatedResponse } from "./pagination.ts";
 export interface RequestSummary {
   protocol: string;
   createdAt: string;
+  demandTitle?: string;
   processName: string;
   priority: RequestPriority | null;
   status: RequestStatus;
