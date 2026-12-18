@@ -67,7 +67,10 @@ A migration `20261215122000_add_duplicate_marking_audit` atualiza
 
 O `down` restaura a função anterior. O evento grava `previous_value` com o nome
 do Status anterior e `new_value` JSON com `status` e `primaryProtocol`; o
-`recordAudit` deriva `status_id`/`previous_status_id` pelo JSON e pelo nome.
+`recordAudit` deriva `status_id`/`previous_status_id` pelo JSON e pelo nome e
+grava `transaction_id = pg_current_xact_id()` na mesma transação. O trigger usa
+esses campos — inclusive a igualdade do `transaction_id` com a transação
+corrente — para aceitar a entrada no Status 19.
 
 ## Migrations
 
