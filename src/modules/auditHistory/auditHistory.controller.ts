@@ -3,11 +3,7 @@ import { permissionActorFromRequest } from "../../shared/access/requestAccess.ts
 import { AppError } from "../../shared/errors/AppError.ts";
 import { formatZodIssues } from "../../shared/validation/zodErrors.ts";
 import { streamAttachmentDownload } from "../attachments/attachments.controller.ts";
-import {
-  allowedKeys,
-  auditLogExportFields,
-  parseFieldsParam,
-} from "../../shared/export/exportPolicy.ts";
+import { assertExportFieldsKnown, auditLogExportFields } from "../../shared/export/exportPolicy.ts";
 import { resolvePresetForUser } from "../exportPresets/exportPresets.service.ts";
 import {
   auditAttachmentParamsSchema,
@@ -80,14 +76,7 @@ export async function exportAuditLogsXlsxController(
     throw new AppError(formatZodIssues(parsedFilters.error, "query"), 400);
   }
 
-  const fieldsList = parseFieldsParam(requestedFields);
-  if (fieldsList) {
-    const allowed = allowedKeys(auditLogExportFields);
-    const unknown = fieldsList.filter((field) => !allowed.has(field));
-    if (unknown.length > 0) {
-      throw new AppError(`Campos inválidos: ${unknown.join(", ")}`, 400);
-    }
-  }
+  assertExportFieldsKnown(requestedFields, auditLogExportFields);
 
   const file = await exportAuditLogsXlsx(
     parsedFilters.data,

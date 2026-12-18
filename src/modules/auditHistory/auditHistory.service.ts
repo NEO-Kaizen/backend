@@ -7,10 +7,9 @@ import {
   hasAnyResponsibleCustody,
   recordAccessDeniedAttempt,
 } from "../../shared/access/requestAccess.ts";
-import { hasAdministrativeAuditOrigin } from "../../shared/access/custody.ts";
-import { recordAudit } from "../../shared/audit/auditLogger.ts";
+import { recordReportExportAudit } from "../../shared/export/exportAudit.ts";
 import { BUSINESS_TIME_ZONE } from "../../shared/datetime/businessDay.ts";
-import { resolveExportLogo } from "../../shared/export/exportLogo.ts";
+import { resolveExportLogo } from "../../modules/portalConfig/exportLogo.ts";
 import {
   auditLogExportFields,
   canViewSensitiveExportFields,
@@ -82,7 +81,11 @@ export async function listAuditHistoryLogs(
   filters: AuditHistoryQuery,
   actor: PermissionActor,
 ): Promise<AuditHistoryListResponse> {
-  const { items, total } = await repository.listAuditHistory(filters, auditScopeFor(actor));
+  const scope = auditScopeFor(actor);
+  const [{ items, total }, actorRows] = await Promise.all([
+    repository.listAuditHistory(filters, scope),
+    repository.listAuditActors(filters, scope),
+  ]);
 
   const formatted: AuditHistorySummary[] = items.map((row) => ({
     audit_id: Number(row.audit_id),
@@ -105,6 +108,10 @@ export async function listAuditHistoryLogs(
     total,
     page: filters.page ?? 1,
     limit: filters.limit ?? 20,
+    actors: actorRows.map((row) => ({
+      userId: Number(row.user_id),
+      displayName: row.full_name,
+    })),
   };
 }
 
@@ -554,20 +561,15 @@ export async function exportAuditLogsXlsx(
   });
 
   await db.transaction(async (trx) => {
-    await recordAudit(trx, {
-      entityType: "report",
+    await recordReportExportAudit(trx, {
       actionType: "report.export_audit_logs",
       entityId: presetId ? `preset:${presetId}` : "audit_logs",
-      userId: actor.id,
-      newValue: JSON.stringify({
-        format: "xlsx",
-        rowCount: rows.length,
-        fields: effectiveColumns.map((column) => column.key),
-        filters,
-        presetId,
-      }),
+      actor,
       ipAddress,
-      changeOrigin: hasAdministrativeAuditOrigin(actor.permissions) ? "admin" : "internal",
+      rowCount: rows.length,
+      fields: effectiveColumns.map((column) => column.key),
+      filters,
+      presetId,
     });
   });
 

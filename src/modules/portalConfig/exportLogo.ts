@@ -1,15 +1,16 @@
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { Resvg } from "@resvg/resvg-js";
+import { renderAsync } from "@resvg/resvg-js";
 import Config from "../../configs.ts";
-import { getSettingsRow } from "../../modules/portalConfig/portalConfig.repository.ts";
+import { getSettingsRow } from "./portalConfig.repository.ts";
 
 /**
  * Resolve a logo atual do portal (configurada em `PATCH /portal-config/assets`)
  * e devolve sempre um PNG pronto para ser embutido no XLSX.
  *
  * - Usa `logo_light_url` (fallback `logo_dark_url`) — Excel não tem tema escuro.
- * - Aceita PNG direto ou SVG (rasterizado com `@resvg/resvg-js`).
+ * - Aceita PNG direto ou SVG (rasterizado de forma assíncrona com
+ *   `@resvg/resvg-js`, fora do thread principal).
  * - URLs externas (http/https) não são buscadas na exportação (evita latência
  *   e SSRF); nesse caso cai para o PNG padrão em `assets/export-logo.png`.
  */
@@ -36,8 +37,8 @@ async function fileSignature(filePath: string): Promise<string> {
 async function rasterizeSvg(filePath: string): Promise<Buffer | null> {
   try {
     const svg = await readFile(filePath);
-    const resvg = new Resvg(svg, { fitTo: { mode: "width", value: LOGO_RENDER_WIDTH } });
-    const png = resvg.render().asPng();
+    const rendered = await renderAsync(svg, { fitTo: { mode: "width", value: LOGO_RENDER_WIDTH } });
+    const png = rendered.asPng();
     return isPng(png) ? png : null;
   } catch {
     return null;

@@ -105,11 +105,24 @@ export const AuditHistoryDetail = {
 
 export const AuditHistoryListResponse = {
   type: "object",
-  required: ["items", "total", "page", "limit"],
+  required: ["items", "total", "page", "limit", "actors"],
   properties: {
     items: { type: "array", items: { $ref: "#/components/schemas/AuditHistorySummary" } },
     total: { type: "integer", example: 120 },
     page: { type: "integer", example: 1 },
     limit: { type: "integer", example: 20 },
+    actors: {
+      type: "array",
+      description:
+        "Atores distintos presentes na trilha visível para o filtro atual (respeitam entityType/protocol e custódia).",
+      items: {
+        type: "object",
+        required: ["userId", "displayName"],
+        properties: {
+          userId: { type: "integer", example: 101 },
+          displayName: { type: "string", nullable: true, example: "Maria Silva" },
+        },
+      },
+    },
   },
 };

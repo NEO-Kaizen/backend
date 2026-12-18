@@ -18,7 +18,7 @@ it("GET /audit-history documents its pagination filters and response envelope", 
   );
 
   const responseSchema = schemas.AuditHistoryListResponse;
-  assert.deepEqual(responseSchema.required, ["items", "total", "page", "limit"]);
+  assert.deepEqual(responseSchema.required, ["items", "total", "page", "limit", "actors"]);
   assert.deepEqual(responseSchema.properties.items.items, {
     $ref: "#/components/schemas/AuditHistorySummary",
   });

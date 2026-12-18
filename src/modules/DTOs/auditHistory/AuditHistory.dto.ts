@@ -56,11 +56,18 @@ export interface AuditHistoryDetail {
   occurred_at: string;
 }
 
+export interface AuditActorOption {
+  userId: number;
+  displayName: string | null;
+}
+
 export interface AuditHistoryListResponse {
   items: AuditHistorySummary[];
   total: number;
   page: number;
   limit: number;
+  /** Atores distintos presentes na trilha visível (respeitam filtros e custódia). */
+  actors: AuditActorOption[];
 }
 
 export interface AuditLogExportRow {

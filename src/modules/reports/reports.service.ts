@@ -10,14 +10,11 @@ import type { QueueExportQuery } from "../../shared/types/queue.types.ts";
 import type { RequestPriority } from "../../shared/types/requests.ts";
 import type { StatusTone } from "../../shared/types/systemTheme.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
-import {
-  hasAdministrativeAuditOrigin,
-  resolveResponsibleScope,
-} from "../../shared/access/custody.ts";
-import { recordAudit } from "../../shared/audit/auditLogger.ts";
+import { resolveResponsibleScope } from "../../shared/access/custody.ts";
+import { recordReportExportAudit } from "../../shared/export/exportAudit.ts";
 import { csvDocument, csvField } from "../../shared/utils/csv.ts";
 import { buildXlsx, pruneEmptyColumns } from "../../shared/utils/xlsx.ts";
-import { resolveExportLogo } from "../../shared/export/exportLogo.ts";
+import { resolveExportLogo } from "../../modules/portalConfig/exportLogo.ts";
 import {
   canViewSensitiveExportFields,
   parseFieldsParam,
@@ -249,20 +246,15 @@ export async function exportQueueXlsx(
   });
 
   await db.transaction(async (trx) => {
-    await recordAudit(trx, {
-      entityType: "report",
+    await recordReportExportAudit(trx, {
       actionType: "report.export_queue",
       entityId: presetId ? `preset:${presetId}` : "queue",
-      userId: actor.id,
-      newValue: JSON.stringify({
-        format: "xlsx",
-        rowCount: rows.length,
-        fields: effectiveColumns.map((column) => column.key),
-        filters,
-        presetId,
-      }),
+      actor,
       ipAddress,
-      changeOrigin: hasAdministrativeAuditOrigin(actor.permissions) ? "admin" : "internal",
+      rowCount: rows.length,
+      fields: effectiveColumns.map((column) => column.key),
+      filters,
+      presetId,
     });
   });
 

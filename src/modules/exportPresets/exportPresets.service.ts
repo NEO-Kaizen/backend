@@ -1,7 +1,8 @@
-import type { PermissionKey } from "../../shared/catalog/permissionCatalog.ts";
 import type { PermissionActor } from "../../shared/access/permissionActor.ts";
+import type { PermissionKey } from "../../shared/catalog/permissionCatalog.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
-import type { ExportPresetConfig } from "./exportPresets.repository.ts";
+import type { ExportPresetConfig } from "../../shared/export/exportPolicy.ts";
+import type { ExportPresetDto } from "../DTOs/exportPresets/ExportPreset.dto.ts";
 import * as repository from "./exportPresets.repository.ts";
 import type { ExportResourceName } from "./exportPresets.schemas.ts";
 
@@ -17,19 +18,37 @@ function assertResourcePermission(actor: PermissionActor, resource: ExportResour
   }
 }
 
-export interface ExportPresetDto {
-  id: number;
-  resource: ExportResourceName;
-  name: string;
-  config: ExportPresetConfig;
-  createdAt: string;
-  updatedAt: string;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parsePresetConfig(raw: unknown): ExportPresetConfig {
+  let value: unknown = raw;
+
+  if (typeof raw === "string") {
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      return {};
+    }
+  }
+
+  if (!isRecord(value)) return {};
+
+  const config: ExportPresetConfig = {};
+  if (isRecord(value.filters)) {
+    config.filters = { ...value.filters };
+  }
+  if (
+    Array.isArray(value.fields) &&
+    value.fields.every((field): field is string => typeof field === "string")
+  ) {
+    config.fields = [...value.fields];
+  }
+  return config;
 }
 
 function toDto(row: repository.ExportPresetRow): ExportPresetDto {
-  const config = (
-    typeof row.config === "string" ? JSON.parse(row.config) : row.config
-  ) as ExportPresetConfig;
   const createdAt =
     row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at);
   const updatedAt =
@@ -38,7 +57,7 @@ function toDto(row: repository.ExportPresetRow): ExportPresetDto {
     id: Number(row.preset_id),
     resource: row.resource,
     name: row.name,
-    config: config ?? {},
+    config: parsePresetConfig(row.config),
     createdAt,
     updatedAt,
   };
@@ -69,7 +88,8 @@ export async function createPreset(input: {
     });
     return toDto(row);
   } catch (error) {
-    const code = (error as { code?: string } | null)?.code;
+    const code =
+      typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
     if (code === "23505") {
       throw new AppError("Já existe um preset com esse nome para este recurso.", 409);
     }

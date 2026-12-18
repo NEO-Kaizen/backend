@@ -1,6 +1,5 @@
 import db from "../../database/conection.ts";
-
-export type ExportResource = "queue" | "audit_logs";
+import type { ExportPresetConfig, ExportResource } from "../../shared/export/exportPolicy.ts";
 
 export interface ExportPresetRow {
   preset_id: number;
@@ -10,11 +9,6 @@ export interface ExportPresetRow {
   config: unknown;
   created_at: Date | string;
   updated_at: Date | string;
-}
-
-export interface ExportPresetConfig {
-  filters?: Record<string, unknown>;
-  fields?: string[];
 }
 
 export async function listPresetsByUser(

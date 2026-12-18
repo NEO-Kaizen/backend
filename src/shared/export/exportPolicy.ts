@@ -1,6 +1,13 @@
 import type { EffectivePermission, PermissionKey } from "../catalog/permissionCatalog.ts";
+import { AppError } from "../errors/AppError.ts";
 
-export type ExportResource = "queue" | "audit_logs";
+export const EXPORT_RESOURCES = ["queue", "audit_logs"] as const;
+export type ExportResource = (typeof EXPORT_RESOURCES)[number];
+
+export interface ExportPresetConfig {
+  filters?: Record<string, unknown>;
+  fields?: string[];
+}
 
 export interface FieldDef<T> {
   key: string;
@@ -117,8 +124,23 @@ export function canViewSensitiveExportFields(permissions: readonly EffectivePerm
 }
 
 /** Chaves válidas (whitelist do recurso), independente de perfil. */
-export function allowedKeys<T>(defs: readonly FieldDef<T>[]): Set<string> {
+export function allowedKeys<T extends { key: string }>(defs: readonly T[]): Set<string> {
   return new Set(defs.map((field) => field.key));
+}
+
+/** Valida `fields` contra a whitelist do recurso, lançando `400` se houver chave desconhecida. */
+export function assertExportFieldsKnown(
+  requestedFields: unknown,
+  defs: readonly { key: string }[],
+): void {
+  const fields = parseFieldsParam(requestedFields);
+  if (!fields) return;
+
+  const allowed = allowedKeys(defs);
+  const unknown = fields.filter((field) => !allowed.has(field));
+  if (unknown.length > 0) {
+    throw new AppError(`Campos inválidos: ${unknown.join(", ")}`, 400);
+  }
 }
 
 /**

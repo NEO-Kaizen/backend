@@ -8,7 +8,7 @@ vi.mock("../../../src/modules/portalConfig/portalConfig.repository.ts", () => ({
 
 const repository = await import("../../../src/modules/portalConfig/portalConfig.repository.ts");
 const { resolveExportLogo, resolveLocalAssetPath } =
-  await import("../../../src/shared/export/exportLogo.ts");
+  await import("../../../src/modules/portalConfig/exportLogo.ts");
 
 function isPng(buffer: Buffer): boolean {
   return buffer.length >= 8 && buffer.readUInt32BE(0) === 0x89504e47;

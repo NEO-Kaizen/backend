@@ -56,6 +56,9 @@ export const auditCatalog = {
     label: "Fila",
     actions: ["access_denied"],
   },
+  // `reports` (plural) registra recusas de acesso das rotas de relatórios;
+  // `report` (singular) preserva o namespace das ações de exportação XLSX
+  // publicado no contrato (`report.export_queue`/`report.export_audit_logs`).
   reports: {
     label: "Relatórios",
     actions: ["access_denied"],

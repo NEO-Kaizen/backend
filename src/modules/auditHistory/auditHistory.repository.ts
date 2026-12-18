@@ -234,6 +234,27 @@ export async function listAuditHistory(
   return { items, total };
 }
 
+export async function listAuditActors(
+  filters: Pick<AuditHistoryQuery, "entityType" | "protocol">,
+  scope: AuditAccessScope,
+): Promise<Array<{ user_id: number | string; full_name: string | null }>> {
+  const query = db("audit_history as a")
+    .join("users as u", "u.user_id", "a.user_id")
+    .whereNotNull("a.user_id")
+    .distinct("a.user_id", "u.full_name")
+    .orderBy("u.full_name", "asc");
+
+  if (filters.entityType) {
+    query.where("a.entity_type", filters.entityType);
+  }
+  if (filters.protocol) {
+    applyProtocolFilter(query, filters.protocol);
+  }
+  applyAuditScope(query, scope);
+
+  return (await query) as Array<{ user_id: number | string; full_name: string | null }>;
+}
+
 export async function listAuditHistoryForExport(
   filters: Pick<AuditHistoryQuery, "entityType" | "actorId">,
   scope: AuditAccessScope,

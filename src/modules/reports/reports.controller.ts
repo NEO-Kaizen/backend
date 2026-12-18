@@ -4,11 +4,7 @@ import { AppError } from "../../shared/errors/AppError.ts";
 import { ValidationError } from "../../shared/errors/ValidationError.ts";
 import { buildZodFieldErrors, formatZodIssues } from "../../shared/validation/zodErrors.ts";
 import { queueFilterQuerySchema } from "../queue/queue.schemas.ts";
-import {
-  allowedKeys,
-  parseFieldsParam,
-  queueExportFields,
-} from "../../shared/export/exportPolicy.ts";
+import { assertExportFieldsKnown, queueExportFields } from "../../shared/export/exportPolicy.ts";
 import { resolvePresetForUser } from "../exportPresets/exportPresets.service.ts";
 import { dashboardQuerySchema, queueExportOptionsSchema } from "./reports.schema.ts";
 import { exportQueueCsv, exportQueueXlsx, getDashboard } from "./reports.service.ts";
@@ -123,14 +119,7 @@ export async function exportQueueXlsxController(req: Request, res: Response): Pr
     throw new AppError(formatZodIssues(parsedFilters.error, "query"), 400);
   }
 
-  const fieldsList = parseFieldsParam(requestedFields);
-  if (fieldsList) {
-    const allowed = allowedKeys(queueExportFields);
-    const unknown = fieldsList.filter((field) => !allowed.has(field));
-    if (unknown.length > 0) {
-      throw new AppError(`Campos inválidos: ${unknown.join(", ")}`, 400);
-    }
-  }
+  assertExportFieldsKnown(requestedFields, queueExportFields);
 
   const file = await exportQueueXlsx(
     parsedFilters.data,
