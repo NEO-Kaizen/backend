@@ -100,7 +100,20 @@ describe("DB — migration do Status 19 (Duplicada)", () => {
   });
 
   it("cria o Status 19 quando ausente e ajusta a sequence", async () => {
+    const originalOrders = await testDb("statuses").select("status_id", "order_number");
+    const hadDuplicateBefore = originalOrders.some((row) => row.status_id === DUPLICATE_STATUS_ID);
     try {
+      const conflictingOrder = await testDb("statuses")
+        .where({ order_number: DUPLICATE_STATUS_ID })
+        .whereNot({ status_id: DUPLICATE_STATUS_ID })
+        .first("status_id");
+      if (conflictingOrder) {
+        const [bounds] = await testDb("statuses").max({ order_number: "order_number" });
+        await testDb("statuses")
+          .where({ status_id: conflictingOrder.status_id })
+          .update({ order_number: Number(bounds?.order_number ?? 0) + 1 });
+      }
+
       await testDb("statuses").where({ status_id: DUPLICATE_STATUS_ID }).del();
       await expect(
         testDb("statuses").where({ status_id: DUPLICATE_STATUS_ID }).first(),
@@ -127,6 +140,17 @@ describe("DB — migration do Status 19 (Duplicada)", () => {
       expect(Number(sequence.rows[0]?.last_value)).toBeGreaterThanOrEqual(DUPLICATE_STATUS_ID);
     } finally {
       await statusMigration.up(testDb);
+      if (!hadDuplicateBefore) {
+        await testDb("statuses").where({ status_id: DUPLICATE_STATUS_ID }).del();
+      }
+      await testDb.transaction(async (trx) => {
+        await trx.raw('SET CONSTRAINTS "uk_statuses_order" DEFERRED');
+        for (const row of originalOrders) {
+          await trx("statuses")
+            .where({ status_id: row.status_id })
+            .update({ order_number: row.order_number });
+        }
+      });
     }
   });
 
