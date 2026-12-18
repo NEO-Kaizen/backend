@@ -52,12 +52,9 @@ describe("pruneEmptyColumns", () => {
 
 describe("buildXlsx", () => {
   it("gera xlsx com logo, título, cabeçalho e linhas", async () => {
-    const buffer = await buildXlsx(
-      "Teste",
-      columns,
-      [{ a: "x", b: 1, c: "y" }],
-      { logo: await logoBuffer() },
-    );
+    const buffer = await buildXlsx("Teste", columns, [{ a: "x", b: 1, c: "y" }], {
+      logo: await logoBuffer(),
+    });
 
     const wb = await load(buffer);
     const ws = wb.getWorksheet("Teste");

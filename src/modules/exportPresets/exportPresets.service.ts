@@ -13,9 +13,13 @@ export interface ExportPresetDto {
 }
 
 function toDto(row: repository.ExportPresetRow): ExportPresetDto {
-  const config = (typeof row.config === "string" ? JSON.parse(row.config) : row.config) as ExportPresetConfig;
-  const createdAt = row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at);
-  const updatedAt = row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at);
+  const config = (
+    typeof row.config === "string" ? JSON.parse(row.config) : row.config
+  ) as ExportPresetConfig;
+  const createdAt =
+    row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at);
+  const updatedAt =
+    row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at);
   return {
     id: Number(row.preset_id),
     resource: row.resource,
@@ -26,7 +30,10 @@ function toDto(row: repository.ExportPresetRow): ExportPresetDto {
   };
 }
 
-export async function listPresets(userId: number, resource: ExportResourceName): Promise<ExportPresetDto[]> {
+export async function listPresets(
+  userId: number,
+  resource: ExportResourceName,
+): Promise<ExportPresetDto[]> {
   const rows = await repository.listPresetsByUser(userId, resource);
   return rows.map(toDto);
 }

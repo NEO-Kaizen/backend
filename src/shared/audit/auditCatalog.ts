@@ -25,7 +25,7 @@ export const auditCatalog = {
   },
   prioritization: {
     label: "Priorização",
-    actions: ["evaluate"],
+    actions: ["evaluate", "access_denied"],
   },
   request: {
     label: "Solicitações",
@@ -34,17 +34,43 @@ export const auditCatalog = {
       "reassign",
       "unassign",
       "status_change",
+      "reopen",
       "update",
       "triage",
       // Motor de Status v4 (issue #124): bypass de perfil/restrição do
       // `PATCH /requests/:protocol/status` e tentativas de acesso negado.
       "override_status_admin",
+      "status_override",
       "access_denied",
+      // RF09 + RN13: visualização e download de Anexos da solicitação.
+      "view_attachment",
+      "download_attachment",
+      "download_attachments",
     ],
+  },
+  sla_pause: {
+    label: "Pausas de SLA",
+    actions: ["pause", "resume"],
+  },
+  queue: {
+    label: "Fila",
+    actions: ["access_denied"],
+  },
+  reports: {
+    label: "Relatórios",
+    actions: ["access_denied"],
   },
   mapping: {
     label: "Mapeamento",
-    actions: ["assign", "save", "complete"],
+    actions: [
+      "assign",
+      "save",
+      "complete",
+      // Ciclo de vida do agendamento de reunião (RF06 / issue #263).
+      "appointment_confirmed",
+      "appointment_cancelled",
+      "appointment_rescheduled",
+    ],
   },
   settings: {
     label: "Configuração do portal",
@@ -54,28 +80,67 @@ export const auditCatalog = {
     label: "Pendências",
     actions: ["create", "respond", "attach", "validate", "reopen"],
   },
+  profile: {
+    label: "Perfis",
+    actions: ["create", "update", "activate", "deactivate", "duplicate"],
+  },
+  conversation: {
+    label: "Conversas",
+    actions: ["unlock", "lock"],
+  },
+  conversation_message: {
+    label: "Mensagens da Conversa",
+    actions: ["create", "edit", "delete", "moderate"],
+  },
+  sla_policy: {
+    label: "Política de SLA",
+    actions: ["create", "activate"],
+  },
+  sla_calendar: {
+    label: "Calendário oficial",
+    actions: ["update"],
+  },
+  sla_holiday: {
+    label: "Feriados de SLA",
+    actions: ["create", "remove"],
+  },
+  // Chave de auditoria mantida como `sla_alert_rule` pela issue #293 e pela
+  // tabela `sla_alert_rules`; o termo de domínio público é Gatilho de consumo.
+  sla_alert_rule: {
+    label: "Gatilhos de consumo",
+    actions: ["update"],
+  },
   report: {
     label: "Relatórios",
     actions: ["export_queue", "export_audit_logs"],
-  }
+  },
 } as const;
 
 /** Nome de entidade auditável — ex.: "user". */
-export type AuditEntityName = keyof typeof auditCatalog;
+export type AuditEntityType = keyof typeof auditCatalog;
+
+/**
+ * Origens de alteração gravadas em `audit_history.change_origin`.
+ *
+ * Restrito na escrita (via `recordAudit`). Na leitura, o contrato expõe
+ * `string` porque o banco pode conter valores históricos fora desta lista.
+ */
+export type ChangeOrigin =
+  "user" | "admin" | "system" | "requester" | "manual" | "internal" | "self";
 
 /** Ação curta válida de uma entidade — ex.: "deactivate". */
-export type AuditActionOf<E extends AuditEntityName> = (typeof auditCatalog)[E]["actions"][number];
+export type AuditActionOf<E extends AuditEntityType> = (typeof auditCatalog)[E]["actions"][number];
 
 /** `actionType` composto e já restrito — ex.: "user.deactivate". */
-export type ComposedAuditAction<E extends AuditEntityName> = `${E}.${AuditActionOf<E>}`;
+export type ComposedAuditAction<E extends AuditEntityType> = `${E}.${AuditActionOf<E>}`;
 
 /** Guard de runtime para `entityType` (protege valores dinâmicos). */
-export function isAuditEntityName(value: string): value is AuditEntityName {
+export function isAuditEntityName(value: string): value is AuditEntityType {
   return Object.prototype.hasOwnProperty.call(auditCatalog, value);
 }
 
 /** Guard de runtime para `actionType` composto de uma determinada entidade. */
-export function isComposedAuditAction<E extends AuditEntityName>(
+export function isComposedAuditAction<E extends AuditEntityType>(
   entity: E,
   value: string,
 ): value is ComposedAuditAction<E> {

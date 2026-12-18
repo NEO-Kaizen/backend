@@ -1,14 +1,27 @@
 import type { Request, Response } from "express";
+import { permissionActorFromRequest } from "../../shared/access/requestAccess.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { formatZodIssues } from "../../shared/validation/zodErrors.ts";
-import { auditExportQuerySchema, auditHistoryQuerySchema } from "./auditHistory.schema.ts";
+import { streamAttachmentDownload } from "../attachments/attachments.controller.ts";
+import {
+  auditAttachmentParamsSchema,
+  auditExportQuerySchema,
+  auditHistoryQuerySchema,
+  auditProtocolParamsSchema,
+} from "./auditHistory.schema.ts";
 import {
   exportAuditLogsXlsx,
   getAuditHistoryDetail,
+  getAuditAttachmentDownload,
   listAuditHistoryLogs,
   listAuditLogsByProtocol,
+  getStatusTimesByProtocol,
 } from "./auditHistory.service.ts";
-import { allowedKeys, auditLogExportFields, parseFieldsParam } from "../../shared/export/exportPolicy.ts";
+import {
+  allowedKeys,
+  auditLogExportFields,
+  parseFieldsParam,
+} from "../../shared/export/exportPolicy.ts";
 import { resolvePresetForUser } from "../exportPresets/exportPresets.service.ts";
 
 export async function listAuditHistoryController(req: Request, res: Response): Promise<Response> {
@@ -18,7 +31,9 @@ export async function listAuditHistoryController(req: Request, res: Response): P
     throw new AppError(formatZodIssues(parsed.error, "query"), 400);
   }
 
-  return res.status(200).json(await listAuditHistoryLogs(parsed.data));
+  return res
+    .status(200)
+    .json(await listAuditHistoryLogs(parsed.data, permissionActorFromRequest(req)));
 }
 
 export async function getAuditHistoryDetailController(
@@ -31,8 +46,28 @@ export async function getAuditHistoryDetailController(
     throw new AppError("ID inválido", 400);
   }
 
-  const detail = await getAuditHistoryDetail(id);
+  const detail = await getAuditHistoryDetail(id, permissionActorFromRequest(req), req.ip);
   return res.status(200).json(detail);
+}
+
+export async function getAuditAttachmentDownloadController(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const parsed = auditAttachmentParamsSchema.safeParse(req.params);
+
+  if (!parsed.success) {
+    throw new AppError(formatZodIssues(parsed.error, "params"), 400);
+  }
+
+  const download = await getAuditAttachmentDownload(
+    parsed.data.id,
+    parsed.data.attachmentId,
+    permissionActorFromRequest(req),
+    req.ip,
+  );
+
+  await streamAttachmentDownload(res, download);
 }
 
 export async function getAuditLogsByProtocolController(
@@ -43,26 +78,41 @@ export async function getAuditLogsByProtocolController(
     throw new AppError("Token inválido ou expirado", 401);
   }
 
-  const protocol = String(req.params.protocol ?? "").trim();
-  if (protocol === "") {
-    throw new AppError("Protocolo é obrigatório", 400);
+  const parsedParams = auditProtocolParamsSchema.safeParse(req.params);
+  if (!parsedParams.success) {
+    throw new AppError(formatZodIssues(parsedParams.error, "params"), 400);
   }
+  const protocol = parsedParams.data.protocol;
 
-  const logs = await listAuditLogsByProtocol(protocol, {
-    id: Number(req.user.id),
-    role: req.user.role,
-  });
+  const logs = await listAuditLogsByProtocol(protocol, permissionActorFromRequest(req), req.ip);
 
   return res.status(200).json(logs);
 }
 
-export async function exportAuditLogsXlsxController(
+export async function getStatusTimesByProtocolController(
   req: Request,
   res: Response,
 ): Promise<Response> {
   if (!req.user) {
     throw new AppError("Token inválido ou expirado", 401);
   }
+
+  const parsedParams = auditProtocolParamsSchema.safeParse(req.params);
+  if (!parsedParams.success) {
+    throw new AppError(formatZodIssues(parsedParams.error, "params"), 400);
+  }
+  const protocol = parsedParams.data.protocol;
+
+  const result = await getStatusTimesByProtocol(protocol, permissionActorFromRequest(req), req.ip);
+
+  return res.status(200).json(result);
+}
+
+export async function exportAuditLogsXlsxController(
+  req: Request,
+  res: Response,
+): Promise<Response> {
+  const actor = permissionActorFromRequest(req);
 
   const raw = auditExportQuerySchema.safeParse(req.query);
   if (!raw.success) {
@@ -77,7 +127,7 @@ export async function exportAuditLogsXlsxController(
   let presetId: number | null = raw.data.presetId ?? null;
 
   if (raw.data.presetId) {
-    const preset = await resolvePresetForUser(raw.data.presetId, Number(req.user.id), "audit_logs");
+    const preset = await resolvePresetForUser(raw.data.presetId, actor.id, "audit_logs");
     const presetFilters = (preset.config.filters ?? {}) as Record<string, unknown>;
     const merged = { ...presetFilters, ...req.query };
     // Revalida filtros do preset e query pelo schema canônico
@@ -101,11 +151,7 @@ export async function exportAuditLogsXlsxController(
     }
   }
 
-  const file = await exportAuditLogsXlsx(filters, requestedFields, {
-    id: Number(req.user.id),
-    role: req.user.role,
-    ipAddress: req.ip ?? null,
-  }, presetId);
+  const file = await exportAuditLogsXlsx(filters, requestedFields, actor, req.ip ?? null, presetId);
 
   return res
     .status(200)

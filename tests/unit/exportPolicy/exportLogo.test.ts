@@ -5,9 +5,8 @@ vi.mock("../../../src/modules/portalConfig/portalConfig.repository.ts", () => ({
 }));
 
 const repository = await import("../../../src/modules/portalConfig/portalConfig.repository.ts");
-const { resolveExportLogo, resolveLocalAssetPath } = await import(
-  "../../../src/shared/export/exportLogo.ts"
-);
+const { resolveExportLogo, resolveLocalAssetPath } =
+  await import("../../../src/shared/export/exportLogo.ts");
 
 function isPng(buffer: Buffer): boolean {
   return buffer.length >= 8 && buffer.readUInt32BE(0) === 0x89504e47;
@@ -25,13 +24,11 @@ beforeEach(() => {
 });
 
 describe("resolveLocalAssetPath", () => {
-  it("resolve /uploads/* e /assets/* para caminhos locais", () => {
+  it("resolve /uploads/* (sob UPLOAD_DIR) e /assets/* para caminhos locais", () => {
     expect(resolveLocalAssetPath("/uploads/portal/logo-light-default.svg")).toMatch(
-      /uploads[\\/]portal[\\/]logo-light-default\.svg$/,
+      /portal[\\/]logo-light-default\.svg$/,
     );
-    expect(resolveLocalAssetPath("/assets/MAAT-logo.svg")).toMatch(
-      /assets[\\/]MAAT-logo\.svg$/,
-    );
+    expect(resolveLocalAssetPath("/assets/MAAT-logo.svg")).toMatch(/assets[\\/]MAAT-logo\.svg$/);
   });
 
   it("rejeita URLs externas, vazias e tentativas de path traversal", () => {

@@ -1,32 +1,111 @@
 import type { Knex } from "knex";
 import db from "../../database/conection.ts";
+import { toDateOnly } from "../../shared/utils/date.ts";
 import { canonicalJson } from "../../shared/utils/json.ts";
 import type {
   Classification,
   CriterionRow,
   EvaluationRow,
   PriorityRangeRow,
+  PrioritySuggestionSignals,
 } from "../../shared/types/prioritization.ts";
+
+/**
+ * Prazo desejado: coluna DATE volta `Date` do driver pg (não string), então
+ * converte via `toDateOnly`; string é aceita como já normalizada e qualquer
+ * outro valor vira ausente.
+ */
+function toDeadlineString(value: unknown): string | null {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : toDateOnly(value);
+  }
+  return typeof value === "string" ? toDateOnly(value) : null;
+}
 
 /** Coluna DECIMAL do pg retorna string — normaliza para number uma vez (M1). */
 function normalizeRow(row: EvaluationRow): EvaluationRow {
   return { ...row, score: Number(row.score) };
 }
 
-export async function findRequestByProtocol(protocol: string): Promise<boolean> {
-  const row = await db("requests").where({ protocol }).first("protocol");
-  return row !== undefined;
+interface RequestEvaluationContext {
+  requestId: string;
+  assigneeUserId: number | null;
+  reopenRef: string | null;
 }
 
-export async function findAssigneeUserIdByProtocol(
+export async function findRequestEvaluationContext(
   protocol: string,
-): Promise<number | null | undefined> {
+  source: Knex | Knex.Transaction = db,
+): Promise<RequestEvaluationContext | undefined> {
+  return source("requests as r")
+    .leftJoin("details_professional as dp", "dp.professional_id", "r.professional_id")
+    .where("r.protocol", protocol)
+    .select(source.raw('r.reopen_ref AS "reopenRef"'))
+    .first({ requestId: "r.request_id", assigneeUserId: "dp.user_id" });
+}
+
+/**
+ * Sinais estruturados da Solicitação usados pela Sugestão de prioridade (B1),
+ * mais o `assigneeUserId` necessário à decisão de Custódia no serviço.
+ *
+ * Monta os sinais campo a campo, coercionando tipos do banco, em vez de espalhar
+ * a linha Knex (que vazaria `assigneeUserId` dentro dos sinais e exigiria `as`).
+ */
+export async function findRequestSuggestionContext(
+  protocol: string,
+): Promise<{ signals: PrioritySuggestionSignals; assigneeUserId: number | null } | undefined> {
   const row = await db("requests as r")
     .leftJoin("details_professional as dp", "dp.professional_id", "r.professional_id")
     .where("r.protocol", protocol)
-    .first({ assigneeUserId: "dp.user_id" });
+    .first({
+      assigneeUserId: "dp.user_id",
+      operationalImpact: "r.operational_impact",
+      perceivedCriticality: "r.perceived_criticality",
+      hasManualControls: "r.has_manual_controls",
+      desiredDeadline: "r.desired_deadline",
+      executionFrequency: "r.execution_frequency",
+      approximateVolume: "r.approximate_volume",
+      peopleInvolved: "r.people_involved",
+      estimatedMonthlyEffort: "r.estimated_monthly_effort",
+      averageDuration: "r.average_duration",
+      dependsOnOtherAreas: "r.depends_on_other_areas",
+      requestType: "r.request_type",
+      mainRisks: "r.main_risks",
+      clientImpact: "r.client_impact",
+      justification: "r.justification",
+      otherAreasDetail: "r.other_areas_detail",
+      processSteps: "r.process_steps",
+      systemsUsed: "r.systems_used",
+    });
+
   if (!row) return undefined;
-  return (row.assigneeUserId as number | null) ?? null;
+
+  const signals: PrioritySuggestionSignals = {
+    operationalImpact: typeof row.operationalImpact === "string" ? row.operationalImpact : null,
+    perceivedCriticality:
+      typeof row.perceivedCriticality === "string" ? row.perceivedCriticality : null,
+    hasManualControls: row.hasManualControls === null ? null : Boolean(row.hasManualControls),
+    desiredDeadline: toDeadlineString(row.desiredDeadline),
+    executionFrequency: typeof row.executionFrequency === "string" ? row.executionFrequency : null,
+    approximateVolume: typeof row.approximateVolume === "string" ? row.approximateVolume : null,
+    peopleInvolved: row.peopleInvolved === null ? null : Number(row.peopleInvolved),
+    estimatedMonthlyEffort:
+      row.estimatedMonthlyEffort === null ? null : Number(row.estimatedMonthlyEffort),
+    averageDuration: typeof row.averageDuration === "string" ? row.averageDuration : null,
+    dependsOnOtherAreas: row.dependsOnOtherAreas === null ? null : Boolean(row.dependsOnOtherAreas),
+    requestType: typeof row.requestType === "string" ? row.requestType : null,
+    /** Sinais de texto lidos da Solicitação. */
+    mainRisks: typeof row.mainRisks === "string" ? row.mainRisks : null,
+    clientImpact: typeof row.clientImpact === "string" ? row.clientImpact : null,
+    justification: typeof row.justification === "string" ? row.justification : null,
+    otherAreasDetail: typeof row.otherAreasDetail === "string" ? row.otherAreasDetail : null,
+    processSteps: typeof row.processSteps === "string" ? row.processSteps : null,
+    systemsUsed: typeof row.systemsUsed === "string" ? row.systemsUsed : null,
+    /** `preliminaryComplexity` vem do rascunho da Triagem no corpo da requisição, não do banco. */
+    preliminaryComplexity: null,
+  };
+
+  return { signals, assigneeUserId: row.assigneeUserId ?? null };
 }
 
 export async function listActiveCriteria(): Promise<CriterionRow[]> {
@@ -75,8 +154,8 @@ export async function upsertEvaluation(
     score: evaluation.score,
     classification: evaluation.classification,
     calculated_by: evaluation.calculatedBy,
-    calculated_at: trx.fn.now(),
-    updated_at: trx.fn.now(),
+    calculated_at: trx.raw("clock_timestamp()"),
+    updated_at: trx.raw("clock_timestamp()"),
   };
 
   const rows = (await trx("prioritization_evaluations")

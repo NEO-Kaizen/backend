@@ -1,5 +1,8 @@
 import { z } from "zod";
+import { ValidationError } from "../../shared/errors/ValidationError.ts";
 import { optionalString, requiredString } from "../../shared/validation/fieldSchemas.ts";
+import { buildZodFieldErrors } from "../../shared/validation/zodErrors.ts";
+import { BUSINESS_TIME_ZONE } from "../../shared/datetime/businessDay.ts";
 import { toSaoPauloDateOnly } from "../../shared/utils/date.ts";
 import type {
   ComplementaryBlock,
@@ -10,7 +13,15 @@ import type {
 import type {
   CreateRequestPayload,
   UpdateInternalRequestPayload,
+  UpdateRequesterRequestPayload,
 } from "../DTOs/requests/RequestRequests.dto.ts";
+
+export const reopenJustificationSchema = requiredString(4000);
+
+export const reopenRequestSchema = z.strictObject({
+  justification: reopenJustificationSchema,
+  closureRef: z.uuid("Referência de encerramento inválida."),
+});
 
 const yesNoDetailSchema = z.union(
   [
@@ -31,7 +42,7 @@ const requesterSchema = z.object({
   additionalContact: optionalString(100),
 }) satisfies z.ZodType<RequesterBlock>;
 
-const demandSchema = z.object({
+export const demandSchema = z.object({
   title: requiredString(150),
   requestType: requiredString(80),
   category: requiredString(80),
@@ -87,29 +98,72 @@ const isRealCalendarDateTime = (value: string): boolean => {
   return day >= 1 && day <= lastDay;
 };
 
+const schedulePreferenceDateTimePattern =
+  /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d$/;
+
+function dateTimeMinutesInTimeZone(date: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const getPart = (type: string): string => {
+    const value = parts.find((part) => part.type === type)?.value;
+    if (!value) {
+      throw new Error(`Missing ${type} while formatting date and time.`);
+    }
+    return value;
+  };
+
+  return `${getPart("year")}-${getPart("month")}-${getPart("day")}T${getPart("hour")}:${getPart("minute")}`;
+}
+
+const schedulePreferencesSchema = z
+  .array(
+    z
+      .string()
+      .regex(
+        schedulePreferenceDateTimePattern,
+        "Data e hora inválidas. Use o formato DD/MM/AAAA HH:MM",
+      )
+      .refine(isRealCalendarDateTime, "Horário inexistente no calendário."),
+  )
+  .min(1, "Selecione pelo menos 1 opção de horário.")
+  .max(3, "Máximo de 3 opções de horário.")
+  .refine(
+    (preferences) => new Set(preferences).size === preferences.length,
+    "Horários duplicados não são permitidos.",
+  )
+  .superRefine((preferences, context) => {
+    const nowInBusinessTimeZone = dateTimeMinutesInTimeZone(new Date(), BUSINESS_TIME_ZONE);
+
+    preferences.forEach((preference, index) => {
+      if (
+        schedulePreferenceDateTimePattern.test(preference) &&
+        isRealCalendarDateTime(preference) &&
+        preference <= nowInBusinessTimeZone
+      ) {
+        context.addIssue({
+          code: "custom",
+          message: "O horário de preferência deve ser posterior ao atual.",
+          path: [index],
+        });
+      }
+    });
+  })
+  .optional();
+
 export const createRequestPayloadSchema = z.object(
   {
     requester: requesterSchema,
     demand: demandSchema,
     operational: operationalSchema,
     complementary: complementarySchema.optional(),
-    schedulePreferences: z
-      .array(
-        z
-          .string()
-          .regex(
-            /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d$/,
-            "Horário inválido — use o formato AAAA-MM-DDTHH:MM.",
-          )
-          .refine(isRealCalendarDateTime, "Horário inexistente no calendário."),
-      )
-      .min(1, "Selecione pelo menos 1 opção de horário.")
-      .max(3, "Máximo de 3 opções de horário.")
-      .refine(
-        (preferences) => new Set(preferences).size === preferences.length,
-        "Horários duplicados não são permitidos.",
-      )
-      .optional(),
+    schedulePreferences: schedulePreferencesSchema,
   },
   {
     error: "O payload deve ser um objeto JSON com os blocos requester, demand e operational.",
@@ -147,7 +201,35 @@ export const updateRequestPayloadSchema = z.object({
   complementary: complementarySchema.optional(),
 }) satisfies z.ZodType<UpdateInternalRequestPayload>;
 
+// RF27 (PATCH /requests/:protocol): o prazo é conferido no service contra o
+// valor já salvo, depois do lock. Aqui só se valida o formato da data.
+export const requesterUpdatePayloadSchema = z.object({
+  requester: updateRequesterSchema,
+  demand: demandSchema,
+  operational: operationalSchema,
+  complementary: complementarySchema.optional(),
+  schedulePreferences: schedulePreferencesSchema,
+  removeAttachmentIds: z.array(z.uuid()).optional(),
+}) satisfies z.ZodType<UpdateRequesterRequestPayload>;
+
 export type UpdateRequestPayload = z.infer<typeof updateRequestPayloadSchema>;
+export type RequesterUpdatePayload = z.infer<typeof requesterUpdatePayloadSchema>;
+
+/** Prazo passado só é aceito quando é exatamente o valor já persistido. */
+export function assertRequesterUpdateDeadline(
+  payload: RequesterUpdatePayload,
+  savedDeadline: string,
+): void {
+  if (payload.operational.desiredDeadline === savedDeadline) return;
+
+  const parsed = z
+    .object({ operational: z.object({ desiredDeadline: desiredDeadlineUpdateSchema }) })
+    .safeParse(payload);
+  if (!parsed.success) {
+    const { fields, message } = buildZodFieldErrors(parsed.error);
+    throw new ValidationError(fields, message);
+  }
+}
 
 export const listRequestsQuerySchema = z.object({
   email: z.email("Informe um e-mail válido.").max(254, "Máximo de 254 caracteres."),
@@ -180,7 +262,8 @@ export const assignRequestSchema = z
 
 export type AssignRequestPayload = z.infer<typeof assignRequestSchema>;
 
-// Contrato contract-assign-action.md — PATCH /requests/:protocol/internal/assignee
+// Wire format em `src/docs/paths/requests.ts` (`patchInternalAssignee`): PATCH
+// /requests/{protocol}/internal/assignee. Regras em `docs/rules/assignment.md`.
 // Frontend envia user_id string (ex.: "20"), nunca professional_id. XOR: exatamente um campo presente.
 const analystIdSchema = z.string().trim().min(1, "analystId não pode ser vazio.");
 
@@ -206,8 +289,18 @@ export type AssignAnalystPayload = z.infer<typeof assignAnalystSchema>;
 // --- PATCH /requests/:protocol/status (issue #124 — Motor de Status v4) -----
 // Único endpoint de troca de status: responsável com custódia só para status
 // de etapa `free` e `isRestricted=false`; Administrador faz bypass (qualquer
-// `isActive`); saída de terminal bloqueada para todos. Toda mudança exige
-// justificativa (delta §3.3).
+// `isActive`). Status terminais não bloqueiam a saída hoje — reabrir uma
+// solicitação encerrada por esta rota é decisão pendente (issue #148). Toda
+// mudança exige justificativa (ver `docs/rules/requests-lifecycle.md`).
+
+export const cancelRequestSchema = z
+  .object({
+    justification: requiredString(4000),
+    cancelCycleRef: z.string().min(1).max(64).optional(),
+  })
+  .strict();
+
+export type CancelRequestPayload = z.infer<typeof cancelRequestSchema>;
 
 export const updateStatusSchema = z
   .object({

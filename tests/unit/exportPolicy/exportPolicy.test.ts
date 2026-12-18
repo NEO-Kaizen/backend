@@ -4,7 +4,7 @@ import {
   parseFieldsParam,
   queueExportFields,
   resolveFields,
-} from "../../../src/shared/export/exportPolicy.ts"
+} from "../../../src/shared/export/exportPolicy.ts";
 
 describe("exportPolicy", () => {
   it("parseFieldsParam aceita string csv e array", () => {
@@ -13,17 +13,17 @@ describe("exportPolicy", () => {
     expect(parseFieldsParam(undefined)).toBeUndefined();
   });
 
-  it("resolveFields retorna todos os permitidos ao perfil quando não há seleção", () => {
-    const adminCols = resolveFields(auditLogExportFields, "Administrador", undefined);
-    const gestorCols = resolveFields(auditLogExportFields, "Gestor", undefined);
+  it("resolveFields retorna todos os permitidos ao ator quando não há seleção", () => {
+    const fullCols = resolveFields(auditLogExportFields, true, undefined);
+    const scopedCols = resolveFields(auditLogExportFields, false, undefined);
 
-    expect(adminCols.some((c) => c.key === "ip_address")).toBe(true);
-    expect(gestorCols.some((c) => c.key === "ip_address")).toBe(false);
-    expect(gestorCols.some((c) => c.key === "actor_name")).toBe(true);
+    expect(fullCols.some((c) => c.key === "ip_address")).toBe(true);
+    expect(scopedCols.some((c) => c.key === "ip_address")).toBe(false);
+    expect(scopedCols.some((c) => c.key === "actor_name")).toBe(true);
   });
 
-  it("resolveFields omite campo solicitado que não é permitido ao perfil", () => {
-    const cols = resolveFields(auditLogExportFields, "Gestor", ["actor_name", "ip_address"]);
+  it("resolveFields omite campo sensível solicitado sem Custódia total", () => {
+    const cols = resolveFields(auditLogExportFields, false, ["actor_name", "ip_address"]);
     expect(cols.map((c) => c.key)).toEqual(["actor_name"]);
   });
 

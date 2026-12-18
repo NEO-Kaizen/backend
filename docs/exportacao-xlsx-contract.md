@@ -28,15 +28,15 @@ Permitir exportação em Excel (`.xlsx`) da **Fila Centralizada** e do **Histór
 
 Aceita os mesmos filtros da fila (`queueFilterQuerySchema`) + parâmetros de exportação:
 
-| Param | Tipo | Descrição |
-|---|---|---|
-| `search` | string | filtro textual (fila) |
-| `status` | string | filtro por status |
-| `priority` | string | filtro por prioridade |
-| `assigneeId` | string \| `"unassigned"` | **filtro por usuário** (responsável) |
-| `unassigned` | boolean | somente não atribuídas |
-| `fields` | string (CSV) ou string[] | campos a exportar (whitelist do recurso) |
-| `presetId` | number | preset salvo do próprio usuário (recurso `queue`) |
+| Param        | Tipo                     | Descrição                                         |
+| ------------ | ------------------------ | ------------------------------------------------- |
+| `search`     | string                   | filtro textual (fila)                             |
+| `status`     | string                   | filtro por status                                 |
+| `priority`   | string                   | filtro por prioridade                             |
+| `assigneeId` | string \| `"unassigned"` | **filtro por usuário** (responsável)              |
+| `unassigned` | boolean                  | somente não atribuídas                            |
+| `fields`     | string (CSV) ou string[] | campos a exportar (whitelist do recurso)          |
+| `presetId`   | number                   | preset salvo do próprio usuário (recurso `queue`) |
 
 - **Precedência:** preset como base; parâmetros explícitos da query sobrescrevem o preset.
 - `fields` desconhecido retorna `400` (`Campos inválidos: ...`).
@@ -65,12 +65,12 @@ O endpoint CSV existente permanece: `GET /reports/requests.csv`.
 
 #### Query params
 
-| Param | Tipo | Descrição |
-|---|---|---|
-| `entityType` | enum do catálogo de auditoria | filtro por entidade |
-| `actorId` | number (int > 0) | **filtro por usuário** (ator) |
-| `fields` | string (CSV) ou string[] | campos a exportar |
-| `presetId` | number | preset salvo do próprio usuário (recurso `audit_logs`) |
+| Param        | Tipo                          | Descrição                                              |
+| ------------ | ----------------------------- | ------------------------------------------------------ |
+| `entityType` | enum do catálogo de auditoria | filtro por entidade                                    |
+| `actorId`    | number (int > 0)              | **filtro por usuário** (ator)                          |
+| `fields`     | string (CSV) ou string[]      | campos a exportar                                      |
+| `presetId`   | number                        | preset salvo do próprio usuário (recurso `audit_logs`) |
 
 - `actorId` também foi adicionado à listagem `GET /audit-history/` (mesmo schema).
 
@@ -152,6 +152,7 @@ Cada exportação gera um registro em `audit_history` (dentro de transação):
 Migration: `migrations/20261207120000_create_export_presets.js`
 
 Tabela `export_presets`:
+
 - `preset_id` (PK)
 - `user_id` (FK → `users`, cascade)
 - `resource` (`queue` | `audit_logs`)
@@ -163,6 +164,7 @@ Tabela `export_presets`:
 ## Arquivos criados/alterados
 
 **Novos**
+
 - `migrations/20261207120000_create_export_presets.js`
 - `assets/export-logo.png` — fallback da logo embutida no XLSX (gerada a partir de `assets/MAAT-logo.svg`)
 - `src/shared/export/exportLogo.ts` — resolve a logo atual do portal (upload light/dark), rasteriza SVG e mantém cache por arquivo
@@ -174,6 +176,7 @@ Tabela `export_presets`:
 - `tests/unit/exportPolicy/xlsx.test.ts`
 
 **Alterados**
+
 - `src/shared/audit/auditCatalog.ts` — entidade `report` (`export_queue`, `export_audit_logs`)
 - `src/modules/reports/` (`router`, `controller`, `service`, `schema`) — endpoint `requests.xlsx`
 - `src/modules/auditHistory/` (`router`, `controller`, `service`, `repository`, `schema`, DTO) — `actorId` + `export.xlsx`

@@ -1,98 +1,108 @@
-import jwt from "jsonwebtoken";
 import type { NextFunction, Request, Response } from "express";
 import { AppError } from "../errors/AppError.ts";
-import { verifyToken, type TokenPayload } from "../utils/jwtUtil.ts";
 import Config from "../../configs.ts";
-import { getAuthState } from "../../modules/auth/auth.repository.ts";
-import { resolveRole } from "../utils/roleUtils.ts";
+import { clearSessionCookie } from "../../modules/auth/auth.cookie.ts";
+import {
+  authenticateSessionToken,
+  peekSessionActivity,
+  renewSessionActivity,
+} from "../../modules/auth/auth.session.ts";
 
-const { JsonWebTokenError, NotBeforeError, TokenExpiredError } = jwt;
 const COOKIE_NAME = Config.COOKIE_NAME;
+
+interface AuthMiddlewareOptions {
+  /**
+   * Quando `false`, a requisição apenas consulta a janela de inatividade.
+   * Rotas de SSE e polling não representam atividade do usuário.
+   */
+  readonly shouldRenewSessionActivity?: boolean;
+}
+
+type AuthMiddleware = (req: Request, res: Response, next: NextFunction) => Promise<void>;
+
+function buildUnauthenticatedError(message: string): AppError {
+  return new AppError(message, 401, "unauthenticated");
+}
 
 /**
  * Autenticação por cookie JWT (HttpOnly).
  *
- * Além de validar o token, consulta o estado do usuário e do perfil no banco
- * a cada request para que desativação (`users.is_active`, `profiles.is_active`)
- * e redefinição de senha (`must_change_password`) tenham efeito imediato sobre
- * sessões já emitidas — sem distinguir o motivo (anti-enumeração).
+ * A validação do token e do estado da conta fica em `authenticateSessionToken`,
+ * compartilhada com o WebSocket da Conversa: desativação de usuário/perfil,
+ * troca de senha pendente e revogação por `password_changed_at` valem para as
+ * duas bordas. O estado vem de um cache em processo com TTL curto (ADR 0010).
+ *
+ * A janela de inatividade é rastreada por `sid` (claim do JWT) no store em
+ * processo e só é renovada depois de todas as verificações: uma requisição
+ * recusada não estende a janela. `nonRenewingAuthMiddleware` apenas consulta a
+ * janela, sem deslocá-la.
  */
-export async function authMiddleware(
-  req: Request,
-  _res: Response,
-  next: NextFunction,
-): Promise<void> {
-  const token = req.cookies?.[COOKIE_NAME];
+function createAuthMiddleware(options: AuthMiddlewareOptions = {}): AuthMiddleware {
+  const shouldRenewSessionActivity = options.shouldRenewSessionActivity ?? true;
 
-  if (!token) {
-    next(new AppError("Token não fornecido", 401));
-    return;
-  }
+  return async function authMiddleware(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    const rawToken: unknown = req.cookies?.[COOKIE_NAME];
 
-  try {
-    const payload: TokenPayload = verifyToken(token);
-
-    const userState = await getAuthState(Number(payload.id));
-
-    if (!userState) {
-      next(new AppError("Token inválido ou expirado", 401));
+    if (typeof rawToken !== "string" || rawToken.length === 0) {
+      next(buildUnauthenticatedError("Token não fornecido"));
       return;
     }
 
-    if (!userState.is_active || !userState.profile_is_active) {
-      next(new AppError("Token inválido ou expirado", 401));
-      return;
+    const path = req.originalUrl.split("?")[0];
+    const isPendingChangeAllowedRoute = path === "/auth/change-password" || path === "/auth/me";
+
+    try {
+      const principal = await authenticateSessionToken(rawToken, {
+        allowPendingPasswordChange: isPendingChangeAllowedRoute,
+      });
+
+      // A inatividade só é renovada depois de todas as verificações de sessão
+      // e conta; a resposta de expiração invalida o cookie no navegador.
+      const sessionInfo = shouldRenewSessionActivity
+        ? renewSessionActivity(principal.sid)
+        : peekSessionActivity(principal.sid);
+
+      if (!sessionInfo) {
+        clearSessionCookie(res);
+        next(
+          new AppError(
+            "Sessão expirada por inatividade. Faça login novamente.",
+            401,
+            "session_expired",
+          ),
+        );
+        return;
+      }
+
+      // Identidade e nome do Perfil vêm do estado cacheado (fonte: banco, ADR 0010)
+      // — nunca do JWT.
+      req.user = {
+        id: String(principal.id),
+        name: principal.name,
+        email: principal.email,
+        profileId: String(principal.profileId),
+        profileName: principal.profileName,
+      };
+
+      req.authScope = principal.scope;
+      req.sessionInfo = sessionInfo;
+
+      next();
+    } catch (error) {
+      next(error);
     }
-
-    const scope = payload.scope ?? "session";
-
-    // Quem está com a senha pendente de troca só pode acessar a PRÓPRIA
-    // rota de troca (`PUT /auth/change-password`) e a de consulta de sessão
-    // (`GET /auth/me`, que expõe `mustChangePassword` para o frontend exibir
-    // a tela de troca). Qualquer outra rota — inclusive administrativas — é
-    // bloqueada até que a troca seja concluída.
-    const isPendingChangeAllowedRoute =
-      req.originalUrl.split("?")[0] === "/auth/change-password" ||
-      req.originalUrl.split("?")[0] === "/auth/me";
-
-    if (userState.must_change_password && !isPendingChangeAllowedRoute) {
-      next(new AppError("Troca de senha obrigatória antes de continuar", 403));
-      return;
-    }
-
-    // Revogação permanente: toda troca/redefinição de senha avança
-    // users.password_changed_at; tokens emitidos antes desse momento têm o
-    // valor antigo embutido e deixam de ser aceitos.
-    const tokenPasswordChangedAt = Number(payload.password_changed_at);
-    const currentPasswordChangedAt = userState.password_changed_at.getTime();
-
-    if (tokenPasswordChangedAt !== currentPasswordChangedAt) {
-      next(new AppError("Sua sessão foi revogada. Faça login novamente.", 401));
-      return;
-    }
-
-    // O papel vem do banco a cada request — nunca do JWT. Assim, uma troca
-    // de perfil passa a valer imediatamente em todas as rotas protegidas por
-    // `requireRole`, mesmo com o cookie antigo ainda válido.
-    req.user = {
-      id: payload.id,
-      name: payload.name,
-      email: payload.email,
-      role: resolveRole(userState.profile_name),
-    };
-
-    req.authScope = scope;
-
-    next();
-  } catch (error) {
-    if (
-      error instanceof TokenExpiredError ||
-      error instanceof JsonWebTokenError ||
-      error instanceof NotBeforeError
-    ) {
-      next(new AppError("Token inválido ou expirado", 401));
-      return;
-    }
-    next(error);
-  }
+  };
 }
+
+const authMiddleware = createAuthMiddleware();
+
+/** Variante para SSE e polling: valida a sessão sem renovar a inatividade. */
+export const nonRenewingAuthMiddleware = createAuthMiddleware({
+  shouldRenewSessionActivity: false,
+});
+
+export { authMiddleware };

@@ -1,21 +1,23 @@
 import type { Knex } from "knex";
 import db from "../../database/conection.ts";
-import type { QueueFilterQuery } from "../../shared/types/queue.types.ts";
+import { whereUtcDayRange } from "../../shared/datetime/businessDay.ts";
+import type { QueueExportQuery } from "../../shared/types/queue.types.ts";
 import type { DashboardQuery } from "../DTOs/reports/Dashboard.dto.ts";
 import type { QueueExportRow } from "../DTOs/reports/QueueExport.dto.ts";
 import { applyQueueFilters } from "../queue/queue.filters.ts";
+import { applyQueueSort } from "../queue/queue.sort.ts";
 
-const BUSINESS_TIME_ZONE = "America/Sao_Paulo";
+const DASHBOARD_TIME_ZONE = "UTC";
 const OPENED_MONTH_SQL = `DATE_TRUNC(
   'month',
-  r.created_at AT TIME ZONE '${BUSINESS_TIME_ZONE}'
+  r.created_at AT TIME ZONE '${DASHBOARD_TIME_ZONE}'
 )`;
 
 interface DashboardSummaryRow {
   total: number | string;
   open: number | string;
   closed: number | string;
-  overdue: number | string;
+  overdue: null;
   unassigned: number | string;
 }
 
@@ -66,29 +68,19 @@ export interface DashboardFilterOptionRows {
 }
 
 function applyDashboardFilters(query: Knex.QueryBuilder, filters: DashboardQuery): void {
-  if (filters.from) {
-    query.whereRaw(`r.created_at >= (?::date AT TIME ZONE ?)`, [filters.from, BUSINESS_TIME_ZONE]);
-  }
-
-  if (filters.to) {
-    query.whereRaw(`r.created_at < ((?::date + INTERVAL '1 day') AT TIME ZONE ?)`, [
-      filters.to,
-      BUSINESS_TIME_ZONE,
-    ]);
-  }
+  whereUtcDayRange(query, "r.created_at", { from: filters.from, to: filters.to });
 
   if (filters.situation === "open") {
     query.where("s.is_terminal", false);
   } else if (filters.situation === "closed") {
     query.where("s.is_terminal", true);
   } else if (filters.situation === "overdue") {
+    query.whereRaw("FALSE");
+  } else if (filters.situation === "unassigned") {
     query
       .where("s.is_terminal", false)
-      .whereRaw(`r.desired_deadline < (CURRENT_TIMESTAMP AT TIME ZONE ?)::date`, [
-        BUSINESS_TIME_ZONE,
-      ]);
-  } else if (filters.situation === "unassigned") {
-    query.where("s.is_terminal", false).whereNull("r.professional_id");
+      .whereNull("r.professional_id")
+      .whereNull("r.mapping_professional_id");
   }
 
   if (filters.statusId) {
@@ -106,31 +98,24 @@ function applyDashboardFilters(query: Knex.QueryBuilder, filters: DashboardQuery
   }
 }
 
-export async function fetchDashboardSummary(
-  filters: DashboardQuery,
-): Promise<DashboardSummaryRow | undefined> {
+export async function fetchDashboardSummary(): Promise<DashboardSummaryRow | undefined> {
   const query = db("requests as r")
     .join("statuses as s", "s.status_id", "r.status_id")
     .select(
       db.raw('COUNT(*)::int AS "total"'),
       db.raw('COUNT(*) FILTER (WHERE NOT s.is_terminal)::int AS "open"'),
       db.raw('COUNT(*) FILTER (WHERE s.is_terminal)::int AS "closed"'),
+      db.raw("NULL::int AS overdue"),
       db.raw(
         `COUNT(*) FILTER (
           WHERE NOT s.is_terminal
-            AND r.desired_deadline < (CURRENT_TIMESTAMP AT TIME ZONE ?)::date
-        )::int AS "overdue"`,
-        [BUSINESS_TIME_ZONE],
-      ),
-      db.raw(
-        `COUNT(*) FILTER (
-          WHERE NOT s.is_terminal AND r.professional_id IS NULL
+            AND r.professional_id IS NULL
+            AND r.mapping_professional_id IS NULL
         )::int AS "unassigned"`,
       ),
     )
     .first<DashboardSummaryRow>();
 
-  applyDashboardFilters(query, filters);
   return query;
 }
 
@@ -217,7 +202,10 @@ export async function fetchDashboardFilterOptions(): Promise<DashboardFilterOpti
 }
 
 /** Retorna todas as solicitações dos filtros ativos, sem paginação. */
-export async function fetchQueueExportRows(filters: QueueFilterQuery): Promise<QueueExportRow[]> {
+export async function fetchQueueExportRows(
+  filters: QueueExportQuery,
+  scopedUserId: number | undefined,
+): Promise<QueueExportRow[]> {
   const query = db("requests")
     .join("requesters as requester", "requester.requester_id", "requests.requester_id")
     .join("statuses as status", "status.status_id", "requests.status_id")
@@ -248,7 +236,7 @@ export async function fetchQueueExportRows(filters: QueueFilterQuery): Promise<Q
         WHERE status.is_terminal = TRUE
           AND ah.entity_type = 'request'
           AND ah.entity_id = requests.protocol
-          AND ah.action_type = 'request.status_change'
+          AND ah.action_type IN ('request.status_change', 'request.override_status_admin')
           AND ah.new_value = status.name
         ORDER BY ah.occurred_at DESC
         LIMIT 1
@@ -268,9 +256,9 @@ export async function fetchQueueExportRows(filters: QueueFilterQuery): Promise<Q
       db.raw('COALESCE(requests.updated_at, requests.created_at) as "updatedAt"'),
       "requests.internal_notes as internalNotes",
       "completion_event.occurred_at as completedAt",
-    )
-    .orderBy("requests.created_at", "desc");
+    );
 
-  applyQueueFilters(query, filters);
+  applyQueueFilters(query, { ...filters, scopedUserId });
+  applyQueueSort(query, filters.sortBy, filters.sortOrder);
   return query as Promise<QueueExportRow[]>;
 }
