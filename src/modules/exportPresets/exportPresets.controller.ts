@@ -2,7 +2,11 @@ import type { Request, Response } from "express";
 import { permissionActorFromRequest } from "../../shared/access/permissionActor.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { formatZodIssues } from "../../shared/validation/zodErrors.ts";
-import { createPresetSchema, presetResourceQuerySchema } from "./exportPresets.schemas.ts";
+import {
+  createPresetSchema,
+  presetIdParamsSchema,
+  presetResourceQuerySchema,
+} from "./exportPresets.schemas.ts";
 import * as service from "./exportPresets.service.ts";
 
 export async function listPresetsController(req: Request, res: Response): Promise<Response> {
@@ -32,10 +36,10 @@ export async function createPresetController(req: Request, res: Response): Promi
 
 export async function deletePresetController(req: Request, res: Response): Promise<Response> {
   const actor = permissionActorFromRequest(req);
-  const presetId = Number(req.params.id);
-  if (!Number.isInteger(presetId) || presetId < 1) {
-    throw new AppError("ID inválido", 400);
+  const parsed = presetIdParamsSchema.safeParse(req.params);
+  if (!parsed.success) {
+    throw new AppError(formatZodIssues(parsed.error, "params"), 400);
   }
-  await service.removePreset(presetId, actor);
+  await service.removePreset(parsed.data.id, actor);
   return res.status(204).send();
 }

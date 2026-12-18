@@ -9186,7 +9186,16 @@
             "in": "query",
             "required": false,
             "description": "Lista CSV (ou parâmetro repetido) de campos a exportar, restrita à whitelist do recurso. Campo desconhecido responde `400`; campo válido mas não permitido ao perfil é omitido silenciosamente. Ausente usa todos os campos permitidos ao perfil (ou os campos do preset quando `presetId` é enviado).",
-            "schema": { "type": "string", "example": "protocol,status,assignee" }
+            "schema": {
+              "oneOf": [
+                { "type": "string", "example": "protocol,status,assignee" },
+                {
+                  "type": "array",
+                  "items": { "type": "string" },
+                  "example": ["protocol", "status", "assignee"]
+                }
+              ]
+            }
           },
           {
             "name": "presetId",
@@ -9690,7 +9699,16 @@
             "in": "query",
             "required": false,
             "description": "Lista CSV (ou parâmetro repetido) de campos a exportar, restrita à whitelist do recurso. Campo desconhecido responde `400`; campo válido mas não permitido ao perfil é omitido silenciosamente. Ausente usa todos os campos permitidos ao perfil (ou os campos do preset quando `presetId` é enviado).",
-            "schema": { "type": "string", "example": "protocol,status,assignee" }
+            "schema": {
+              "oneOf": [
+                { "type": "string", "example": "protocol,status,assignee" },
+                {
+                  "type": "array",
+                  "items": { "type": "string" },
+                  "example": ["protocol", "status", "assignee"]
+                }
+              ]
+            }
           },
           {
             "name": "presetId",

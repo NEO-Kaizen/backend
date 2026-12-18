@@ -101,8 +101,17 @@ export async function exportQueueXlsxController(req: Request, res: Response): Pr
     delete presetFilters.presetId;
 
     // Precedência: preset como base; parâmetro explícito da query sobrescreve.
+    // Filtros mutuamente exclusivos do preset não podem sobreviver a um
+    // override explícito do outro lado do par (assigneeId × unassigned).
     const explicitFilters = { ...filtersSource };
-    filtersSource = { ...presetFilters, ...explicitFilters };
+    const mergedFilters: Record<string, unknown> = { ...presetFilters, ...explicitFilters };
+    if ("assigneeId" in explicitFilters && !("unassigned" in explicitFilters)) {
+      delete mergedFilters.unassigned;
+    }
+    if ("unassigned" in explicitFilters && !("assigneeId" in explicitFilters)) {
+      delete mergedFilters.assigneeId;
+    }
+    filtersSource = mergedFilters;
 
     if (requestedFields === undefined && preset.config.fields) {
       requestedFields = preset.config.fields;

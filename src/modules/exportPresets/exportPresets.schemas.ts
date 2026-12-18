@@ -46,3 +46,9 @@ export const presetResourceQuerySchema = z
     resource: exportResourceSchema,
   })
   .strict();
+
+export const presetIdParamsSchema = z
+  .object({
+    id: z.coerce.number().int("ID inválido").positive("ID inválido"),
+  })
+  .strict();

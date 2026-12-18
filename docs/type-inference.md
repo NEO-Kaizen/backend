@@ -6,7 +6,7 @@
 
 - Arquivos-fonte analisados: **316**.
 - Tipos nomeados: **665** — 470 interfaces, 191 aliases `type`, 4 classes e 0 enums.
-- Declarações sem anotação explícita: **4743** — 3294 variáveis, 744 parâmetros e 705 retornos de funções/métodos.
+- Declarações sem anotação explícita: **4744** — 3295 variáveis, 744 parâmetros e 705 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **65**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **257**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -7897,8 +7897,8 @@ interface GroupedIssues {
 - L61 — variável: `departmentParam`
 - L70 — variável: `sortByParam`
 - L83 — variável: `exportFieldsParam`
-- L94 — variável: `exportPresetIdParam`
-- L104 — variável: `sortOrderParam`
+- L99 — variável: `exportPresetIdParam`
+- L109 — variável: `sortOrderParam`
 
 ### [src/docs/components/responses.ts](../src/docs/components/responses.ts)
 
@@ -9466,14 +9466,14 @@ interface GroupedIssues {
 
 ### [src/modules/exportPresets/exportPresets.controller.ts](../src/modules/exportPresets/exportPresets.controller.ts)
 
-- L9 — variável: `actor`
-- L10 — variável: `parsed`
-- L14 — variável: `items`
-- L19 — variável: `actor`
-- L20 — variável: `parsed`
-- L24 — variável: `preset`
-- L34 — variável: `actor`
-- L35 — variável: `presetId`
+- L13 — variável: `actor`
+- L14 — variável: `parsed`
+- L18 — variável: `items`
+- L23 — variável: `actor`
+- L24 — variável: `parsed`
+- L28 — variável: `preset`
+- L38 — variável: `actor`
+- L39 — variável: `parsed`
 
 ### [src/modules/exportPresets/exportPresets.repository.ts](../src/modules/exportPresets/exportPresets.repository.ts)
 
@@ -9497,6 +9497,7 @@ interface GroupedIssues {
 - L32 — parâmetro: `value`
 - L32 — retorno da função: `<anônima>()`
 - L44 — variável: `presetResourceQuerySchema`
+- L50 — variável: `presetIdParamsSchema`
 
 ### [src/modules/exportPresets/exportPresets.service.ts](../src/modules/exportPresets/exportPresets.service.ts)
 
@@ -11140,14 +11141,14 @@ interface GroupedIssues {
 - L78 — variável: `actor`
 - L80 — variável: `options`
 - L96 — variável: `preset`
-- L104 — variável: `explicitFilters`
-- L112 — variável: `parsedFilters`
-- L117 — variável: `fieldsList`
-- L119 — variável: `allowed`
-- L120 — parâmetro: `field`
-- L120 — retorno da função: `<anônima>()`
-- L120 — variável: `unknown`
-- L126 — variável: `file`
+- L106 — variável: `explicitFilters`
+- L121 — variável: `parsedFilters`
+- L126 — variável: `fieldsList`
+- L128 — variável: `allowed`
+- L129 — parâmetro: `field`
+- L129 — retorno da função: `<anônima>()`
+- L129 — variável: `unknown`
+- L135 — variável: `file`
 
 ### [src/modules/reports/reports.repository.ts](../src/modules/reports/reports.repository.ts)
 
