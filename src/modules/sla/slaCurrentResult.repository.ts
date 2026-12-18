@@ -83,7 +83,6 @@ function mapRow(r: Record<string, unknown>): CurrentResult {
 export async function captureValidityWitness(
   db: Knex,
   requestId: number,
-  policyVersionId: number | null,
 ): Promise<Record<string, unknown>> {
   if (!int(requestId) || requestId <= 0) throw new Error("Solicitação inválida");
   const r = await db.raw(
@@ -111,13 +110,12 @@ export async function captureValidityWitness(
           'maxEndedAt', max(p.ended_at)
         ) FROM sla_pauses p WHERE p.request_id = r.request_id
       ),
-      'policy', (
-        SELECT jsonb_build_object(
-          'versionId', v.policy_version_id,
-          'state', v.state,
-          'activatedAt', v.activated_at,
-          'cutoverAt', v.cutover_at
-        ) FROM sla_policy_versions v WHERE v.policy_version_id = ?
+      'policyVersions', (
+        SELECT md5(string_agg(
+          v.policy_version_id::text || ':' || v.state || ':' ||
+          COALESCE(v.activated_at::text,'') || ':' || COALESCE(v.cutover_at::text,''),
+          '|' ORDER BY v.policy_version_id
+        )) FROM sla_policy_versions v
       ),
       'activePolicy', (
         SELECT jsonb_build_object(
@@ -141,7 +139,7 @@ export async function captureValidityWitness(
       )
     ) AS witness
     FROM requests r WHERE r.request_id = ?`,
-    [policyVersionId, requestId],
+    [requestId],
   );
   const witness = r.rows[0]?.witness;
   if (!obj(witness)) throw new Error("Solicitação inexistente para testemunho");
@@ -160,7 +158,7 @@ export async function lookupCurrentResult(
     .first();
   if (!row) return { condition: "missing" };
   const result = mapRow(row);
-  const witness = await captureValidityWitness(db, input.requestId, result.policyVersionId);
+  const witness = await captureValidityWitness(db, input.requestId);
   const condition = evaluateCurrentCondition({ result, now: input.now, witness });
   if (condition === "expired" || condition === "invalid") {
     return {
@@ -199,11 +197,7 @@ export async function saveCurrentResult(
       await trx.raw("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", [
         JSON.stringify(["sla_current_results", entrada.requestId, entrada.executionRef]),
       ]);
-      const witness = await captureValidityWitness(
-        trx,
-        entrada.requestId,
-        entrada.policyVersionId ?? null,
-      );
+      const witness = await captureValidityWitness(trx, entrada.requestId);
       if (!sameWitness(entrada.witness, witness))
         return { ok: false as const, motivo: "stale-witness", requiresUpdate: true };
       const existente = await trx("sla_current_results")

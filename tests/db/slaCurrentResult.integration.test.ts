@@ -5,6 +5,7 @@ import {
   lookupCurrentResult,
   saveCurrentResult,
 } from "../../src/modules/sla/slaCurrentResult.repository.ts";
+import { processCurrentBatch } from "../../src/modules/sla/slaCurrentProducer.ts";
 
 const protocolo = "CORRENTE-0001";
 let requestId: number;
@@ -70,7 +71,7 @@ afterAll(async () => {
 
 it("persiste, recupera, reutiliza e invalida sem compor ou avaliar", async () => {
   const now = Date.now();
-  const witness = await captureValidityWitness(testDb, requestId, policyVersionId);
+  const witness = await captureValidityWitness(testDb, requestId);
   const salvo = await saveCurrentResult(testDb, {
     requestId,
     executionRef: "exec-1",
@@ -108,7 +109,7 @@ it("persiste, recupera, reutiliza e invalida sem compor ou avaliar", async () =>
     condition: "expired",
   });
 
-  const witness2 = await captureValidityWitness(testDb, requestId, policyVersionId);
+  const witness2 = await captureValidityWitness(testDb, requestId);
   const indeterminado = await saveCurrentResult(testDb, {
     requestId,
     executionRef: "exec-1",
@@ -155,7 +156,7 @@ it("persiste, recupera, reutiliza e invalida sem compor ou avaliar", async () =>
   });
   expect(stale).toMatchObject({ ok: false, motivo: "stale-witness", requiresUpdate: true });
 
-  const witness3 = await captureValidityWitness(testDb, requestId, policyVersionId);
+  const witness3 = await captureValidityWitness(testDb, requestId);
   const comum = {
     requestId,
     executionRef: "exec-1",
@@ -174,4 +175,32 @@ it("persiste, recupera, reutiliza e invalida sem compor ou avaliar", async () =>
   ]);
   expect(concorrentes.filter((x) => x.ok)).toHaveLength(1);
   expect(await testDb("sla_current_results").where({ request_id: requestId })).toHaveLength(1);
+
+  const reuso = await processCurrentBatch(testDb, {
+    now,
+    limit: 10,
+    evaluate: async () => {
+      throw new Error("não deveria avaliar resultado válido");
+    },
+  });
+  expect(reuso).toMatchObject({ checked: 1, reused: 1, produced: 0, failed: 0 });
+
+  await testDb("requests").where({ request_id: requestId }).update({ priority_id: 1 });
+  const produzido = await processCurrentBatch(testDb, {
+    now,
+    limit: 10,
+    evaluate: async () => ({
+      requestId,
+      executionRef: "exec-1",
+      knowledgeState: "determinado" as const,
+      publicavel: true,
+      classification: "em-curso",
+      corte: now + 6000,
+      evaluatedAt: now + 6000,
+      validUntil: now + 120_000,
+      witness: await captureValidityWitness(testDb, requestId),
+      reasons: [],
+    }),
+  });
+  expect(produzido).toMatchObject({ checked: 1, reused: 0, produced: 1, rejected: 0, failed: 0 });
 });
