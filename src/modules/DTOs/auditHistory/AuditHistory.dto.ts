@@ -9,7 +9,25 @@ export interface AuditHistoryQuery {
   /** Filtro por usuário (ator). */
   actorId?: number;
   protocol?: string;
+  /** Data inicial (YYYY-MM-DD), inclusiva, no fuso comercial. */
+  from?: string;
+  /** Data final (YYYY-MM-DD), inclusiva, no fuso comercial. */
+  to?: string;
+  /** Busca parcial pelo nome do usuário (ator). */
+  user?: string;
+  /** Ação composta exata — ex.: "request.status_change". */
+  actionType?: string;
+  /** Busca textual em ator, ação, entidade, protocolo e nota. */
+  search?: string;
+  /** Ordenação por data do evento. Padrão: `desc`. */
+  order?: "asc" | "desc";
 }
+
+/** Filtros compartilhados entre a listagem e a exportação. */
+export type AuditHistoryFilters = Pick<
+  AuditHistoryQuery,
+  "entityType" | "actorId" | "from" | "to" | "user" | "actionType" | "search" | "order"
+>;
 
 export interface AuditActor {
   /** `requester` identifica a ação anônima (sem conta) do Solicitante. */

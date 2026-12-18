@@ -2893,7 +2893,9 @@
               "sla_calendar.update",
               "sla_holiday.create",
               "sla_holiday.remove",
-              "sla_alert_rule.update"
+              "sla_alert_rule.update",
+              "report.export_queue",
+              "report.export_audit_logs"
             ],
             "example": "request.status_change"
           },
@@ -2996,7 +2998,9 @@
               "sla_calendar.update",
               "sla_holiday.create",
               "sla_holiday.remove",
-              "sla_alert_rule.update"
+              "sla_alert_rule.update",
+              "report.export_queue",
+              "report.export_audit_logs"
             ],
             "example": "request.status_change"
           },
@@ -9044,6 +9048,142 @@
         }
       }
     },
+    "/reports/requests.xlsx": {
+      "get": {
+        "tags": ["Relatórios"],
+        "summary": "Exportar solicitações em XLSX",
+        "description": "Exporta as solicitações correspondentes aos filtros da fila (os mesmos de `GET /reports/requests.csv`) em planilha XLSX, com logo e título. Exige `queue:export` + Custódia. `fields` (lista separada por vírgula) escolhe as colunas e `presetId` aplica um preset salvo do usuário; a query explícita prevalece sobre o preset. Colunas sem nenhum valor são omitidas. A exportação é registrada na auditoria (`report.export_queue`).",
+        "operationId": "exportRequestsXlsx",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Busca parcial, case-insensitive, por protocolo, título da Solicitação, nome do processo, descrição, problema, resultado esperado, notas internas, nome e e-mail do solicitante. Em `GET /queue`, a correspondência em notas exige a custódia de `internal_note:read`: o responsável de mapeamento amplia a fila, mas não a busca por nota. Nas rotas restritas a Visualizador/Administrador não há recorte por responsável.",
+            "schema": { "type": "string", "maxLength": 254 }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "maxLength": 100 }
+          },
+          {
+            "name": "priority",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "enum": ["Baixa", "Média", "Alta", "Crítica", "nenhum"] }
+          },
+          {
+            "name": "assigneeId",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "unassigned",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "enum": ["true", "1", "false", "0"] }
+          },
+          {
+            "name": "createdFrom",
+            "in": "query",
+            "required": false,
+            "description": "Data inicial de abertura (`AAAA-MM-DD`), inclusiva, comparada com `created_at` em UTC. Não pode ser posterior a `createdTo`.",
+            "schema": { "type": "string", "format": "date", "example": "2026-11-01" }
+          },
+          {
+            "name": "createdTo",
+            "in": "query",
+            "required": false,
+            "description": "Data final de abertura (`AAAA-MM-DD`), inclusiva, comparada com `created_at` em UTC.",
+            "schema": { "type": "string", "format": "date", "example": "2026-11-30" }
+          },
+          {
+            "name": "department",
+            "in": "query",
+            "required": false,
+            "description": "Departamento do solicitante (com trim). Comparação exata e case-insensitive; solicitações sem departamento não correspondem.",
+            "schema": { "type": "string", "maxLength": 200, "example": "Desenvolvimento" }
+          },
+          {
+            "name": "sortBy",
+            "in": "query",
+            "required": false,
+            "description": "Campo de ordenação, aplicável a `GET /queue` e a `GET /reports/requests.csv`. `status` segue `statuses.order_number` e `priority` a Prioridade (Crítica antes de Baixa em `desc`), com solicitações sem prioridade sempre no fim. `protocol` é comparado sem diferenciar maiúsculas. O desempate é feito por `protocol` ascendente, exceto quando `protocol` é o próprio campo ordenado. Valores: `createdAt`, `protocol`, `status` ou `priority`.",
+            "schema": {
+              "type": "string",
+              "enum": ["createdAt", "protocol", "status", "priority"],
+              "default": "createdAt"
+            }
+          },
+          {
+            "name": "sortOrder",
+            "in": "query",
+            "required": false,
+            "description": "Direção da ordenação.",
+            "schema": { "type": "string", "enum": ["asc", "desc"], "default": "desc" }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Chaves de coluna, ex.: `protocol,status,priority`.",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "presetId",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Planilha XLSX.",
+            "headers": {
+              "Content-Disposition": {
+                "schema": { "type": "string" },
+                "description": "`attachment; filename=\"solicitacoes-AAAA-MM-DD.xlsx\"`."
+              },
+              "Cache-Control": { "schema": { "type": "string", "enum": ["no-store"] } },
+              "X-Content-Type-Options": { "schema": { "type": "string", "enum": ["nosniff"] } }
+            },
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": { "type": "string", "format": "binary" }
+              }
+            }
+          },
+          "400": {
+            "description": "Filtros, campos ou preset inválidos.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `queue:export` ou Custódia da linha.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Preset não encontrado.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
     "/reports/sla": {
       "get": {
         "tags": ["Relatórios"],
@@ -9207,11 +9347,198 @@
         }
       }
     },
+    "/export-presets": {
+      "get": {
+        "tags": ["Relatórios"],
+        "summary": "Listar presets de exportação do usuário",
+        "description": "Presets (filtros + colunas) salvos pelo próprio usuário para um recurso exportável. Exige `queue:export`.",
+        "operationId": "listExportPresets",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "resource",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "enum": ["queue", "audit_logs"] }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Presets do usuário.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["items"],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "resource", "name", "config"],
+                        "properties": {
+                          "id": { "type": "integer", "example": 1 },
+                          "resource": { "type": "string", "enum": ["queue", "audit_logs"] },
+                          "name": { "type": "string", "example": "Fila crítica" },
+                          "config": {
+                            "type": "object",
+                            "properties": {
+                              "filters": { "type": "object", "additionalProperties": true },
+                              "fields": { "type": "array", "items": { "type": "string" } }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Query inválida.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `queue:export`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Relatórios"],
+        "summary": "Criar preset de exportação",
+        "description": "Salva filtros e colunas para reuso em `presetId`. As colunas são validadas contra a lista do recurso. Exige `queue:export`.",
+        "operationId": "createExportPreset",
+        "security": [{ "cookieAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["resource", "name", "config"],
+                "additionalProperties": false,
+                "properties": {
+                  "resource": { "type": "string", "enum": ["queue", "audit_logs"] },
+                  "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+                  "config": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "filters": { "type": "object", "additionalProperties": true },
+                      "fields": { "type": "array", "maxItems": 60, "items": { "type": "string" } }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Preset criado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["id", "resource", "name", "config"],
+                  "properties": {
+                    "id": { "type": "integer", "example": 1 },
+                    "resource": { "type": "string", "enum": ["queue", "audit_logs"] },
+                    "name": { "type": "string", "example": "Fila crítica" },
+                    "config": {
+                      "type": "object",
+                      "properties": {
+                        "filters": { "type": "object", "additionalProperties": true },
+                        "fields": { "type": "array", "items": { "type": "string" } }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Corpo inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `queue:export`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/export-presets/{id}": {
+      "delete": {
+        "tags": ["Relatórios"],
+        "summary": "Remover preset de exportação",
+        "description": "Remove um preset do próprio usuário. Exige `queue:export`.",
+        "operationId": "deleteExportPreset",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "minimum": 1, "example": 1 }
+          }
+        ],
+        "responses": {
+          "204": { "description": "Preset removido." },
+          "400": {
+            "description": "ID inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `queue:export`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Preset não encontrado.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
     "/audit-history": {
       "get": {
         "tags": ["Auditoria"],
         "summary": "Listar trilha de auditoria",
-        "description": "Lista paginada dos eventos de auditoria, ordenada por `occurred_at DESC`. Query é estrita (parâmetro desconhecido → `400`). `total` é a contagem antes da paginação; `page`/`limit` ecoam os valores aplicados. Exige `audit:read`. Respostas com `Cache-Control: private, no-store`.",
+        "description": "Lista paginada dos eventos de auditoria, ordenada por `occurred_at` (padrão `DESC`; use `order=asc` para inverter). Query é estrita (parâmetro desconhecido → `400`). `total` é a contagem antes da paginação; `page`/`limit` ecoam os valores aplicados. Exige `audit:read`. Respostas com `Cache-Control: private, no-store`.",
         "operationId": "listAuditHistory",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -9258,10 +9585,60 @@
                 "sla_policy",
                 "sla_calendar",
                 "sla_holiday",
-                "sla_alert_rule"
+                "sla_alert_rule",
+                "report"
               ],
               "example": "conversation_message"
             }
+          },
+          {
+            "name": "actorId",
+            "in": "query",
+            "required": false,
+            "description": "Filtra pelo `user_id` do ator.",
+            "schema": { "type": "integer", "minimum": 1, "example": 12 }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "Data inicial inclusiva (`AAAA-MM-DD`) no fuso `America/Sao_Paulo`.",
+            "schema": { "type": "string", "format": "date", "example": "2026-12-01" }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Data final inclusiva (`AAAA-MM-DD`) no fuso `America/Sao_Paulo`. Não pode ser anterior a `from`.",
+            "schema": { "type": "string", "format": "date", "example": "2026-12-18" }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "required": false,
+            "description": "Busca parcial, sem diferenciar maiúsculas, pelo nome do ator.",
+            "schema": { "type": "string", "maxLength": 200, "example": "Ana" }
+          },
+          {
+            "name": "actionType",
+            "in": "query",
+            "required": false,
+            "description": "Ação composta exata — ex.: `request.status_change`.",
+            "schema": { "type": "string", "maxLength": 200, "example": "request.status_change" }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Busca textual (ILIKE, curingas escapados) em nome do ator, ação, entidade, id da entidade, protocolo e nota.",
+            "schema": { "type": "string", "maxLength": 200, "example": "MAAT-8K3P" }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "description": "Ordenação por data do evento (padrão: `desc`).",
+            "schema": { "type": "string", "enum": ["asc", "desc"], "default": "desc" }
           },
           {
             "name": "protocol",
@@ -9294,6 +9671,141 @@
           },
           "403": {
             "description": "Perfil sem acesso (Administrador ou Visualizador).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/audit-history/export.xlsx": {
+      "get": {
+        "tags": ["Auditoria"],
+        "summary": "Exportar trilha de auditoria em XLSX",
+        "description": "Exporta os eventos que correspondem aos filtros (sem paginação), respeitando a mesma Custódia `audit:read` da listagem. Aceita os filtros `entityType`, `actorId`, `from`, `to`, `user`, `actionType`, `search` e `order` de `GET /audit-history`. `fields` (lista separada por vírgula ou repetida) escolhe as colunas e `presetId` aplica um preset salvo do usuário; a query explícita prevalece sobre o preset. Campos sensíveis (`previous_value`, `new_value`, `note`, `last_technical_message`, `ip_address`) só saem para quem tem Custódia `all`. A exportação é registrada na auditoria (`report.export_audit_logs`). Query desconhecida em `fields` → `400`.",
+        "operationId": "exportAuditHistoryXlsx",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "entityType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "user",
+                "prioritization",
+                "request",
+                "sla_pause",
+                "queue",
+                "reports",
+                "mapping",
+                "settings",
+                "pending_item",
+                "profile",
+                "conversation",
+                "conversation_message",
+                "sla_policy",
+                "sla_calendar",
+                "sla_holiday",
+                "sla_alert_rule",
+                "report"
+              ]
+            }
+          },
+          {
+            "name": "actorId",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1 }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "format": "date" }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "format": "date" }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "maxLength": 200 }
+          },
+          {
+            "name": "actionType",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "maxLength": 200 }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "maxLength": 200 }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "enum": ["asc", "desc"] }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "description": "Chaves de coluna, ex.: `occurred_at,actor_name,action_type`.",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "presetId",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Planilha XLSX.",
+            "headers": {
+              "Content-Disposition": {
+                "schema": { "type": "string" },
+                "description": "`attachment; filename=\"audit-logs-AAAA-MM-DD.xlsx\"`."
+              },
+              "Cache-Control": { "schema": { "type": "string", "enum": ["private, no-store"] } },
+              "X-Content-Type-Options": { "schema": { "type": "string", "enum": ["nosniff"] } }
+            },
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": { "type": "string", "format": "binary" }
+              }
+            }
+          },
+          "400": {
+            "description": "Filtros, campos ou preset inválidos.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `audit:read` ou Custódia.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Preset não encontrado.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

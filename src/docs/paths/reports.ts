@@ -211,6 +211,75 @@ export default {
       },
     },
   },
+  "/reports/requests.xlsx": {
+    get: {
+      tags: ["Relatórios"],
+      summary: "Exportar solicitações em XLSX",
+      description:
+        "Exporta as solicitações correspondentes aos filtros da fila (os mesmos de `GET /reports/requests.csv`) em planilha XLSX, com logo e título. Exige `queue:export` + Custódia. " +
+        "`fields` (lista separada por vírgula) escolhe as colunas e `presetId` aplica um preset salvo do usuário; a query explícita prevalece sobre o preset. " +
+        "Colunas sem nenhum valor são omitidas. A exportação é registrada na auditoria (`report.export_queue`).",
+      operationId: "exportRequestsXlsx",
+      security: [{ cookieAuth: [] }],
+      parameters: [
+        searchParam,
+        {
+          name: "status",
+          in: "query",
+          required: false,
+          schema: { type: "string", maxLength: 100 },
+        },
+        {
+          name: "priority",
+          in: "query",
+          required: false,
+          schema: { type: "string", enum: ["Baixa", "Média", "Alta", "Crítica", "nenhum"] },
+        },
+        { name: "assigneeId", in: "query", required: false, schema: { type: "string" } },
+        {
+          name: "unassigned",
+          in: "query",
+          required: false,
+          schema: { type: "string", enum: ["true", "1", "false", "0"] },
+        },
+        createdFromParam,
+        createdToParam,
+        departmentParam,
+        sortByParam,
+        sortOrderParam,
+        {
+          name: "fields",
+          in: "query",
+          required: false,
+          description: "Chaves de coluna, ex.: `protocol,status,priority`.",
+          schema: { type: "string" },
+        },
+        { name: "presetId", in: "query", required: false, schema: { type: "integer", minimum: 1 } },
+      ],
+      responses: {
+        "200": {
+          description: "Planilha XLSX.",
+          headers: {
+            "Content-Disposition": {
+              schema: { type: "string" },
+              description: '`attachment; filename="solicitacoes-AAAA-MM-DD.xlsx"`.',
+            },
+            "Cache-Control": { schema: { type: "string", enum: ["no-store"] } },
+            "X-Content-Type-Options": { schema: { type: "string", enum: ["nosniff"] } },
+          },
+          content: {
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+              schema: { type: "string", format: "binary" },
+            },
+          },
+        },
+        "400": error("Filtros, campos ou preset inválidos."),
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Sem `queue:export` ou Custódia da linha."),
+        "404": error("Preset não encontrado."),
+      },
+    },
+  },
   "/reports/sla": {
     get: {
       tags: ["Relatórios"],

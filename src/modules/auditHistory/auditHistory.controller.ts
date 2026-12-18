@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { permissionActorFromRequest } from "../../shared/access/requestAccess.ts";
+import type { AuditHistoryFilters } from "../DTOs/auditHistory/AuditHistory.dto.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { formatZodIssues } from "../../shared/validation/zodErrors.ts";
 import { streamAttachmentDownload } from "../attachments/attachments.controller.ts";
@@ -119,10 +120,18 @@ export async function exportAuditLogsXlsxController(
     throw new AppError(formatZodIssues(raw.error, "query"), 400);
   }
 
-  let filters: { entityType?: typeof raw.data.entityType; actorId?: number } = {
-    entityType: raw.data.entityType,
-    actorId: raw.data.actorId,
-  };
+  const toFilters = (data: typeof raw.data): AuditHistoryFilters => ({
+    entityType: data.entityType,
+    actorId: data.actorId,
+    from: data.from,
+    to: data.to,
+    user: data.user || undefined,
+    actionType: data.actionType || undefined,
+    search: data.search || undefined,
+    order: data.order,
+  });
+
+  let filters = toFilters(raw.data);
   let requestedFields: unknown = raw.data.fields;
   let presetId: number | null = raw.data.presetId ?? null;
 
@@ -135,7 +144,7 @@ export async function exportAuditLogsXlsxController(
     if (!mergedParsed.success) {
       throw new AppError(formatZodIssues(mergedParsed.error, "query"), 400);
     }
-    filters = { entityType: mergedParsed.data.entityType, actorId: mergedParsed.data.actorId };
+    filters = toFilters(mergedParsed.data);
     if (requestedFields === undefined && preset.config.fields) {
       requestedFields = preset.config.fields;
     }
