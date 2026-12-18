@@ -7,7 +7,19 @@ it("GET /audit-history documents its pagination filters and response envelope", 
   const operation = auditHistoryPaths["/audit-history"].get;
   assert.deepEqual(
     operation.parameters?.map((parameter) => parameter.name),
-    ["page", "limit", "entityType", "protocol"],
+    [
+      "page",
+      "limit",
+      "entityType",
+      "actorId",
+      "from",
+      "to",
+      "user",
+      "actionType",
+      "search",
+      "order",
+      "protocol",
+    ],
   );
   assert.equal(operation.parameters?.[0]?.schema.minimum, 1);
   assert.equal(operation.parameters?.[1]?.schema.maximum, 100);

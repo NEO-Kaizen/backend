@@ -246,8 +246,8 @@ export async function exportQueueXlsx(
 
   await db.transaction(async (trx) => {
     await recordAudit(trx, {
-      entityType: "report",
-      actionType: "report.export_queue",
+      entityType: "reports",
+      actionType: "reports.export_queue",
       entityId: presetId ? `preset:${presetId}` : "queue",
       userId: actor.id,
       newValue: JSON.stringify({

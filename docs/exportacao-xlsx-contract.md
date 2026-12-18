@@ -142,8 +142,8 @@ O layout é gerado por `buildXlsx` (`src/shared/utils/xlsx.ts`) para as duas exp
 
 Cada exportação gera um registro em `audit_history` (dentro de transação):
 
-- `report.export_queue` — export da fila (`entityId` = `queue` ou `preset:<id>`).
-- `report.export_audit_logs` — export dos logs (`entityId` = `audit_logs` ou `preset:<id>`).
+- `reports.export_queue` — export da fila (`entityId` = `queue` ou `preset:<id>`).
+- `reports.export_audit_logs` — export dos logs (`entityId` = `audit_logs` ou `preset:<id>`).
 
 `new_value` (JSON) registra metadados da ação: `format`, `rowCount`, `fields` efetivos, `filters`, `presetId`. **Não** inclui conteúdo sensível/PII exportado.
 
@@ -177,7 +177,7 @@ Tabela `export_presets`:
 
 **Alterados**
 
-- `src/shared/audit/auditCatalog.ts` — entidade `report` (`export_queue`, `export_audit_logs`)
+- `src/shared/audit/auditCatalog.ts` — entidade `reports` (`export_queue`, `export_audit_logs`)
 - `src/modules/reports/` (`router`, `controller`, `service`, `schema`) — endpoint `requests.xlsx`
 - `src/modules/auditHistory/` (`router`, `controller`, `service`, `repository`, `schema`, DTO) — `actorId` + `export.xlsx`
 - `src/router.ts` — monta `/export-presets`

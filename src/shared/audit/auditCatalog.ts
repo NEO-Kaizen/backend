@@ -58,7 +58,7 @@ export const auditCatalog = {
   },
   reports: {
     label: "Relatórios",
-    actions: ["access_denied"],
+    actions: ["access_denied", "export_queue", "export_audit_logs"],
   },
   mapping: {
     label: "Mapeamento",
@@ -109,10 +109,6 @@ export const auditCatalog = {
   sla_alert_rule: {
     label: "Gatilhos de consumo",
     actions: ["update"],
-  },
-  report: {
-    label: "Relatórios",
-    actions: ["export_queue", "export_audit_logs"],
   },
 } as const;
 

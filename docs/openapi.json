@@ -2865,6 +2865,8 @@
               "sla_pause.resume",
               "queue.access_denied",
               "reports.access_denied",
+              "reports.export_queue",
+              "reports.export_audit_logs",
               "mapping.assign",
               "mapping.save",
               "mapping.complete",
@@ -2893,9 +2895,7 @@
               "sla_calendar.update",
               "sla_holiday.create",
               "sla_holiday.remove",
-              "sla_alert_rule.update",
-              "report.export_queue",
-              "report.export_audit_logs"
+              "sla_alert_rule.update"
             ],
             "example": "request.status_change"
           },
@@ -2970,6 +2970,8 @@
               "sla_pause.resume",
               "queue.access_denied",
               "reports.access_denied",
+              "reports.export_queue",
+              "reports.export_audit_logs",
               "mapping.assign",
               "mapping.save",
               "mapping.complete",
@@ -2998,9 +3000,7 @@
               "sla_calendar.update",
               "sla_holiday.create",
               "sla_holiday.remove",
-              "sla_alert_rule.update",
-              "report.export_queue",
-              "report.export_audit_logs"
+              "sla_alert_rule.update"
             ],
             "example": "request.status_change"
           },
@@ -9052,7 +9052,7 @@
       "get": {
         "tags": ["Relatórios"],
         "summary": "Exportar solicitações em XLSX",
-        "description": "Exporta as solicitações correspondentes aos filtros da fila (os mesmos de `GET /reports/requests.csv`) em planilha XLSX, com logo e título. Exige `queue:export` + Custódia. `fields` (lista separada por vírgula) escolhe as colunas e `presetId` aplica um preset salvo do usuário; a query explícita prevalece sobre o preset. Colunas sem nenhum valor são omitidas. A exportação é registrada na auditoria (`report.export_queue`).",
+        "description": "Exporta as solicitações correspondentes aos filtros da fila (os mesmos de `GET /reports/requests.csv`) em planilha XLSX, com logo e título. Exige `queue:export` + Custódia. `fields` (lista separada por vírgula) escolhe as colunas e `presetId` aplica um preset salvo do usuário; a query explícita prevalece sobre o preset. Colunas sem nenhum valor são omitidas. A exportação é registrada na auditoria (`reports.export_queue`).",
         "operationId": "exportRequestsXlsx",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -9585,8 +9585,7 @@
                 "sla_policy",
                 "sla_calendar",
                 "sla_holiday",
-                "sla_alert_rule",
-                "report"
+                "sla_alert_rule"
               ],
               "example": "conversation_message"
             }
@@ -9682,7 +9681,7 @@
       "get": {
         "tags": ["Auditoria"],
         "summary": "Exportar trilha de auditoria em XLSX",
-        "description": "Exporta os eventos que correspondem aos filtros (sem paginação), respeitando a mesma Custódia `audit:read` da listagem. Aceita os filtros `entityType`, `actorId`, `from`, `to`, `user`, `actionType`, `search` e `order` de `GET /audit-history`. `fields` (lista separada por vírgula ou repetida) escolhe as colunas e `presetId` aplica um preset salvo do usuário; a query explícita prevalece sobre o preset. Campos sensíveis (`previous_value`, `new_value`, `note`, `last_technical_message`, `ip_address`) só saem para quem tem Custódia `all`. A exportação é registrada na auditoria (`report.export_audit_logs`). Query desconhecida em `fields` → `400`.",
+        "description": "Exporta os eventos que correspondem aos filtros (sem paginação), respeitando a mesma Custódia `audit:read` da listagem. Aceita os filtros `entityType`, `actorId`, `from`, `to`, `user`, `actionType`, `search` e `order` de `GET /audit-history`. `fields` (lista separada por vírgula ou repetida) escolhe as colunas e `presetId` aplica um preset salvo do usuário; a query explícita prevalece sobre o preset. Campos sensíveis (`previous_value`, `new_value`, `note`, `last_technical_message`, `ip_address`) só saem para quem tem Custódia `all`. A exportação é registrada na auditoria (`reports.export_audit_logs`). Query desconhecida em `fields` → `400`.",
         "operationId": "exportAuditHistoryXlsx",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -9708,8 +9707,7 @@
                 "sla_policy",
                 "sla_calendar",
                 "sla_holiday",
-                "sla_alert_rule",
-                "report"
+                "sla_alert_rule"
               ]
             }
           },

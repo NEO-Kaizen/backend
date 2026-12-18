@@ -115,7 +115,7 @@ export default {
         "Aceita os filtros `entityType`, `actorId`, `from`, `to`, `user`, `actionType`, `search` e `order` de `GET /audit-history`. " +
         "`fields` (lista separada por vírgula ou repetida) escolhe as colunas e `presetId` aplica um preset salvo do usuário; a query explícita prevalece sobre o preset. " +
         "Campos sensíveis (`previous_value`, `new_value`, `note`, `last_technical_message`, `ip_address`) só saem para quem tem Custódia `all`. " +
-        "A exportação é registrada na auditoria (`report.export_audit_logs`). Query desconhecida em `fields` → `400`.",
+        "A exportação é registrada na auditoria (`reports.export_audit_logs`). Query desconhecida em `fields` → `400`.",
       operationId: "exportAuditHistoryXlsx",
       security: [{ cookieAuth: [] }],
       parameters: [

@@ -218,7 +218,7 @@ export default {
       description:
         "Exporta as solicitações correspondentes aos filtros da fila (os mesmos de `GET /reports/requests.csv`) em planilha XLSX, com logo e título. Exige `queue:export` + Custódia. " +
         "`fields` (lista separada por vírgula) escolhe as colunas e `presetId` aplica um preset salvo do usuário; a query explícita prevalece sobre o preset. " +
-        "Colunas sem nenhum valor são omitidas. A exportação é registrada na auditoria (`report.export_queue`).",
+        "Colunas sem nenhum valor são omitidas. A exportação é registrada na auditoria (`reports.export_queue`).",
       operationId: "exportRequestsXlsx",
       security: [{ cookieAuth: [] }],
       parameters: [

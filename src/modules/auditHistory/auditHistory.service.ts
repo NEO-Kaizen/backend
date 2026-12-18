@@ -552,8 +552,8 @@ export async function exportAuditLogsXlsx(
 
   await db.transaction(async (trx) => {
     await recordAudit(trx, {
-      entityType: "report",
-      actionType: "report.export_audit_logs",
+      entityType: "reports",
+      actionType: "reports.export_audit_logs",
       entityId: presetId ? `preset:${presetId}` : "audit_logs",
       userId: actor.id,
       newValue: JSON.stringify({
