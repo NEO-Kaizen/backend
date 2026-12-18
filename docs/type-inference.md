@@ -6,7 +6,7 @@
 
 - Arquivos-fonte analisados: **318**.
 - Tipos nomeados: **668** — 473 interfaces, 191 aliases `type`, 4 classes e 0 enums.
-- Declarações sem anotação explícita: **4747** — 3297 variáveis, 745 parâmetros e 705 retornos de funções/métodos.
+- Declarações sem anotação explícita: **4746** — 3296 variáveis, 745 parâmetros e 705 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **66**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **257**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -3462,7 +3462,7 @@ export interface ExportPresetRow {
 export type ExportResourceName = z.infer<typeof exportResourceSchema>;
 ```
 
-#### L64 — alias CreatePresetInput
+#### L65 — alias CreatePresetInput
 
 ```ts
 export type CreatePresetInput = z.infer<typeof createPresetSchema>;
@@ -9529,14 +9529,13 @@ interface GroupedIssues {
 - L20 — parâmetro: `field`
 - L20 — retorno da função: `<anônima>()`
 - L27 — variável: `schema`
-- L28 — variável: `parsed`
-- L33 — variável: `createPresetSchema`
-- L45 — parâmetro: `ctx`
-- L45 — parâmetro: `value`
-- L45 — retorno da função: `<anônima>()`
-- L54 — variável: `filterError`
-- L66 — variável: `presetResourceQuerySchema`
-- L72 — variável: `presetIdParamsSchema`
+- L34 — variável: `createPresetSchema`
+- L46 — parâmetro: `ctx`
+- L46 — parâmetro: `value`
+- L46 — retorno da função: `<anônima>()`
+- L55 — variável: `filterError`
+- L67 — variável: `presetResourceQuerySchema`
+- L73 — variável: `presetIdParamsSchema`
 
 ### [src/modules/exportPresets/exportPresets.service.ts](../src/modules/exportPresets/exportPresets.service.ts)
 

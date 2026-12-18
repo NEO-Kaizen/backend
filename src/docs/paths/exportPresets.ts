@@ -33,8 +33,9 @@ export default {
       summary: "Criar preset de exportação",
       description:
         "Cria um preset para o usuário autenticado e o recurso informado. O nome é obrigatório (1 a 80 caracteres) e único " +
-        "para o mesmo usuário/recurso (duplicidade responde `409`). `config.fields` só aceita campos da whitelist do recurso " +
-        "(`400` caso contrário). Exige a chave do recurso (`queue:export` ou `audit:read`).",
+        "para o mesmo usuário/recurso (duplicidade responde `409`). `config.fields` só aceita campos da whitelist do recurso e " +
+        "`config.filters` é validado pelo schema de filtros do recurso; ambos respondem `400` quando inválidos. " +
+        "Exige a chave do recurso (`queue:export` ou `audit:read`).",
       operationId: "createExportPreset",
       security: [{ cookieAuth: [] }],
       requestBody: {
@@ -50,7 +51,9 @@ export default {
           description: "Preset criado.",
           ...json("ExportPreset"),
         },
-        "400": error("Payload inválido, nome fora do limite ou campos fora da whitelist."),
+        "400": error(
+          "Payload inválido, nome fora do limite, filtros inválidos para o recurso ou campos fora da whitelist.",
+        ),
         "401": error("Sem sessão ou token inválido."),
         "403": error("Sem a permissão do recurso."),
         "409": error("Já existe preset com o mesmo nome para o usuário/recurso."),

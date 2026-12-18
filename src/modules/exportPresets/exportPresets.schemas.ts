@@ -25,9 +25,10 @@ function refineFilters(
   filters: Record<string, unknown>,
 ): string | null {
   const schema = resource === "queue" ? queueFilterQuerySchema : auditExportFilterSchema;
-  const parsed = schema.safeParse(filters);
-  if (parsed.success) return null;
-  return parsed.error.issues[0]?.message ?? "Filtros inválidos para o recurso informado.";
+  if (schema.safeParse(filters).success) return null;
+  return resource === "queue"
+    ? "Filtros inválidos para a fila."
+    : "Filtros inválidos para o histórico de logs.";
 }
 
 export const createPresetSchema = z

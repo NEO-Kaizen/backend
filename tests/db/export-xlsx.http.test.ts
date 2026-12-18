@@ -309,10 +309,20 @@ describe("DB - Exportação XLSX", () => {
     expect(viewerSheet.headers).toContain("Usuário (ator)");
 
     const auditLogRow = await testDb("audit_history")
-      .where({ entity_type: "report", action_type: "report.export_audit_logs" })
+      .where({
+        entity_type: "report",
+        action_type: "report.export_audit_logs",
+        user_id: adminUser.user_id,
+      })
       .orderBy("audit_id", "desc")
-      .first<{ entity_id: string }>();
+      .first<{ entity_id: string; new_value: string; change_origin: string | null }>();
     expect(auditLogRow?.entity_id).toBe("audit_logs");
+    expect(auditLogRow?.change_origin).toBe("admin");
+    expect(JSON.parse(auditLogRow?.new_value ?? "{}")).toMatchObject({
+      format: "xlsx",
+      filters: { entityType: "user" },
+      presetId: null,
+    });
 
     const listResponse = await admin.get<{
       actors: Array<{ userId: number; displayName: string | null }>;
