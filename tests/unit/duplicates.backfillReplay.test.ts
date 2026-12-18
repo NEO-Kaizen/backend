@@ -10,6 +10,7 @@ const REENTRY_AT = new Date("2026-10-02T18:30:00.000Z");
 
 const statusIdsByName = new Map([
   ["Em triagem", 3],
+  ["Duplicada", 19],
   ["Concluído", 16],
   ["Cancelado", 17],
 ]);
@@ -60,6 +61,27 @@ describe("replay de concluded_at pela Auditoria", () => {
     expect(
       resolveAuditEventStatusId(
         { action_type: "request.status_change", new_value: "Status removido" },
+        statusIdsByName,
+      ),
+    ).toBeNull();
+  });
+
+  it("request.mark_duplicate resolve o Status pelo JSON new_value", () => {
+    expect(
+      resolveAuditEventStatusId(
+        {
+          action_type: "request.mark_duplicate",
+          new_value: JSON.stringify({
+            status: "Duplicada",
+            primaryProtocol: "MAAT-8K3P-9X2M",
+          }),
+        },
+        statusIdsByName,
+      ),
+    ).toBe(19);
+    expect(
+      resolveAuditEventStatusId(
+        { action_type: "request.mark_duplicate", new_value: "{não é json" },
         statusIdsByName,
       ),
     ).toBeNull();

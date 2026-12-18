@@ -30,6 +30,11 @@ vi.mock("../../src/modules/requests/requests.repository.ts", () => ({
   findAssignmentContextByProtocol: vi.fn(),
 }));
 
+vi.mock("../../src/modules/requests/requestDuplicates.repository.ts", () => ({
+  findDuplicateOfProtocol: vi.fn(),
+  findDuplicateProtocolsByPrimaryId: vi.fn(),
+}));
+
 const authRepository = await import("../../src/modules/auth/auth.repository.ts");
 const portalConfigRepository =
   await import("../../src/modules/portalConfig/portalConfig.repository.ts");
