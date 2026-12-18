@@ -2,6 +2,8 @@ import {
   createdFromParam,
   createdToParam,
   departmentParam,
+  exportFieldsParam,
+  exportPresetIdParam,
   searchParam,
   sortByParam,
   sortOrderParam,
@@ -208,6 +210,87 @@ export default {
         "400": error("Filtros inválidos."),
         "401": error("Sem sessão ou token inválido."),
         "403": error("Sem `queue:export` ou Custódia da linha."),
+      },
+    },
+  },
+  "/reports/requests.xlsx": {
+    get: {
+      tags: ["Relatórios"],
+      summary: "Exportar solicitações em XLSX",
+      description:
+        "Exporta todas as solicitações correspondentes aos filtros da fila (sem paginação). Exige `queue:export` + Custódia " +
+        "(`assigned` exporta apenas as solicitações em que o ator é Responsável da triagem ou do Mapeamento corrente; `all` exporta todas).\n\n" +
+        "**Formato:** `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, arquivo " +
+        "`solicitacoes-AAAA-MM-DD.xlsx` com `Content-Disposition: attachment`, `Cache-Control: no-store` e `X-Content-Type-Options: nosniff`. " +
+        "A planilha traz a logo vigente do portal, título, cabeçalho congelado com autofiltro e linhas em zebra; colunas sem nenhum valor " +
+        "são removidas e, sem registros, exibe apenas a mensagem de vazio.\n\n" +
+        "**Filtros:** os mesmos de `GET /queue` (`search`, `status`, `priority`, `assigneeId`, `unassigned`, `createdFrom`, `createdTo`, " +
+        "`department`, `sortBy`, `sortOrder`) e de `GET /reports/requests.csv`. `fields` restringe as colunas da whitelist " +
+        "(`protocol`, `createdAt`, `area`, `processName`, `category`, `status`, `priority`, `assignee`, `mappingScheduledFor`, " +
+        "`updatedAt`, `triageResult`, `completedAt`). `presetId` usa um preset salvo do próprio usuário como base.\n\n" +
+        "Cada exportação registra `report.export_queue` em `audit_history` com `new_value` contendo apenas metadados " +
+        "(`format`, `rowCount`, `fields` efetivos, `filters`, `presetId`), sem conteúdo exportado.",
+      operationId: "exportRequestsXlsx",
+      security: [{ cookieAuth: [] }],
+      parameters: [
+        searchParam,
+        {
+          name: "status",
+          in: "query",
+          required: false,
+          schema: { type: "string", maxLength: 100 },
+        },
+        {
+          name: "priority",
+          in: "query",
+          required: false,
+          schema: { type: "string", enum: ["Baixa", "Média", "Alta", "Crítica", "nenhum"] },
+        },
+        {
+          name: "assigneeId",
+          in: "query",
+          required: false,
+          schema: { type: "string" },
+        },
+        {
+          name: "unassigned",
+          in: "query",
+          required: false,
+          schema: { type: "string", enum: ["true", "1", "false", "0"] },
+        },
+        createdFromParam,
+        createdToParam,
+        departmentParam,
+        sortByParam,
+        sortOrderParam,
+        exportFieldsParam,
+        exportPresetIdParam,
+      ],
+      responses: {
+        "200": {
+          description: "Arquivo XLSX da Fila Centralizada.",
+          headers: {
+            "Content-Disposition": {
+              schema: { type: "string" },
+              description: '`attachment; filename="solicitacoes-AAAA-MM-DD.xlsx"`.',
+            },
+            "Cache-Control": {
+              schema: { type: "string", enum: ["no-store"] },
+            },
+            "X-Content-Type-Options": {
+              schema: { type: "string", enum: ["nosniff"] },
+            },
+          },
+          content: {
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+              schema: { type: "string", format: "binary" },
+            },
+          },
+        },
+        "400": error("Filtros, campos ou preset inválidos para o recurso."),
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Sem `queue:export` ou Custódia inválida."),
+        "404": error("Preset não encontrado para o usuário/recurso."),
       },
     },
   },

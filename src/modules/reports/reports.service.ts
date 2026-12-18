@@ -11,8 +11,18 @@ import type { RequestPriority } from "../../shared/types/requests.ts";
 import type { StatusTone } from "../../shared/types/systemTheme.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { resolveResponsibleScope } from "../../shared/access/custody.ts";
+import { recordReportExportAudit } from "../../shared/export/exportAudit.ts";
 import { csvDocument, csvField } from "../../shared/utils/csv.ts";
+import { buildXlsx, pruneEmptyColumns } from "../../shared/utils/xlsx.ts";
+import { resolveExportLogo } from "../../modules/portalConfig/exportLogo.ts";
+import {
+  canViewSensitiveExportFields,
+  parseFieldsParam,
+  queueExportFields,
+  resolveFields,
+} from "../../shared/export/exportPolicy.ts";
 import type { PermissionActor } from "../../shared/access/permissionActor.ts";
+import db from "../../database/conection.ts";
 import * as repository from "./reports.repository.ts";
 import { getDashboardIndicators } from "./dashboardIndicators.service.ts";
 
@@ -182,5 +192,74 @@ export async function exportQueueCsv(
   return {
     content: csvDocument(lines),
     filename: `solicitacoes-${filenameDateFormatter.format(new Date())}.csv`,
+  };
+}
+
+export interface QueueXlsxExport {
+  buffer: Buffer;
+  filename: string;
+}
+
+function formatQueueRow(row: QueueExportRow) {
+  return {
+    protocol: row.protocol,
+    createdAt: formatDateTime(row.createdAt),
+    area: row.area ?? "",
+    processName: row.processName,
+    category: row.category,
+    status: row.status,
+    priority: row.priority ?? "",
+    assignee: row.assignee ?? "",
+    mappingScheduledFor: formatDateTime(row.mappingScheduledFor),
+    updatedAt: formatDateTime(row.updatedAt),
+    triageResult: triageResultFromInternalNotes(row.internalNotes),
+    completedAt: formatDateTime(row.completedAt),
+  };
+}
+
+export async function exportQueueXlsx(
+  filters: QueueExportQuery,
+  requestedFields: unknown,
+  actor: PermissionActor,
+  ipAddress: string | null,
+  presetId: number | null,
+): Promise<QueueXlsxExport> {
+  const scope = resolveResponsibleScope(actor.permissions, "queue:export", actor.id);
+  if (!scope) {
+    throw new AppError("Custódia inválida para queue:export.", 403);
+  }
+  const scopedUserId = scope.kind === "assigned" ? scope.userId : undefined;
+
+  const columns = resolveFields(
+    queueExportFields,
+    canViewSensitiveExportFields(actor.permissions),
+    parseFieldsParam(requestedFields),
+  );
+  const rows = (await repository.fetchQueueExportRows(filters, scopedUserId)).map(formatQueueRow);
+
+  // Remove colunas sem nenhum valor para evitar planilhas "brancas".
+  const effectiveColumns = pruneEmptyColumns(columns, rows);
+  const logo = await resolveExportLogo();
+  const buffer = await buildXlsx("Solicitações", effectiveColumns, rows, {
+    title: "Fila Centralizada",
+    logo,
+  });
+
+  await db.transaction(async (trx) => {
+    await recordReportExportAudit(trx, {
+      actionType: "report.export_queue",
+      entityId: presetId ? `preset:${presetId}` : "queue",
+      actor,
+      ipAddress,
+      rowCount: rows.length,
+      fields: effectiveColumns.map((column) => column.key),
+      filters,
+      presetId,
+    });
+  });
+
+  return {
+    buffer,
+    filename: `solicitacoes-${filenameDateFormatter.format(new Date())}.xlsx`,
   };
 }

@@ -7,6 +7,8 @@ export interface AuditHistoryQuery {
   limit?: number;
   entityType?: AuditEntityType;
   protocol?: string;
+  /** Filtro por usuário (ator). */
+  actorId?: number;
 }
 
 export interface AuditActor {
@@ -54,11 +56,33 @@ export interface AuditHistoryDetail {
   occurred_at: string;
 }
 
+export interface AuditActorOption {
+  userId: number;
+  displayName: string | null;
+}
+
 export interface AuditHistoryListResponse {
   items: AuditHistorySummary[];
   total: number;
   page: number;
   limit: number;
+  /** Atores distintos presentes na trilha visível (respeitam filtros e custódia). */
+  actors: AuditActorOption[];
+}
+
+export interface AuditLogExportRow {
+  audit_id: number;
+  occurred_at: string;
+  entity_type: string;
+  action_type: string;
+  actor_name: string | null;
+  entity_id: string;
+  previous_value: string | null;
+  new_value: string | null;
+  note: string | null;
+  last_technical_message: string | null;
+  ip_address: string | null;
+  change_origin: string | null;
 }
 
 export type StatusTimeResponse = {

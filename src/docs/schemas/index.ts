@@ -174,6 +174,14 @@ import {
 } from "./auditHistory.ts";
 
 import {
+  ExportResource,
+  ExportPresetConfig,
+  ExportPreset,
+  ExportPresetListResponse,
+  CreateExportPresetRequest,
+} from "./export.ts";
+
+import {
   DashboardSituation,
   DashboardSummary,
   DashboardStatusMetric,
@@ -421,6 +429,13 @@ export const schemas = {
   AuditHistorySummary,
   AuditHistoryListResponse,
   AuditHistoryDetail,
+
+  // Exportação
+  ExportResource,
+  ExportPresetConfig,
+  ExportPreset,
+  ExportPresetListResponse,
+  CreateExportPresetRequest,
 
   // Reports
   DashboardSituation,

@@ -7,7 +7,7 @@ it("GET /audit-history documents its pagination filters and response envelope", 
   const operation = auditHistoryPaths["/audit-history"].get;
   assert.deepEqual(
     operation.parameters?.map((parameter) => parameter.name),
-    ["page", "limit", "entityType", "protocol"],
+    ["page", "limit", "entityType", "protocol", "actorId"],
   );
   assert.equal(operation.parameters?.[0]?.schema.minimum, 1);
   assert.equal(operation.parameters?.[1]?.schema.maximum, 100);
@@ -18,7 +18,7 @@ it("GET /audit-history documents its pagination filters and response envelope", 
   );
 
   const responseSchema = schemas.AuditHistoryListResponse;
-  assert.deepEqual(responseSchema.required, ["items", "total", "page", "limit"]);
+  assert.deepEqual(responseSchema.required, ["items", "total", "page", "limit", "actors"]);
   assert.deepEqual(responseSchema.properties.items.items, {
     $ref: "#/components/schemas/AuditHistorySummary",
   });

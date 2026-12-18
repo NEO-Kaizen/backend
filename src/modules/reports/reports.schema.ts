@@ -23,3 +23,11 @@ export const dashboardQuerySchema = z
     message: "A data inicial não pode estar no futuro.",
     path: ["from"],
   }) satisfies z.ZodType<DashboardQuery>;
+
+/** Parâmetros próprios da exportação XLSX; os filtros seguem `queueFilterQuerySchema`. */
+export const queueExportOptionsSchema = z
+  .object({
+    fields: z.union([z.string(), z.array(z.string())]).optional(),
+    presetId: z.coerce.number().int().positive().optional(),
+  })
+  .strict();

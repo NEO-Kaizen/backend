@@ -72,12 +72,38 @@ export const sortByParam = {
   in: "query",
   required: false,
   description:
-    "Campo de ordenação, aplicável a `GET /queue` e a `GET /reports/requests.csv`. " +
+    "Campo de ordenação, aplicável a `GET /queue`, `GET /reports/requests.csv` e `GET /reports/requests.xlsx`. " +
     "`status` segue `statuses.order_number` e `priority` a Prioridade (Crítica antes de Baixa em `desc`), " +
     "com solicitações sem prioridade sempre no fim. `protocol` é comparado sem diferenciar maiúsculas. " +
     "O desempate é feito por `protocol` ascendente, exceto quando `protocol` é o próprio campo ordenado. " +
     "Valores: `createdAt`, `protocol`, `status` ou `priority`.",
   schema: { type: "string", enum: [...QUEUE_SORT_BY], default: "createdAt" },
+};
+
+export const exportFieldsParam = {
+  name: "fields",
+  in: "query",
+  required: false,
+  description:
+    "Lista CSV (ou parâmetro repetido) de campos a exportar, restrita à whitelist do recurso. " +
+    "Campo desconhecido responde `400`; campo válido mas não permitido ao perfil é omitido silenciosamente. " +
+    "Ausente usa todos os campos permitidos ao perfil (ou os campos do preset quando `presetId` é enviado).",
+  schema: {
+    oneOf: [
+      { type: "string", example: "protocol,status,assignee" },
+      { type: "array", items: { type: "string" }, example: ["protocol", "status", "assignee"] },
+    ],
+  },
+};
+
+export const exportPresetIdParam = {
+  name: "presetId",
+  in: "query",
+  required: false,
+  description:
+    "Preset salvo do próprio usuário para o recurso (ver `/export-presets`). O preset entra como base; " +
+    "parâmetros explícitos da query sobrescrevem os campos equivalentes do preset.",
+  schema: { type: "integer", minimum: 1, example: 12 },
 };
 
 export const sortOrderParam = {

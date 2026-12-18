@@ -206,6 +206,9 @@ export async function listAuditHistory(
   if (filters.protocol) {
     applyProtocolFilter(query, filters.protocol);
   }
+  if (filters.actorId) {
+    query.where("a.user_id", filters.actorId);
+  }
   applyAuditScope(query, scope);
 
   const countQuery = db("audit_history as a");
@@ -214,6 +217,9 @@ export async function listAuditHistory(
   }
   if (filters.protocol) {
     applyProtocolFilter(countQuery, filters.protocol);
+  }
+  if (filters.actorId) {
+    countQuery.where("a.user_id", filters.actorId);
   }
   applyAuditScope(countQuery, scope);
 
@@ -226,6 +232,62 @@ export async function listAuditHistory(
   const items = (await query.limit(limit).offset(offset)) as AuditSummaryRow[];
 
   return { items, total };
+}
+
+export async function listAuditActors(
+  filters: Pick<AuditHistoryQuery, "entityType" | "protocol">,
+  scope: AuditAccessScope,
+): Promise<Array<{ user_id: number | string; full_name: string | null }>> {
+  const query = db("audit_history as a")
+    .join("users as u", "u.user_id", "a.user_id")
+    .whereNotNull("a.user_id")
+    .distinct("a.user_id", "u.full_name")
+    .orderBy("u.full_name", "asc");
+
+  if (filters.entityType) {
+    query.where("a.entity_type", filters.entityType);
+  }
+  if (filters.protocol) {
+    applyProtocolFilter(query, filters.protocol);
+  }
+  applyAuditScope(query, scope);
+
+  return (await query) as Array<{ user_id: number | string; full_name: string | null }>;
+}
+
+export async function listAuditHistoryForExport(
+  filters: Pick<AuditHistoryQuery, "entityType" | "actorId">,
+  scope: AuditAccessScope,
+): Promise<AuditHistoryDetailRow[]> {
+  const query = db("audit_history as a")
+    .leftJoin("users as u", "u.user_id", "a.user_id")
+    .select(
+      "a.audit_id",
+      "a.entity_type",
+      "a.entity_id",
+      "a.action_type",
+      "a.user_id",
+      "u.full_name as actor_name",
+      "a.previous_value",
+      "a.new_value",
+      "a.note",
+      "a.last_technical_message",
+      "a.ip_address",
+      "a.change_origin",
+      "a.occurred_at",
+    )
+    .orderBy("a.occurred_at", "desc")
+    .orderBy("a.audit_id", "desc");
+
+  if (filters.entityType) {
+    query.where("a.entity_type", filters.entityType);
+  }
+  if (filters.actorId) {
+    query.where("a.user_id", filters.actorId);
+  }
+  applyAuditScope(query, scope);
+
+  return query as Promise<AuditHistoryDetailRow[]>;
 }
 
 export async function findAuditHistoryById(

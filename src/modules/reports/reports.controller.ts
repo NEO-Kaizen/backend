@@ -4,8 +4,10 @@ import { AppError } from "../../shared/errors/AppError.ts";
 import { ValidationError } from "../../shared/errors/ValidationError.ts";
 import { buildZodFieldErrors, formatZodIssues } from "../../shared/validation/zodErrors.ts";
 import { queueFilterQuerySchema } from "../queue/queue.schemas.ts";
-import { dashboardQuerySchema } from "./reports.schema.ts";
-import { exportQueueCsv, getDashboard } from "./reports.service.ts";
+import { assertExportFieldsKnown, queueExportFields } from "../../shared/export/exportPolicy.ts";
+import { resolvePresetForUser } from "../exportPresets/exportPresets.service.ts";
+import { dashboardQuerySchema, queueExportOptionsSchema } from "./reports.schema.ts";
+import { exportQueueCsv, exportQueueXlsx, getDashboard } from "./reports.service.ts";
 import { slaReportQuerySchema } from "./slaReport.schema.ts";
 import { exportSlaReportCsv, getSlaReport } from "./slaReport.service.ts";
 
@@ -66,4 +68,74 @@ export async function exportQueueCsvController(req: Request, res: Response): Pro
       "X-Content-Type-Options": "nosniff",
     })
     .send(file.content);
+}
+
+export async function exportQueueXlsxController(req: Request, res: Response): Promise<Response> {
+  const actor = permissionActorFromRequest(req);
+
+  const options = queueExportOptionsSchema.safeParse({
+    fields: req.query.fields,
+    presetId: req.query.presetId,
+  });
+  if (!options.success) {
+    throw new AppError(formatZodIssues(options.error, "query"), 400);
+  }
+
+  let filtersSource: Record<string, unknown> = { ...req.query };
+  delete filtersSource.fields;
+  delete filtersSource.presetId;
+
+  let requestedFields: unknown = options.data.fields;
+  const presetId: number | null = options.data.presetId ?? null;
+
+  if (presetId !== null) {
+    const preset = await resolvePresetForUser(presetId, actor.id, "queue");
+    const presetFilters: Record<string, unknown> = {
+      ...(preset.config.filters ?? {}),
+    };
+    delete presetFilters.fields;
+    delete presetFilters.presetId;
+
+    // Precedência: preset como base; parâmetro explícito da query sobrescreve.
+    // Filtros mutuamente exclusivos do preset não podem sobreviver a um
+    // override explícito do outro lado do par (assigneeId × unassigned).
+    const explicitFilters = { ...filtersSource };
+    const mergedFilters: Record<string, unknown> = { ...presetFilters, ...explicitFilters };
+    if ("assigneeId" in explicitFilters && !("unassigned" in explicitFilters)) {
+      delete mergedFilters.unassigned;
+    }
+    if ("unassigned" in explicitFilters && !("assigneeId" in explicitFilters)) {
+      delete mergedFilters.assigneeId;
+    }
+    filtersSource = mergedFilters;
+
+    if (requestedFields === undefined && preset.config.fields) {
+      requestedFields = preset.config.fields;
+    }
+  }
+
+  const parsedFilters = queueFilterQuerySchema.safeParse(filtersSource);
+  if (!parsedFilters.success) {
+    throw new AppError(formatZodIssues(parsedFilters.error, "query"), 400);
+  }
+
+  assertExportFieldsKnown(requestedFields, queueExportFields);
+
+  const file = await exportQueueXlsx(
+    parsedFilters.data,
+    requestedFields,
+    actor,
+    req.ip ?? null,
+    presetId,
+  );
+
+  return res
+    .status(200)
+    .set({
+      "Cache-Control": "no-store",
+      "Content-Disposition": `attachment; filename="${file.filename}"`,
+      "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "X-Content-Type-Options": "nosniff",
+    })
+    .send(file.buffer);
 }
