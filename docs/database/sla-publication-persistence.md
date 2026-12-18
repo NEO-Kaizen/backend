@@ -9,9 +9,10 @@ incluindo os filtros externos. A paginação não muda essa identidade.
 
 O campo JSONB `progress` contém o instante da última publicação, assinaturas
 e posições de classificação por solicitação e alterações ainda sem confirmação.
-Os resultados continuam em `sla_evaluations`. A previsão em
-`proveniencia.reuso.previsao` pode incluir a classificação qualificada para
-o marco. A ausência dessa classificação impede expor a transição como atual.
+Os resultados publicados vêm de `sla_current_results`, revalidados por
+testemunho, validade e identidade de execução. A tabela histórica
+`sla_evaluations` foi removida na F02-C. O progresso do produtor vive em
+`sla_current_producer_progress`.
 
 A leitura usa `REPEATABLE READ` e bloqueia apenas a posição da visão para
 atualizá-la. As concessões e a custódia são verificadas no banco em cada

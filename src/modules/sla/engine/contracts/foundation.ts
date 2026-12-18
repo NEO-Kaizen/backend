@@ -24,6 +24,9 @@ export type Conhecimento<T> =
       readonly lacunas: Lacunas;
     };
 
+/** Estados possíveis de conhecimento, derivados do contrato de Conhecimento. */
+export type EstadoDeConhecimento = Conhecimento<unknown>["estado"];
+
 export type Operacao<T> =
   | { readonly ok: true; readonly valor: T }
   | {

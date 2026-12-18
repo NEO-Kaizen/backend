@@ -1,6 +1,26 @@
 import type { Knex } from "knex";
-import type { Item } from "../sla/slaEvaluationStrategies.ts";
 import type { LinhaDeSolicitacao } from "../sla/slaRequestContext.ts";
+import type { ParametrosDeSelecao, SolicitacaoParaProcessar } from "../sla/engine/contracts/evaluationCandidates.ts";
+import type { ParametrosDeAcionamento, EventoOperacional } from "../sla/engine/contracts/evaluationTriggers.ts";
+
+/** Candidato operacional da fila: fatos qualificados, sem trabalho ou lease. */
+export type Item = Readonly<{
+  requestId: number;
+  solicitacao: string;
+  ciclo: string;
+  execucao: string;
+  politica: number;
+  tecnologia: string;
+  revisaoDasEvidencias: string;
+  calendario: string;
+  validoAte: number;
+  impactoGlobal: boolean;
+  prioridade: number;
+  eventos: readonly EventoOperacional[];
+  selecao: ParametrosDeSelecao;
+  acionamento: ParametrosDeAcionamento;
+  candidato: SolicitacaoParaProcessar;
+}>;
 
 // A autoridade vincula as condições históricas a uma projeção física precisa.
 // Nem protocolo nem unicidade em PER demonstram a execução corrente.

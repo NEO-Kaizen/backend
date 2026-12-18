@@ -14,7 +14,7 @@ A criação e o início do intervalo não provam o instante do commit.
 
 A incorporação se limita à estrutura consumida. A escrita da RF14, suas
 permissões e ações de auditoria continuam sob responsabilidade da RF14.
-A avaliação armazena em `sla_evaluations.proveniencia` as referências de
+A avaliação armazena em `sla_current_results.provenance` as referências de
 autoridade, acontecimentos da execução, prioridade, meta e tempos auditados.
 Uma previsão condicional reutiliza a jornada da versão vinculada, limitada
 pelo horizonte explícito, suporte temporal e validade. Não altera o resultado

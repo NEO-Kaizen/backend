@@ -1,8 +1,6 @@
 import type { Knex } from "knex";
 import { buildEffectivePermissions } from "../../shared/catalog/permissionCatalog.ts";
 import { resolveResponsibleScope, type ResponsibleScope } from "../../shared/access/custody.ts";
-import type { LinhaDeAvaliacao } from "./slaEvaluation.repository.ts";
-import type { EventoOperacional } from "./engine/contracts/evaluationTriggers.ts";
 import type { AlteracaoDisponibilizada } from "./engine/contracts/evaluationChangeCommunication.ts";
 import {
   evaluateCurrentCondition,
@@ -10,7 +8,7 @@ import {
   type CurrentResult,
 } from "./slaCurrentResult.ts";
 import { captureValidityWitnesses, mapCurrentResultRow } from "./slaCurrentResult.repository.ts";
-import type { Item } from "./slaEvaluationStrategies.ts";
+import type { Item } from "../queue/queueSla.repository.ts";
 
 export type Posicao = {
   instante: number;
@@ -84,40 +82,6 @@ export async function protocolosAutorizados(
 
   const linhas: { request_id: number | string; protocol: string }[] = await query;
   return new Map(linhas.map((l) => [Number(l.request_id), l.protocol]));
-}
-
-export async function materiais(trx: Knex.Transaction, ids: number[]) {
-  const linhas: LinhaDeAvaliacao[] = await trx("sla_evaluations")
-    .whereIn("request_id", ids)
-    .whereNull("superseded_by")
-    .select(
-      "evaluation_id",
-      "request_id",
-      "ciclo_ref",
-      "execucao_ref",
-      "policy_version_id",
-      "knowledge_state",
-      "publicavel",
-      "instante_avaliacao",
-      "corte",
-      "superseded_by",
-      "consolidado_em",
-      "classification",
-      "proveniencia",
-    );
-  const eventos: {
-    request_id: string;
-    cycle_ref: string;
-    execution_ref: string;
-    source: EventoOperacional;
-  }[] = await trx("sla_evaluation_work as w")
-    .join("sla_evaluation_receipts as r", "r.work_id", "w.work_id")
-    .whereIn("w.request_id", ids)
-    .where("w.pending", true)
-    .whereRaw("r.generation > w.completed_generation")
-    .where("r.source_id", "like", "evento:%")
-    .select("w.request_id", "w.cycle_ref", "w.execution_ref", "r.source");
-  return { linhas, eventos };
 }
 
 export type MaterialCorrente = Readonly<{

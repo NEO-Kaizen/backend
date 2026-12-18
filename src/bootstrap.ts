@@ -46,10 +46,7 @@ export function createAppServer(): AppServer {
   const currentEnabled = Config.SLA_CURRENT_PRODUCER_ENABLED;
   const slaOperational =
     Config.SLA_OPERATIONAL_ENABLED || currentEnabled
-      ? startQueueSla(app, slaQueueWebSocket.notify, {
-          produce: !currentEnabled,
-          publication: currentEnabled ? "correntes" : "avaliacoes",
-        })
+      ? startQueueSla(app, slaQueueWebSocket.notify)
       : undefined;
   const slaCurrentProducer = currentEnabled
     ? startCurrentProducer(db, {

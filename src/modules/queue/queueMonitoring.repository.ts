@@ -17,7 +17,7 @@ import type {
 import { composeSlaReasons } from "./queueSlaReasons.ts";
 import type { FindQueueParams } from "../DTOs/queue/queue.dto.ts";
 import { abrirPublicacao, visaoRf01 } from "../sla/slaPublication.ts";
-import type { Estrategias, Item } from "../sla/slaEvaluationStrategies.ts";
+import type { Item } from "./queueSla.repository.ts";
 import { applyQueueFilters } from "./queue.filters.ts";
 import { fetchQueueMetrics, findQueueRequests, queueBase } from "./queue.repository.ts";
 
@@ -41,25 +41,18 @@ type Port = Parameters<typeof abrirPublicacao>[2];
 export function openQueuePublication(
   userId: number,
   port: Port,
-  strategies: Estrategias,
   source: (
     trx: Knex.Transaction,
     allowed: ReadonlyMap<number, string>,
     now: number,
   ) => Promise<readonly Item[]>,
-  publicationSource: "avaliacoes" | "correntes" = "avaliacoes",
 ) {
-  const publication = abrirPublicacao(
-    db,
-    visaoRf01(userId),
-    {
-      ...port,
-      comunicar: async (notice) => {
-        if (await role(db, userId).first("u.user_id")) await port.comunicar(notice);
-      },
+  const publication = abrirPublicacao(db, visaoRf01(userId), {
+    ...port,
+    comunicar: async (notice) => {
+      if (await role(db, userId).first("u.user_id")) await port.comunicar(notice);
     },
-    publicationSource,
-  );
+  });
   async function read(capture?: (trx: Knex.Transaction, now: number) => Promise<void>) {
     const now = port.agora();
     const result = await publication.publicar(
@@ -68,7 +61,6 @@ export function openQueuePublication(
         corte: now,
         inicio: 0,
         tamanho: Number.MAX_SAFE_INTEGER,
-        estrategias: strategies,
       },
       async (trx, allowed) => {
         if (capture) await capture(trx, now);
@@ -221,10 +213,14 @@ async function readSlaReasons(
   const rows = (await trx("requests as r")
     .joinRaw(
       `LEFT JOIN LATERAL (
-        SELECT e.knowledge_state, e.publicavel, e.payload, e.stage_key, e.policy_version_id
-        FROM sla_evaluations e
+        SELECT e.knowledge_state, e.publicavel, e.stage_key, e.policy_version_id,
+          jsonb_build_object(
+            'conhecimento', COALESCE(e.reasons->0, '{}'::jsonb),
+            'limitacoes', '[]'::jsonb
+          ) AS payload
+        FROM sla_current_results e
         WHERE e.request_id = r.request_id
-        ORDER BY e.instante_avaliacao DESC, e.evaluation_id DESC
+        ORDER BY e.corte DESC, e.evaluated_at DESC
         LIMIT 1
       ) e ON TRUE`,
     )

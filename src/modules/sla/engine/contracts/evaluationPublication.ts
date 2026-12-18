@@ -1,5 +1,4 @@
-import type { Conhecimento } from "./foundation.ts";
-import type { LinhaDeAvaliacao } from "../../slaEvaluation.repository.ts";
+import type { Conhecimento, EstadoDeConhecimento } from "./foundation.ts";
 
 /** Resultado persistido, projetado para leitura. Não recalcula SLA. */
 export type ResultadoDisponibilizado = Readonly<{
@@ -8,7 +7,7 @@ export type ResultadoDisponibilizado = Readonly<{
   cicloRef: string | null;
   execucaoRef: string;
   policyVersionId: number | null;
-  knowledgeState: LinhaDeAvaliacao["knowledge_state"];
+  knowledgeState: EstadoDeConhecimento;
   publicavel: boolean;
   instanteAvaliacao: number;
   corte: number;

@@ -1,12 +1,10 @@
 import { app } from "../../src/app.ts";
 import { openQueuePublication } from "../../src/modules/queue/queueMonitoring.repository.ts";
-import { registrarAvaliacao } from "../../src/modules/sla/slaEvaluation.service.ts";
 import {
-  planejarAtualizacao,
-  solicitarAtualizacoes,
-  type Item,
-  type Estrategias,
-} from "../../src/modules/sla/slaEvaluationStrategies.ts";
+  captureValidityWitness,
+  saveCurrentResult,
+} from "../../src/modules/sla/slaCurrentResult.repository.ts";
+import type { Item } from "../../src/modules/queue/queueSla.repository.ts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cleanupTestUploads,
@@ -530,12 +528,6 @@ describe("RF01 com HTTP, PER, OPS e PUB", () => {
     let now = start + 10;
     const user = await testDb("users").where({ email: "visualizador@neo.com" }).first();
     const policy = await testDb("sla_policy_versions").where({ state: "active" }).first();
-    const strategies: Estrategias = {
-      antecedenciaEmMs: 100,
-      prioridades: { atual: 30, seguinte: 20, externa: 10 },
-      reconciliar: false,
-      recursos: "normal",
-    };
     const original = await testDb("system_settings").where({ settings_id: 1 }).first();
 
     const items = (time: number): Item[] =>
@@ -583,13 +575,12 @@ describe("RF01 com HTTP, PER, OPS e PUB", () => {
           receipts.push(a.recibo);
         },
       },
-      strategies,
       async (_trx, _allowed, t) => items(t),
     );
     app.locals.queuePublication = () => pub;
     const counts: string[] = [];
     const query = ({ sql }: { sql: string }) => {
-      if (sql.includes('from "sla_evaluations"') || sql.includes("LATERAL (")) counts.push(sql);
+      if (/from\s+"?sla_current_results"?/i.test(sql)) counts.push(sql);
     };
     try {
       await testDb("system_settings")
@@ -604,12 +595,12 @@ describe("RF01 com HTTP, PER, OPS e PUB", () => {
             desired_deadline: n === 0 ? "2000-01-01" : "2099-12-31",
           });
         expect(
-          await registrarAvaliacao(testDb, {
+          await saveCurrentResult(testDb, {
             requestId: i.requestId,
-            execucaoRef: i.execucao,
-            cicloRef: i.ciclo,
+            executionRef: i.execucao,
+            cycleRef: i.ciclo,
             policyVersionId: i.politica,
-            instanteAvaliacao: start,
+            evaluatedAt: start,
             corte: start,
             knowledgeState: "determinado",
             publicavel: true,
@@ -618,7 +609,9 @@ describe("RF01 com HTTP, PER, OPS e PUB", () => {
             percentual: late ? 101 : 50,
             consumedMs: late ? 101 : 50,
             balanceMs: late ? -1 : 50,
-            proveniencia: { reuso: planejarAtualizacao(i, strategies).condicoes.reuso },
+            validUntil: start + 120000,
+            witness: await captureValidityWitness(testDb, i.requestId),
+            reasons: [],
           }),
         ).toMatchObject({ ok: true });
       }
@@ -627,8 +620,8 @@ describe("RF01 com HTTP, PER, OPS e PUB", () => {
         total: 4,
         data: [{ protocol: "TESTE-0004", monitoring: { entryOrder: 4, requiresAttention: false } }],
       });
-      // Duas consultas da publicação + uma consulta em lote dos motivos de SLA.
-      expect(counts).toHaveLength(3);
+      // Uma consulta da publicação + uma consulta em lote dos motivos de SLA.
+      expect(counts).toHaveLength(2);
       counts.length = 0;
       expect(await listQueue("sortBy=protocol&sortOrder=asc")).toMatchObject({
         data: [
@@ -647,8 +640,8 @@ describe("RF01 com HTTP, PER, OPS e PUB", () => {
           { monitoring: { isStopped: false, isSlaOverdue: false, requiresAttention: false } },
         ],
       });
-      // Duas consultas da publicação + uma consulta em lote dos motivos de SLA.
-      expect(counts).toHaveLength(3);
+      // Uma consulta da publicação + uma consulta em lote dos motivos de SLA.
+      expect(counts).toHaveLength(2);
       expect((await client.get("/queue/metrics")).body).toMatchObject({
         totalRequests: 4,
         overdueRequests: 1,
@@ -671,16 +664,7 @@ describe("RF01 com HTTP, PER, OPS e PUB", () => {
         "TESTE-0003",
       ]);
       now++;
-      const changed = items(now)[1]!;
-      const event: Item = {
-        ...changed,
-        eventos: [
-          { identidade: "mudou", tipo: "status", instante: now, solicitacao: changed.solicitacao },
-        ],
-      };
-      expect(await solicitarAtualizacoes(testDb, [event], strategies)).toMatchObject({
-        pendente: 1,
-      });
+      await testDb("requests").where({ request_id: 9002 }).update({ updated_at: new Date() });
       await pub.refresh();
       const state = await testDb("sla_publication_state").where({ user_id: user.user_id }).first();
       expect(state.progress.alteracoes.at(-1)).toMatchObject({
@@ -704,8 +688,8 @@ describe("RF01 com HTTP, PER, OPS e PUB", () => {
       delete app.locals.queuePublication;
       pub.close();
       await testDb("sla_publication_state").where({ user_id: user.user_id }).del();
-      await testDb("sla_evaluation_work").whereBetween("request_id", [9001, 9004]).del();
-      await testDb("sla_evaluations").whereBetween("request_id", [9001, 9004]).del();
+      await testDb("sla_current_results").whereBetween("request_id", [9001, 9004]).del();
+      await testDb("sla_current_producer_progress").whereBetween("request_id", [9001, 9004]).del();
       await testDb("system_settings")
         .where({ settings_id: 1 })
         .update({ inactivity_threshold_ms: original.inactivity_threshold_ms });

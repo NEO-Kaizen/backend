@@ -4,34 +4,6 @@ import type {
   ResultadoDaDisponibilizacao,
   ResultadoDisponibilizado,
 } from "../contracts/evaluationPublication.ts";
-import type { LinhaDeAvaliacao } from "../../slaEvaluation.repository.ts";
-
-const ms = (v: Date | string | null): number | null => {
-  if (v === null) return null;
-  const t = new Date(v).getTime();
-  return Number.isSafeInteger(t) ? t : null;
-};
-
-/** Projeta uma linha persistida de PER-001 no contrato de disponibilização. */
-export function deLinhaPersistida(l: LinhaDeAvaliacao): ResultadoDisponibilizado | undefined {
-  const instanteAvaliacao = ms(l.instante_avaliacao);
-  const corte = ms(l.corte);
-  if (instanteAvaliacao === null || corte === null) return undefined;
-  return {
-    evaluationId: l.evaluation_id,
-    solicitacao: String(l.request_id),
-    cicloRef: l.ciclo_ref,
-    execucaoRef: l.execucao_ref,
-    policyVersionId: l.policy_version_id,
-    knowledgeState: l.knowledge_state,
-    publicavel: l.publicavel,
-    instanteAvaliacao,
-    corte,
-    supersededBy: l.superseded_by,
-    consolidadoEm: ms(l.consolidado_em),
-    proveniencia: ["PER-001:" + l.evaluation_id],
-  };
-}
 
 /**
  * Qualifica a disponibilização de resultados persistidos: estado, validade,

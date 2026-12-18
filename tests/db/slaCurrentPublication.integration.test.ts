@@ -5,7 +5,7 @@ import {
   saveCurrentResult,
 } from "../../src/modules/sla/slaCurrentResult.repository.ts";
 import { abrirPublicacao, visaoRf01 } from "../../src/modules/sla/slaPublication.ts";
-import type { Item } from "../../src/modules/sla/slaEvaluationStrategies.ts";
+import type { Item } from "../../src/modules/queue/queueSla.repository.ts";
 
 const protocolo = "CORRENTE-PUB-0001";
 const execucao = "exec-pub-1";
@@ -106,13 +106,6 @@ function item(): Item {
   };
 }
 
-const estrategias = {
-  antecedenciaEmMs: 0,
-  prioridades: { atual: 30, seguinte: 20, externa: 10 },
-  reconciliar: true,
-  recursos: "normal" as const,
-};
-
 it("publica somente o resultado corrente válido e retira o inválido", async () => {
   const witness = await captureValidityWitness(testDb, requestId);
   const salvo = await saveCurrentResult(testDb, {
@@ -137,9 +130,8 @@ it("publica somente o resultado corrente válido e retira o inválido", async ()
     testDb,
     visaoRf01(usuario),
     { agora: () => agora, agendar: () => () => {}, comunicar: async () => {} },
-    "correntes",
   );
-  const consulta = { agora, corte: agora, inicio: 0, tamanho: 10, estrategias };
+  const consulta = { agora, corte: agora, inicio: 0, tamanho: 10 };
   const fonte = async () => [item()];
 
   const valida = await publicacao.publicar(consulta, fonte);

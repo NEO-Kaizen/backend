@@ -3,15 +3,11 @@ import type { Knex } from "knex";
 import type { ClassificacaoSla } from "./engine/contracts/slaEvaluation.ts";
 import type { ComunicacaoConsolidada } from "./engine/contracts/evaluationChangeCommunication.ts";
 import { instante } from "./engine/contracts/foundation.ts";
-import {
-  deLinhaPersistida,
-  qualificarDisponibilizacao,
-} from "./engine/domain/qualifyEvaluationPublication.ts";
+import { qualificarDisponibilizacao } from "./engine/domain/qualifyEvaluationPublication.ts";
 import { consolidarComunicacao } from "./engine/domain/consolidateChangeCommunication.ts";
-import { planejarAtualizacao, type Estrategias, type Item } from "./slaEvaluationStrategies.ts";
+import type { Item } from "../queue/queueSla.repository.ts";
 import {
   comPosicao,
-  materiais,
   materiaisCorrentes,
   type MaterialCorrente,
   type Posicao,
@@ -43,7 +39,6 @@ type Consulta = {
   corte: number;
   inicio: number;
   tamanho: number;
-  estrategias: Estrategias;
 };
 type Fonte = (
   trx: Knex.Transaction,
@@ -71,68 +66,8 @@ const hash = (valor: unknown) => createHash("sha256").update(JSON.stringify(valo
 export function hashDaVisao(v: Pick<Visao, "identidade" | "classes">): string {
   return hash([v.identidade, v.classes]);
 }
-const chave = (id: number | string, ciclo: string | null, execucao: string) =>
-  JSON.stringify([Number(id), ciclo, execucao]);
 function classe(x: unknown): x is ClassificacaoSla {
   return x === "em-curso" || x === "no-limite" || x === "violado" || x === "cumprido";
-}
-
-function projetar(
-  i: Item,
-  r: Awaited<ReturnType<typeof materiais>>["linhas"][number],
-  q: Consulta,
-  custodia: string,
-) {
-  const linha = deLinhaPersistida(r);
-  if (!linha || linha.corte > q.corte || linha.instanteAvaliacao > q.corte) return;
-  const dados = r.proveniencia;
-  const reuso = dados && typeof dados === "object" && "reuso" in dados ? dados.reuso : undefined;
-  const plano = planejarAtualizacao({ ...i, impactoGlobal: true }, q.estrategias, { ...r, reuso });
-  const { anterior, avaliacaoId, transicao } = plano.condicoes;
-  if (
-    !plano.admitir ||
-    !anterior ||
-    avaliacaoId !== linha.evaluationId ||
-    plano.modalidade === "recalculo"
-  )
-    return;
-  const resultado = qualificarDisponibilizacao(
-    {
-      solicitacao: String(i.requestId),
-      execucaoRef: i.execucao,
-      instanteDaConsulta: q.agora,
-      corteDaConsulta: q.corte,
-      autorizado: true,
-      custodia,
-    },
-    [linha],
-    { evaluationId: avaliacaoId, validoAte: anterior.validoAte },
-  );
-  if (!resultado.ok || resultado.valor.estado !== "valido-atual") return;
-  const base = {
-    requestId: i.requestId,
-    solicitacao: i.solicitacao,
-    ciclo: i.ciclo,
-    execucao: i.execucao,
-    avaliacaoId,
-    politica: i.politica,
-    corte: linha.corte,
-  };
-  if (transicao && transicao.instante <= q.corte) {
-    const t =
-      reuso && typeof reuso === "object" && "previsao" in reuso ? reuso.previsao : undefined;
-    if (
-      !t ||
-      typeof t !== "object" ||
-      !("classificacao" in t) ||
-      !classe(t.classificacao) ||
-      (i.previsao?.classificacao !== undefined && i.previsao.classificacao !== t.classificacao)
-    )
-      return;
-    return { ...base, classificacao: t.classificacao, transicao };
-  }
-  if (!classe(r.classification)) return;
-  return { ...base, classificacao: r.classification };
 }
 
 /**
@@ -193,7 +128,7 @@ function projetarCorrente(
   };
 }
 
-type Publicada = NonNullable<ReturnType<typeof projetar>>;
+type Publicada = NonNullable<ReturnType<typeof projetarCorrente>>;
 function registrar(
   estado: Posicao,
   linhas: Publicada[],
@@ -241,12 +176,7 @@ function registrar(
 
 // O agendador e o destino são portas explícitas. Nenhum observador é iniciado
 // ao importar o módulo. A retomada relê inclusive avisos ainda sem confirmação.
-export function abrirPublicacao(
-  db: Knex,
-  v: Visao,
-  porta: Porta,
-  fontePublicacao: "avaliacoes" | "correntes" = "avaliacoes",
-) {
+export function abrirPublicacao(db: Knex, v: Visao, porta: Porta) {
   if (
     !instante(v.usuario) ||
     v.usuario <= 0 ||
@@ -316,47 +246,15 @@ export function abrirPublicacao(
     const snapshot = await comPosicao(db, id, async (trx, estado, acesso) => {
       const itens = await fonte(trx, new Map(acesso.protocolos));
       const autorizados = itens.filter((i) => acesso.protocolos.get(i.requestId) === i.solicitacao);
-      const usaCorrentes = fontePublicacao === "correntes";
-      let linhas: Awaited<ReturnType<typeof materiais>>["linhas"] = [];
-      let eventos: Awaited<ReturnType<typeof materiais>>["eventos"] = [];
-      let correntes: Awaited<ReturnType<typeof materiaisCorrentes>> | undefined;
-      if (usaCorrentes) {
-        correntes = await materiaisCorrentes(trx, autorizados, q.agora);
-      } else {
-        const materiaisLidos = await materiais(trx, [
-          ...new Set(autorizados.map((i) => i.requestId)),
-        ]);
-        linhas = materiaisLidos.linhas;
-        eventos = materiaisLidos.eventos;
-      }
-      const porId = new Map(
-        linhas.map((r) => [chave(r.request_id, r.ciclo_ref, r.execucao_ref), r]),
-      );
-      const pendentes = new Map<string, Item["eventos"]>();
-      for (const e of eventos) {
-        const k = chave(e.request_id, e.cycle_ref, e.execution_ref);
-        pendentes.set(k, [...(pendentes.get(k) ?? []), e.source]);
-      }
+      const correntes = await materiaisCorrentes(trx, autorizados, q.agora);
       const publicadas: Publicada[] = [];
       const vistos = new Set<string>();
       for (const i of autorizados) {
-        const k = chave(i.requestId, i.ciclo, i.execucao);
+        const k = JSON.stringify([i.requestId, i.ciclo, i.execucao]);
         if (vistos.has(k) || i.acionamento.corte !== q.corte || i.acionamento.agora !== q.agora)
           throw new Error("Escopo ou corte divergente");
         vistos.add(k);
-        let valor: Publicada | undefined;
-        if (correntes) {
-          valor = projetarCorrente(i, correntes.get(i.requestId), q, acesso.custodia);
-        } else {
-          const r = porId.get(k);
-          if (!r) continue;
-          valor = projetar(
-            { ...i, eventos: [...i.eventos, ...(pendentes.get(k) ?? [])] },
-            r,
-            q,
-            acesso.custodia,
-          );
-        }
+        const valor = projetarCorrente(i, correntes.get(i.requestId), q, acesso.custodia);
         if (valor && v.classes.includes(valor.classificacao)) publicadas.push(valor);
       }
       publicadas.sort(

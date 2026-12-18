@@ -115,9 +115,8 @@ let servidor = createAppServer();
 await new Promise<void>((resolve) => servidor.httpServer.listen(0, "127.0.0.1", resolve));
 try {
   evidencia.runtime = {
-    producaoAntiga: servidor.slaOperational?.produce,
-    fontePublicacao: servidor.slaOperational?.publication,
     produtorCorrenteIniciado: !!servidor.slaCurrentProducer,
+    publicacaoInstalada: typeof app.locals.queuePublication === "function",
   };
 
   const corrente = await ate("resultado corrente persistido", async () => {
@@ -137,9 +136,12 @@ try {
     provas: corrente.provenance,
   };
 
+  const antigas = await db.raw(
+    "SELECT to_regclass('public.sla_evaluations') AS avaliacoes, to_regclass('public.sla_evaluation_work') AS trabalho",
+  );
   evidencia.workerAnterior = {
-    pendentes: Number((await db("sla_evaluation_work").count("* as n").first())?.n ?? 0),
-    avaliacoes: Number((await db("sla_evaluations").count("* as n").first())?.n ?? 0),
+    estruturasRemovidas:
+      antigas.rows[0]?.avaliacoes === null && antigas.rows[0]?.trabalho === null,
   };
 
   const publicacaoInicial = await lerPublicacao();
