@@ -430,3 +430,19 @@ ADR 0006. Produção permanece desligada até o piloto.
   staging; as métricas são indicativas do mecanismo, não da qualidade final.
 - A defasagem do índice é de 30–60 s; alertas podem não refletir Solicitações
   recém-criadas.
+
+## Sinalização de duplicidade (RF33, issue #360)
+
+Ao criar uma Solicitação, o backend recalcula a detecção do RF16 contra o
+corpus vigente. Quando a confiança é `high`, persiste uma Sinalização pendente
+na Solicitação mais nova com até três candidatas anteriores, expondo apenas
+Protocolo, título tarjado e Status público atual — nunca Similaridade, texto
+bruto nem dados do Solicitante.
+
+- A Sinalização só é criada quando `checkDuplicates` retorna `confidence: "high"` e há itens. Flag desligada, índice indisponível, falha na detecção ou resultado sem `high` não bloqueiam a criação nem geram Sinalização.
+- A fonte é sempre a Solicitação mais nova: exclui a própria Solicitação, filtra candidatas anteriores por `created_at` (e, em empate, `request_id` maior é mais novo) e limita a três candidatas.
+- A Sinalização persiste com status `pending`; a resolução por Marcação RF25 ou rejeição total das candidatas (status `resolved`) fica para issues #361–#363.
+- A criação automática gera Auditoria com ator de sistema (`userId: null`, `change_origin: system`), sem texto bruto nem Similaridade.
+- A Fila expõe `hasDuplicateSignaling`; o detalhe interno expõe `duplicateSignaling` com as candidatas.
+
+Os dados das candidatas vêm da projeção pública `request_public_projections` (`public_title` e `public_status`) e de `requests.protocol`, nunca de `requests.title` nem de `statuses.name` (Status interno).

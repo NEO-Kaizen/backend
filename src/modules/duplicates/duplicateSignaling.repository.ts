@@ -1,5 +1,6 @@
 import type { Knex } from "knex";
 import db from "../../database/conection.ts";
+import type { DuplicateSignalingStatus } from "../../shared/types/duplicates.ts";
 
 /**
  * Repositório da Sinalização de duplicidade (issue #360).
@@ -16,7 +17,7 @@ import db from "../../database/conection.ts";
 export interface DuplicateSignalingRow {
   signaling_id: string;
   request_id: string;
-  status: "pending" | "resolved";
+  status: DuplicateSignalingStatus;
   created_at: Date;
   updated_at: Date;
 }
@@ -39,7 +40,7 @@ export interface DuplicateSignalingCandidateRef {
   createdAt: Date;
 }
 
-function isDuplicateSignalingStatus(value: unknown): value is "pending" | "resolved" {
+function isDuplicateSignalingStatus(value: unknown): value is DuplicateSignalingStatus {
   return value === "pending" || value === "resolved";
 }
 

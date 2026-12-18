@@ -80,6 +80,10 @@ _Evitar_: texto mascarado, texto anonimizado, tarjamento parcial.
 Ato formal do RF25 que vincula uma _Solicitação duplicada_ à _Solicitação principal_ e altera o status. Diferente do alerta, que só informa.
 _Evitar_: vinculação, associação, merge.
 
+**Sinalização de duplicidade**:
+Registro pendente, criado automaticamente na abertura de uma Solicitação quando o RF16 retorna `high`, que aponta para até três candidatas anteriores (Protocolo, título tarjado e Status público atual). Não vincula registros nem altera Status; a revisão e resolução (Marcação RF25 ou rejeição total) ficam para o RF25.
+_Evitar_: aviso de duplicidade, notificação de duplicata.
+
 **Solicitação duplicada**:
 Solicitação marcada como duplicada no RF25, vinculada à _Solicitação principal_.
 _Evitar_: duplicata, duplicado.

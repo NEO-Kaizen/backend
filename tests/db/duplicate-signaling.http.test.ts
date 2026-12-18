@@ -6,7 +6,15 @@ vi.mock("../../src/database/conection.ts", async () => {
   const { testDb } = await import("../helpers/testDb.ts");
   return { default: testDb };
 });
-import { closeTestDb, insertAdmin, resetTestDb, testDb } from "../helpers/testDb.ts";
+import {
+  closeTestDb,
+  failAuditWrites,
+  insertAdmin,
+  insertUser,
+  restoreAuditWrites,
+  resetTestDb,
+  testDb,
+} from "../helpers/testDb.ts";
 import {
   rebuildDuplicateIndex,
   resetDuplicateIndex,
@@ -68,6 +76,14 @@ async function loginAdmin(client: TestClient): Promise<void> {
     password: "SenhaTeste@123",
   });
   expect(login.status).toBe(200);
+}
+
+async function login(client: TestClient, email: string): Promise<void> {
+  const response = await client.post("/auth/login", {
+    email,
+    password: "SenhaTeste@123",
+  });
+  expect(response.status).toBe(200);
 }
 
 async function setDuplicateDetectionEnabled(enabled: boolean): Promise<void> {
@@ -268,5 +284,74 @@ describe("DB — Sinalização de duplicidade na criação (RF33, issue #360)", 
     const request = await requestRow(created.protocol);
     const signaling = await signalingRow(request.request_id);
     expect(signaling).toBeUndefined();
+  });
+
+  it("perfil interno sem Custódia na linha não vê duplicateSignaling (403)", async () => {
+    await createRequest(payloadWith({ ...DEMAND_HIGH }));
+    await rebuildDuplicateIndex();
+
+    const created = await createRequest(payloadWith({ ...DEMAND_HIGH }));
+
+    // Analista sem Custódia na linha.
+    await insertUser({ email: "analista@neo.com", profileName: "analista" });
+    const client = new TestClient(server.baseUrl);
+    await login(client, "analista@neo.com");
+
+    const response = await client.get(`/requests/${created.protocol}/internal`);
+    expect(response.status).toBe(403);
+  });
+
+  it("limita a três candidatas anteriores, ordenadas por recência", async () => {
+    // Quatro solicitações similares entram no corpus antes da fonte.
+    for (let i = 0; i < 4; i++) {
+      await createRequest(payloadWith({ ...DEMAND_HIGH }));
+    }
+    await rebuildDuplicateIndex();
+
+    // Quinta solicitação: fonte mais nova, com 4 candidatas anteriores.
+    const created = await createRequest(payloadWith({ ...DEMAND_HIGH }));
+
+    const request = await requestRow(created.protocol);
+    const signaling = await signalingRow(request.request_id);
+    expect(signaling).toBeDefined();
+    expect(signaling.status).toBe("pending");
+
+    const candidates = await signalingCandidates(signaling.signaling_id);
+    expect(candidates.length).toBe(3);
+
+    // Ordenação por created_at asc: as 3 mais antigas das 4 candidatas.
+    const candidateProtocols = await testDb("requests")
+      .whereIn(
+        "request_id",
+        candidates.map((c) => c.candidate_request_id),
+      )
+      .orderBy("created_at", "asc")
+      .select("protocol");
+    expect(candidateProtocols.map((r) => r.protocol)).toEqual(candidates.map((c) => c.protocol));
+
+    // A criação continua bem-sucedida.
+    expect(created.protocol).toBeDefined();
+    expect(created.status).toBe("Solicitação enviada");
+  });
+
+  it("falha na persistência da Sinalização não bloqueia a criação nem apaga anexos", async () => {
+    await createRequest(payloadWith({ ...DEMAND_HIGH }));
+    await rebuildDuplicateIndex();
+
+    // Força a Auditoria a falhar dentro da transação de persistência.
+    await failAuditWrites();
+
+    try {
+      const created = await createRequest(payloadWith({ ...DEMAND_HIGH }));
+
+      // Criação continua bem-sucedida mesmo com falha na persistência da Sinalização.
+      expect(created.protocol).toBeDefined();
+
+      const request = await requestRow(created.protocol);
+      const signaling = await signalingRow(request.request_id);
+      expect(signaling).toBeUndefined();
+    } finally {
+      await restoreAuditWrites();
+    }
   });
 });

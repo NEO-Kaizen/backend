@@ -1,6 +1,9 @@
 /** Faixa de confiança do Alerta de duplicidade (issues #209 e #305). */
 export type DuplicateConfidence = "high" | "none";
 
+/** Status da Sinalização de duplicidade (issue #360). */
+export type DuplicateSignalingStatus = "pending" | "resolved";
+
 /** Estado da linha em `request_public_projections`. */
 export type PublicationStatus = "published" | "suppressed";
 

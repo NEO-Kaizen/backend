@@ -110,7 +110,7 @@ export const findQueueRequests = async (
     "requester_user.avatar_url as requesterAvatarUrl",
     "requester.corporate_email as requesterEmail",
     // Indicador de Sinalização de duplicidade pendente (RF33, issue #360).
-    // LEFT JOIN para que solicitações sem Sinalização ainda apareçam com false.
+    // EXISTS para que solicitações sem Sinalização ainda apareçam com false.
     db.raw(
       `EXISTS (
         SELECT 1 FROM duplicate_signaling ds

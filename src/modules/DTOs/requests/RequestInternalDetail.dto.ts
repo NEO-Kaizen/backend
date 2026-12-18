@@ -13,6 +13,7 @@ import type {
   RequesterBlock,
   YesNoDetail,
 } from "../../../shared/types/requests.ts";
+import type { DuplicateSignalingStatus } from "../../../shared/types/duplicates.ts";
 import type {
   CorrectionAlert,
   InternalAttachment,
@@ -32,7 +33,7 @@ export interface DuplicateSignalingCandidate {
 }
 
 export interface DuplicateSignaling {
-  status: "pending" | "resolved";
+  status: DuplicateSignalingStatus;
   candidates: DuplicateSignalingCandidate[];
 }
 
