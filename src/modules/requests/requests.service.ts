@@ -43,7 +43,6 @@ import {
 } from "../duplicates/duplicateSignaling.repository.ts";
 import { getCachedSolicitationMode } from "../portalConfig/portalConfig.cache.ts";
 import { attachmentDownloadUrl } from "../../shared/utils/attachmentUrl.ts";
-import { describeFailure } from "../../shared/utils/describeFailure.ts";
 import { assertPublicIdentity, PUBLIC_IDENTITY_ERROR } from "../../shared/access/publicIdentity.ts";
 import type { SavedAttachment } from "../../shared/storage/fileStorage.ts";
 import { removeFiles } from "../../shared/storage/fileStorage.ts";
