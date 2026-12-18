@@ -2,15 +2,20 @@ import { z } from "zod";
 import {
   CORE_STATUS_IDS,
   PRIORITIZATION_CRITERIA,
+  STATUS_MODES,
   THEME_TOKEN_KEYS,
+  type AccessSection,
+  type CategoriesSection,
+  type DuplicateDetectionSettings,
+  type PortalStatusPatch,
   type ThemeTokenKey,
 } from "../../shared/types/portalConfig.ts";
 import { STATUS_TONES, type StatusTone } from "../../shared/types/systemTheme.ts";
 
 /**
- * Schemas por seção do `PATCH /portal-config/*` (contrato `portal-config-api.md`).
- * Espelham as validações do contrato por Card; escala de pesos **inteira 1–10**
- * (portal-config-api-0_4.md, alinhada a `criteria.weight`; a migration de CHECK
+ * Schemas por seção do `PATCH /portal-config/*` (regras em `docs/rules/portal-config.md`).
+ * Espelham as validações de domínio por Card; escala de pesos **inteira 1–10**
+ * (`docs/rules/portal-config.md`, alinhada a `criteria.weight`; a migration de CHECK
  * do banco aceita 0–10 por decisão de produto issue-59 §8.3).
  */
 
@@ -73,7 +78,7 @@ export const updateAccessSchema = z
       error: "Modo de acesso inválido — opções: PUBLIC ou AUTHENTICATED.",
     }),
   })
-  .strict();
+  .strict() satisfies z.ZodType<AccessSection>;
 
 export const updateIdentitySchema = z
   .object({
@@ -105,6 +110,9 @@ export const portalCategorySchema = z
     name: z.string().trim().min(1, "Campo obrigatório.").max(40, "Máximo de 40 caracteres."),
     description: z.string().max(200, "Máximo de 200 caracteres."),
     isActive: z.boolean(),
+    // O contrato (src/docs/) marca o campo como required. Um default aqui
+    // aceitaria um PATCH que omite o campo e mudaria a allowlist em silêncio.
+    isPubliclyListable: z.boolean(),
   })
   .strict();
 
@@ -136,9 +144,9 @@ export const updateCategoriesSchema = z
         }
       }),
   })
-  .strict();
+  .strict() satisfies z.ZodType<CategoriesSection>;
 
-const StatusModeSchema = z.enum(["none", "free", "conclusion_only"], {
+const StatusModeSchema = z.enum(STATUS_MODES, {
   error: "Modo inválido — opções: none, free ou conclusion_only.",
 });
 
@@ -160,17 +168,19 @@ export const portalStatusSchema = z
       error: "Tom inválido — opções: error, success, info, warning ou neutral.",
     }),
     isActive: z.boolean(),
+    // Required no contrato: omitir no PATCH não pode religar o Status 17.
+    isDuplicateCorpusEligible: z.boolean(),
   })
   .strict()
   .superRefine((status, ctx) => {
-    if (status.isCore && !(CORE_STATUS_IDS as readonly number[]).includes(status.id)) {
+    if (status.isCore && !CORE_STATUS_IDS.includes(status.id as (typeof CORE_STATUS_IDS)[number])) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["isCore"],
         message: "isCore só é permitido nos status de núcleo (ids 1, 3, 4, 6, 7, 16, 17).",
       });
     }
-  });
+  }) satisfies z.ZodType<PortalStatusPatch>;
 
 export const updateStatusesSchema = z
   .object({
@@ -218,11 +228,11 @@ export const updateStatusesSchema = z
         }
       }),
   })
-  .strict();
+  .strict() satisfies z.ZodType<{ statuses: PortalStatusPatch[] }>;
 
 /**
  * Pesos da priorização — objeto atômico completo, sempre com todas as chaves.
- * Escala **inteira 1–10** (contrato `portal-config-api-0_4.md`, alinhada ao
+ * Escala **inteira 1–10** (regras em `docs/rules/portal-config.md`, alinhada ao
  * `criteria.weight`).
  */
 const prioritizationWeightSchema = z
@@ -252,10 +262,20 @@ export const updatePrioritizationWeightsSchema = z
     }
   });
 
+export const updateDashboardInactivityThresholdSchema = z
+  .object({
+    inactivityThresholdMs: z
+      .number()
+      .int("O limite deve ser um número inteiro de milissegundos.")
+      .positive("O limite deve ser maior que zero.")
+      .max(Number.MAX_SAFE_INTEGER, "O limite excede o valor seguro suportado."),
+  })
+  .strict();
+
 /**
  * Parte JSON `assets` do multipart (chaves com URL definida diretamente).
  * Aceita URL relativa do app (`/...`) ou `http(s)://`; rejeita esquemas como
- * `blob:`/`javascript:` (contrato `portal-config-api-0_4.md` §5 — `blob:` é
+ * `blob:`/`javascript:` (ver `docs/rules/portal-config.md`, seção Assets — `blob:` é
  * permitido apenas no preview local do frontend em dev).
  */
 const assetUrlSchema = z
@@ -286,3 +306,14 @@ export const portalAssetsPatchSchema = z
     message: "Informe ao menos uma chave de asset.",
     path: ["assets"],
   });
+
+export const updateDuplicateDetectionSchema = z
+  .object({
+    enabled: z.boolean(),
+    completedWindowMonths: z
+      .number()
+      .int("Janela deve ser inteira.")
+      .min(1, "Mínimo de 1 mês.")
+      .max(36, "Máximo de 36 meses."),
+  })
+  .strict() satisfies z.ZodType<DuplicateDetectionSettings>;

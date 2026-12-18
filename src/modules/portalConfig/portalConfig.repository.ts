@@ -1,5 +1,6 @@
 import type { Knex } from "knex";
 import db from "../../database/conection.ts";
+import type { DuplicateDetectionSettings } from "../../shared/types/portalConfig.ts";
 import type {
   PortalSolicitationMode,
   SystemSettingsRow,
@@ -9,7 +10,7 @@ import type {
   CategoryRow,
   PortalAssetsPatch,
   PortalCategory,
-  PortalStatus,
+  PortalStatusPatch,
   StatusRow,
 } from "../../shared/types/portalConfig.ts";
 import { CRITERION_KEY_TO_ID } from "../../shared/types/criteria.ts";
@@ -35,29 +36,33 @@ export async function getSettingsRow(trx?: Knex.Transaction): Promise<SystemSett
  * deve derrubar o servidor se a linha faltar).
  */
 export async function getSolicitationMode(): Promise<PortalSolicitationMode> {
-  const row = (await db("system_settings").where({ settings_id: 1 }).first("solicitation_mode")) as
-    Pick<SystemSettingsRow, "solicitation_mode"> | undefined;
+  const row: Pick<SystemSettingsRow, "solicitation_mode"> | undefined = await db("system_settings")
+    .where({ settings_id: 1 })
+    .first("solicitation_mode");
 
   return row?.solicitation_mode ?? "PUBLIC";
 }
 
 export async function getThemeRow(trx?: Knex.Transaction): Promise<SystemThemeRow | undefined> {
   const source = trx ?? db;
-  return source("system_themes").where({ theme_id: 1 }).first() as Promise<
-    SystemThemeRow | undefined
-  >;
+  const row: SystemThemeRow | undefined = await source("system_themes")
+    .where({ theme_id: 1 })
+    .first();
+  return row;
 }
 
 export async function listCategories(trx?: Knex.Transaction): Promise<CategoryRow[]> {
   const source = trx ?? db;
-  return source("categories").orderBy("display_order", "asc") as Promise<CategoryRow[]>;
+  const rows: CategoryRow[] = await source("categories").orderBy("display_order", "asc");
+  return rows;
 }
 
 export async function listStatuses(trx?: Knex.Transaction): Promise<StatusRow[]> {
   const source = trx ?? db;
   // Retorna também os inativos (`isActive: false`): o contrato mantém o status
   // na lista (sem exclusão) e apenas o exclui de novos fluxos.
-  return source("statuses").orderBy("order_number", "asc") as Promise<StatusRow[]>;
+  const rows: StatusRow[] = await source("statuses").orderBy("order_number", "asc");
+  return rows;
 }
 
 interface CriteriaRow {
@@ -67,10 +72,11 @@ interface CriteriaRow {
 
 export async function listCriteria(trx?: Knex.Transaction): Promise<CriteriaRow[]> {
   const source = trx ?? db;
-  return source("criteria")
+  const rows: CriteriaRow[] = await source("criteria")
     .where({ active: true })
     .orderBy("display_order", "asc")
-    .select("criterion_id", "weight") as Promise<CriteriaRow[]>;
+    .select("criterion_id", "weight");
+  return rows;
 }
 
 // ---------------------------------------------------------------------------
@@ -91,11 +97,23 @@ export async function lockTheme(trx: Knex.Transaction): Promise<void> {
 
 export async function updateSettingsAccess(
   trx: Knex.Transaction,
-  solicitationMode: string,
+  solicitationMode: PortalSolicitationMode,
   actorUserId: number,
 ): Promise<void> {
   await trx("system_settings").where({ settings_id: 1 }).update({
     solicitation_mode: solicitationMode,
+    updated_by: actorUserId,
+    updated_at: new Date().toISOString(),
+  });
+}
+
+export async function updateInactivityThreshold(
+  trx: Knex.Transaction,
+  inactivityThresholdMs: number,
+  actorUserId: number,
+): Promise<void> {
+  await trx("system_settings").where({ settings_id: 1 }).update({
+    inactivity_threshold_ms: inactivityThresholdMs,
     updated_by: actorUserId,
     updated_at: new Date().toISOString(),
   });
@@ -174,6 +192,7 @@ export async function upsertCategories(
         name: category.name,
         description: category.description || null,
         status: category.isActive ? "active" : "inactive",
+        is_publicly_listable: category.isPubliclyListable,
         display_order: categories.indexOf(category),
       })
       .onConflict("category_id")
@@ -181,16 +200,18 @@ export async function upsertCategories(
         name: category.name,
         description: category.description || null,
         status: category.isActive ? "active" : "inactive",
+        is_publicly_listable: category.isPubliclyListable,
         display_order: categories.indexOf(category),
       });
   }
 
   const keepIds = categories.map((c) => c.id);
   if (keepIds.length > 0) {
+    // Categoria omitida sai da allowlist: sem isso a projeção continuaria
+    // publicada mesmo depois da reavaliação (#212).
     await trx("categories")
       .whereNotIn("category_id", keepIds)
-      .andWhere({ status: "active" })
-      .update({ status: "inactive" });
+      .update({ status: "inactive", is_publicly_listable: false });
   }
 
   await trx.raw(
@@ -204,7 +225,7 @@ export async function upsertCategories(
 
 export async function upsertStatuses(
   trx: Knex.Transaction,
-  statuses: PortalStatus[],
+  statuses: PortalStatusPatch[],
 ): Promise<void> {
   // Ordem final = posição no array enviado (o array é a ordem de exibição).
   const orderById = new Map(statuses.map((status, index) => [status.id, index]));
@@ -226,6 +247,7 @@ export async function upsertStatuses(
       mapping_mode: mappingMode,
       tone: status.tone,
       is_active: status.isActive,
+      is_duplicate_corpus_eligible: status.isDuplicateCorpusEligible,
     } as const;
     await trx("statuses").insert(row).onConflict("status_id").merge(row);
   }
@@ -252,6 +274,11 @@ export async function upsertStatuses(
       .whereNotIn("status_id", keepIds)
       .andWhere({ is_active: true })
       .update({ is_active: false });
+
+    await trx("statuses")
+      .whereNotIn("status_id", keepIds)
+      .andWhere({ is_duplicate_corpus_eligible: true })
+      .update({ is_duplicate_corpus_eligible: false });
   }
 
   await trx.raw(
@@ -274,4 +301,20 @@ export async function updateCriteriaWeights(
       .where({ criterion_id: criterionId })
       .update({ weight, updated_at: new Date().toISOString() });
   }
+}
+
+export async function updateDuplicateDetectionSettings(
+  trx: Knex.Transaction,
+  settings: DuplicateDetectionSettings,
+  actorUserId: number,
+): Promise<void> {
+  const now = new Date().toISOString();
+  await trx("system_settings")
+    .where({ settings_id: 1 })
+    .update({
+      duplicate_detection_enabled: settings.enabled,
+      duplicate_completed_window_months: settings.completedWindowMonths,
+      updated_by: String(actorUserId),
+      updated_at: now,
+    });
 }

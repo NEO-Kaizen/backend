@@ -1,7 +1,21 @@
+import type { PermissionKey } from "../../shared/catalog/permissionCatalog.ts";
+import type { PermissionActor } from "../../shared/access/permissionActor.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import type { ExportPresetConfig } from "./exportPresets.repository.ts";
 import * as repository from "./exportPresets.repository.ts";
 import type { ExportResourceName } from "./exportPresets.schemas.ts";
+
+const RESOURCE_PERMISSION: Record<ExportResourceName, PermissionKey> = {
+  queue: "queue:export",
+  audit_logs: "audit:read",
+};
+
+function assertResourcePermission(actor: PermissionActor, resource: ExportResourceName): void {
+  const requiredKey = RESOURCE_PERMISSION[resource];
+  if (!actor.permissions.some((permission) => permission.key === requiredKey)) {
+    throw new AppError(`Acesso restrito à permissão ${requiredKey}`, 403);
+  }
+}
 
 export interface ExportPresetDto {
   id: number;
@@ -13,9 +27,13 @@ export interface ExportPresetDto {
 }
 
 function toDto(row: repository.ExportPresetRow): ExportPresetDto {
-  const config = (typeof row.config === "string" ? JSON.parse(row.config) : row.config) as ExportPresetConfig;
-  const createdAt = row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at);
-  const updatedAt = row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at);
+  const config = (
+    typeof row.config === "string" ? JSON.parse(row.config) : row.config
+  ) as ExportPresetConfig;
+  const createdAt =
+    row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at);
+  const updatedAt =
+    row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at);
   return {
     id: Number(row.preset_id),
     resource: row.resource,
@@ -26,19 +44,29 @@ function toDto(row: repository.ExportPresetRow): ExportPresetDto {
   };
 }
 
-export async function listPresets(userId: number, resource: ExportResourceName): Promise<ExportPresetDto[]> {
-  const rows = await repository.listPresetsByUser(userId, resource);
+export async function listPresets(
+  actor: PermissionActor,
+  resource: ExportResourceName,
+): Promise<ExportPresetDto[]> {
+  assertResourcePermission(actor, resource);
+  const rows = await repository.listPresetsByUser(actor.id, resource);
   return rows.map(toDto);
 }
 
 export async function createPreset(input: {
-  userId: number;
+  actor: PermissionActor;
   resource: ExportResourceName;
   name: string;
   config: ExportPresetConfig;
 }): Promise<ExportPresetDto> {
+  assertResourcePermission(input.actor, input.resource);
   try {
-    const row = await repository.createPreset(input);
+    const row = await repository.createPreset({
+      userId: input.actor.id,
+      resource: input.resource,
+      name: input.name,
+      config: input.config,
+    });
     return toDto(row);
   } catch (error) {
     const code = (error as { code?: string } | null)?.code;
@@ -49,8 +77,13 @@ export async function createPreset(input: {
   }
 }
 
-export async function removePreset(presetId: number, userId: number): Promise<void> {
-  const deleted = await repository.deletePreset(presetId, userId);
+export async function removePreset(presetId: number, actor: PermissionActor): Promise<void> {
+  const existing = await repository.findPresetById(presetId);
+  if (!existing || Number(existing.user_id) !== actor.id) {
+    throw new AppError("Preset não encontrado.", 404);
+  }
+  assertResourcePermission(actor, existing.resource);
+  const deleted = await repository.deletePreset(presetId, actor.id);
   if (deleted === 0) {
     throw new AppError("Preset não encontrado.", 404);
   }

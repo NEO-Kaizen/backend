@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { allowedKeys, auditLogExportFields, queueExportFields } from "../../shared/export/exportPolicy.ts";
+import {
+  allowedKeys,
+  auditLogExportFields,
+  queueExportFields,
+} from "../../shared/export/exportPolicy.ts";
 
 export const exportResourceSchema = z.enum(["queue", "audit_logs"]);
 export type ExportResourceName = z.infer<typeof exportResourceSchema>;

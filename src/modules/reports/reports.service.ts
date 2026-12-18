@@ -1,21 +1,34 @@
-import db from "../../database/conection.ts";
 import type {
+  DashboardFilterOptions,
   DashboardPriorityMetric,
   DashboardQuery,
   DashboardResponse,
 } from "../DTOs/reports/Dashboard.dto.ts";
 import type { QueueCsvExport, QueueExportRow } from "../DTOs/reports/QueueExport.dto.ts";
-import type { QueueFilterQuery } from "../../shared/types/queue.types.ts";
+import { BUSINESS_TIME_ZONE } from "../../shared/datetime/businessDay.ts";
+import type { QueueExportQuery } from "../../shared/types/queue.types.ts";
 import type { RequestPriority } from "../../shared/types/requests.ts";
 import type { StatusTone } from "../../shared/types/systemTheme.ts";
-import type { Role } from "../../shared/types/role.ts";
+import { AppError } from "../../shared/errors/AppError.ts";
+import {
+  hasAdministrativeAuditOrigin,
+  resolveResponsibleScope,
+} from "../../shared/access/custody.ts";
+import { recordAudit } from "../../shared/audit/auditLogger.ts";
+import { csvDocument, csvField } from "../../shared/utils/csv.ts";
 import { buildXlsx, pruneEmptyColumns } from "../../shared/utils/xlsx.ts";
 import { resolveExportLogo } from "../../shared/export/exportLogo.ts";
-import { parseFieldsParam, queueExportFields, resolveFields } from "../../shared/export/exportPolicy.ts";
-import { recordAudit } from "../../shared/audit/auditLogger.ts";
+import {
+  canViewSensitiveExportFields,
+  parseFieldsParam,
+  queueExportFields,
+  resolveFields,
+} from "../../shared/export/exportPolicy.ts";
+import type { PermissionActor } from "../../shared/access/permissionActor.ts";
+import db from "../../database/conection.ts";
 import * as repository from "./reports.repository.ts";
+import { getDashboardIndicators } from "./dashboardIndicators.service.ts";
 
-const BUSINESS_TIME_ZONE = "America/Sao_Paulo";
 const CSV_HEADERS = [
   "Protocolo",
   "Data de Abertura",
@@ -49,14 +62,15 @@ const filenameDateFormatter = new Intl.DateTimeFormat("en-CA", {
 });
 
 export async function getDashboard(filters: DashboardQuery): Promise<DashboardResponse> {
-  const [summary, byStatus, byPriority, byCategory, openedOverTime, filterOptions] =
+  const [indicators, summary, byStatus, byPriority, byCategory, openedOverTime, filterOptions] =
     await Promise.all([
-      repository.fetchDashboardSummary(filters),
+      getDashboardIndicators(filters),
+      repository.fetchDashboardSummary(),
       repository.fetchDashboardByStatus(filters),
       repository.fetchDashboardByPriority(filters),
       repository.fetchDashboardByCategory(filters),
       repository.fetchDashboardOpenedOverTime(filters),
-      repository.fetchDashboardFilterOptions(),
+      getReportFilterOptions(),
     ]);
 
   return {
@@ -68,27 +82,15 @@ export async function getDashboard(filters: DashboardQuery): Promise<DashboardRe
       categoryId: filters.categoryId ?? null,
       priorityId: filters.priorityId ?? null,
     },
-    filterOptions: {
-      statuses: filterOptions.statuses.map((item) => ({
-        id: Number(item.id),
-        name: item.name,
-      })),
-      categories: filterOptions.categories.map((item) => ({
-        id: Number(item.id),
-        name: item.name,
-      })),
-      priorities: filterOptions.priorities.map((item) => ({
-        id: Number(item.id),
-        label: item.label as RequestPriority,
-      })),
-    },
+    filterOptions,
     summary: {
       total: Number(summary?.total ?? 0),
       open: Number(summary?.open ?? 0),
       closed: Number(summary?.closed ?? 0),
-      overdue: Number(summary?.overdue ?? 0),
+      overdue: null,
       unassigned: Number(summary?.unassigned ?? 0),
     },
+    ...indicators,
     byStatus: byStatus.map((item) => ({
       id: Number(item.id),
       name: item.name,
@@ -109,6 +111,24 @@ export async function getDashboard(filters: DashboardQuery): Promise<DashboardRe
     openedOverTime: openedOverTime.map((item) => ({
       period: item.period,
       count: Number(item.count),
+    })),
+  };
+}
+
+export async function getReportFilterOptions(): Promise<DashboardFilterOptions> {
+  const filterOptions = await repository.fetchDashboardFilterOptions();
+  return {
+    statuses: filterOptions.statuses.map((item) => ({
+      id: Number(item.id),
+      name: item.name,
+    })),
+    categories: filterOptions.categories.map((item) => ({
+      id: Number(item.id),
+      name: item.name,
+    })),
+    priorities: filterOptions.priorities.map((item) => ({
+      id: Number(item.id),
+      label: item.label as RequestPriority,
     })),
   };
 }
@@ -139,12 +159,6 @@ function triageResultFromInternalNotes(raw: string | null): string {
   }
 }
 
-function csvField(value: string | number | null | undefined): string {
-  const raw = value === null || value === undefined ? "" : String(value);
-  const protectedValue = /^\s*[=+\-@]/.test(raw) ? `'${raw}` : raw;
-  return `"${protectedValue.replaceAll('"', '""')}"`;
-}
-
 function rowToCsv(row: QueueExportRow): string {
   return [
     row.protocol,
@@ -164,12 +178,22 @@ function rowToCsv(row: QueueExportRow): string {
     .join(";");
 }
 
-export async function exportQueueCsv(filters: QueueFilterQuery): Promise<QueueCsvExport> {
-  const rows = await repository.fetchQueueExportRows(filters);
+export async function exportQueueCsv(
+  filters: QueueExportQuery,
+  actor: PermissionActor,
+): Promise<QueueCsvExport> {
+  // A exportação usa a mesma Custódia da Fila: `all` exporta tudo; `assigned`
+  // exporta só as solicitações em que o ator é Responsável.
+  const scope = resolveResponsibleScope(actor.permissions, "queue:export", actor.id);
+  if (!scope) {
+    throw new AppError("Custódia inválida para queue:export.", 403);
+  }
+  const scopedUserId = scope.kind === "assigned" ? scope.userId : undefined;
+  const rows = await repository.fetchQueueExportRows(filters, scopedUserId);
   const lines = [CSV_HEADERS.map(csvField).join(";"), ...rows.map(rowToCsv)];
 
   return {
-    content: `\uFEFF${lines.join("\r\n")}\r\n`,
+    content: csvDocument(lines),
     filename: `solicitacoes-${filenameDateFormatter.format(new Date())}.csv`,
   };
 }
@@ -177,12 +201,6 @@ export async function exportQueueCsv(filters: QueueFilterQuery): Promise<QueueCs
 export interface QueueXlsxExport {
   buffer: Buffer;
   filename: string;
-}
-
-interface QueueExportActor {
-  id: number;
-  role: Role;
-  ipAddress: string | null;
 }
 
 function formatQueueRow(row: QueueExportRow) {
@@ -203,15 +221,24 @@ function formatQueueRow(row: QueueExportRow) {
 }
 
 export async function exportQueueXlsx(
-  filters: QueueFilterQuery,
+  filters: QueueExportQuery,
   requestedFields: unknown,
-  actor: QueueExportActor,
+  actor: PermissionActor,
+  ipAddress: string | null,
   presetId: number | null,
 ): Promise<QueueXlsxExport> {
-  const parsedFields = parseFieldsParam(requestedFields);
-  const columns = resolveFields(queueExportFields, actor.role, parsedFields);
+  const scope = resolveResponsibleScope(actor.permissions, "queue:export", actor.id);
+  if (!scope) {
+    throw new AppError("Custódia inválida para queue:export.", 403);
+  }
+  const scopedUserId = scope.kind === "assigned" ? scope.userId : undefined;
 
-  const rows = (await repository.fetchQueueExportRows(filters)).map(formatQueueRow);
+  const columns = resolveFields(
+    queueExportFields,
+    canViewSensitiveExportFields(actor.permissions),
+    parseFieldsParam(requestedFields),
+  );
+  const rows = (await repository.fetchQueueExportRows(filters, scopedUserId)).map(formatQueueRow);
 
   // Remove colunas sem nenhum valor para evitar planilhas "brancas".
   const effectiveColumns = pruneEmptyColumns(columns, rows);
@@ -230,12 +257,12 @@ export async function exportQueueXlsx(
       newValue: JSON.stringify({
         format: "xlsx",
         rowCount: rows.length,
-        fields: effectiveColumns.map((c) => c.key),
+        fields: effectiveColumns.map((column) => column.key),
         filters,
         presetId,
       }),
-      ipAddress: actor.ipAddress,
-      changeOrigin: "reports.queue.xlsx",
+      ipAddress,
+      changeOrigin: hasAdministrativeAuditOrigin(actor.permissions) ? "admin" : "internal",
     });
   });
 

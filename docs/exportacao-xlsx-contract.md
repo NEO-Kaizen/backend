@@ -2,13 +2,13 @@
 
 ## Objetivo
 
-Permitir exportação em Excel (`.xlsx`) da **Fila Centralizada** e do **Histórico de Logs**, com:
+Permitir que perfis autorizados exportem a **Fila Centralizada** e o **Histórico de Logs** para Excel (`.xlsx`) com:
 
-- filtros;
+- filtros da tela (inclusive departamento, período e ordenação na fila);
 - seleção de campos;
-- filtro por usuário;
-- presets salvos (por usuário/recurso);
-- ocultação de campos sensíveis conforme a permissão;
+- filtro por usuário (responsável na fila, ator nos logs);
+- presets salvos por usuário + recurso;
+- ocultação de campos sensíveis conforme a capacidade administrativa;
 - auditoria da ação de exportação.
 
 ## Endpoints
@@ -17,10 +17,10 @@ Permitir exportação em Excel (`.xlsx`) da **Fila Centralizada** e do **Histór
 
 `GET /reports/requests.xlsx`
 
-- **Auth:** `authMiddleware` + `requireRole("Gestor", "Administrador")`
+- **Auth:** `authMiddleware` + `requirePermission("queue:export")` + Custódia da chave (`assigned` só exporta as solicitações em que o ator é Responsável da triagem ou do Mapeamento corrente; `all` exporta todas).
 - **Resposta:** `200` com arquivo `.xlsx`
   - `Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`
-  - `Content-Disposition: attachment; filename="solicitacoes-AAAA-MM-DD.xlsx"`
+  - `Content-Disposition: attachment; filename="solicitacoes-AAAA-MM-DD.xlsx"` (data em `America/Sao_Paulo`)
   - `Cache-Control: no-store`
   - `X-Content-Type-Options: nosniff`
 
@@ -28,15 +28,20 @@ Permitir exportação em Excel (`.xlsx`) da **Fila Centralizada** e do **Histór
 
 Aceita os mesmos filtros da fila (`queueFilterQuerySchema`) + parâmetros de exportação:
 
-| Param | Tipo | Descrição |
-|---|---|---|
-| `search` | string | filtro textual (fila) |
-| `status` | string | filtro por status |
-| `priority` | string | filtro por prioridade |
-| `assigneeId` | string \| `"unassigned"` | **filtro por usuário** (responsável) |
-| `unassigned` | boolean | somente não atribuídas |
-| `fields` | string (CSV) ou string[] | campos a exportar (whitelist do recurso) |
-| `presetId` | number | preset salvo do próprio usuário (recurso `queue`) |
+| Param         | Tipo                                                | Descrição                                         |
+| ------------- | --------------------------------------------------- | ------------------------------------------------- |
+| `search`      | string (máx. 254)                                   | busca textual (fila)                              |
+| `status`      | string                                              | filtro por status                                 |
+| `priority`    | string                                              | filtro por prioridade (`nenhum` incluído)         |
+| `assigneeId`  | string \| `"unassigned"`                            | filtro por usuário (responsável)                  |
+| `unassigned`  | boolean (`true`/`1`/`false`/`0`)                    | somente não atribuídas                            |
+| `createdFrom` | `YYYY-MM-DD`                                        | abertura a partir da data (UTC, inclusiva)        |
+| `createdTo`   | `YYYY-MM-DD`                                        | abertura até a data (UTC, inclusiva)              |
+| `department`  | string (máx. 200)                                   | departamento do solicitante (case-insensitive)    |
+| `sortBy`      | `createdAt` \| `priority` \| `status` \| `protocol` | ordenação (mesma da fila)                         |
+| `sortOrder`   | `asc` \| `desc`                                     | direção da ordenação                              |
+| `fields`      | CSV ou `string[]`                                   | campos a exportar (whitelist do recurso)          |
+| `presetId`    | number                                              | preset salvo do próprio usuário (recurso `queue`) |
 
 - **Precedência:** preset como base; parâmetros explícitos da query sobrescrevem o preset.
 - `fields` desconhecido retorna `400` (`Campos inválidos: ...`).
@@ -58,21 +63,23 @@ O endpoint CSV existente permanece: `GET /reports/requests.csv`.
 
 `GET /audit-history/export.xlsx`
 
-- **Auth:** `authMiddleware` + `requireRole("Administrador", "Gestor")`
+- **Auth:** `authMiddleware` + `requirePermission("audit:read")` + Custódia da chave (`all` exporta todos; `assigned` recorta pelos mesmos vínculos da listagem administrativa).
 - **Resposta:** `200` com arquivo `.xlsx`
+  - `Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`
   - `Content-Disposition: attachment; filename="audit-logs-AAAA-MM-DD.xlsx"`
   - `Cache-Control: private, no-store`
+  - `X-Content-Type-Options: nosniff`
 
 #### Query params
 
-| Param | Tipo | Descrição |
-|---|---|---|
-| `entityType` | enum do catálogo de auditoria | filtro por entidade |
-| `actorId` | number (int > 0) | **filtro por usuário** (ator) |
-| `fields` | string (CSV) ou string[] | campos a exportar |
-| `presetId` | number | preset salvo do próprio usuário (recurso `audit_logs`) |
+| Param        | Tipo                          | Descrição                                              |
+| ------------ | ----------------------------- | ------------------------------------------------------ |
+| `entityType` | enum do catálogo de auditoria | filtro por entidade                                    |
+| `actorId`    | integer > 0                   | filtro por usuário (ator)                              |
+| `fields`     | CSV ou `string[]`             | campos a exportar                                      |
+| `presetId`   | number                        | preset salvo do próprio usuário (recurso `audit_logs`) |
 
-- `actorId` também foi adicionado à listagem `GET /audit-history/` (mesmo schema).
+- `actorId` também está disponível na listagem `GET /audit-history/` (mesmo schema).
 
 #### Campos permitidos (logs)
 
@@ -80,7 +87,7 @@ O endpoint CSV existente permanece: `GET /reports/requests.csv`.
 
 #### Mascaramento por permissão (logs)
 
-Campos sensíveis (visíveis apenas para **Administrador**):
+Campos sensíveis (visíveis apenas para perfis com a capacidade administrativa global `user:manage` — Administrador e Admin Root na matriz base; nunca por comparação de nome de Perfil):
 
 - `previous_value`
 - `new_value`
@@ -88,19 +95,17 @@ Campos sensíveis (visíveis apenas para **Administrador**):
 - `last_technical_message`
 - `ip_address`
 
-Para **Gestor**, esses campos são omitidos (mesmo que solicitados em `fields` / preset). A seleção efetiva é: `solicitados ∩ whitelist do recurso ∩ permitidos ao perfil`.
+Para os demais perfis, esses campos são omitidos (mesmo que solicitados em `fields` ou preset). A seleção efetiva é: `solicitados ∩ whitelist do recurso ∩ permitidos ao perfil`.
 
 ---
 
 ### 3) Presets de exportação
 
-Presets são por usuário + recurso (`queue` | `audit_logs`).
+Presets são por usuário + recurso (`queue` | `audit_logs`) e exigem a chave do recurso (`queue:export` ou `audit:read`).
 
-- `GET /export-presets?resource=queue|audit_logs` — lista presets do usuário logado.
+- `GET /export-presets?resource=queue|audit_logs` — lista presets do usuário logado (`{ items }`).
 - `POST /export-presets` — cria preset.
 - `DELETE /export-presets/:id` — remove preset do próprio usuário.
-
-**Auth:** `authMiddleware` + `requireRole("Gestor", "Administrador")`
 
 #### POST /export-presets (body)
 
@@ -118,23 +123,22 @@ Presets são por usuário + recurso (`queue` | `audit_logs`).
 - `name`: 1..80 chars.
 - `config.fields`: deve conter apenas campos válidos do recurso (senão `400`).
 - Nome duplicado para o mesmo usuário/recurso retorna `409`.
+- Preset de outro usuário ou recurso retorna `404`.
 
 ## Aparência do arquivo
 
 O layout é gerado por `buildXlsx` (`src/shared/utils/xlsx.ts`) para as duas exportações:
 
-- **Logo atual do portal** no topo. A logo é resolvida em `src/shared/export/exportLogo.ts`:
-  - usa `logo_light_url` de `system_settings` (fallback `logo_dark_url`);
-  - aceita PNG ou SVG (SVG é rasterizado para PNG com `@resvg/resvg-js`);
-  - se a URL for externa (`http/https`) ou o arquivo não existir, usa o PNG padrão `assets/export-logo.png`.
-  - Assim, ao trocar a logo em `PATCH /portal-config/assets`, a próxima exportação já usa a nova logo.
-  - A exportação embute a logo como enviada; o flag `logoUsePrimaryColor` (tint monocromático do frontend) não é aplicado no XLSX.
-- **Título** da exportação e **subtítulo** com data/hora e quantidade de registros.
-- **Cabeçalho fixo** (congelado) com fundo azul da marca e texto branco em negrito.
-- **Zebra** nas linhas e bordas discretas para leitura.
-- **Auto-filtro** no cabeçalho e ajuste de impressão em paisagem.
-- **Colunas sem nenhum valor são removidas** automaticamente (evita colunas “brancas”).
-- **Sem registros:** a planilha não exibe cabeçalho/linhas vazias; mostra apenas a mensagem centralizada “Nenhum registro encontrado para os filtros informados.”
+- **Logo atual do portal** no topo, resolvida por `resolveExportLogo` (`src/shared/export/exportLogo.ts`):
+  - usa `logo_light_url` (fallback `logo_dark_url`);
+  - aceita PNG ou SVG (SVG rasterizado para PNG com `@resvg/resvg-js`);
+  - URLs externas (`http/https`) ou arquivos ausentes caem para o PNG padrão `assets/export-logo.png`;
+  - o cache é por caminho + `mtime`/tamanho, então novos uploads invalidam naturalmente.
+- **Título** e **subtítulo** com data/hora e quantidade de registros.
+- **Cabeçalho fixo** (congelado) com fundo azul, texto branco em negrito e autofiltro.
+- **Zebra** nas linhas, bordas discretas e impressão em paisagem.
+- **Colunas sem nenhum valor** são removidas automaticamente.
+- **Sem registros:** sem cabeçalho/linhas vazias; apenas a mensagem centralizada “Nenhum registro encontrado para os filtros informados.”.
 
 > A remoção de colunas vazias acontece depois da seleção de campos/perfil. A auditoria (`fields`) registra as colunas **efetivamente** exportadas.
 
@@ -145,58 +149,47 @@ Cada exportação gera um registro em `audit_history` (dentro de transação):
 - `report.export_queue` — export da fila (`entityId` = `queue` ou `preset:<id>`).
 - `report.export_audit_logs` — export dos logs (`entityId` = `audit_logs` ou `preset:<id>`).
 
-`new_value` (JSON) registra metadados da ação: `format`, `rowCount`, `fields` efetivos, `filters`, `presetId`. **Não** inclui conteúdo sensível/PII exportado.
+`new_value` (JSON) registra metadados da ação: `format`, `rowCount`, `fields` efetivos, `filters`, `presetId`. **Não** inclui conteúdo sensível/PII exportado. `change_origin` é `admin` para perfis com autoridade administrativa (`request:status_override` global) e `internal` nos demais casos.
 
-## Banco / Migration
+## Banco / Migrations
 
-Migration: `migrations/20261207120000_create_export_presets.js`
-
-Tabela `export_presets`:
-- `preset_id` (PK)
-- `user_id` (FK → `users`, cascade)
-- `resource` (`queue` | `audit_logs`)
-- `name`
-- `config` (jsonb: `{ filters, fields }`)
-- `created_at`, `updated_at`
-- unique (`user_id`, `resource`, `name`)
+- `migrations/20261218120000_create_export_presets.js`: tabela `export_presets` (`preset_id` PK, `user_id` FK → `users` cascade, `resource`, `name`, `config` jsonb, `created_at`, `updated_at`, unique (`user_id`, `resource`, `name`), índice (`user_id`, `resource`)).
+- `migrations/20261218120100_add_report_audit_entity_type.js`: amplia `chk_audit_history_entity_type` com `report`; o `down` recusa remover a entidade quando já existem eventos.
 
 ## Arquivos criados/alterados
 
 **Novos**
-- `migrations/20261207120000_create_export_presets.js`
-- `assets/export-logo.png` — fallback da logo embutida no XLSX (gerada a partir de `assets/MAAT-logo.svg`)
-- `src/shared/export/exportLogo.ts` — resolve a logo atual do portal (upload light/dark), rasteriza SVG e mantém cache por arquivo
-- `src/shared/utils/xlsx.ts` — geração de workbook/buffer (`exceljs`), logo, estilos e remoção de colunas vazias
-- `tests/unit/exportPolicy/exportLogo.test.ts` — resolução/rasterização da logo e fallbacks
-- `src/shared/export/exportPolicy.ts` — whitelist + mascaramento por perfil
-- `src/modules/exportPresets/` (`router`, `controller`, `service`, `repository`, `schema`)
-- `tests/unit/exportPolicy/exportPolicy.test.ts`
-- `tests/unit/exportPolicy/xlsx.test.ts`
+
+- `migrations/20261218120000_create_export_presets.js`
+- `migrations/20261218120100_add_report_audit_entity_type.js`
+- `assets/export-logo.png`
+- `docs/database/export-presets-persistence.md`
+- `src/shared/export/exportLogo.ts`
+- `src/shared/export/exportPolicy.ts`
+- `src/shared/utils/xlsx.ts`
+- `src/modules/exportPresets/` (`router`, `controller`, `service`, `repository`, `schemas`)
+- `src/docs/paths/exportPresets.ts`, `src/docs/schemas/export.ts`
+- `tests/unit/exportPolicy/*`
 
 **Alterados**
-- `src/shared/audit/auditCatalog.ts` — entidade `report` (`export_queue`, `export_audit_logs`)
-- `src/modules/reports/` (`router`, `controller`, `service`, `schema`) — endpoint `requests.xlsx`
-- `src/modules/auditHistory/` (`router`, `controller`, `service`, `repository`, `schema`, DTO) — `actorId` + `export.xlsx`
-- `src/router.ts` — monta `/export-presets`
-- `tsconfig.json` — `include: ["src"]` (evita puxar `tests/` no typecheck do build)
-- `tsconfig.test.json` (recriado) — typecheck dos testes
-- `package.json` — dependência `exceljs` + scripts/devDeps de teste restaurados
 
-## Como testar (Postman)
+- `src/shared/audit/auditCatalog.ts` — entidade `report` (`export_queue`, `export_audit_logs`)
+- `src/modules/reports/` — endpoint `requests.xlsx`
+- `src/modules/auditHistory/` — filtro `actorId` + endpoint `export.xlsx`
+- `src/router.ts` — monta `/export-presets`
+- `src/docs/` + `docs/openapi.json` — contrato HTTP e artefato
+- `package.json` / `package-lock.json` — dependências `exceljs` e `@resvg/resvg-js`
+
+## Como testar (API)
 
 1. Login (`POST /auth/login`) com `administrador_teste@email.com` / `steste123` (cookie `session_id`).
-2. `GET /reports/requests.xlsx?fields=protocol,status,assignee&assigneeId=unassigned`
+2. `GET /reports/requests.xlsx?fields=protocol,status,assignee&department=...&sortBy=priority&sortOrder=desc`
 3. `GET /audit-history/export.xlsx?entityType=request&actorId=102`
 4. `POST /export-presets` (body acima) → usar `presetId` na exportação.
-5. Logar como Gestor e repetir (3) pedindo `ip_address`/`previous_value` → campos sensíveis omitidos.
-6. Logar como Analista → `403` nas rotas de export/presets.
+5. Logar como `gestor_teste@email.com` (perfil Visualizador) e repetir (3) pedindo `ip_address`/`previous_value` → campos sensíveis omitidos.
+6. Logar como `analista_teste@email.com` → `403` nas rotas de exportação/presets.
 
 ## Observações
 
-- Dependências adicionadas: `exceljs` e `@resvg/resvg-js` (rasterização de logo SVG).
 - A exportação não grava arquivo em disco; devolve o buffer no HTTP.
-- A logo resolvida é cacheada pelo caminho + `mtime`/tamanho do arquivo; uploads novos (nome com UUID) invalidam o cache naturalmente.
 - O CSV da fila (`/reports/requests.csv`) foi mantido para compatibilidade.
-- Validação confirmada: `npm run typecheck`, `npm run typecheck:tests`, `npm run lint` e testes unitários de policy/xlsx passaram.
-- Testes de `xlsx` cobrem logo embutida, título, cabeçalho, remoção de coluna vazia, planilha sem registros e ausência de logo.
-- Testes de `exportLogo` cobrem SVG → PNG, PNG direto, URL externa, banco indisponível, fallback e proteção contra path traversal.

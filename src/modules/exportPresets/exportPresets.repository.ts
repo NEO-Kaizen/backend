@@ -49,7 +49,15 @@ export async function createPreset(input: {
       created_at: db.fn.now(),
       updated_at: db.fn.now(),
     })
-    .returning(["preset_id", "user_id", "resource", "name", "config", "created_at", "updated_at"])) as ExportPresetRow[];
+    .returning([
+      "preset_id",
+      "user_id",
+      "resource",
+      "name",
+      "config",
+      "created_at",
+      "updated_at",
+    ])) as ExportPresetRow[];
 
   const row = rows[0];
   if (!row) throw new Error("Falha ao criar preset.");

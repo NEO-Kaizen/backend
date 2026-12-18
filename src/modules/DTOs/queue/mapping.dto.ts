@@ -1,11 +1,18 @@
 // DTOs do subfluxo de Mapeamento (`/queue/requests/:protocol/mapping`).
-// Contrato fechado com o frontend em `contrato-mapeamento.md` (issue #86).
+// Contrato HTTP na especificação OpenAPI (`src/docs/paths/queue.ts`; issue #86).
 //
 // `id` do participante referencia `users.user_id`; quando ausente, o
 // participante é externo (nome/e-mail enviados no payload). O `id` do
 // mapeamento (`MappingResponse.id`) é o `mapping_id` (uuid).
+import type { PermissionActor } from "../../../shared/access/permissionActor.ts";
 
 export type MappingModality = "REMOTE" | "IN_PERSON";
+
+/** Ciclo de vida do agendamento de reunião (RF06). */
+export type MappingAppointmentStatus = "SCHEDULED" | "CONFIRMED" | "CANCELLED" | "RESCHEDULED";
+
+/** Ação registrada no histórico do agendamento. */
+export type MappingAppointmentEventAction = "CREATED" | "CONFIRMED" | "CANCELLED" | "RESCHEDULED";
 
 /**
  * Participante na RESPOSTA (GET/PUT): `id` é o `users.user_id` serializado
@@ -53,7 +60,8 @@ export interface ResolvedParticipant {
  *
  * `id` = `details_professional.professional_id` (uuid) — ecoável no
  * `mappingAssigneeId` do payload. `userId` = `users.user_id` (int, string) —
- * usado na comparação `mappingAssigneeId === currentUser.id` (contrato §9).
+ * usado na comparação `mappingAssigneeId === currentUser.id` (ver
+ * `docs/rules/assignment.md`).
  */
 export interface MappingAssignee {
   id: string;
@@ -81,6 +89,93 @@ export interface MappingResponseDTO {
   justification?: string | null;
   lastTechnicalMessage?: string | null;
   mappingAssignee: MappingAssignee | null;
+  appointmentStatus: MappingAppointmentStatus | null;
+  confirmedAt: string | null;
+  cancelledAt: string | null;
+  cancellationReason: string | null;
+  rescheduledFromId: string | null;
+  rescheduledAt: string | null;
+  rescheduleReason: string | null;
+}
+
+/**
+ * Agendamento exposto por `/mapping/appointments`. O `id` é o `mapping_id` que
+ * guarda a reunião; `status` é o ciclo do agendamento, independente do Status
+ * da solicitação.
+ */
+export interface MappingAppointment {
+  id: string;
+  status: MappingAppointmentStatus;
+  scheduledFor: string;
+  durationMinutes: number;
+  modality: MappingModality;
+  meetingLink: string | null;
+  location: string | null;
+  participants: MappingParticipant[];
+  notes: string | null;
+  mappingAssignee: MappingAssignee | null;
+  confirmedAt: string | null;
+  cancelledAt: string | null;
+  cancellationReason: string | null;
+  rescheduledFromId: string | null;
+  rescheduledAt: string | null;
+  rescheduleReason: string | null;
+  createdAt: string;
+  updatedAt: string | null;
+}
+
+/** Evento do histórico de agendamento (append-only). */
+export interface MappingAppointmentHistoryEntry {
+  id: string;
+  appointmentId: string;
+  action: MappingAppointmentEventAction;
+  scheduledFor: string | null;
+  reason: string | null;
+  actor: {
+    id: string | null;
+    name: string | null;
+  } | null;
+  occurredAt: string;
+}
+
+/** Resposta de `GET /queue/requests/:protocol/mapping/appointments`. */
+export interface MappingAppointmentsResponseDTO {
+  protocol: string;
+  appointments: MappingAppointment[];
+  history: MappingAppointmentHistoryEntry[];
+}
+
+/** Payload de criação de agendamento (reunião completa). */
+export interface CreateMappingAppointmentPayload {
+  scheduledFor: string;
+  durationMinutes: number;
+  modality: MappingModality;
+  meetingLink?: string | null;
+  location?: string | null;
+  participants?: MappingParticipantInput[];
+  notes?: string | null;
+  mappingAssigneeId?: string | null;
+}
+
+/** Payload de cancelamento — o motivo é obrigatório e fica no histórico. */
+export interface CancelMappingAppointmentPayload {
+  reason: string;
+}
+
+/**
+ * Payload de reagendamento. Campos ausentes herdam o agendamento vigente; o
+ * `scheduledFor` é sempre obrigatório.
+ */
+export interface RescheduleMappingAppointmentPayload {
+  scheduledFor: string;
+  durationMinutes?: number;
+  modality?: MappingModality;
+  meetingLink?: string | null;
+  location?: string | null;
+  participants?: MappingParticipantInput[];
+  notes?: string | null;
+  mappingAssigneeId?: string | null;
+  reason?: string;
 }
 
 /**
@@ -91,12 +186,15 @@ export interface MappingResponseDTO {
  * permitido apenas ao responsável da solicitação ou Administrador.
  * `completeMapping` é exclusivo do `PUT` (não aparece na resposta).
  * `targetStatus` (PortalStatus.id) é obrigatório quando `completeMapping:true`
- * — status de destino do fluxo de mapeamento (delta v4 §3.2).
+ * — status de destino do fluxo de mapeamento (ver
+ * `docs/rules/requests-lifecycle.md`, seção Mapeamento).
  * `justification` (1..4000) é obrigatória quando `completeMapping:true` —
- * toda mudança de status exige justificativa (delta §3.3).
+ * toda mudança de status exige justificativa (ver
+ * `docs/rules/requests-lifecycle.md`, seção Troca direta de status).
  */
 export interface MappingPayloadDTO {
   id?: string;
+  /** UUID de `details_professional.professional_id`; validado por `mapping.schemas.ts`. */
   mappingAssigneeId?: string | null;
   scheduledFor?: string | null;
   durationMinutes?: number | null;
@@ -111,9 +209,4 @@ export interface MappingPayloadDTO {
   lastTechnicalMessage?: string | null;
 }
 
-/** Ator autenticado com o perfil resolvido (do `authMiddleware`). */
-export interface MappingActor {
-  id: number;
-  email: string;
-  role: "Solicitante" | "Analista" | "Gestor" | "Administrador";
-}
+export type MappingActor = PermissionActor;
