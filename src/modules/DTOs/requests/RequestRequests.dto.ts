@@ -72,3 +72,15 @@ export interface UpdateStatusResponse {
   next: string;
   lastUpdate: string;
 }
+
+/** Payload da Marcação de duplicidade (RF25 — issue #304). */
+export interface MarkDuplicatePayload {
+  primaryProtocol: string;
+}
+
+/** Resposta de `POST /requests/:protocol/mark-duplicate`. */
+export interface MarkDuplicateResponse {
+  protocol: string;
+  status: string;
+  primaryProtocol: string;
+}

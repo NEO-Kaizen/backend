@@ -6,7 +6,7 @@ const nullableString = { type: "string", nullable: true } as const;
 export const RequestStatus = {
   type: "string",
   description:
-    "Nome do Status do ciclo de vida (`statuses.name`). O catálogo é administrável em `PATCH /portal-config/statuses`; os 17 valores semeados são a referência base.",
+    "Nome do Status do ciclo de vida (`statuses.name`). O catálogo é administrável em `PATCH /portal-config/statuses`; os 18 valores semeados (ids 1–17 e 19; o id 18 não existe) são a referência base.",
   example: "Em triagem",
 };
 
@@ -360,6 +360,8 @@ export const InternalRequestDetail = {
   required: [
     "protocol",
     "status",
+    "duplicateOfProtocol",
+    "duplicateProtocols",
     "priority",
     "prioritization",
     "assignee",
@@ -380,6 +382,19 @@ export const InternalRequestDetail = {
   properties: {
     protocol: { type: "string", example: "MAAT-8K3P-9X2M" },
     status: { $ref: "#/components/schemas/RequestStatus" },
+    duplicateOfProtocol: {
+      ...nullableString,
+      description:
+        "Protocolo da Solicitação principal quando esta é a duplicada; `null` caso contrário.",
+      example: "MAAT-8K3P-9X2M",
+    },
+    duplicateProtocols: {
+      type: "array",
+      items: { type: "string" },
+      description:
+        "Protocolos das Solicitações duplicadas quando esta é a principal, em ordem determinística (`created_at`, id). Lista reversa exposta apenas na visão interna.",
+      example: ["MAAT-BBBB-2222"],
+    },
     priority: {
       type: "string",
       allOf: [{ $ref: "#/components/schemas/RequestPriority" }],
@@ -564,6 +579,7 @@ export const PublicRequestDetails = {
   required: [
     "protocol",
     "status",
+    "duplicateOfProtocol",
     "openedAt",
     "lastUpdate",
     "lastTechnicalMessage",
@@ -576,6 +592,12 @@ export const PublicRequestDetails = {
   properties: {
     protocol: { type: "string", example: "MAAT-8K3P-9X2M" },
     status: { $ref: "#/components/schemas/RequestStatus" },
+    duplicateOfProtocol: {
+      ...nullableString,
+      description:
+        "Protocolo da Solicitação principal quando esta é a duplicada; `null` caso contrário. A lista reversa não é exposta no Acompanhamento.",
+      example: "MAAT-8K3P-9X2M",
+    },
     openedAt: dateTime,
     lastUpdate: dateTime,
     lastTechnicalMessage: nullableString,
@@ -672,6 +694,7 @@ export const RequesterRequestDetails = {
   required: [
     "protocol",
     "status",
+    "duplicateOfProtocol",
     "openedAt",
     "lastUpdate",
     "lastTechnicalMessage",
@@ -689,6 +712,12 @@ export const RequesterRequestDetails = {
   properties: {
     protocol: { type: "string", example: "MAAT-8K3P-9X2M" },
     status: { $ref: "#/components/schemas/RequestStatus" },
+    duplicateOfProtocol: {
+      ...nullableString,
+      description:
+        "Protocolo da Solicitação principal quando esta é a duplicada; `null` caso contrário. A lista reversa não é exposta no Acompanhamento.",
+      example: "MAAT-8K3P-9X2M",
+    },
     openedAt: dateTime,
     lastUpdate: dateTime,
     lastTechnicalMessage: nullableString,
@@ -888,5 +917,33 @@ export const UpdateStatusResponse = {
     previous: { type: "string" },
     next: { type: "string" },
     lastUpdate: dateTime,
+  },
+};
+
+export const MarkDuplicatePayload = {
+  type: "object",
+  required: ["primaryProtocol"],
+  additionalProperties: false,
+  properties: {
+    primaryProtocol: {
+      type: "string",
+      minLength: 1,
+      description: "Protocolo da Solicitação principal; espaços nas extremidades são removidos.",
+      example: "MAAT-8K3P-9X2M",
+    },
+  },
+};
+
+export const MarkDuplicateResponse = {
+  type: "object",
+  required: ["protocol", "status", "primaryProtocol"],
+  properties: {
+    protocol: { type: "string", example: "MAAT-AAAA-1111" },
+    status: {
+      type: "string",
+      description: "Nome vigente do Status 19 (`Duplicada`) no catálogo.",
+      example: "Duplicada",
+    },
+    primaryProtocol: { type: "string", example: "MAAT-8K3P-9X2M" },
   },
 };

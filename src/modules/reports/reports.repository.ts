@@ -236,8 +236,18 @@ export async function fetchQueueExportRows(
         WHERE status.is_terminal = TRUE
           AND ah.entity_type = 'request'
           AND ah.entity_id = requests.protocol
-          AND ah.action_type IN ('request.status_change', 'request.override_status_admin')
-          AND ah.new_value = status.name
+          AND ah.action_type IN (
+            'request.status_change',
+            'request.override_status_admin',
+            'request.mark_duplicate'
+          )
+          AND (
+            (ah.action_type <> 'request.mark_duplicate' AND ah.new_value = status.name)
+            OR (
+              ah.action_type = 'request.mark_duplicate'
+              AND ah.new_value::jsonb ->> 'status' = status.name
+            )
+          )
         ORDER BY ah.occurred_at DESC
         LIMIT 1
       ) AS completion_event ON TRUE

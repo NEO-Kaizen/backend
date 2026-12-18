@@ -24,6 +24,7 @@ export type TimelineEventAction =
   | "request.unassign"
   | "request.status_change"
   | "request.reopen"
+  | "request.mark_duplicate"
   | "mapping.assign";
 
 /**

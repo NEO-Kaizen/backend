@@ -95,12 +95,14 @@ BOOLEAN `NOT NULL DEFAULT TRUE`. A migration da #209 desliga os ids 10, 13, 16,
 17 e 19 (quando existirem); a migration da #210 **religa apenas o 16**, que
 passa a entrar no corpus de concluídas respeitando a janela. O `down` da
 migration da #210 volta somente o 16 para `false`; não regrava os demais ids,
-que pertencem ao baseline da #209/#212. O catálogo canônico atual vai até o id
-17; o id 19 (`Duplicada`) será criado pela Marcação de duplicidade
-(RF25)/administração (#212), e a allowlist já o cobre quando ele existir. Como
-o default da coluna é `TRUE`, a migration que criar o 19 deve defini-lo com
-`is_duplicate_corpus_eligible: false` explicitamente. Ver
-[`requests-persistence.md`](requests-persistence.md#tabela-statuses).
+que pertencem ao baseline da #209/#212. A Marcação de duplicidade (RF25, issue
+#304) cria/restaura o id 19 (`Duplicada`) com `is_duplicate_corpus_eligible:
+false`, `is_terminal = true`, `is_public = false` e modos `none`; a projeção
+de uma Solicitação marcada é suprimida por `terminal_status`. Como o default da
+coluna é `TRUE`, Status novos nascem elegíveis e precisam ser desligados
+explicitamente quando for o caso. Ver
+[`requests-persistence.md`](requests-persistence.md#tabela-statuses) e
+[`duplicate-marking-persistence.md`](duplicate-marking-persistence.md).
 
 ## Ciclo de publicação
 

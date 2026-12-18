@@ -19,6 +19,14 @@ export const STATUS_IDS = {
 
 export type StatusId = (typeof STATUS_IDS)[keyof typeof STATUS_IDS];
 
+/**
+ * Status 19 (`Duplicada`) — não-core e reservado ao RF25 (issue #304).
+ *
+ * Fica fora de `STATUS_IDS`/`CORE_STATUS_IDS` porque pode ser renomeado pelo
+ * Administrador; as regras usam o id reservado e as flags da tabela `statuses`.
+ */
+export const DUPLICATE_STATUS_ID = 19;
+
 /** O Status é o 16 (Concluído), independentemente de flags administráveis. */
 export function isCompletedStatus(statusId: number): boolean {
   return statusId === STATUS_IDS.completed;

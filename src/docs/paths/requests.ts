@@ -299,7 +299,7 @@ export default {
       tags: ["Solicitações"],
       summary: "Consulta administrativa de solicitação",
       description:
-        "Retorna os blocos completos, status, priorização, responsáveis, anexos, pendências e estado de leitura. " +
+        "Retorna os blocos completos, status, vínculo de duplicidade (`duplicateOfProtocol` e `duplicateProtocols`), priorização, responsáveis, anexos, pendências e estado de leitura. " +
         "Exige `request:read` + Custódia do Responsável da triagem ou do Designado do mapeamento corrente. " +
         "Sem `internal_note:read` na linha, `internalObservations` vem `null`; sem `pending_item:read`, " +
         "`pendingSummary`/`unread` vêm zerados e `correctionAlert` vem `null`.",
@@ -417,7 +417,8 @@ export default {
       summary: "Acompanhamento do solicitante",
       description:
         "Acompanhamento bimodal. Cookie de sessão do Solicitante → `mode: authenticated`; identidade pública (protocolo + nome + e-mail) via `X-Requester-Identity` → `mode: public`. " +
-        "O recorte exclui triagem, priorização e notas internas. Apenas o modo autenticado informa canEdit/canReopen e, para titular direto elegível, closureRef.",
+        "O recorte exclui triagem, priorização e notas internas. Apenas o modo autenticado informa canEdit/canReopen e, para titular direto elegível, closureRef. " +
+        "A Solicitação duplicada informa a principal em `duplicateOfProtocol`; a lista reversa não é exposta no Acompanhamento.",
       operationId: "getTracking",
       security: [{ cookieAuth: [] }, { requesterIdentity: [] }],
       parameters: [protocolParam, requesterIdentityHeaderParam],
@@ -598,7 +599,8 @@ export default {
       summary: "Trocar status da solicitação",
       description:
         "Troca única de status (Motor de Status v4). Administrador tem bypass de perfil/restrição; o responsável com custódia só transita para status com `triageMode = free` ou `mappingMode = free` e nunca restrito. " +
-        "Toda transição exige `justification`; destino público exige `lastTechnicalMessage`. Status igual ao atual → 422; status inativo → 409; Visualizador é somente leitura.",
+        "Toda transição exige `justification`; destino público exige `lastTechnicalMessage`. Status igual ao atual → 422; status inativo → 409; Visualizador é somente leitura. " +
+        "O Status 19 (`Duplicada`) não é alvo desta rota (`409 rf25_use_mark_duplicate`) e a Solicitação nele é imutável (`409 rf25_duplicate_immutable`): use `POST /requests/{protocol}/mark-duplicate`.",
       operationId: "patchRequestStatus",
       security: [{ cookieAuth: [] }],
       parameters: [protocolParam],
@@ -619,9 +621,49 @@ export default {
         ),
         "404": error("Protocolo inexistente, fora da Custódia ou status de destino inexistente."),
         "409": error(
-          "Status de destino inativo, conflito de concorrência ou saída de Concluído/Cancelado sem reabertura formal (rf02_use_reopen).",
+          "Status de destino inativo, conflito de concorrência, saída de Concluído/Cancelado sem reabertura formal (rf02_use_reopen), alvo 19 (`rf25_use_mark_duplicate`) ou Solicitação em 19 (`rf25_duplicate_immutable`).",
         ),
         "422": error("Status de destino igual ao atual ou erro de estado."),
+      },
+    },
+  },
+
+  "/requests/{protocol}/mark-duplicate": {
+    post: {
+      tags: ["Solicitações"],
+      summary: "Marcar solicitação como duplicada",
+      description:
+        "RF25 (issue #304): vincula a Solicitação duplicada à principal informada e a move para o Status 19 (`Duplicada`) na mesma transação do vínculo e da Auditoria `request.mark_duplicate`. " +
+        "Exige `request:status_change` + Custódia da duplicada e da principal (Responsável da triagem ou do mapeamento corrente; `all` para Administrador/Admin Root). " +
+        "Sem Custódia ou protocolo inexistente responde o mesmo 404 `request_not_found`. " +
+        "O Status 19 precisa estar ativo, terminal, não restrito, inelegível ao corpus e com modos `none`; o nome vigente no catálogo é usado na resposta e na Auditoria. " +
+        "O vínculo é um-para-muitos sem cadeia e imutável nesta fatia; não há Notificação pós-commit.",
+      operationId: "postMarkDuplicate",
+      security: [{ cookieAuth: [] }],
+      parameters: [protocolParam],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/MarkDuplicatePayload" },
+          },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Solicitação marcada como duplicada.",
+          ...json("MarkDuplicateResponse"),
+        },
+        "400": error("Protocolo vazio ou payload inválido (schema estrito)."),
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Sem `request:status_change`."),
+        "404": error(
+          "Protocolo da duplicada ou da principal inexistente ou fora da Custódia (`request_not_found`).",
+        ),
+        "409": error(
+          "Duplicada em Status terminal (`rf25_duplicate_terminal`), principal já duplicada (`rf25_primary_is_duplicate`), duplicada já principal (`rf25_duplicate_has_duplicates`), duplicada já vinculada (`rf25_already_duplicate`), Status 19 indisponível (`rf25_status_unavailable`) ou conflito de concorrência (`rf25_concurrent_change`).",
+        ),
+        "422": error("A principal é a própria duplicada (`rf25_self_duplicate`)."),
       },
     },
   },
