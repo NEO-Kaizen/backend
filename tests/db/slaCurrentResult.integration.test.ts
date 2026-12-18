@@ -203,4 +203,14 @@ it("persiste, recupera, reutiliza e invalida sem compor ou avaliar", async () =>
     }),
   });
   expect(produzido).toMatchObject({ checked: 1, reused: 0, produced: 1, rejected: 0, failed: 0 });
+
+  await testDb("requests")
+    .where({ request_id: requestId })
+    .update({ reopen_ref: crypto.randomUUID(), last_reopened_at: new Date(now + 10_000) });
+  const aposReabertura = await lookupCurrentResult(testDb, {
+    requestId,
+    executionRef: "exec-1",
+    now,
+  });
+  expect(aposReabertura).toMatchObject({ condition: "invalid", changed: ["request"] });
 });
