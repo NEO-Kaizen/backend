@@ -47,13 +47,19 @@ export function openQueuePublication(
     allowed: ReadonlyMap<number, string>,
     now: number,
   ) => Promise<readonly Item[]>,
+  publicationSource: "avaliacoes" | "correntes" = "avaliacoes",
 ) {
-  const publication = abrirPublicacao(db, visaoRf01(userId), {
-    ...port,
-    comunicar: async (notice) => {
-      if (await role(db, userId).first("u.user_id")) await port.comunicar(notice);
+  const publication = abrirPublicacao(
+    db,
+    visaoRf01(userId),
+    {
+      ...port,
+      comunicar: async (notice) => {
+        if (await role(db, userId).first("u.user_id")) await port.comunicar(notice);
+      },
     },
-  });
+    publicationSource,
+  );
   async function read(capture?: (trx: Knex.Transaction, now: number) => Promise<void>) {
     const now = port.agora();
     const result = await publication.publicar(

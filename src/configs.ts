@@ -96,6 +96,14 @@ const Config = {
    * decisão operacional separada, não uma impossibilidade de código.
    */
   SLA_OPERATIONAL_ENABLED: process.env.SLA_OPERATIONAL_ENABLED === "true",
+  /**
+   * Autoridade operacional do resultado corrente. Quando habilitada, o worker
+   * anterior passa a operar somente a publicação e o produtor corrente assume
+   * o universo de solicitações abertas.
+   */
+  SLA_CURRENT_PRODUCER_ENABLED: process.env.SLA_CURRENT_PRODUCER_ENABLED === "true",
+  SLA_CURRENT_PRODUCER_INTERVAL_MS: positiveIntegerEnv("SLA_CURRENT_PRODUCER_INTERVAL_MS", 60_000),
+  SLA_CURRENT_PRODUCER_BATCH_LIMIT: positiveIntegerEnv("SLA_CURRENT_PRODUCER_BATCH_LIMIT", 50),
   /** Janela de inatividade da sessão autenticada (RF23). */
   SESSION_IDLE_TIMEOUT_SECONDS: sessionIdle.idleTimeoutSeconds,
   SESSION_IDLE_TIMEOUT_MS: sessionIdle.idleTimeoutSeconds * 1000,

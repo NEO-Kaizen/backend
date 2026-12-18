@@ -9,7 +9,13 @@ import {
 } from "./engine/domain/qualifyEvaluationPublication.ts";
 import { consolidarComunicacao } from "./engine/domain/consolidateChangeCommunication.ts";
 import { planejarAtualizacao, type Estrategias, type Item } from "./slaEvaluationStrategies.ts";
-import { comPosicao, materiais, type Posicao } from "./slaPublication.repository.ts";
+import {
+  comPosicao,
+  materiais,
+  materiaisCorrentes,
+  type MaterialCorrente,
+  type Posicao,
+} from "./slaPublication.repository.ts";
 
 export type Visao = {
   usuario: number;
@@ -129,6 +135,56 @@ function projetar(
   return { ...base, classificacao: r.classification };
 }
 
+/**
+ * Projeção conservadora a partir do resultado corrente. Exige o mesmo escopo de
+ * execução, testemunho válido no instante da publicação e validade temporal;
+ * não inventa transição prevista nem reaproveita recibo da fila histórica.
+ */
+function projetarCorrente(i: Item, r: MaterialCorrente | undefined, q: Consulta, custodia: string) {
+  if (!r || r.condition !== "valid-determined") return;
+  if (r.executionRef !== i.execucao) return;
+  if (r.cycleRef !== null && r.cycleRef !== i.ciclo) return;
+  if (r.corte > q.corte || r.evaluatedAt > q.corte) return;
+  const linha = {
+    evaluationId: r.currentId,
+    solicitacao: String(i.requestId),
+    cicloRef: r.cycleRef,
+    execucaoRef: r.executionRef,
+    policyVersionId: r.policyVersionId,
+    knowledgeState: r.knowledgeState,
+    publicavel: r.publicavel,
+    instanteAvaliacao: r.evaluatedAt,
+    corte: r.corte,
+    supersededBy: null,
+    consolidadoEm: null,
+    proveniencia: ["sla_current_results:" + r.currentId],
+  };
+  const resultado = qualificarDisponibilizacao(
+    {
+      solicitacao: String(i.requestId),
+      execucaoRef: i.execucao,
+      instanteDaConsulta: q.agora,
+      corteDaConsulta: q.corte,
+      autorizado: true,
+      custodia,
+    },
+    [linha],
+    { evaluationId: r.currentId, validoAte: r.validUntil },
+  );
+  if (!resultado.ok || resultado.valor.estado !== "valido-atual") return;
+  if (!classe(r.classification)) return;
+  return {
+    requestId: i.requestId,
+    solicitacao: i.solicitacao,
+    ciclo: i.ciclo,
+    execucao: i.execucao,
+    avaliacaoId: r.currentId,
+    politica: i.politica,
+    corte: r.corte,
+    classificacao: r.classification,
+  };
+}
+
 type Publicada = NonNullable<ReturnType<typeof projetar>>;
 function registrar(
   estado: Posicao,
@@ -177,7 +233,12 @@ function registrar(
 
 // O agendador e o destino são portas explícitas. Nenhum observador é iniciado
 // ao importar o módulo. A retomada relê inclusive avisos ainda sem confirmação.
-export function abrirPublicacao(db: Knex, v: Visao, porta: Porta) {
+export function abrirPublicacao(
+  db: Knex,
+  v: Visao,
+  porta: Porta,
+  fontePublicacao: "avaliacoes" | "correntes" = "avaliacoes",
+) {
   if (
     !instante(v.usuario) ||
     v.usuario <= 0 ||
@@ -247,9 +308,19 @@ export function abrirPublicacao(db: Knex, v: Visao, porta: Porta) {
     const snapshot = await comPosicao(db, id, async (trx, estado, acesso) => {
       const itens = await fonte(trx, new Map(acesso.protocolos));
       const autorizados = itens.filter((i) => acesso.protocolos.get(i.requestId) === i.solicitacao);
-      const { linhas, eventos } = await materiais(trx, [
-        ...new Set(autorizados.map((i) => i.requestId)),
-      ]);
+      const usaCorrentes = fontePublicacao === "correntes";
+      let linhas: Awaited<ReturnType<typeof materiais>>["linhas"] = [];
+      let eventos: Awaited<ReturnType<typeof materiais>>["eventos"] = [];
+      let correntes: Awaited<ReturnType<typeof materiaisCorrentes>> | undefined;
+      if (usaCorrentes) {
+        correntes = await materiaisCorrentes(trx, autorizados, q.agora);
+      } else {
+        const materiaisLidos = await materiais(trx, [
+          ...new Set(autorizados.map((i) => i.requestId)),
+        ]);
+        linhas = materiaisLidos.linhas;
+        eventos = materiaisLidos.eventos;
+      }
       const porId = new Map(
         linhas.map((r) => [chave(r.request_id, r.ciclo_ref, r.execucao_ref), r]),
       );
@@ -265,14 +336,19 @@ export function abrirPublicacao(db: Knex, v: Visao, porta: Porta) {
         if (vistos.has(k) || i.acionamento.corte !== q.corte || i.acionamento.agora !== q.agora)
           throw new Error("Escopo ou corte divergente");
         vistos.add(k);
-        const r = porId.get(k);
-        if (!r) continue;
-        const valor = projetar(
-          { ...i, eventos: [...i.eventos, ...(pendentes.get(k) ?? [])] },
-          r,
-          q,
-          acesso.custodia,
-        );
+        let valor: Publicada | undefined;
+        if (correntes) {
+          valor = projetarCorrente(i, correntes.get(i.requestId), q, acesso.custodia);
+        } else {
+          const r = porId.get(k);
+          if (!r) continue;
+          valor = projetar(
+            { ...i, eventos: [...i.eventos, ...(pendentes.get(k) ?? [])] },
+            r,
+            q,
+            acesso.custodia,
+          );
+        }
         if (valor && v.classes.includes(valor.classificacao)) publicadas.push(valor);
       }
       publicadas.sort(

@@ -15,9 +15,12 @@ export type QueueSlaRuntime = ReturnType<typeof connectQueueSla>;
 export function startQueueSla(
   app: Express,
   notify: SlaQueueWebSocketServer["notify"],
+  options: Readonly<{ produce?: boolean; publication?: "avaliacoes" | "correntes" }> = {},
 ): QueueSlaRuntime {
   const producao = producaoOperacional(db);
   return connectQueueSla(app, {
+    produce: options.produce ?? true,
+    publication: options.publication ?? "avaliacoes",
     clock: {
       agora: Date.now,
       agendar: agendarPrazo((error) =>

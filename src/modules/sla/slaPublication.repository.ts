@@ -4,6 +4,13 @@ import { resolveResponsibleScope, type ResponsibleScope } from "../../shared/acc
 import type { LinhaDeAvaliacao } from "./slaEvaluation.repository.ts";
 import type { EventoOperacional } from "./engine/contracts/evaluationTriggers.ts";
 import type { AlteracaoDisponibilizada } from "./engine/contracts/evaluationChangeCommunication.ts";
+import {
+  evaluateCurrentCondition,
+  type CurrentCondition,
+  type CurrentResult,
+} from "./slaCurrentResult.ts";
+import { captureValidityWitnesses, mapCurrentResultRow } from "./slaCurrentResult.repository.ts";
+import type { Item } from "./slaEvaluationStrategies.ts";
 
 export type Posicao = {
   instante: number;
@@ -111,6 +118,61 @@ export async function materiais(trx: Knex.Transaction, ids: number[]) {
     .where("r.source_id", "like", "evento:%")
     .select("w.request_id", "w.cycle_ref", "w.execution_ref", "r.source");
   return { linhas, eventos };
+}
+
+export type MaterialCorrente = Readonly<{
+  currentId: string;
+  requestId: number;
+  executionRef: string;
+  cycleRef: string | null;
+  policyVersionId: number | null;
+  classification: string | null;
+  knowledgeState: CurrentResult["knowledgeState"];
+  publicavel: boolean;
+  corte: number;
+  evaluatedAt: number;
+  validUntil: number;
+  condition: CurrentCondition;
+}>;
+
+/**
+ * Materiais da publicação no resultado corrente. A condição é reavaliada no
+ * snapshot da publicação: um resultado expirado ou com testemunho divergente
+ * nunca é apresentado como atual. Não lê a fila histórica nem recibos.
+ */
+export async function materiaisCorrentes(
+  trx: Knex.Transaction,
+  itens: readonly Item[],
+  now: number,
+): Promise<Map<number, MaterialCorrente>> {
+  const ids = [...new Set(itens.map((i) => i.requestId))];
+  if (!ids.length) return new Map();
+  const linhas: Record<string, unknown>[] = await trx("sla_current_results")
+    .whereIn("request_id", ids)
+    .select("*");
+  const testemunhos = await captureValidityWitnesses(trx, ids);
+  const porSolicitacao = new Map<number, MaterialCorrente>();
+  for (const linha of linhas) {
+    const requestId = Number(linha.request_id);
+    const witness = testemunhos.get(requestId);
+    if (!witness) continue;
+    const result = mapCurrentResultRow(linha);
+    porSolicitacao.set(requestId, {
+      currentId: result.currentId,
+      requestId,
+      executionRef: result.executionRef,
+      cycleRef: result.cycleRef,
+      policyVersionId: result.policyVersionId,
+      classification: result.classification,
+      knowledgeState: result.knowledgeState,
+      publicavel: result.publicavel,
+      corte: result.corte,
+      evaluatedAt: result.evaluatedAt,
+      validUntil: result.validUntil,
+      condition: evaluateCurrentCondition({ result, now, witness }),
+    });
+  }
+  return porSolicitacao;
 }
 
 // O mesmo snapshot cobre concessão, custódia, condições, recibos e PER.

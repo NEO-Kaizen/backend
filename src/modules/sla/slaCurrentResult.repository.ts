@@ -45,7 +45,7 @@ const text = (x: unknown): x is string => typeof x === "string" && x.trim() === 
 const obj = (x: unknown): x is Record<string, unknown> =>
   typeof x === "object" && x !== null && !Array.isArray(x);
 
-function mapRow(r: Record<string, unknown>): CurrentResult {
+export function mapCurrentResultRow(r: Record<string, unknown>): CurrentResult {
   const corte = ms(r.corte as Date | string);
   const evaluatedAt = ms(r.evaluated_at as Date | string);
   const validUntil = ms(r.valid_until as Date | string);
@@ -76,18 +76,8 @@ function mapRow(r: Record<string, unknown>): CurrentResult {
   };
 }
 
-/**
- * Testemunho conservador das dependências do cálculo. Não interpreta SLA e não
- * compõe a solicitação: lê versões/identidades das fontes efetivamente usadas.
- */
-export async function captureValidityWitness(
-  db: Knex,
-  requestId: number,
-): Promise<Record<string, unknown>> {
-  if (!int(requestId) || requestId <= 0) throw new Error("Solicitação inválida");
-  const r = await db.raw(
-    `
-    SELECT jsonb_build_object(
+const WITNESS_PROJECTION = `
+    jsonb_build_object(
       'request', jsonb_build_object(
         'statusId', r.status_id,
         'priorityId', r.priority_id,
@@ -141,13 +131,46 @@ export async function captureValidityWitness(
           FROM sla_stages st
         )
       )
-    ) AS witness
-    FROM requests r WHERE r.request_id = ?`,
-    [requestId],
-  );
-  const witness = r.rows[0]?.witness;
+    )`;
+
+/**
+ * Testemunho conservador das dependências do cálculo. Não interpreta SLA e não
+ * compõe a solicitação: lê versões/identidades das fontes efetivamente usadas.
+ */
+export async function captureValidityWitness(
+  db: Knex,
+  requestId: number,
+): Promise<Record<string, unknown>> {
+  if (!int(requestId) || requestId <= 0) throw new Error("Solicitação inválida");
+  const witness = (await captureValidityWitnesses(db, [requestId])).get(requestId);
   if (!obj(witness)) throw new Error("Solicitação inexistente para testemunho");
   return witness;
+}
+
+/**
+ * Versão coletiva do testemunho. A publicação valida um conjunto inteiro no
+ * mesmo snapshot sem uma consulta por solicitação.
+ */
+export async function captureValidityWitnesses(
+  db: Knex,
+  requestIds: readonly number[],
+): Promise<Map<number, Record<string, unknown>>> {
+  if (!Array.isArray(requestIds) || requestIds.some((id) => !int(id) || id <= 0))
+    throw new Error("Solicitação inválida");
+  const ids = [...new Set(requestIds)];
+  if (!ids.length) return new Map();
+  const r = await db.raw(
+    `SELECT r.request_id, ${WITNESS_PROJECTION} AS witness
+     FROM requests r
+     WHERE r.request_id = ANY(?::bigint[])
+     ORDER BY r.request_id`,
+    [ids],
+  );
+  const testemunhos = new Map<number, Record<string, unknown>>();
+  for (const row of r.rows as Array<{ request_id: number | string; witness: unknown }>) {
+    if (obj(row.witness)) testemunhos.set(Number(row.request_id), row.witness);
+  }
+  return testemunhos;
 }
 
 /** Contrato de consumo: localiza, valida e reutiliza sem compor nem avaliar. */
@@ -161,7 +184,7 @@ export async function lookupCurrentResult(
     .where({ request_id: input.requestId, execution_ref: input.executionRef })
     .first();
   if (!row) return { condition: "missing" };
-  const result = mapRow(row);
+  const result = mapCurrentResultRow(row);
   const witness = await captureValidityWitness(db, input.requestId);
   const condition = evaluateCurrentCondition({ result, now: input.now, witness });
   if (condition === "expired" || condition === "invalid") {
@@ -242,7 +265,7 @@ export async function saveCurrentResult(
         : await trx("sla_current_results").insert(dados).returning("*");
       const salvo = row[0];
       if (!salvo) throw new Error("Resultado corrente não gravado");
-      return { ok: true as const, result: mapRow(salvo) };
+      return { ok: true as const, result: mapCurrentResultRow(salvo) };
     });
   } catch (erro) {
     const code = obj(erro) && "code" in erro ? String(erro.code) : "";

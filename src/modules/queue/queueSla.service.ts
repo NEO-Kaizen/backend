@@ -33,6 +33,14 @@ export type QueueSlaOptions = {
   evidence: EvidenceSource;
   prepare: (lease: Lease, verified: Item) => Promise<EntradaOperacional>;
   yieldResources: (lease: Lease) => boolean;
+  /**
+   * Quando `false`, o runtime mantém somente observadores e publicação; não
+   * enfileira nem avalia. A autoridade de produção passa a ser o produtor do
+   * resultado corrente.
+   */
+  produce?: boolean;
+  /** Fronteira interna consultada pela publicação. */
+  publication?: "avaliacoes" | "correntes";
 };
 
 // Somente assinaturas vivas. Resultados, alterações e trabalho pertencem a PER/PUB/OPS.
@@ -58,6 +66,8 @@ export function connectQueueSla(app: Express, options: QueueSlaOptions) {
     selection.horizonteEmMs <= 0
   )
     throw new Error("Ligação RF01 inválida ou já instalada");
+  const produce = options.produce ?? true;
+  const publicationSource = options.publication ?? "avaliacoes";
   const observers = new Map<number, Publication>();
   const reads = new AsyncLocalStorage<Item[]>();
   let closed = false;
@@ -79,6 +89,7 @@ export function connectQueueSla(app: Express, options: QueueSlaOptions) {
         if (demand) for (const candidate of candidates) demand.push(candidate);
         return candidates;
       },
+      publicationSource,
     );
     const observer: Publication = {
       ...publication,
@@ -90,7 +101,7 @@ export function connectQueueSla(app: Express, options: QueueSlaOptions) {
         const missing = candidates.filter((i) => !result.has(i.solicitacao));
         // Um temporizador de PUB pode herdar o contexto assíncrono do GET.
         candidates.length = 0;
-        if (!closed && missing.length) {
+        if (produce && !closed && missing.length) {
           const pagina = options.pages?.(userId);
           await solicitarAtualizacoes(
             db,
@@ -125,6 +136,11 @@ export function connectQueueSla(app: Express, options: QueueSlaOptions) {
   }
   async function dispatch(scope?: ReadonlyMap<number, string>) {
     if (closed) throw new Error("Ligação encerrada");
+    // Sem produção, a única função do acionamento é revalidar a publicação.
+    if (!produce) {
+      if (scope) await refresh();
+      return;
+    }
     const candidates = await load(scope);
     if (closed) return;
     const admitted = await solicitarAtualizacoes(db, candidates, strategies);
@@ -132,6 +148,10 @@ export function connectQueueSla(app: Express, options: QueueSlaOptions) {
     return admitted;
   }
   async function run() {
+    if (!produce) {
+      await refresh();
+      return;
+    }
     try {
       await dispatch();
     } catch (error) {
@@ -179,6 +199,9 @@ export function connectQueueSla(app: Express, options: QueueSlaOptions) {
     resume: (userId: number) => watch(userId).resume(),
     confirm: (userId: number, receipt: string) => watch(userId).confirm(receipt),
     changed: (requestId: number, protocol: string) => dispatch(new Map([[requestId, protocol]])),
+    refresh,
+    produce,
+    publication: publicationSource,
     close() {
       closed = true;
       cancel();

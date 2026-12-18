@@ -1,7 +1,13 @@
 import { createServer, type Server as HttpServer } from "node:http";
 import { app } from "./app.ts";
 import Config from "./configs.ts";
+import db from "./database/conection.ts";
 import { startQueueSla, type QueueSlaRuntime } from "./modules/queue/queueSla.runtime.ts";
+import {
+  startCurrentProducer,
+  type CurrentProducerRuntime,
+} from "./modules/sla/slaCurrentRuntime.ts";
+import { agendarPrazo } from "./modules/sla/slaPublication.ts";
 import {
   attachConversationWebSocket,
   type ConversationWebSocketServer,
@@ -25,6 +31,7 @@ export interface AppServer {
   readonly conversationWebSocket: ConversationWebSocketServer;
   readonly slaQueueWebSocket: SlaQueueWebSocketServer;
   readonly slaOperational?: QueueSlaRuntime;
+  readonly slaCurrentProducer?: CurrentProducerRuntime;
   close(): Promise<void>;
 }
 
@@ -34,8 +41,29 @@ export function createAppServer(): AppServer {
   const conversationWebSocket = attachConversationWebSocket(upgradeRouter);
   const slaQueueWebSocket = attachSlaQueueWebSocket(upgradeRouter);
   // Ativação controlada: o Motor só entra no ciclo quando o ambiente habilita.
-  const slaOperational = Config.SLA_OPERATIONAL_ENABLED
-    ? startQueueSla(app, slaQueueWebSocket.notify)
+  // Com o produtor corrente habilitado, a fila mantém apenas observadores e a
+  // publicação do resultado corrente; o worker anterior não produz avaliações.
+  const currentEnabled = Config.SLA_CURRENT_PRODUCER_ENABLED;
+  const slaOperational =
+    Config.SLA_OPERATIONAL_ENABLED || currentEnabled
+      ? startQueueSla(app, slaQueueWebSocket.notify, {
+          produce: !currentEnabled,
+          publication: currentEnabled ? "correntes" : "avaliacoes",
+        })
+      : undefined;
+  const slaCurrentProducer = currentEnabled
+    ? startCurrentProducer(db, {
+        now: Date.now,
+        agendar: agendarPrazo((error) =>
+          console.error("[sla-current] falha no agendamento operacional", error),
+        ),
+        intervalMs: Config.SLA_CURRENT_PRODUCER_INTERVAL_MS,
+        limit: Config.SLA_CURRENT_PRODUCER_BATCH_LIMIT,
+        report: (error) => console.error("[sla-current] falha no lote corrente", error),
+        onBatch: async () => {
+          await slaOperational?.refresh();
+        },
+      })
     : undefined;
   let closed = false;
 
@@ -44,10 +72,12 @@ export function createAppServer(): AppServer {
     conversationWebSocket,
     slaQueueWebSocket,
     ...(slaOperational ? { slaOperational } : {}),
+    ...(slaCurrentProducer ? { slaCurrentProducer } : {}),
     close: async (): Promise<void> => {
       if (closed) return;
       closed = true;
 
+      await slaCurrentProducer?.close();
       slaOperational?.close();
       await conversationWebSocket.close();
       await slaQueueWebSocket.close();

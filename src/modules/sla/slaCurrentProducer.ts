@@ -148,6 +148,14 @@ export async function evaluateWithOperationalEngine(
     validUntil: Math.min(input.now + 60_000, r.valor.previsao?.instante ?? input.now + 60_000),
     witness,
     reasons: r.valor.avaliacao?.conhecimento.estado === "determinado" ? [] : [r.valor.conhecimento],
-    provenance: { fonte: "slaOperationalEvaluation", corte: input.now },
+    provenance: {
+      fonte: "slaOperationalEvaluation",
+      corte: input.now,
+      ciclo: entrada.provas?.conteudo.ciclo,
+      execucao: entrada.provas?.conteudo.execucao,
+      politica: policyVersionId,
+      autoridade: entrada.provas?.referencia,
+      identidade: entrada.provas?.identidade,
+    },
   };
 }
