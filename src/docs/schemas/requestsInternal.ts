@@ -30,6 +30,7 @@ export const RequestInternalDetail = {
     "correctionAlert",
     "pendingSummary",
     "unread",
+    "duplicateSignaling",
     "requester",
     "demand",
     "operational",
@@ -212,6 +213,10 @@ export const RequestInternalDetail = {
     },
     openedAt: { type: "string", format: "date-time" },
     lastUpdate: { type: "string", format: "date-time" },
+    duplicateSignaling: {
+      allOf: [{ $ref: "#/components/schemas/DuplicateSignaling" }],
+      nullable: true,
+    },
     internalObservations: { type: "string", nullable: true },
   },
 };

@@ -46,6 +46,9 @@ export const auditCatalog = {
       "view_attachment",
       "download_attachment",
       "download_attachments",
+      // RF33 (issue #360): criação automática da Sinalização de duplicidade
+      // durante o registro de uma Solicitação. Ator é o sistema (`userId: null`).
+      "duplicate_signaling_created",
     ],
   },
   sla_pause: {

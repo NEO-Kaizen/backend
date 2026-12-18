@@ -300,6 +300,8 @@ export default {
       summary: "Consulta administrativa de solicitação",
       description:
         "Retorna os blocos completos, status, priorização, responsáveis, anexos, pendências e estado de leitura. " +
+        "Inclui `duplicateSignaling` com a Sinalização de duplicidade pendente e até três candidatas " +
+        "(Protocolo, título tarjado e Status público atual) quando houver (RF33, issue #360). " +
         "Exige `request:read` + Custódia do Responsável da triagem ou do Designado do mapeamento corrente. " +
         "Sem `internal_note:read` na linha, `internalObservations` vem `null`; sem `pending_item:read`, " +
         "`pendingSummary`/`unread` vêm zerados e `correctionAlert` vem `null`.",

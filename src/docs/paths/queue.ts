@@ -34,7 +34,8 @@ export default {
       description:
         "Listagem paginada da fila com busca por conteúdo, filtros por data/departamento e ordenação. " +
         "As datas comparam `created_at` em UTC e são inclusivas nas duas pontas. " +
-        "Os filtros são combináveis entre si e com `search`. `queue:read` em `assigned` vê apenas as solicitações sob sua responsabilidade; `all` vê todas. A busca por notas internas usa a custódia de `internal_note:read`.",
+        "Os filtros são combináveis entre si e com `search`. `queue:read` em `assigned` vê apenas as solicitações sob sua responsabilidade; `all` vê todas. A busca por notas internas usa a custódia de `internal_note:read`. " +
+        "Cada item expõe `hasDuplicateSignaling` quando há Sinalização de duplicidade pendente (RF33, issue #360).",
       operationId: "getQueue",
       security: [{ cookieAuth: [] }],
       parameters: [

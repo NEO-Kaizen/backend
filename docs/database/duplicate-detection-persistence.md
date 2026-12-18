@@ -182,6 +182,34 @@ não recebem data e não ganham projeção.
   janela ou com template de fallback são removidas do índice. O índice é sempre
   reconstruível a partir do banco.
 
+## Tabela `duplicate_signaling` e `duplicate_signaling_candidates` (issue #360)
+
+Armazenam a Sinalização de duplicidade persistida durante a criação de uma
+Solicitação quando o RF16 retorna `high`. Uma linha por Solicitação-fonte (a
+mais nova de um par suspeito), com até três Solicitações candidatas anteriores.
+
+| Campo          | Tipo                      | Obrigatório | Restrição / Default                    | Finalidade                                         |
+| -------------- | ------------------------- | ----------- | -------------------------------------- | -------------------------------------------------- |
+| `signaling_id` | UUID                      | Sim         | PK; `gen_random_uuid()`                | Identificador da Sinalização                       |
+| `request_id`   | BIGINT                    | Sim         | UK; FK `requests.request_id` (CASCADE) | Solicitação-fonte (mais nova)                      |
+| `status`       | ENUM `pending`/`resolved` | Sim         | DEFAULT `pending`                      | `pending` = revisão aberta; `resolved` = encerrada |
+| `created_at`   | TIMESTAMPTZ               | Sim         | DEFAULT `CURRENT_TIMESTAMP`            | Criação                                            |
+| `updated_at`   | TIMESTAMPTZ               | Sim         | DEFAULT `CURRENT_TIMESTAMP`            | Última atualização                                 |
+
+| Campo                  | Tipo        | Obrigatório | Restrição / Default                             | Finalidade                     |
+| ---------------------- | ----------- | ----------- | ----------------------------------------------- | ------------------------------ |
+| `signaling_id`         | UUID        | Sim         | FK `duplicate_signaling.signaling_id` (CASCADE) | Vínculo à Sinalização          |
+| `candidate_request_id` | BIGINT      | Sim         | FK `requests.request_id` (CASCADE)              | Solicitação candidata anterior |
+| `created_at`           | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`                     | Associação                     |
+
+- PK composta em `(signaling_id, candidate_request_id)`.
+- `request_id` é `UNIQUE` em `duplicate_signaling`: uma Solicitação-fonte tem no
+  máximo uma Sinalização vigente.
+- O Status `resolved` é gravado quando a Sinalização é encerrada por Marcação
+  RF25 ou rejeição total das candidatas (escopo de issues subsequentes).
+- A leitura expõe apenas Protocolo, título tarjado e Status público atual das
+  candidatas; nunca Similaridade, texto bruto ou dados do Solicitante.
+
 ## Testes
 
 A suíte `db` restaura no `resetTestDb`: todas as categorias publicáveis, todos
@@ -190,8 +218,12 @@ elegível desde a #210. Os testes `db` sobem apenas `app.ts` e chamam
 `rebuildDuplicateIndex()` explicitamente antes de consultar o endpoint. Os
 cenários da #277 cobrem aberta com `v1-open-regex`, aberta com PII em
 `v1-open-template` fora do índice, aberta ↔ concluída no mesmo corpus e o caso
-`Outros`.
+`Outros`. Os testes da #360 cobrem criação com `high` (persiste Sinalização),
+criação com `none`/flag desligada/índice indisponível/falha (não persiste e não
+bloqueia), exposição na Fila e no detalhe interno, permissões e Auditoria com
+ator de sistema.
 
 ## Fora do escopo
 
 - Administração da flag/janela/allowlists e auditoria (issue #212).
+- Marcação de duplicidade (RF25) e rejeição individual/total de candidatas (issues #361–#363).

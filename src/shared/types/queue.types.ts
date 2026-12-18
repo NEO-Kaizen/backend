@@ -76,6 +76,8 @@ export interface QueueAssignee {
 export interface QueueItem extends RequestSummary {
   requesterEmail: string;
   assigneeId: string | null;
+  /** Indica se a Solicitação tem Sinalização de duplicidade pendente (RF33). */
+  hasDuplicateSignaling: boolean;
 }
 
 export interface QueueResponse extends PaginatedResponse<QueueItem> {

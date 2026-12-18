@@ -24,6 +24,18 @@ import type {
 export type { ComplementaryBlock, DemandBlock, OperationalBlock, RequesterBlock, YesNoDetail };
 export type { CorrectionAlert, InternalAttachment, PendingSummary, UnreadState };
 
+/** Sinalização de duplicidade exposta no detalhe interno (issue #360). */
+export interface DuplicateSignalingCandidate {
+  protocol: string;
+  title: string;
+  status: string;
+}
+
+export interface DuplicateSignaling {
+  status: "pending" | "resolved";
+  candidates: DuplicateSignalingCandidate[];
+}
+
 export interface Assignee {
   /** `details_professional.user_id` serializado, ou `null` quando ausente. */
   id: string | null;
@@ -52,6 +64,7 @@ export interface RequestInternalDetailDTO {
   correctionAlert: CorrectionAlert | null;
   pendingSummary: PendingSummary;
   unread: UnreadState;
+  duplicateSignaling: DuplicateSignaling | null;
 
   requester: RequesterBlock;
   demand: DemandBlock;

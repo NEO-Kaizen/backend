@@ -32,6 +32,7 @@ export const QueueItem = {
     "requesterName",
     "requesterAvatarUrl",
     "requesterEmail",
+    "hasDuplicateSignaling",
   ],
   properties: {
     protocol: { type: "string", example: "MAAT-8K3P-9X2M" },
@@ -67,6 +68,11 @@ export const QueueItem = {
       example: "/uploads/avatars/101-foto.jpg",
     },
     requesterEmail: { type: "string", format: "email", example: "fabio.solicitante@email.com" },
+    hasDuplicateSignaling: {
+      type: "boolean",
+      description: "Indica se a Solicitação tem Sinalização de duplicidade pendente (RF33).",
+      example: true,
+    },
   },
 };
 
