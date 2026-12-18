@@ -60,7 +60,9 @@ beforeAll(async () => {
     .returning(["request_id"]);
   if (!request) throw new Error("Solicitação não criada");
   requestId = Number(request.request_id);
-  const policy = await testDb("sla_policy_versions").where({ state: "active" }).first("policy_version_id");
+  const policy = await testDb("sla_policy_versions")
+    .where({ state: "active" })
+    .first("policy_version_id");
   policyVersionId = policy ? Number(policy.policy_version_id) : null;
 });
 
@@ -93,19 +95,27 @@ it("persiste, recupera, reutiliza e invalida sem compor ou avaliar", async () =>
   });
   expect(salvo.ok).toBe(true);
 
-  expect(await lookupCurrentResult(testDb, { requestId, executionRef: "exec-1", now })).toMatchObject({
+  expect(
+    await lookupCurrentResult(testDb, { requestId, executionRef: "exec-1", now }),
+  ).toMatchObject({
     condition: "valid-determined",
     result: { classification: "em-curso" },
   });
 
   const prioridade = await testDb("priorities").whereNot({ priority_id: 1 }).first("priority_id");
-  await testDb("requests").where({ request_id: requestId }).update({ priority_id: prioridade.priority_id });
+  await testDb("requests")
+    .where({ request_id: requestId })
+    .update({ priority_id: prioridade.priority_id });
   const invalido = await lookupCurrentResult(testDb, { requestId, executionRef: "exec-1", now });
   expect(invalido).toMatchObject({ condition: "invalid", changed: ["request"] });
 
   await testDb("requests").where({ request_id: requestId }).update({ priority_id: 1 });
-  await testDb("sla_current_results").where({ request_id: requestId }).update({ valid_until: new Date(now - 1) });
-  expect(await lookupCurrentResult(testDb, { requestId, executionRef: "exec-1", now })).toMatchObject({
+  await testDb("sla_current_results")
+    .where({ request_id: requestId })
+    .update({ valid_until: new Date(now - 1) });
+  expect(
+    await lookupCurrentResult(testDb, { requestId, executionRef: "exec-1", now }),
+  ).toMatchObject({
     condition: "expired",
   });
 
@@ -123,7 +133,9 @@ it("persiste, recupera, reutiliza e invalida sem compor ou avaliar", async () =>
     reasons: ["histórico insuficiente"],
   });
   expect(indeterminado.ok).toBe(true);
-  expect(await lookupCurrentResult(testDb, { requestId, executionRef: "exec-1", now })).toMatchObject({
+  expect(
+    await lookupCurrentResult(testDb, { requestId, executionRef: "exec-1", now }),
+  ).toMatchObject({
     condition: "valid-indeterminate",
   });
 
@@ -177,7 +189,7 @@ it("persiste, recupera, reutiliza e invalida sem compor ou avaliar", async () =>
   expect(await testDb("sla_current_results").where({ request_id: requestId })).toHaveLength(1);
 
   const reuso = await processCurrentBatch(testDb, {
-    now,
+    now: now + 6000,
     limit: 10,
     evaluate: async () => {
       throw new Error("não deveria avaliar resultado válido");
@@ -185,9 +197,13 @@ it("persiste, recupera, reutiliza e invalida sem compor ou avaliar", async () =>
   });
   expect(reuso).toMatchObject({ checked: 1, reused: 1, produced: 0, failed: 0 });
 
-  await testDb("requests").where({ request_id: requestId }).update({ priority_id: 1 });
+  // Devolve a prioridade e invalida explicitamente o testemunho; a rotação já
+  // agendou a próxima verificação, então o ciclo seguinte ocorre depois dela.
+  await testDb("requests")
+    .where({ request_id: requestId })
+    .update({ priority_id: 1, updated_at: new Date() });
   const produzido = await processCurrentBatch(testDb, {
-    now,
+    now: now + 40_000,
     limit: 10,
     evaluate: async () => ({
       requestId,
@@ -195,8 +211,8 @@ it("persiste, recupera, reutiliza e invalida sem compor ou avaliar", async () =>
       knowledgeState: "determinado" as const,
       publicavel: true,
       classification: "em-curso",
-      corte: now + 6000,
-      evaluatedAt: now + 6000,
+      corte: now + 41_000,
+      evaluatedAt: now + 41_000,
       validUntil: now + 120_000,
       witness: await captureValidityWitness(testDb, requestId),
       reasons: [],

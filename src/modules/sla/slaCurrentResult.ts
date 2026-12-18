@@ -25,11 +25,7 @@ export type CurrentResult = Readonly<{
 }>;
 
 export type CurrentCondition =
-  | "valid-determined"
-  | "valid-indeterminate"
-  | "missing"
-  | "expired"
-  | "invalid";
+  "valid-determined" | "valid-indeterminate" | "missing" | "expired" | "invalid";
 
 export type CurrentLookup =
   | Readonly<{ condition: "missing" }>
@@ -81,4 +77,43 @@ export function evaluateCurrentCondition(input: {
 /** Resultado pode ser reutilizado como atual somente nestas condições. */
 export function isCurrentUsable(condition: CurrentCondition): boolean {
   return condition === "valid-determined" || condition === "valid-indeterminate";
+}
+
+export type CurrentValidityPolicy = Readonly<{
+  /** Frescor dos quantitativos de um resultado determinado. */
+  baseTtlMs: number;
+  /** Frescor de uma indeterminação cuja causa é protegida pelo testemunho. */
+  indeterminateTtlMs: number;
+}>;
+
+export const DEFAULT_CURRENT_VALIDITY_POLICY: CurrentValidityPolicy = {
+  baseTtlMs: 60_000,
+  indeterminateTtlMs: 60_000,
+};
+
+/**
+ * Validade da classificação, separada da frequência de verificação.
+ *
+ * O TTL limita o frescor dos quantitativos. Quando existe próxima mudança
+ * temporal conhecida (marco previsto pelo calendário), ela é um teto absoluto:
+ * a classificação nunca permanece válida depois do instante em que passaria a
+ * estar incorreta. A verificação do testemunho é independente e pode ocorrer
+ * várias vezes dentro dessa validade sem recompor.
+ */
+export function computeCurrentValidUntil(input: {
+  now: number;
+  knowledgeState: CurrentResult["knowledgeState"];
+  nextTemporalChange?: number;
+  policy?: CurrentValidityPolicy;
+}): number {
+  if (!Number.isSafeInteger(input.now) || input.now <= 0)
+    throw new Error("Instante inválido para validade");
+  const policy = input.policy ?? DEFAULT_CURRENT_VALIDITY_POLICY;
+  const ttl = input.knowledgeState === "determinado" ? policy.baseTtlMs : policy.indeterminateTtlMs;
+  if (!Number.isSafeInteger(ttl) || ttl <= 0) throw new Error("Política temporal inválida");
+  const limite = input.now + ttl;
+  const marco = input.nextTemporalChange;
+  if (typeof marco === "number" && Number.isSafeInteger(marco) && marco > input.now)
+    return Math.min(limite, marco);
+  return limite;
 }

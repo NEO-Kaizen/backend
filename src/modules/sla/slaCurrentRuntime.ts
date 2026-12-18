@@ -5,6 +5,7 @@ import {
   type CurrentBatchIndicators,
   type CurrentEvaluation,
 } from "./slaCurrentProducer.ts";
+import type { CurrentValidityPolicy } from "./slaCurrentResult.ts";
 
 export type CurrentProducerRun =
   | Readonly<{ estado: "produzido"; indicadores: CurrentBatchIndicators }>
@@ -21,11 +22,18 @@ export type CurrentProducerOptions = Readonly<{
   evaluate?: CurrentEvaluation;
   report?: (erro: unknown) => void;
   onBatch?: (indicadores: CurrentBatchIndicators) => void | Promise<void>;
+  verificationIntervalMs?: number;
+  failureBaseMs?: number;
+  failureMaxMs?: number;
+  validityPolicy?: CurrentValidityPolicy;
   /** Injeção reservada a testes de orquestração; o default é o lote real. */
   batch?: (entrada: {
     now: number;
     limit: number;
     evaluate: CurrentEvaluation;
+    verificationIntervalMs?: number;
+    failureBaseMs?: number;
+    failureMaxMs?: number;
   }) => Promise<CurrentBatchIndicators>;
 }>;
 
@@ -49,8 +57,19 @@ export function startCurrentProducer(db: Knex, options: CurrentProducerOptions) 
     throw new Error("Configuração do produtor corrente inválida");
 
   const evaluate: CurrentEvaluation =
-    options.evaluate ?? ((entrada) => evaluateWithOperationalEngine(db, entrada));
-  const batch = options.batch ?? ((entrada) => processCurrentBatch(db, entrada));
+    options.evaluate ??
+    ((entrada) => evaluateWithOperationalEngine(db, entrada, options.validityPolicy));
+  const batch =
+    options.batch ??
+    ((entrada) =>
+      processCurrentBatch(db, {
+        ...entrada,
+        ...(options.verificationIntervalMs === undefined
+          ? {}
+          : { verificationIntervalMs: options.verificationIntervalMs }),
+        ...(options.failureBaseMs === undefined ? {} : { failureBaseMs: options.failureBaseMs }),
+        ...(options.failureMaxMs === undefined ? {} : { failureMaxMs: options.failureMaxMs }),
+      }));
 
   let encerrado = false;
   let cancelar: (() => void) | undefined;

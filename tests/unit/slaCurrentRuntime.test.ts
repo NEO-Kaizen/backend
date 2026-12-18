@@ -22,29 +22,45 @@ function agendador() {
   };
 }
 
+type Indicadores = {
+  openUniverse: number;
+  eligibleUniverse: number;
+  selected: number;
+  checked: number;
+  reused: number;
+  produced: number;
+  indeterminate: number;
+  rejected: number;
+  failed: number;
+  deferred: number;
+  withoutCurrentResult: number;
+  durationMs: number;
+};
+
 function adiado() {
-  let resolver!: (valor: {
-    checked: number;
-    reused: number;
-    produced: number;
-    rejected: number;
-    failed: number;
-  }) => void;
+  let resolver!: (valor: Indicadores) => void;
   let rejeitar!: (erro: unknown) => void;
-  const promessa = new Promise<{
-    checked: number;
-    reused: number;
-    produced: number;
-    rejected: number;
-    failed: number;
-  }>((resolve, reject) => {
+  const promessa = new Promise<Indicadores>((resolve, reject) => {
     resolver = resolve;
     rejeitar = reject;
   });
   return { promessa, resolver, rejeitar };
 }
 
-const indicadores = { checked: 1, reused: 1, produced: 0, rejected: 0, failed: 0 };
+const indicadores: Indicadores = {
+  openUniverse: 1,
+  eligibleUniverse: 1,
+  selected: 1,
+  checked: 1,
+  reused: 1,
+  produced: 0,
+  indeterminate: 0,
+  rejected: 0,
+  failed: 0,
+  deferred: 0,
+  withoutCurrentResult: 0,
+  durationMs: 1,
+};
 
 it("impede sobreposição e agenda o ciclo seguinte", async () => {
   const relogio = agendador();

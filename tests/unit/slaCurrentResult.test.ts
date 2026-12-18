@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   changedWitnessKeys,
+  computeCurrentValidUntil,
   evaluateCurrentCondition,
   isCurrentUsable,
   sameWitness,
@@ -69,4 +70,23 @@ it("somente resultado válido, determinado ou indeterminado, é consumível", ()
   expect(isCurrentUsable("expired")).toBe(false);
   expect(isCurrentUsable("invalid")).toBe(false);
   expect(isCurrentUsable("missing")).toBe(false);
+});
+
+it("limita a validade pelo TTL e pela próxima mudança temporal conhecida", () => {
+  const policy = { baseTtlMs: 60_000, indeterminateTtlMs: 120_000 };
+  expect(computeCurrentValidUntil({ now: 1000, knowledgeState: "determinado", policy })).toBe(
+    61_000,
+  );
+  expect(
+    computeCurrentValidUntil({
+      now: 1000,
+      knowledgeState: "determinado",
+      nextTemporalChange: 30_000,
+      policy,
+    }),
+  ).toBe(30_000);
+  expect(computeCurrentValidUntil({ now: 1000, knowledgeState: "insuficiente", policy })).toBe(
+    121_000,
+  );
+  expect(() => computeCurrentValidUntil({ now: 0, knowledgeState: "determinado" })).toThrow();
 });

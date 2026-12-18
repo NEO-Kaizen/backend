@@ -104,6 +104,30 @@ const Config = {
   SLA_CURRENT_PRODUCER_ENABLED: process.env.SLA_CURRENT_PRODUCER_ENABLED === "true",
   SLA_CURRENT_PRODUCER_INTERVAL_MS: positiveIntegerEnv("SLA_CURRENT_PRODUCER_INTERVAL_MS", 60_000),
   SLA_CURRENT_PRODUCER_BATCH_LIMIT: positiveIntegerEnv("SLA_CURRENT_PRODUCER_BATCH_LIMIT", 50),
+  /** Intervalo de reverificação do testemunho de resultados válidos. */
+  SLA_CURRENT_PRODUCER_VERIFICATION_INTERVAL_MS: positiveIntegerEnv(
+    "SLA_CURRENT_PRODUCER_VERIFICATION_INTERVAL_MS",
+    30_000,
+  ),
+  /** Frescor máximo dos quantitativos de um resultado determinado. */
+  SLA_CURRENT_PRODUCER_RESULT_TTL_MS: positiveIntegerEnv(
+    "SLA_CURRENT_PRODUCER_RESULT_TTL_MS",
+    60_000,
+  ),
+  /** Frescor de uma indeterminação protegida pelo testemunho. */
+  SLA_CURRENT_PRODUCER_INDETERMINATE_TTL_MS: positiveIntegerEnv(
+    "SLA_CURRENT_PRODUCER_INDETERMINATE_TTL_MS",
+    60_000,
+  ),
+  /** Espera inicial e teto da espera exponencial após falha/rejeição. */
+  SLA_CURRENT_PRODUCER_FAILURE_BASE_MS: positiveIntegerEnv(
+    "SLA_CURRENT_PRODUCER_FAILURE_BASE_MS",
+    30_000,
+  ),
+  SLA_CURRENT_PRODUCER_FAILURE_MAX_MS: positiveIntegerEnv(
+    "SLA_CURRENT_PRODUCER_FAILURE_MAX_MS",
+    900_000,
+  ),
   /** Janela de inatividade da sessão autenticada (RF23). */
   SESSION_IDLE_TIMEOUT_SECONDS: sessionIdle.idleTimeoutSeconds,
   SESSION_IDLE_TIMEOUT_MS: sessionIdle.idleTimeoutSeconds * 1000,

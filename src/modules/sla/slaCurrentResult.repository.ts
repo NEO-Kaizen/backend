@@ -76,6 +76,31 @@ export function mapCurrentResultRow(r: Record<string, unknown>): CurrentResult {
   };
 }
 
+// Catálogos globais são agregados uma vez por consulta, não uma vez por
+// solicitação. O conteúdo do testemunho é o mesmo da versão anterior.
+const WITNESS_CATALOGO = `
+    catalogo AS (
+      SELECT
+        (SELECT md5(string_agg(
+          v.policy_version_id::text || ':' || v.state || ':' ||
+          COALESCE(v.activated_at::text,'') || ':' || COALESCE(v.cutover_at::text,''),
+          '|' ORDER BY v.policy_version_id
+        )) FROM sla_policy_versions v) AS policy_versions,
+        (SELECT md5(string_agg(p.priority_id::text || ':' || p.level, '|' ORDER BY p.priority_id))
+          FROM priorities p) AS priority_catalog,
+        (SELECT jsonb_build_object(
+          'versionId', v.policy_version_id,
+          'activatedAt', v.activated_at,
+          'cutoverAt', v.cutover_at
+        ) FROM sla_policy_versions v WHERE v.state = 'active') AS active_policy,
+        (SELECT md5(string_agg(
+          s.status_id::text || ':' || s.name || ':' || COALESCE(s.stage_id::text,'') || ':' ||
+          COALESCE(s.next_stage_id::text,'') || ':' || s.sla_mode || ':' ||
+          s.is_terminal::text || ':' || s.is_active::text, '|' ORDER BY s.status_id
+        )) FROM statuses s) AS statuses,
+        (SELECT md5(string_agg(st.stage_id::text || ':' || st.stage_key, '|' ORDER BY st.stage_id))
+          FROM sla_stages st) AS stages
+    )`;
 const WITNESS_PROJECTION = `
     jsonb_build_object(
       'request', jsonb_build_object(
@@ -100,37 +125,10 @@ const WITNESS_PROJECTION = `
           'maxEndedAt', max(p.ended_at)
         ) FROM sla_pauses p WHERE p.request_id = r.request_id
       ),
-      'policyVersions', (
-        SELECT md5(string_agg(
-          v.policy_version_id::text || ':' || v.state || ':' ||
-          COALESCE(v.activated_at::text,'') || ':' || COALESCE(v.cutover_at::text,''),
-          '|' ORDER BY v.policy_version_id
-        )) FROM sla_policy_versions v
-      ),
-      'priorityCatalog', (
-        SELECT md5(string_agg(p.priority_id::text || ':' || p.level, '|' ORDER BY p.priority_id))
-        FROM priorities p
-      ),
-      'activePolicy', (
-        SELECT jsonb_build_object(
-          'versionId', v.policy_version_id,
-          'activatedAt', v.activated_at,
-          'cutoverAt', v.cutover_at
-        ) FROM sla_policy_versions v WHERE v.state = 'active'
-      ),
-      'statusCatalog', jsonb_build_object(
-        'statuses', (
-          SELECT md5(string_agg(
-            s.status_id::text || ':' || s.name || ':' || COALESCE(s.stage_id::text,'') || ':' ||
-            COALESCE(s.next_stage_id::text,'') || ':' || s.sla_mode || ':' ||
-            s.is_terminal::text || ':' || s.is_active::text, '|' ORDER BY s.status_id
-          )) FROM statuses s
-        ),
-        'stages', (
-          SELECT md5(string_agg(st.stage_id::text || ':' || st.stage_key, '|' ORDER BY st.stage_id))
-          FROM sla_stages st
-        )
-      )
+      'policyVersions', c.policy_versions,
+      'priorityCatalog', c.priority_catalog,
+      'activePolicy', c.active_policy,
+      'statusCatalog', jsonb_build_object('statuses', c.statuses, 'stages', c.stages)
     )`;
 
 /**
@@ -160,8 +158,9 @@ export async function captureValidityWitnesses(
   const ids = [...new Set(requestIds)];
   if (!ids.length) return new Map();
   const r = await db.raw(
-    `SELECT r.request_id, ${WITNESS_PROJECTION} AS witness
-     FROM requests r
+    `WITH ${WITNESS_CATALOGO}
+     SELECT r.request_id, ${WITNESS_PROJECTION} AS witness
+     FROM requests r CROSS JOIN catalogo c
      WHERE r.request_id = ANY(?::bigint[])
      ORDER BY r.request_id`,
     [ids],

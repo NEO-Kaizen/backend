@@ -59,6 +59,13 @@ export function createAppServer(): AppServer {
         ),
         intervalMs: Config.SLA_CURRENT_PRODUCER_INTERVAL_MS,
         limit: Config.SLA_CURRENT_PRODUCER_BATCH_LIMIT,
+        verificationIntervalMs: Config.SLA_CURRENT_PRODUCER_VERIFICATION_INTERVAL_MS,
+        failureBaseMs: Config.SLA_CURRENT_PRODUCER_FAILURE_BASE_MS,
+        failureMaxMs: Config.SLA_CURRENT_PRODUCER_FAILURE_MAX_MS,
+        validityPolicy: {
+          baseTtlMs: Config.SLA_CURRENT_PRODUCER_RESULT_TTL_MS,
+          indeterminateTtlMs: Config.SLA_CURRENT_PRODUCER_INDETERMINATE_TTL_MS,
+        },
         report: (error) => console.error("[sla-current] falha no lote corrente", error),
         onBatch: async () => {
           await slaOperational?.refresh();

@@ -149,11 +149,17 @@ export async function materiaisCorrentes(
   if (!ids.length) return new Map();
   const linhas: Record<string, unknown>[] = await trx("sla_current_results")
     .whereIn("request_id", ids)
+    .orderBy([
+      { column: "request_id", order: "asc" },
+      { column: "corte", order: "desc" },
+    ])
     .select("*");
   const testemunhos = await captureValidityWitnesses(trx, ids);
   const porSolicitacao = new Map<number, MaterialCorrente>();
   for (const linha of linhas) {
     const requestId = Number(linha.request_id);
+    // Somente a leitura mais recente representa a execução corrente.
+    if (porSolicitacao.has(requestId)) continue;
     const witness = testemunhos.get(requestId);
     if (!witness) continue;
     const result = mapCurrentResultRow(linha);

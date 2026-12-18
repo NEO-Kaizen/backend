@@ -12,6 +12,9 @@ process.env.SLA_OPERATIONAL_ENABLED = "true";
 process.env.SLA_CURRENT_PRODUCER_ENABLED = "true";
 process.env.SLA_CURRENT_PRODUCER_INTERVAL_MS = "60000";
 process.env.SLA_CURRENT_PRODUCER_BATCH_LIMIT = "50";
+process.env.SLA_CURRENT_PRODUCER_VERIFICATION_INTERVAL_MS = "1";
+process.env.SLA_CURRENT_PRODUCER_FAILURE_BASE_MS = "1";
+process.env.SLA_CURRENT_PRODUCER_FAILURE_MAX_MS = "2";
 
 const { createAppServer } = await import("../src/bootstrap.ts");
 const { app } = await import("../src/app.ts");
@@ -136,6 +139,7 @@ try {
   const estado = await db("sla_publication_state").where({ user_id: USUARIO_PUBLICACAO }).first();
   evidencia.marcaPublicada = estado?.progress?.marcas?.[String(REQUEST_ID)] ?? null;
 
+  await esperar(5);
   const reuso = await servidor.slaCurrentProducer!.runOnce();
   const aposReuso = await lerCorrente();
   evidencia.segundoCiclo = {
@@ -157,6 +161,7 @@ try {
     .update({ valid_until: new Date(Date.now() - 1000) });
   evidencia.aposExpiracao = (await lerPublicacao()).get(PROTOCOLO) ?? null;
 
+  await esperar(5);
   const novo = await servidor.slaCurrentProducer!.runOnce();
   const regenerado = await lerCorrente();
   evidencia.cicloAposExpiracao = {
@@ -174,6 +179,7 @@ try {
   servidor = createAppServer();
   await new Promise<void>((resolve) => servidor.httpServer.listen(0, "127.0.0.1", resolve));
   await esperarProdutorOcioso(servidor);
+  await esperar(5);
   const recuperacao = await servidor.slaCurrentProducer!.runOnce();
   evidencia.reinicio = {
     ciclo: recuperacao,
