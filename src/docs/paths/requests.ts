@@ -600,7 +600,7 @@ export default {
       description:
         "Troca única de status (Motor de Status v4). Administrador tem bypass de perfil/restrição; o responsável com custódia só transita para status com `triageMode = free` ou `mappingMode = free` e nunca restrito. " +
         "Toda transição exige `justification`; destino público exige `lastTechnicalMessage`. Status igual ao atual → 422; status inativo → 409; Visualizador é somente leitura. " +
-        "O Status 19 (`Duplicada`) não é alvo desta rota (`409 rf25_use_mark_duplicate`) e a Solicitação nele é imutável (`409 rf25_duplicate_immutable`): use `POST /requests/{protocol}/mark-duplicate`.",
+        "O Status 19 (`Duplicada`) não é alvo desta rota (`409 rf25_use_mark_duplicate`) e a Solicitação nele é imutável (`409 rf25_duplicate_immutable`): use a conclusão da Triagem ou `POST /requests/{protocol}/mark-duplicate`.",
       operationId: "patchRequestStatus",
       security: [{ cookieAuth: [] }],
       parameters: [protocolParam],
@@ -636,7 +636,7 @@ export default {
         "RF25 (issue #304): vincula a Solicitação duplicada à principal informada e a move para o Status 19 (`Duplicada`) na mesma transação do vínculo e da Auditoria `request.mark_duplicate`. " +
         "Exige `request:status_change` + Custódia da duplicada e da principal (Responsável da triagem ou do mapeamento corrente; `all` para Administrador/Admin Root). " +
         "Sem Custódia ou protocolo inexistente responde o mesmo 404 `request_not_found`. " +
-        "O Status 19 precisa estar ativo, terminal, não restrito, inelegível ao corpus e com modos `none`; o nome vigente no catálogo é usado na resposta e na Auditoria. " +
+        "O Status 19 precisa estar ativo, terminal, não restrito, inelegível ao corpus e com `mappingMode = none`; `triageMode = conclusion_only` é a saída de Triagem restaurada e convive com a Marcação. O nome vigente no catálogo é usado na resposta e na Auditoria. " +
         "O vínculo é um-para-muitos sem cadeia e imutável nesta fatia; não há Notificação pós-commit.",
       operationId: "postMarkDuplicate",
       security: [{ cookieAuth: [] }],

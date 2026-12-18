@@ -11491,21 +11491,21 @@ interface GroupedIssues {
 ### [src/modules/requests/duplicateMarking.service.ts](../src/modules/requests/duplicateMarking.service.ts)
 
 - L22 — variável: `TERMINAL_DUPLICATE_STATUS_IDS`
-- L158 — variável: `duplicateProtocol`
-- L159 — variável: `primaryProtocolNormalized`
-- L168 — variável: `observedDuplicate`
-- L174 — parâmetro: `row`
-- L174 — retorno da função: `<anônima>()`
-- L178 — variável: `observedPrimary`
-- L184 — parâmetro: `row`
-- L184 — retorno da função: `<anônima>()`
-- L190 — variável: `observedStatus`
-- L195 — parâmetro: `trx`
-- L195 — retorno da função: `<anônima>()`
-- L201 — variável: `duplicate`
-- L202 — variável: `primary`
-- L231 — variável: `duplicateStatus`
-- L254 — variável: `error`
+- L157 — variável: `duplicateProtocol`
+- L158 — variável: `primaryProtocolNormalized`
+- L167 — variável: `observedDuplicate`
+- L173 — parâmetro: `row`
+- L173 — retorno da função: `<anônima>()`
+- L177 — variável: `observedPrimary`
+- L183 — parâmetro: `row`
+- L183 — retorno da função: `<anônima>()`
+- L189 — variável: `observedStatus`
+- L194 — parâmetro: `trx`
+- L194 — retorno da função: `<anônima>()`
+- L200 — variável: `duplicate`
+- L201 — variável: `primary`
+- L230 — variável: `duplicateStatus`
+- L253 — variável: `error`
 
 ### [src/modules/requests/requestDuplicates.repository.ts](../src/modules/requests/requestDuplicates.repository.ts)
 
@@ -13252,8 +13252,8 @@ interface GroupedIssues {
 ### [src/shared/types/status.ts](../src/shared/types/status.ts)
 
 - L10 — variável: `STATUS_IDS`
-- L28 — variável: `DUPLICATE_STATUS_ID`
-- L36 — variável: `CORE_STATUS_IDS`
+- L29 — variável: `DUPLICATE_STATUS_ID`
+- L37 — variável: `CORE_STATUS_IDS`
 
 ### [src/shared/types/systemTheme.ts](../src/shared/types/systemTheme.ts)
 

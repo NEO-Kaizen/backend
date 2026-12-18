@@ -64,3 +64,10 @@ no código) e só pode ser alcançado por esta operação.
   `terminal_status` e a reabertura continua restrita a 16/17.
 - O `down` da migration do Status 19 falha fechado se houver referências
   (ADR 0008).
+- **Atualização (18/12/2026, issue #351):** o Status 19 deixou de ser reservado
+  exclusivamente ao RF25; a restauração o torna saída de Triagem
+  (`triage_mode = conclusion_only`), sem vínculo em `request_duplicates` nesse
+  caminho. A Marcação continua sendo a única via com vínculo e
+  `request.mark_duplicate`; o trigger aceita `request.triage` ou
+  `request.mark_duplicate` ao entrar no 19, e o `down` da migration de
+  restauração devolve as flags RF25 sem apagar o Status.

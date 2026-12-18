@@ -11,12 +11,15 @@ vi.mock("../../src/database/conection.ts", async () => {
 });
 
 const { registerRequest } = await import("../../src/modules/requests/requests.service.ts");
+const DUPLICATE_STATUS_NAME = "Duplicada";
 
 beforeEach(async () => {
   await resetTestDb();
-  await testDb("statuses")
-    .where({ status_id: DUPLICATE_STATUS_ID })
-    .update({ name: "Duplicada", is_terminal: true, triage_mode: "none" });
+  await testDb("statuses").where({ status_id: DUPLICATE_STATUS_ID }).update({
+    name: DUPLICATE_STATUS_NAME,
+    is_terminal: true,
+    triage_mode: "conclusion_only",
+  });
 });
 afterAll(closeTestDb);
 
@@ -41,7 +44,7 @@ async function recordMarkDuplicateAudit(
     userId: null,
     previousValue: "Solicitação enviada",
     newValue: JSON.stringify({
-      status: "Duplicada",
+      status: DUPLICATE_STATUS_NAME,
       primaryProtocol: primary.request_id,
     }),
     changeOrigin: "system",
@@ -161,4 +164,43 @@ it("recusa evento mark_duplicate gravado em outra transação e faz rollback", a
   await expect(
     testDb("requests").where({ request_id: duplicate.request_id }).first("status_id"),
   ).resolves.toEqual({ status_id: 1 });
+});
+
+it("aceita request.triage na mesma transação ao entrar no Status 19 sem vínculo de Marcação", async () => {
+  const duplicate = await createRequest("Duplicada por triagem");
+
+  await testDb.transaction(async (trx) => {
+    await recordAudit(trx, {
+      entityType: "request",
+      entityId: duplicate.protocol,
+      actionType: "request.triage",
+      userId: null,
+      previousValue: JSON.stringify({ status: "Solicitação enviada", category: "Geral" }),
+      newValue: JSON.stringify({
+        triageId: "00000000-0000-4000-8000-000000000000",
+        exitStatus: DUPLICATE_STATUS_ID,
+        status: DUPLICATE_STATUS_NAME,
+      }),
+      changeOrigin: "system",
+    });
+    await trx("requests")
+      .where({ request_id: duplicate.request_id })
+      .update({ status_id: DUPLICATE_STATUS_ID });
+  });
+
+  await expect(testDb("request_duplicates")).resolves.toHaveLength(0);
+  await expect(
+    testDb("requests").where({ request_id: duplicate.request_id }).first("status_id"),
+  ).resolves.toEqual({ status_id: DUPLICATE_STATUS_ID });
+  const audit = await testDb("audit_history")
+    .where({
+      entity_type: "request",
+      entity_id: duplicate.protocol,
+      action_type: "request.triage",
+    })
+    .first("status_id", "previous_status_id");
+  expect(audit).toEqual({
+    status_id: DUPLICATE_STATUS_ID,
+    previous_status_id: 1,
+  });
 });

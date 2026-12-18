@@ -1626,7 +1626,7 @@ export async function updateRequestStatus(
 
   if (payload.targetStatus === DUPLICATE_STATUS_ID) {
     throw new AppError(
-      "O Status Duplicada só é definido pela Marcação de duplicidade.",
+      "O Status 19 (Duplicada) não é alvo direto desta rota: use a conclusão da Triagem ou a Marcação de duplicidade.",
       409,
       "rf25_use_mark_duplicate",
     );
@@ -1634,7 +1634,7 @@ export async function updateRequestStatus(
 
   if (request.current_status_id === DUPLICATE_STATUS_ID) {
     throw new AppError(
-      "Solicitação marcada como duplicada é imutável nesta operação.",
+      "Solicitação no Status Duplicada é imutável nesta operação.",
       409,
       "rf25_duplicate_immutable",
     );

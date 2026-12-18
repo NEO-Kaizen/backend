@@ -1,7 +1,8 @@
 # Persistência da Marcação de duplicidade (RF25)
 
 Documenta o vínculo entre Solicitação duplicada e principal e as migrations do
-Status 19 reservado ao RF25 (issue #304). As regras estão em
+Status 19, alvo da Marcação do RF25 (issue #304) e saída de Triagem restaurada
+pela issue #351. As regras estão em
 [`docs/rules/duplicate-marking.md`](../rules/duplicate-marking.md); a decisão de
 modelagem no
 [ADR 0019](../adr/0019-vinculo-de-duplicidade-sem-cadeia.md).
@@ -44,16 +45,23 @@ A migration `20261215120000_create_duplicate_status`:
   `is_active = true`, `is_core = false`, `is_restricted = false`,
   `is_terminal = true`, `is_public = false`, `is_paused = false`,
   `triage_mode = none`, `mapping_mode = none` e
-  `is_duplicate_corpus_eligible = false`, ajustando a sequence;
+  `is_duplicate_corpus_eligible = false`, ajustando a sequence. A migration
+  `20261218120000_restore_duplicate_triage_exit` restaura o 19 como saída de
+  Triagem com `triage_mode = conclusion_only`, mantendo `is_terminal = true`,
+  `mapping_mode = none` e `is_duplicate_corpus_eligible = false`;
 - se o id 19 já existir (ambiente customizado), atualiza **apenas** as flags da
   restauração RF25, sem renomear, remover nem alterar `order_number`,
   `description` ou nome vigentes;
 - é idempotente ao reaplicar;
-- `down` é fail-closed (ADR 0008): verifica referências em
-  `requests.status_id`, `requests.last_public_status_id`, `triages.exit_status`,
-  `mappings.target_status_id`, `audit_history.status_id` e
+- `down` da migration `20261215120000_create_duplicate_status` é fail-closed
+  (ADR 0008): verifica referências em `requests.status_id`,
+  `requests.last_public_status_id`, `triages.exit_status`,
+  `mappings.target_status_id`, `audit_history.status_id`,
   `audit_history.previous_status_id` e `sla_pauses.status_id_at_pause`; havendo
-  qualquer referência, falha sem apagar a linha.
+  qualquer referência, falha sem apagar a linha;
+- `down` da migration `20261218120000_restore_duplicate_triage_exit` devolve as
+  flags RF25 (`triage_mode = none`) e o trigger anterior, sem apagar o Status 19
+  nem referências de Solicitações/Triagens.
 
 ## Trigger de Auditoria
 
@@ -62,10 +70,13 @@ A migration `20261215122000_add_duplicate_marking_audit` atualiza
 `20261201150000_fix_status_audit_constraints.js`) para:
 
 - aceitar `request.mark_duplicate` na mesma transação;
-- quando `NEW.status_id = 19`, exigir exatamente um evento
-  `request.mark_duplicate` compatível com o nome vigente do Status.
+- quando `NEW.status_id = 19`, exigir exatamente um evento compatível com o nome
+  vigente do Status: `request.mark_duplicate` (Marcação) ou `request.triage`
+  (conclusão da Triagem).
 
-O `down` restaura a função anterior. O evento grava `previous_value` com o nome
+A migration `20261218120000_restore_duplicate_triage_exit` aplica a versão que
+aceita os dois eventos no Status 19; o `down` dela restaura a função de
+`20261215122000_add_duplicate_marking_audit`. O evento grava `previous_value` com o nome
 do Status anterior e `new_value` JSON com `status` e `primaryProtocol`; o
 `recordAudit` deriva `status_id`/`previous_status_id` pelo JSON e pelo nome e
 grava `transaction_id = pg_current_xact_id()` na mesma transação. O trigger usa
@@ -79,7 +90,9 @@ corrente — para aceitar a entrada no Status 19.
   de cadeia/imutabilidade.
 - `20261215122000_add_duplicate_marking_audit`: reconhecimento de
   `request.mark_duplicate` e regra do Status 19 no trigger de Auditoria.
+- `20261218120000_restore_duplicate_triage_exit`: flags de saída de Triagem do
+  Status 19 e trigger aceitando `request.triage` ou `request.mark_duplicate`.
 
 Os testes `db` restauram o baseline local do Status 19 quando manipulam suas
 flags, porque o `resetTestDb` compartilhado normaliza `is_terminal` dos Status
-não core.
+não core e o baseline da restauração vive nessa migration.

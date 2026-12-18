@@ -20,7 +20,8 @@ export const STATUS_IDS = {
 export type StatusId = (typeof STATUS_IDS)[keyof typeof STATUS_IDS];
 
 /**
- * Status 19 (`Duplicada`) — não-core e reservado ao RF25 (issue #304).
+ * Status 19 (`Duplicada`) — não-core, saída de Triagem (#351) e alvo da
+ * Marcação de duplicidade do RF25 (#304).
  *
  * Fica fora de `STATUS_IDS`/`CORE_STATUS_IDS` porque pode ser renomeado pelo
  * Administrador; as regras usam o id reservado e as flags da tabela `statuses`.

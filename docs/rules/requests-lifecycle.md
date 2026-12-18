@@ -10,7 +10,8 @@ fixos (`src/shared/types/status.ts`); os valores semeados de referência estão 
 **Core** = ids `1, 3, 4, 6, 7, 16, 17`. Não podem ser removidos, renomeados,
 rebaixados, desativados nem ter flags/modos alterados. A ordem de exibição é a
 posição do array na configuração, não um campo `order`. O Status 19
-(`Duplicada`) é não-core e reservado à Marcação de duplicidade do RF25
+(`Duplicada`) é não-core, configurável e pode ser usado como saída de Triagem
+(`triage_mode = conclusion_only`) e como alvo da Marcação de duplicidade do RF25
 ([`duplicate-marking.md`](duplicate-marking.md)).
 
 - `isPublic` — o nome pode ser mostrado ao solicitante. Transições para Status
@@ -175,7 +176,8 @@ anexo, retorna `updated: false` sem auditoria.
   tempo interna o evento é normalizado para `request.status_change`.
 - O Status 19 (`Duplicada`) não é alvo desta rota
   (`409 rf25_use_mark_duplicate`); a Solicitação em 19 é imutável por ela
-  (`409 rf25_duplicate_immutable`). A única via é a Marcação de duplicidade.
+  (`409 rf25_duplicate_immutable`). Para alcançá-lo, use a conclusão da Triagem
+  (quando o 19 estiver elegível no catálogo) ou a Marcação de duplicidade.
 
 ## Marcação de duplicidade (RF25)
 
@@ -206,8 +208,9 @@ request_not_found`.
   volta ao status inicial, limpa `requests.concluded_at` e remove as custódias
   e projeções vigentes.
 - O Status 19 (`Duplicada`) é terminal e não é reaberto pela RF02: a reabertura
-  permanece restrita a 16/17. Triagem e Mapeamento também recusam o 19
-  (`triage_mode`/`mapping_mode = none`).
+  permanece restrita a 16/17. A Triagem aceita o 19 quando configurado com
+  `triage_mode = conclusion_only`; o Mapeamento continua recusando-o
+  (`mapping_mode = none`).
 - Após a reabertura, pendências e mapeamentos anteriores permanecem no histórico
   e ficam fora das operações do ciclo atual. A avaliação de prioridade anterior
   também fica fora da projeção vigente, e a projeção de duplicidade volta ao

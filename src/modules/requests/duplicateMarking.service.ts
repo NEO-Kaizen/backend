@@ -77,7 +77,6 @@ function isDuplicateStatusAvailable(
     status.is_terminal === true &&
     status.is_restricted === false &&
     status.is_duplicate_corpus_eligible === false &&
-    status.triage_mode === "none" &&
     status.mapping_mode === "none"
   );
 }
