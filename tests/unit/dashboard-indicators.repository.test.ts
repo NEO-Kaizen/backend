@@ -25,6 +25,7 @@ describe("dashboard indicator status history query", () => {
     const [sql, bindings] = rawMock.mock.calls[0] as [string, unknown[]];
     expect(sql).toContain("'request.status_override'");
     expect(sql).toContain("'request.reopen'");
+    expect(sql).toContain("'request.mark_duplicate'");
     expect(sql).toContain("COALESCE(a.status_id, new_status.status_id)");
     expect(sql).toContain("COALESCE(a.previous_status_id, previous_status.status_id)");
     expect(sql).toContain("start_status.status_id = COALESCE(");

@@ -45,6 +45,11 @@ O destino precisa ser, ao mesmo tempo:
 > [`README.md`](README.md). O Administrador pode triar uma solicitação que já
 > está em Status restrito, mas o destino continua não podendo ser restrito.
 
+O Status 19 (`Duplicada`) tem `triage_mode = none`: não é oferecido nem aceito
+como saída de Triagem. Ele é reservado à Marcação de duplicidade do RF25
+([`duplicate-marking.md`](duplicate-marking.md)), que é a única via para
+alcançá-lo.
+
 ## Efeitos atômicos
 
 Na mesma transação:

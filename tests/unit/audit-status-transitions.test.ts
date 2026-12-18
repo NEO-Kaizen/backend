@@ -9,9 +9,14 @@ import {
 it("shared audit utility recognizes status actions and supported value formats", () => {
   assert.equal(isRequestStatusTransitionAction("request.status_change"), true);
   assert.equal(isRequestStatusTransitionAction("request.triage"), true);
+  assert.equal(isRequestStatusTransitionAction("request.mark_duplicate"), true);
   assert.equal(isRequestStatusTransitionAction("request.access_denied"), false);
   assert.equal(parseAuditedStatusName("Em triagem"), "Em triagem");
   assert.equal(parseAuditedStatusName('{"status":"Em triagem"}'), "Em triagem");
+  assert.equal(
+    parseAuditedStatusName('{"status":"Duplicada","primaryProtocol":"MAAT-8K3P-9X2M"}'),
+    "Duplicada",
+  );
   assert.equal(parseAuditedStatusName('{"status":4}'), null);
 });
 

@@ -24,6 +24,8 @@ export const RequestInternalDetail = {
   required: [
     "protocol",
     "status",
+    "duplicateOfProtocol",
+    "duplicateProtocols",
     "priority",
     "prioritization",
     "assignee",
@@ -44,6 +46,17 @@ export const RequestInternalDetail = {
   properties: {
     protocol: { type: "string" },
     status: { type: "string" },
+    duplicateOfProtocol: {
+      type: "string",
+      nullable: true,
+      description: "Protocolo da Solicitação principal quando esta é a duplicada.",
+    },
+    duplicateProtocols: {
+      type: "array",
+      items: { type: "string" },
+      description:
+        "Protocolos das duplicadas quando esta é a principal, em ordem determinística (`created_at`, id).",
+    },
     priority: { type: "string", nullable: true },
     prioritization: {
       type: "object",

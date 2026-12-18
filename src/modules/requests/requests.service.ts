@@ -20,7 +20,7 @@ import type {
   AssignmentContextRow,
   InternalRequestRow as TrackingRequestRow,
 } from "../../shared/types/requests.ts";
-import { STATUS_IDS } from "../../shared/types/status.ts";
+import { DUPLICATE_STATUS_ID, STATUS_IDS } from "../../shared/types/status.ts";
 import type { AuthenticatedUser } from "../../shared/types/user.ts";
 import type {
   Meeting,
@@ -65,6 +65,7 @@ import {
 } from "../../shared/utils/date.ts";
 import { getCachedAuthState } from "../auth/auth.cache.ts";
 import * as repository from "./requests.repository.ts";
+import * as requestDuplicatesRepository from "./requestDuplicates.repository.ts";
 import { applyStatusTransition } from "./statusTransition.ts";
 import { isReopenableStatus } from "./requests-reopen.service.ts";
 import { publishCommittedNotifications } from "../../shared/notifications/notificationEmitter.ts";
@@ -306,11 +307,14 @@ export async function findInternalByProtocol(
   );
 
   const requestId = request["request_id"] as string;
-  const [attachments, schedulePreferences, evaluation] = await Promise.all([
-    repository.findAttachmentsByRequestId(requestId),
-    repository.findSchedulePreferencesByRequestId(requestId),
-    repository.findEvaluationByProtocol(protocol),
-  ]);
+  const [attachments, schedulePreferences, evaluation, duplicateOfProtocol, duplicateProtocols] =
+    await Promise.all([
+      repository.findAttachmentsByRequestId(requestId),
+      repository.findSchedulePreferencesByRequestId(requestId),
+      repository.findEvaluationByProtocol(protocol),
+      requestDuplicatesRepository.findDuplicateOfProtocol(requestId),
+      requestDuplicatesRepository.findDuplicateProtocolsByPrimaryId(requestId),
+    ]);
 
   const meetingScheduledFor: string | null = request["meeting_scheduled_for"]
     ? new Date(request["meeting_scheduled_for"] as string).toISOString()
@@ -403,6 +407,8 @@ export async function findInternalByProtocol(
   return {
     protocol: request["protocol"] as string,
     status: request["status"] as string,
+    duplicateOfProtocol: duplicateOfProtocol ?? null,
+    duplicateProtocols: duplicateProtocols ?? [],
     priority: parseRequestPriority((request["priority"] as string | null) ?? null),
     prioritization: {
       score: evaluation ? evaluation.score : null,
@@ -614,6 +620,7 @@ function mapRequestAttachment(
 function buildPublicDetails(
   row: TrackingRequestRow,
   attachments: repository.RequestAttachmentRow[],
+  duplicateOfProtocol: string | null,
 ): PublicRequestDetails {
   const openedAt = normalizeIsoDate(row["created_at"]) ?? new Date().toISOString();
   const protocol = row["protocol"] as string;
@@ -621,6 +628,7 @@ function buildPublicDetails(
   return {
     protocol,
     status: (row["public_status"] as string | null) ?? "Solicitação enviada",
+    duplicateOfProtocol: duplicateOfProtocol ?? null,
     openedAt,
     lastUpdate:
       normalizeIsoDate(row["last_external_update_at"]) ??
@@ -704,16 +712,17 @@ async function buildAuthenticatedDetails(
   requesterUserId: number,
 ): Promise<RequesterRequestDetails> {
   const requestId = row.request_id;
-  const [attachments, schedulePreferences] = await Promise.all([
+  const [attachments, schedulePreferences, duplicateOfProtocol] = await Promise.all([
     repository.findAttachmentsByRequestId(requestId),
     repository.findSchedulePreferencesByRequestId(requestId),
+    requestDuplicatesRepository.findDuplicateOfProtocol(requestId),
   ]);
 
   const meeting = mapTrackingMeeting(row);
   const complementary = mapTrackingComplementary(row);
   // O modo autenticado não tem `impacts`: os mesmos campos vivem dentro de
   // `operational` (`RequesterOperational extends PublicOperationalImpacts`).
-  const { impacts, ...base } = buildPublicDetails(row, attachments);
+  const { impacts, ...base } = buildPublicDetails(row, attachments, duplicateOfProtocol ?? null);
   const closureRef =
     row.requester_user_id === requesterUserId && isReopenableStatus(row.status_id)
       ? row.closure_ref
@@ -854,8 +863,14 @@ export async function getTracking(
     };
   }
 
-  const attachments = await repository.findAttachmentsByRequestId(access.row.request_id as string);
-  return { mode: "public", details: buildPublicDetails(access.row, attachments) };
+  const [attachments, duplicateOfProtocol] = await Promise.all([
+    repository.findAttachmentsByRequestId(access.row.request_id as string),
+    requestDuplicatesRepository.findDuplicateOfProtocol(access.row.request_id as string),
+  ]);
+  return {
+    mode: "public",
+    details: buildPublicDetails(access.row, attachments, duplicateOfProtocol ?? null),
+  };
 }
 
 /**
@@ -1608,6 +1623,22 @@ export async function updateRequestStatus(
       ]),
     ["request:status_change"],
   );
+
+  if (payload.targetStatus === DUPLICATE_STATUS_ID) {
+    throw new AppError(
+      "O Status Duplicada só é definido pela Marcação de duplicidade.",
+      409,
+      "rf25_use_mark_duplicate",
+    );
+  }
+
+  if (request.current_status_id === DUPLICATE_STATUS_ID) {
+    throw new AppError(
+      "Solicitação marcada como duplicada é imutável nesta operação.",
+      409,
+      "rf25_duplicate_immutable",
+    );
+  }
 
   const target = await repository.findRequestStatusTarget(payload.targetStatus);
   if (!target) {
