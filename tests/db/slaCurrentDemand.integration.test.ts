@@ -67,7 +67,7 @@ afterAll(async () => {
   await closeTestDb();
 });
 
-const desfecho = (requestedAt: number | null) =>
+const desfecho = (demandGeneration: string) =>
   recordCurrentOutcome(testDb, {
     requestId: A,
     now: agora,
@@ -75,7 +75,7 @@ const desfecho = (requestedAt: number | null) =>
     verificationIntervalMs: 30_000,
     failureBaseMs: 30_000,
     failureMaxMs: 300_000,
-    requestedAt,
+    demandGeneration,
   });
 
 it("antecipa elegibilidade futura e consolida demandas sucessivas", async () => {
@@ -119,7 +119,13 @@ it("reverte a demanda junto com a transação de negócio", async () => {
 });
 
 it("não perde demanda chegada durante o processamento", async () => {
-  const capturada = agora + 3;
+  const capturada = String(
+    (
+      await testDb("sla_current_producer_progress")
+        .where({ request_id: A })
+        .first("demand_generation")
+    )?.demand_generation,
+  );
   await desfecho(capturada);
   expect(
     (await testDb("sla_current_producer_progress").where({ request_id: A }).first("requested_at"))
@@ -127,15 +133,21 @@ it("não perde demanda chegada durante o processamento", async () => {
   ).toBeNull();
 
   await demandCurrentUpdate(testDb, { now: agora + 200, requestIds: [A] });
+  const renovada = String(
+    (
+      await testDb("sla_current_producer_progress")
+        .where({ request_id: A })
+        .first("demand_generation")
+    )?.demand_generation,
+  );
+  expect(renovada).not.toBe(capturada);
   await desfecho(capturada);
   expect(
-    new Date(
-      (await testDb("sla_current_producer_progress").where({ request_id: A }).first("requested_at"))
-        ?.requested_at,
-    ).getTime(),
-  ).toBe(agora + 200);
+    (await testDb("sla_current_producer_progress").where({ request_id: A }).first("requested_at"))
+      ?.requested_at,
+  ).not.toBeNull();
 
-  await desfecho(agora + 200);
+  await desfecho(renovada);
   expect(
     (await testDb("sla_current_producer_progress").where({ request_id: A }).first("requested_at"))
       ?.requested_at,

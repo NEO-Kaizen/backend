@@ -181,6 +181,9 @@ it("distingue cabeçalho divergente, rascunho e fuso sem autoridade", async () =
     { policy_version_id: 8 },
     { effective_from: "1970-01-02" },
     { cutover_at: new Date(30) },
+    // Duas divergências simultâneas sem proveniência de auditoria não são
+    // aceitas como ativação histórica.
+    { activated_at: new Date(20), cutover_at: new Date(20) },
   ])
     expect((await avaliar(over)).estado).toBe("divergente");
   expect(await avaliar({ timezone: null })).toEqual({

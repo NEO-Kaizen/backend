@@ -309,7 +309,10 @@ export async function adquirirConfiguracao(
   // A linha guarda a ativação mais recente; uma ativação histórica recuperada
   // da auditoria tem ambos os instantes anteriores. Um único campo divergente
   // é inconsistência, não histórico.
-  const outraAtivacao = ativadaFisica !== a.ativadaEm && corteFisico !== a.corteAplicacao;
+  const outraAtivacao =
+    v.ativacao.referencia.origem === "audit_history" &&
+    ativadaFisica !== a.ativadaEm &&
+    corteFisico !== a.corteAplicacao;
   if (
     versaoFisica.policy_version_id !== numeroVersao ||
     versaoFisica.version_number !== a.numero ||
@@ -334,7 +337,7 @@ export async function adquirirConfiguracao(
   if (!inicio.ok) return saida(falta(inicio.motivo));
   // Em ativação histórica, a data efetiva vem do evento de auditoria e pode
   // diferir do ponteiro mais recente da linha.
-  if (mesmaAtivacao && inicio.valor !== a.vigenciaDesde)
+  if (!outraAtivacao && inicio.valor !== a.vigenciaDesde)
     return saida(conflito(v.ativacao.identidade, "effective_from"));
   if (Math.max(a.ativadaEm, a.vigenciaDesde, a.corteAplicacao) >= v.inicio)
     return saida(falta("vigência não demonstrada na abertura"));

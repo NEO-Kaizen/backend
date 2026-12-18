@@ -209,7 +209,7 @@ export async function lerAtivacoesDaPolitica(
           ativacao: {
             identidade: "sla_policy_versions:" + versao + ":ativacao:" + intervalo.inicio,
             referencia: {
-              origem: "sla_policy_versions",
+              origem: "audit_history",
               revisao: String(r.version_number),
               asOf: intervalo.inicio,
               precisao: "ms",

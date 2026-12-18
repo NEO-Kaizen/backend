@@ -7,6 +7,7 @@ export type DueRequest = Readonly<{
   validUntil: number | null;
   nextAttemptAt: number | null;
   requestedAt: number | null;
+  demandGeneration: string;
 }>;
 
 export type CurrentUniverse = Readonly<{
@@ -54,6 +55,7 @@ export async function selectDueRequests(
       cr.valid_until,
       p.next_attempt_at,
       p.requested_at,
+      p.demand_generation,
       LEAST(
         CASE
           WHEN cr.request_id IS NULL
@@ -82,6 +84,7 @@ export async function selectDueRequests(
        base.valid_until,
        base.next_attempt_at,
        base.requested_at,
+       base.demand_generation,
        CASE
          WHEN base.due_at = '-infinity'::timestamptz THEN NULL
          ELSE (extract(epoch FROM base.due_at) * 1000)::bigint
@@ -98,6 +101,7 @@ export async function selectDueRequests(
     valid_until: Date | string | null;
     next_attempt_at: Date | string | null;
     requested_at: Date | string | null;
+    demand_generation: string | number;
     due_ms: string | number | null;
   }>;
   return {
@@ -110,6 +114,7 @@ export async function selectDueRequests(
       validUntil: ms(l.valid_until),
       nextAttemptAt: ms(l.next_attempt_at),
       requestedAt: ms(l.requested_at),
+      demandGeneration: String(l.demand_generation),
     })),
   };
 }
@@ -154,10 +159,12 @@ export async function demandCurrentUpdate(
   const agora = new Date(input.now);
   const gravar = async (selecao: string, bindings: readonly Knex.RawBinding[]): Promise<number> => {
     const r = await db.raw(
-      `INSERT INTO ${tabela} (request_id, requested_at, updated_at)
-       SELECT afetada.request_id, ?, now() FROM (${selecao}) afetada
+      `INSERT INTO ${tabela} (request_id, requested_at, demand_generation, updated_at)
+       SELECT afetada.request_id, ?, 1, now() FROM (${selecao}) afetada
        ON CONFLICT (request_id) DO UPDATE
-         SET requested_at = EXCLUDED.requested_at, updated_at = now()`,
+         SET requested_at = EXCLUDED.requested_at,
+             demand_generation = ${tabela}.demand_generation + 1,
+             updated_at = now()`,
       [agora, ...bindings],
     );
     return Number(r.rowCount ?? 0);
@@ -213,8 +220,8 @@ export async function recordCurrentOutcome(
     failureBaseMs: number;
     failureMaxMs: number;
     error?: string;
-    /** Valor de `requested_at` capturado na seleção deste ciclo. */
-    requestedAt?: number | null;
+    /** Identidade da demanda capturada na seleção deste ciclo. */
+    demandGeneration?: string;
   }>,
 ): Promise<void> {
   const falhou = input.outcome === "failed" || input.outcome === "rejected";
@@ -238,12 +245,12 @@ export async function recordCurrentOutcome(
     };
     if (atual) {
       const demandaCapturada =
-        input.requestedAt === undefined
+        input.demandGeneration === undefined
           ? {}
           : {
               requested_at: trx.raw(
-                "CASE WHEN requested_at IS NOT DISTINCT FROM ? THEN NULL ELSE requested_at END",
-                [input.requestedAt === null ? null : new Date(input.requestedAt)],
+                "CASE WHEN demand_generation = ? THEN NULL ELSE requested_at END",
+                [input.demandGeneration],
               ),
             };
       await trx(tabela)

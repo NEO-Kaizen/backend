@@ -149,7 +149,7 @@ export async function listPolicyActivationEvents(
     .whereIn("action_type", ["sla_policy.create", "sla_policy.activate"])
     .orderBy("audit_id")
     .select("audit_id", "occurred_at", "action_type", "new_value");
-  const criacoes: Array<{ occurredAt: number; versionNumber: number }> = [];
+  let criacaoPendente: { auditId: string; occurredAt: number; versionNumber: number } | undefined;
   const eventos: SlaPolicyActivationEvent[] = [];
   for (const row of rows as Array<{
     audit_id: number | string;
@@ -169,7 +169,10 @@ export async function listPolicyActivationEvents(
     const numero = Number((valor as { versionNumber?: unknown }).versionNumber);
     const versionNumber = Number.isSafeInteger(numero) && numero > 0 ? numero : null;
     if (row.action_type === "sla_policy.create") {
-      if (versionNumber !== null) criacoes.push({ occurredAt, versionNumber });
+      criacaoPendente =
+        versionNumber === null
+          ? undefined
+          : { auditId: String(row.audit_id), occurredAt, versionNumber };
       continue;
     }
     const versionIdRaw = Number((valor as { versionId?: unknown }).versionId);
@@ -177,11 +180,12 @@ export async function listPolicyActivationEvents(
     const cutoverRaw = (valor as { cutoverAt?: unknown }).cutoverAt;
     const cutoverAt = cutoverRaw ? new Date(String(cutoverRaw)).getTime() : null;
     const effectiveFrom = (valor as { effectiveFrom?: unknown }).effectiveFrom;
-    // A ativação de bootstrap não grava versionId; a criação imediatamente
-    // anterior na mesma transação identifica a versão pelo número.
+    // A ativação de bootstrap não grava versionId. Só a criação imediatamente
+    // anterior, no MESMO instante registrado, identifica a versão; proximidade
+    // cronológica sozinha não é prova de identidade.
     const criacao =
-      versionId === null && versionNumber === null
-        ? criacoes.filter((c) => c.occurredAt <= occurredAt).at(-1)
+      versionId === null && versionNumber === null && criacaoPendente?.occurredAt === occurredAt
+        ? criacaoPendente
         : undefined;
     eventos.push({
       auditId: String(row.audit_id),
@@ -191,6 +195,7 @@ export async function listPolicyActivationEvents(
       cutoverAt: Number.isSafeInteger(cutoverAt) ? cutoverAt : null,
       effectiveFrom: typeof effectiveFrom === "string" ? effectiveFrom : null,
     });
+    criacaoPendente = undefined;
   }
   return eventos;
 }

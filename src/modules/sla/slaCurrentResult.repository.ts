@@ -83,7 +83,8 @@ const WITNESS_CATALOGO = `
       SELECT
         (SELECT md5(string_agg(
           v.policy_version_id::text || ':' || v.state || ':' ||
-          COALESCE(v.activated_at::text,'') || ':' || COALESCE(v.cutover_at::text,''),
+          COALESCE(v.activated_at::text,'') || ':' || COALESCE(v.cutover_at::text,'') || ':' ||
+          COALESCE(v.effective_from::text,''),
           '|' ORDER BY v.policy_version_id
         )) FROM sla_policy_versions v) AS policy_versions,
         (SELECT md5(string_agg(p.priority_id::text || ':' || p.level, '|' ORDER BY p.priority_id))
@@ -91,7 +92,8 @@ const WITNESS_CATALOGO = `
         (SELECT jsonb_build_object(
           'versionId', v.policy_version_id,
           'activatedAt', v.activated_at,
-          'cutoverAt', v.cutover_at
+          'cutoverAt', v.cutover_at,
+          'effectiveFrom', v.effective_from
         ) FROM sla_policy_versions v WHERE v.state = 'active') AS active_policy,
         (SELECT md5(string_agg(
           s.status_id::text || ':' || s.name || ':' || COALESCE(s.stage_id::text,'') || ':' ||
@@ -115,14 +117,21 @@ const WITNESS_PROJECTION = `
           SELECT max(a.audit_id) FROM audit_history a
           WHERE a.entity_type = 'request'
             AND (a.entity_id = r.protocol OR a.request_protocol = r.protocol)
-        ), 0)
+        ), 0),
+        'count', (
+          SELECT count(*) FROM audit_history a
+          WHERE a.entity_type = 'request'
+            AND (a.entity_id = r.protocol OR a.request_protocol = r.protocol)
+        )
       ),
       'pauses', (
         SELECT jsonb_build_object(
           'count', count(*),
-          'maxCreatedAt', max(p.created_at),
-          'maxStartedAt', max(p.started_at),
-          'maxEndedAt', max(p.ended_at)
+          'hash', md5(COALESCE(string_agg(
+            p.pause_id::text || ':' || p.started_at::text || ':' ||
+            COALESCE(p.ended_at::text, '') || ':' || p.created_at::text,
+            '|' ORDER BY p.pause_id
+          ), ''))
         ) FROM sla_pauses p WHERE p.request_id = r.request_id
       ),
       'policyVersions', c.policy_versions,
