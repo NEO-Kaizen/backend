@@ -9,6 +9,7 @@ import {
   CODE_ASSIGNEE_NOT_ASSIGNABLE,
 } from "../../shared/access/assignability.ts";
 import db from "../../database/conection.ts";
+import { demandCurrentUpdate } from "../sla/slaCurrentProgress.repository.ts";
 import { REQUEST_PRIORITIES } from "../../shared/types/requests.ts";
 import type {
   RequestStatus,
@@ -695,6 +696,8 @@ export async function cancelRequest(
       changeOrigin: "requester",
     });
 
+    await demandCurrentUpdate(trx, { now: Date.now(), requestIds: [request.request_id] });
+
     return { status: "Cancelado" };
   });
 }
@@ -1011,6 +1014,7 @@ export async function updateInternalRequest(
       ipAddress,
       changeOrigin: "admin",
     });
+    await demandCurrentUpdate(trx, { now: Date.now(), requestIds: [request.request_id] });
   });
 
   // Quando o ator também tem request:read com custódia sobre a linha, devolve
@@ -1719,6 +1723,8 @@ export async function updateRequestStatus(
       ipAddress,
       changeOrigin,
     });
+
+    await demandCurrentUpdate(trx, { now: Date.now(), requestIds: [request.request_id] });
 
     const statusTarget: StatusTarget = {
       statusId: target.status_id,

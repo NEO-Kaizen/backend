@@ -128,6 +128,73 @@ export async function listVersionActivationRows(
     .orderBy("v.policy_version_id")) as SlaVersionActivationRow[];
 }
 
+export interface SlaPolicyActivationEvent {
+  readonly auditId: string;
+  readonly occurredAt: number;
+  readonly versionId: number | null;
+  readonly versionNumber: number | null;
+  readonly cutoverAt: number | null;
+  readonly effectiveFrom: string | null;
+}
+/**
+ * Histórico de ativações registrado na auditoria autoritativa. A linha da
+ * versão guarda só a ativação mais recente; os eventos permitem reconstruir
+ * intervalos anteriores sem criar um segundo histórico de políticas.
+ */
+export async function listPolicyActivationEvents(
+  connection: Knex,
+): Promise<SlaPolicyActivationEvent[]> {
+  const rows = await connection("audit_history")
+    .where({ entity_type: "sla_policy" })
+    .whereIn("action_type", ["sla_policy.create", "sla_policy.activate"])
+    .orderBy("audit_id")
+    .select("audit_id", "occurred_at", "action_type", "new_value");
+  const criacoes: Array<{ occurredAt: number; versionNumber: number }> = [];
+  const eventos: SlaPolicyActivationEvent[] = [];
+  for (const row of rows as Array<{
+    audit_id: number | string;
+    occurred_at: Date | string;
+    action_type: string;
+    new_value: unknown;
+  }>) {
+    const occurredAt = new Date(row.occurred_at).getTime();
+    if (!Number.isSafeInteger(occurredAt)) continue;
+    let valor: unknown;
+    try {
+      valor = typeof row.new_value === "string" ? JSON.parse(row.new_value) : row.new_value;
+    } catch {
+      continue;
+    }
+    if (!valor || typeof valor !== "object") continue;
+    const numero = Number((valor as { versionNumber?: unknown }).versionNumber);
+    const versionNumber = Number.isSafeInteger(numero) && numero > 0 ? numero : null;
+    if (row.action_type === "sla_policy.create") {
+      if (versionNumber !== null) criacoes.push({ occurredAt, versionNumber });
+      continue;
+    }
+    const versionIdRaw = Number((valor as { versionId?: unknown }).versionId);
+    const versionId = Number.isSafeInteger(versionIdRaw) && versionIdRaw > 0 ? versionIdRaw : null;
+    const cutoverRaw = (valor as { cutoverAt?: unknown }).cutoverAt;
+    const cutoverAt = cutoverRaw ? new Date(String(cutoverRaw)).getTime() : null;
+    const effectiveFrom = (valor as { effectiveFrom?: unknown }).effectiveFrom;
+    // A ativação de bootstrap não grava versionId; a criação imediatamente
+    // anterior na mesma transação identifica a versão pelo número.
+    const criacao =
+      versionId === null && versionNumber === null
+        ? criacoes.filter((c) => c.occurredAt <= occurredAt).at(-1)
+        : undefined;
+    eventos.push({
+      auditId: String(row.audit_id),
+      occurredAt,
+      versionId,
+      versionNumber: versionNumber ?? criacao?.versionNumber ?? null,
+      cutoverAt: Number.isSafeInteger(cutoverAt) ? cutoverAt : null,
+      effectiveFrom: typeof effectiveFrom === "string" ? effectiveFrom : null,
+    });
+  }
+  return eventos;
+}
+
 /**
  * Leitura agregada da versão e de todos os seus blocos: uma consulta,
  * agregados independentes (sem produto entre metas, horários e feriados). É a

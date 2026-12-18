@@ -16,7 +16,7 @@ import {
 import type { LinhaDeSolicitacao } from "../sla/slaRequestContext.ts";
 import type { EntradaOperacional } from "../sla/slaOperationalEvaluation.ts";
 import { listPauses } from "../sla/slaPause.repository.ts";
-import { listVersionActivationRows } from "../sla/sla.repository.ts";
+import { listPolicyActivationEvents, listVersionActivationRows } from "../sla/sla.repository.ts";
 import type { Attestation, EvidenceSource } from "./queueSla.repository.ts";
 
 const GRUPO_DE_PRODUCAO = "maat-operacional";
@@ -134,11 +134,23 @@ function situacaoAtivacao(v: AtivacaoQualificada, t: number): string {
   return "aplicavel";
 }
 
+type IntervaloDeAtivacao = {
+  versao: string;
+  inicio: number;
+  fim: number | null;
+  cutoverAt: number;
+  effectiveFrom: string | null;
+};
+
 /**
- * Reconstrói as ativações conhecidas da Política de SLA a partir do estado
- * persistido. Cada linha de `sla_policy_versions` é uma ativação observável:
- * a versão ativa recebe horizonte confirmado até o corte; as substituídas
- * recebem fim na ativação seguinte. Reativações históricas não são inventadas.
+ * Reconstrói as ativações conhecidas da Política de SLA.
+ *
+ * A linha de `sla_policy_versions` guarda apenas a ativação mais recente. Os
+ * eventos `sla_policy.activate` da auditoria autoritativa são usados para
+ * recuperar intervalos anteriores de uma versão reativada, sem criar um
+ * segundo histórico de políticas. Quando não há evento para uma versão, a
+ * leitura da linha permanece como fallback conservador. Nenhuma ativação é
+ * inventada.
  */
 export async function lerAtivacoesDaPolitica(
   db: Knex,
@@ -146,24 +158,95 @@ export async function lerAtivacoesDaPolitica(
   fusoFallback = "UTC",
 ): Promise<readonly AtivacaoDaPolitica[]> {
   const rows = await listVersionActivationRows(db);
-  const base: AtivacaoDaPolitica[] = [];
+  const eventos = await listPolicyActivationEvents(db);
+  const porNumero = new Map(rows.map((r) => [r.version_number, String(r.policy_version_id)]));
+  const intervalos: IntervaloDeAtivacao[] = [];
+  let aberto: IntervaloDeAtivacao | undefined;
+  for (const evento of eventos) {
+    if (aberto) aberto.fim = evento.occurredAt;
+    const versao =
+      evento.versionId !== null
+        ? String(evento.versionId)
+        : evento.versionNumber !== null
+          ? (porNumero.get(evento.versionNumber) ?? "")
+          : "";
+    aberto = {
+      versao,
+      inicio: evento.occurredAt,
+      fim: null,
+      cutoverAt: evento.cutoverAt ?? evento.occurredAt,
+      effectiveFrom: evento.effectiveFrom,
+    };
+    intervalos.push(aberto);
+  }
+  const porVersao = new Map<string, IntervaloDeAtivacao[]>();
+  for (const intervalo of intervalos) {
+    const lista = porVersao.get(intervalo.versao) ?? [];
+    lista.push(intervalo);
+    porVersao.set(intervalo.versao, lista);
+  }
+
+  const historicos: AtivacaoDaPolitica[] = [];
+  const fallback: AtivacaoDaPolitica[] = [];
   for (const r of rows) {
     const criadaEm = ms(r.created_at);
+    if (criadaEm === null) continue;
+    const timezone = r.timezone?.trim() || fusoFallback;
+    const versao = String(r.policy_version_id);
+    const intervalosDaVersao = porVersao.get(versao) ?? [];
+    if (intervalosDaVersao.length) {
+      for (const intervalo of intervalosDaVersao) {
+        const effectiveFrom = intervalo.effectiveFrom ?? r.effective_from;
+        if (!effectiveFrom) continue;
+        const civil = dataCivil(effectiveFrom);
+        if (!civil) continue;
+        const inicio = converterHorarioCivil({ ...civil, hora: 0, minuto: 0 }, timezone);
+        if (!inicio.ok) continue;
+        historicos.push({
+          versao,
+          numero: r.version_number,
+          timezone,
+          ativacao: {
+            identidade: "sla_policy_versions:" + versao + ":ativacao:" + intervalo.inicio,
+            referencia: {
+              origem: "sla_policy_versions",
+              revisao: String(r.version_number),
+              asOf: intervalo.inicio,
+              precisao: "ms",
+              fusoDeclarado: timezone,
+            },
+            conteudo: {
+              versao,
+              numero: r.version_number,
+              estado: "ativada",
+              criadaEm,
+              ativadaEm: intervalo.inicio,
+              vigenciaDesde: inicio.valor,
+              corteAplicacao: intervalo.cutoverAt,
+              limite:
+                intervalo.fim === null
+                  ? { tipo: "confirmadaAte", instante: corte.asOf }
+                  : { tipo: "fim", instante: intervalo.fim },
+            },
+          },
+        });
+      }
+      continue;
+    }
+
     const ativadaEm = ms(r.activated_at);
     const corteAplicacao = ms(r.cutover_at);
-    if (criadaEm === null || ativadaEm === null || corteAplicacao === null) continue;
-    if (!r.effective_from) continue;
-    const timezone = r.timezone?.trim() || fusoFallback;
+    if (ativadaEm === null || corteAplicacao === null || !r.effective_from) continue;
     const civil = dataCivil(r.effective_from);
     if (!civil) continue;
     const inicio = converterHorarioCivil({ ...civil, hora: 0, minuto: 0 }, timezone);
     if (!inicio.ok) continue;
-    base.push({
-      versao: String(r.policy_version_id),
+    fallback.push({
+      versao,
       numero: r.version_number,
       timezone,
       ativacao: {
-        identidade: "sla_policy_versions:" + r.policy_version_id,
+        identidade: "sla_policy_versions:" + versao,
         referencia: {
           origem: "sla_policy_versions",
           revisao: String(r.version_number),
@@ -172,7 +255,7 @@ export async function lerAtivacoesDaPolitica(
           fusoDeclarado: timezone,
         },
         conteudo: {
-          versao: String(r.policy_version_id),
+          versao,
           numero: r.version_number,
           estado: "ativada",
           criadaEm,
@@ -184,15 +267,20 @@ export async function lerAtivacoesDaPolitica(
       },
     });
   }
-  base.sort((a, b) => a.ativacao.conteudo.ativadaEm - b.ativacao.conteudo.ativadaEm);
-  return base.map((x, i) => {
-    const seguinte = base[i + 1];
+  fallback.sort((a, b) => a.ativacao.conteudo.ativadaEm - b.ativacao.conteudo.ativadaEm);
+  const comLimite = fallback.map((x, i) => {
+    const seguinte = fallback[i + 1];
     const limite =
       seguinte !== undefined && seguinte.ativacao.conteudo.ativadaEm > x.ativacao.conteudo.ativadaEm
         ? ({ tipo: "fim", instante: seguinte.ativacao.conteudo.ativadaEm } as const)
         : ({ tipo: "confirmadaAte", instante: corte.asOf } as const);
     return { ...x, ativacao: { ...x.ativacao, conteudo: { ...x.ativacao.conteudo, limite } } };
   });
+  return [...historicos, ...comLimite].sort(
+    (a, b) =>
+      a.ativacao.conteudo.ativadaEm - b.ativacao.conteudo.ativadaEm ||
+      a.versao.localeCompare(b.versao),
+  );
 }
 
 function primeiraAplicavel(

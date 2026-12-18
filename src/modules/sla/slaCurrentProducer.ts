@@ -121,6 +121,7 @@ export async function processCurrentBatch(
       await recordCurrentOutcome(db, {
         requestId: pedido.requestId,
         now: options.now,
+        requestedAt: pedido.requestedAt,
         outcome: "reused",
         verificationIntervalMs,
         failureBaseMs,
@@ -141,6 +142,7 @@ export async function processCurrentBatch(
         await recordCurrentOutcome(db, {
           requestId: pedido.requestId,
           now: options.now,
+          requestedAt: pedido.requestedAt,
           outcome: "failed",
           verificationIntervalMs,
           failureBaseMs,
@@ -156,6 +158,7 @@ export async function processCurrentBatch(
         await recordCurrentOutcome(db, {
           requestId: pedido.requestId,
           now: options.now,
+          requestedAt: pedido.requestedAt,
           outcome: entrada.knowledgeState === "determinado" ? "produced" : "indeterminate",
           verificationIntervalMs,
           failureBaseMs,
@@ -166,6 +169,7 @@ export async function processCurrentBatch(
         await recordCurrentOutcome(db, {
           requestId: pedido.requestId,
           now: options.now,
+          requestedAt: pedido.requestedAt,
           outcome: "rejected",
           verificationIntervalMs,
           failureBaseMs,
@@ -178,6 +182,7 @@ export async function processCurrentBatch(
       await recordCurrentOutcome(db, {
         requestId: pedido.requestId,
         now: options.now,
+        requestedAt: pedido.requestedAt,
         outcome: "failed",
         verificationIntervalMs,
         failureBaseMs,

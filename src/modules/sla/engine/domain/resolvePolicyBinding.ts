@@ -36,6 +36,11 @@ function situacao(v: AtivacaoQualificada, t: number) {
 function incompativeis(a: AtivacaoQualificada, b: AtivacaoQualificada) {
   const x = a.conteudo;
   const y = b.conteudo;
+  const fimA = x.limite?.tipo === "fim" ? x.limite.instante : Number.POSITIVE_INFINITY;
+  const fimB = y.limite?.tipo === "fim" ? y.limite.instante : Number.POSITIVE_INFINITY;
+  // Ativações históricas da mesma versão em intervalos disjuntos são
+  // compatíveis: só uma pode ser aplicável a um instante de criação.
+  if (fimA <= y.ativadaEm || fimB <= x.ativadaEm) return false;
   if (
     x.ativadaEm !== y.ativadaEm ||
     x.vigenciaDesde !== y.vigenciaDesde ||

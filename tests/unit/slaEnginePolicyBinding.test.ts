@@ -93,6 +93,17 @@ it("VIN-T01 vincula a criação e conserva provas", () => {
   });
   expect(avaliar(x).conhecimento).toEqual(esperado);
 });
+it("ativações históricas disjuntas da mesma versão não divergem", () => {
+  const primeira = versao("Z", 1, 1, 7);
+  const segunda = {
+    ...versao("Z", 1, 8, 15),
+    identidade: "ato-Z-reativacao",
+    referencia: ref(8),
+    conteudo: { ...versao("Z", 1, 8, 15).conteudo, criadaEm: primeira.conteudo.criadaEm },
+  };
+  expect(resposta(lote(4, [primeira, segunda]))).toBe("Z");
+});
+
 it("VIN-T02 ativação posterior não migra vínculo", () => {
   expect(resposta(lote(4, [antiga, nova]))).toBe("Z");
 });

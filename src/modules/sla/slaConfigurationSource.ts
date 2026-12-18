@@ -303,12 +303,18 @@ export async function adquirirConfiguracao(
   )
     return { ok: false, motivo: "formato de configuração inválido" };
   if (versaoFisica.state === "draft") return saida(falta("ativação não comprovada"));
+  const ativadaFisica = new Date(versaoFisica.activated_at).getTime();
+  const corteFisico = new Date(versaoFisica.cutover_at).getTime();
+  const mesmaAtivacao = ativadaFisica === a.ativadaEm && corteFisico === a.corteAplicacao;
+  // A linha guarda a ativação mais recente; uma ativação histórica recuperada
+  // da auditoria tem ambos os instantes anteriores. Um único campo divergente
+  // é inconsistência, não histórico.
+  const outraAtivacao = ativadaFisica !== a.ativadaEm && corteFisico !== a.corteAplicacao;
   if (
     versaoFisica.policy_version_id !== numeroVersao ||
     versaoFisica.version_number !== a.numero ||
     new Date(versaoFisica.created_at).getTime() !== a.criadaEm ||
-    new Date(versaoFisica.activated_at).getTime() !== a.ativadaEm ||
-    new Date(versaoFisica.cutover_at).getTime() !== a.corteAplicacao
+    (!mesmaAtivacao && !outraAtivacao)
   )
     return saida(conflito(v.ativacao.identidade, "sla_policy_versions:" + versao));
   const timezone = b.calendar?.timezone ?? null;
@@ -326,7 +332,9 @@ export async function adquirirConfiguracao(
     timezone,
   );
   if (!inicio.ok) return saida(falta(inicio.motivo));
-  if (inicio.valor !== a.vigenciaDesde)
+  // Em ativação histórica, a data efetiva vem do evento de auditoria e pode
+  // diferir do ponteiro mais recente da linha.
+  if (mesmaAtivacao && inicio.valor !== a.vigenciaDesde)
     return saida(conflito(v.ativacao.identidade, "effective_from"));
   if (Math.max(a.ativadaEm, a.vigenciaDesde, a.corteAplicacao) >= v.inicio)
     return saida(falta("vigência não demonstrada na abertura"));

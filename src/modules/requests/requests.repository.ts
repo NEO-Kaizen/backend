@@ -1,5 +1,6 @@
 import type { Knex } from "knex";
 import db from "../../database/conection.ts";
+import { demandCurrentUpdate } from "../sla/slaCurrentProgress.repository.ts";
 import {
   findAssignableProfileIds,
   profileHasAssignablePermissions,
@@ -422,6 +423,9 @@ export async function createRequest(
 
     // Projeção pública do RF16 na MESMA transação da criação (issue #209).
     await publishRequestProjection(trx, saved.request_id);
+
+    // Evento de criação confirmado: antecipa a elegibilidade do produtor.
+    await demandCurrentUpdate(trx, { now: Date.now(), requestIds: [saved.request_id] });
 
     return {
       protocol: saved.protocol,

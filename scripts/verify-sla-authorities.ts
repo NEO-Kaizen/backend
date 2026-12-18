@@ -19,12 +19,14 @@ const db = knex({
 const { evaluateWithOperationalEngine } = await import("../src/modules/sla/slaCurrentProducer.ts");
 const { adquirirSuspensoes } = await import("../src/modules/sla/slaSuspensionSource.ts");
 const {
-  activateVersionRow,
   getNextVersionNumber,
   insertVersion,
   insertVersionBlocks,
   loadVersionSnapshotForEvaluation,
 } = await import("../src/modules/sla/sla.repository.ts");
+const { activateVersion } = await import("../src/modules/sla/sla.service.ts");
+const { lerAtivacoesDaPolitica, prepararOperacao } =
+  await import("../src/modules/queue/queueSla.operational.ts");
 
 const AGORA = Date.now();
 const BASE = AGORA + 1000;
@@ -240,43 +242,53 @@ const versao2 = await db.transaction(async (trx) => {
     },
     "r04",
   );
-  await activateVersionRow(trx, v.policy_version_id, 101, {
-    effectiveFrom: new Date(BASE + 1000).toISOString().slice(0, 10),
-    cutoverAt: new Date(BASE + 1000),
-  });
   return v.policy_version_id;
 });
+await activateVersion(versao2, 101);
 
+const criadaB = Date.now();
 await inserirSolicitacao(
   B,
   "TESTE-R04-AUT-B",
   requester.requester_id,
   categoria.category_id,
-  BASE + 1500,
+  criadaB,
 );
 evidencia.rf10NovaAtivacao = {
   versao2,
-  configuracao: await avaliar(B, "TESTE-R04-AUT-B", BASE + 2000),
-  criacaoPreservada: await avaliar(A, "TESTE-R04-AUT-A", BASE + 3000),
+  configuracao: await avaliar(B, "TESTE-R04-AUT-B", criadaB + 1000),
+  criacaoPreservada: await avaliar(A, "TESTE-R04-AUT-A", criadaB + 1500),
 };
 
-await db.transaction(async (trx) => {
-  await activateVersionRow(trx, politicaInicial, 101, {
-    effectiveFrom: new Date(BASE + 5000).toISOString().slice(0, 10),
-    cutoverAt: new Date(BASE + 5000),
-  });
-});
+await activateVersion(politicaInicial, 101);
+const criadaC = Date.now();
 await inserirSolicitacao(
   C,
   "TESTE-R04-AUT-C",
   requester.requester_id,
   categoria.category_id,
-  BASE + 5500,
+  criadaC,
 );
 evidencia.rf10Reativacao = {
-  novaCriacao: await avaliar(C, "TESTE-R04-AUT-C", BASE + 6000),
-  versaoAnteriorPreservada: await avaliar(B, "TESTE-R04-AUT-B", BASE + 7000),
-  criacaoAposReativacao: await avaliar(A, "TESTE-R04-AUT-A", BASE + 8000),
+  novaCriacao: await avaliar(C, "TESTE-R04-AUT-C", criadaC + 1000),
+  versaoAnteriorPreservada: await avaliar(B, "TESTE-R04-AUT-B", criadaC + 1500),
+  criacaoAposReativacao: await avaliar(A, "TESTE-R04-AUT-A", criadaC + 2000),
+  ativacoesNoInstante: (
+    await lerAtivacoesDaPolitica(db, {
+      origem: "teste",
+      revisao: "1",
+      asOf: criadaC + 2000,
+      precisao: "ms",
+      fusoDeclarado: "UTC",
+    })
+  ).map((x) => x.ativacao.identidade),
+  versoesNaEntrada: (
+    await prepararOperacao(db, {
+      solicitacao: "TESTE-R04-AUT-A",
+      corte: criadaC + 2000,
+      requestId: A,
+    })
+  ).configuracao?.criacao?.historico?.versoes?.map((v) => v.identidade),
 };
 
 const pausa = crypto.randomUUID();
@@ -323,3 +335,5 @@ evidencia.rf10ConfiguracaoPreservada = {
 
 console.log(JSON.stringify(evidencia, null, 2));
 await db.destroy();
+const { default: appDb } = await import("../src/database/conection.ts");
+await appDb.destroy();

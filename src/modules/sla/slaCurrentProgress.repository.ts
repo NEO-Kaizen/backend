@@ -6,6 +6,7 @@ export type DueRequest = Readonly<{
   dueAt: number | null;
   validUntil: number | null;
   nextAttemptAt: number | null;
+  requestedAt: number | null;
 }>;
 
 export type CurrentUniverse = Readonly<{
@@ -52,11 +53,15 @@ export async function selectDueRequests(
       r.protocol,
       cr.valid_until,
       p.next_attempt_at,
-      CASE
-        WHEN cr.request_id IS NULL
-          THEN COALESCE(p.next_attempt_at, '-infinity'::timestamptz)
-        ELSE LEAST(cr.valid_until, COALESCE(p.next_attempt_at, cr.evaluated_at))
-      END AS due_at
+      p.requested_at,
+      LEAST(
+        CASE
+          WHEN cr.request_id IS NULL
+            THEN COALESCE(p.next_attempt_at, '-infinity'::timestamptz)
+          ELSE LEAST(cr.valid_until, COALESCE(p.next_attempt_at, cr.evaluated_at))
+        END,
+        COALESCE(p.requested_at, 'infinity'::timestamptz)
+      ) AS due_at
     FROM requests r
     JOIN statuses s ON s.status_id = r.status_id
     LEFT JOIN ${correnteMaisRecente} cr ON cr.request_id = r.request_id
@@ -76,6 +81,7 @@ export async function selectDueRequests(
        base.protocol,
        base.valid_until,
        base.next_attempt_at,
+       base.requested_at,
        CASE
          WHEN base.due_at = '-infinity'::timestamptz THEN NULL
          ELSE (extract(epoch FROM base.due_at) * 1000)::bigint
@@ -91,6 +97,7 @@ export async function selectDueRequests(
     protocol: string;
     valid_until: Date | string | null;
     next_attempt_at: Date | string | null;
+    requested_at: Date | string | null;
     due_ms: string | number | null;
   }>;
   return {
@@ -102,6 +109,7 @@ export async function selectDueRequests(
       dueAt: l.due_ms === null ? null : Number(l.due_ms),
       validUntil: ms(l.valid_until),
       nextAttemptAt: ms(l.next_attempt_at),
+      requestedAt: ms(l.requested_at),
     })),
   };
 }
@@ -121,8 +129,79 @@ export async function countOpenWithoutCurrentResult(db: Knex, now: number): Prom
 }
 
 /**
+ * Antecipa a elegibilidade de solicitações afetadas por um evento de negócio
+ * já confirmado. `requested_at` é um único campo por solicitação: eventos
+ * sucessivos consolidam-se na mesma demanda.
+ *
+ * - `requestIds`: impacto individual (Status, prioridade, pausa, retomada…).
+ * - `policyVersionIds`: impacto coletivo da ativação/reativação; alcança
+ *   solicitações sem resultado e as vinculadas às versões afetadas, não todo
+ *   o universo indiscriminadamente.
+ * - `allOpen`: dependências compartilhadas sem vínculo determinado (uso
+ *   conservador, documentado).
+ */
+export async function demandCurrentUpdate(
+  db: Knex,
+  input: Readonly<{
+    now: number;
+    requestIds?: readonly (number | string)[];
+    policyVersionIds?: readonly number[];
+    allOpen?: boolean;
+  }>,
+): Promise<number> {
+  if (!Number.isSafeInteger(input.now) || input.now <= 0)
+    throw new Error("Instante de demanda inválido");
+  const agora = new Date(input.now);
+  const gravar = async (selecao: string, bindings: readonly Knex.RawBinding[]): Promise<number> => {
+    const r = await db.raw(
+      `INSERT INTO ${tabela} (request_id, requested_at, updated_at)
+       SELECT afetada.request_id, ?, now() FROM (${selecao}) afetada
+       ON CONFLICT (request_id) DO UPDATE
+         SET requested_at = EXCLUDED.requested_at, updated_at = now()`,
+      [agora, ...bindings],
+    );
+    return Number(r.rowCount ?? 0);
+  };
+
+  const pedidos = [...new Set((input.requestIds ?? []).map((id) => Number(id)))];
+  if (pedidos.some((id) => !Number.isSafeInteger(id) || id <= 0))
+    throw new Error("Solicitação inválida para demanda");
+  if (pedidos.length)
+    return gravar("SELECT r.request_id FROM requests r WHERE r.request_id = ANY(?::bigint[])", [
+      pedidos,
+    ]);
+  if (input.policyVersionIds?.length)
+    return gravar(
+      `SELECT r.request_id
+       FROM requests r
+       JOIN statuses s ON s.status_id = r.status_id
+       LEFT JOIN LATERAL (
+         SELECT cr.policy_version_id
+         FROM sla_current_results cr
+         WHERE cr.request_id = r.request_id
+         ORDER BY cr.corte DESC
+         LIMIT 1
+       ) atual ON true
+       WHERE s.is_terminal = false
+         AND (atual.policy_version_id IS NULL
+              OR atual.policy_version_id = ANY(?::int[]))`,
+      [[...new Set(input.policyVersionIds)]],
+    );
+  if (input.allOpen)
+    return gravar(
+      `SELECT r.request_id FROM requests r
+       JOIN statuses s ON s.status_id = r.status_id
+       WHERE s.is_terminal = false`,
+      [],
+    );
+  return 0;
+}
+
+/**
  * Registra o desfecho sem depender de estado volátil. Sucesso agenda a próxima
- * verificação; falha/rejeição usa espera exponencial limitada.
+ * verificação; falha/rejeição usa espera exponencial limitada. A demanda
+ * capturada no início do processamento só é limpa se não foi renovada por um
+ * evento ocorrido durante o próprio processamento.
  */
 export async function recordCurrentOutcome(
   db: Knex,
@@ -134,6 +213,8 @@ export async function recordCurrentOutcome(
     failureBaseMs: number;
     failureMaxMs: number;
     error?: string;
+    /** Valor de `requested_at` capturado na seleção deste ciclo. */
+    requestedAt?: number | null;
   }>,
 ): Promise<void> {
   const falhou = input.outcome === "failed" || input.outcome === "rejected";
@@ -155,7 +236,21 @@ export async function recordCurrentOutcome(
       next_attempt_at: new Date(input.now + espera),
       updated_at: trx.fn.now(),
     };
-    if (atual) await trx(tabela).where({ request_id: input.requestId }).update(dados);
-    else await trx(tabela).insert({ request_id: input.requestId, ...dados });
+    if (atual) {
+      const demandaCapturada =
+        input.requestedAt === undefined
+          ? {}
+          : {
+              requested_at: trx.raw(
+                "CASE WHEN requested_at IS NOT DISTINCT FROM ? THEN NULL ELSE requested_at END",
+                [input.requestedAt === null ? null : new Date(input.requestedAt)],
+              ),
+            };
+      await trx(tabela)
+        .where({ request_id: input.requestId })
+        .update({ ...dados, ...demandaCapturada });
+    } else {
+      await trx(tabela).insert({ request_id: input.requestId, ...dados });
+    }
   });
 }

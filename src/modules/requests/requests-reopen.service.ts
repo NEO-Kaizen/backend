@@ -1,4 +1,5 @@
 import db from "../../database/conection.ts";
+import { demandCurrentUpdate } from "../sla/slaCurrentProgress.repository.ts";
 import { recordAudit } from "../../shared/audit/auditLogger.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { ValidationError } from "../../shared/errors/ValidationError.ts";
@@ -96,6 +97,7 @@ export async function reopenRequest(input: ReopenRequestInput): Promise<ReopenRe
       ipAddress: input.ipAddress,
       previousMeeting,
     });
+    await demandCurrentUpdate(trx, { now: Date.now(), requestIds: [request.request_id] });
 
     return { protocol, statusId: REOPEN_TARGET.status_id, status: REOPEN_TARGET.name };
   });
