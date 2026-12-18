@@ -52,10 +52,7 @@ it("resultado anterior ao corte da consulta é desatualizado, não atual", () =>
 });
 
 it("insuficiência e não publicabilidade não viram resultado oficial", () => {
-  for (const l of [
-    linha({ knowledgeState: "insuficiente" }),
-    linha({ publicavel: false }),
-  ]) {
+  for (const l of [linha({ knowledgeState: "insuficiente" }), linha({ publicavel: false })]) {
     const v = avaliar(consulta(), disp(l));
     expect(v.estado).toBe("insuficiente");
     expect(v.limitacoes).toContain("resultado-nao-publicavel");

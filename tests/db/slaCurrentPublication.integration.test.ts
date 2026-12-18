@@ -126,11 +126,11 @@ it("publica somente o resultado corrente válido e retira o inválido", async ()
   });
   expect(salvo.ok).toBe(true);
 
-  const publicacao = abrirPublicacao(
-    testDb,
-    visaoRf01(usuario),
-    { agora: () => agora, agendar: () => () => {}, comunicar: async () => {} },
-  );
+  const publicacao = abrirPublicacao(testDb, visaoRf01(usuario), {
+    agora: () => agora,
+    agendar: () => () => {},
+    comunicar: async () => {},
+  });
   const consulta = { agora, corte: agora, inicio: 0, tamanho: 10 };
   const fonte = async () => [item()];
 

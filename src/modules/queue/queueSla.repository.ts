@@ -1,7 +1,13 @@
 import type { Knex } from "knex";
 import type { LinhaDeSolicitacao } from "../sla/slaRequestContext.ts";
-import type { ParametrosDeSelecao, SolicitacaoParaProcessar } from "../sla/engine/contracts/evaluationCandidates.ts";
-import type { ParametrosDeAcionamento, EventoOperacional } from "../sla/engine/contracts/evaluationTriggers.ts";
+import type {
+  ParametrosDeSelecao,
+  SolicitacaoParaProcessar,
+} from "../sla/engine/contracts/evaluationCandidates.ts";
+import type {
+  ParametrosDeAcionamento,
+  EventoOperacional,
+} from "../sla/engine/contracts/evaluationTriggers.ts";
 
 /** Candidato operacional da fila: fatos qualificados, sem trabalho ou lease. */
 export type Item = Readonly<{

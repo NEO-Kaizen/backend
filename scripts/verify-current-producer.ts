@@ -140,8 +140,7 @@ try {
     "SELECT to_regclass('public.sla_evaluations') AS avaliacoes, to_regclass('public.sla_evaluation_work') AS trabalho",
   );
   evidencia.workerAnterior = {
-    estruturasRemovidas:
-      antigas.rows[0]?.avaliacoes === null && antigas.rows[0]?.trabalho === null,
+    estruturasRemovidas: antigas.rows[0]?.avaliacoes === null && antigas.rows[0]?.trabalho === null,
   };
 
   const publicacaoInicial = await lerPublicacao();

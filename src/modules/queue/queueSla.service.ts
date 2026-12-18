@@ -49,8 +49,7 @@ export function connectQueueSla(app: Express, options: QueueSlaOptions) {
         agendar: clock.agendar,
         comunicar: (notice) => options.notify(userId, notice),
       },
-      async (trx, allowed, now) =>
-        readCandidates(trx, now, evidence, selection, allowed),
+      async (trx, allowed, now) => readCandidates(trx, now, evidence, selection, allowed),
     );
     observers.set(userId, publication);
     return publication;
