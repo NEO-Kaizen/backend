@@ -20,6 +20,7 @@ import {
   getTracking,
   patchInternalAssignee,
   patchRequestStatus,
+  postMarkDuplicate,
   postReopenRequest,
   postRequest,
   postCancelRequest,
@@ -118,6 +119,15 @@ requestsRoutes.patch(
   authMiddleware,
   requirePermission("request:status_change"),
   patchRequestStatus,
+);
+
+// RF25 (issue #304): marca a Solicitação como duplicada da principal. Exige a
+// mesma permissão e Custódia do PATCH /status; o Status 19 não é alvo direto.
+requestsRoutes.post(
+  "/:protocol/mark-duplicate",
+  authMiddleware,
+  requirePermission("request:status_change"),
+  postMarkDuplicate,
 );
 
 // Cancelamento pelo titular (RF07). A chave é o gate grosso: `request:track`

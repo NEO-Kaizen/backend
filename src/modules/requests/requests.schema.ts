@@ -314,3 +314,15 @@ export const updateStatusSchema = z
   .strict();
 
 export type UpdateStatusPayload = z.infer<typeof updateStatusSchema>;
+
+// --- POST /requests/:protocol/mark-duplicate (RF25 — issue #304) -------------
+// O protocolo da principal é a única entrada; qualquer chave extra é recusada
+// pelo schema estrito e responde 400 no controller.
+
+export const markDuplicateSchema = z
+  .object({
+    primaryProtocol: z.string().trim().min(1, "Informe o protocolo da solicitação principal."),
+  })
+  .strict();
+
+export type MarkDuplicatePayload = z.infer<typeof markDuplicateSchema>;

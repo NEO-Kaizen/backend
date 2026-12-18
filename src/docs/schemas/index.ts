@@ -75,6 +75,8 @@ import {
   RequesterUpdateResponse,
   UpdateStatusPayload,
   UpdateStatusResponse,
+  MarkDuplicatePayload,
+  MarkDuplicateResponse,
 } from "./request.ts";
 
 import {
@@ -345,6 +347,8 @@ export const schemas = {
   RequesterUpdateResponse,
   UpdateStatusPayload,
   UpdateStatusResponse,
+  MarkDuplicatePayload,
+  MarkDuplicateResponse,
 
   // Duplicate alert (RF16)
   DuplicateCheckRequest,
