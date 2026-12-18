@@ -4,6 +4,10 @@ import { makeRequestPayload } from "../helpers/factories.ts";
 import { closeTestDb, resetTestDb, testDb } from "../helpers/testDb.ts";
 import { recordAudit } from "../../src/shared/audit/auditLogger.ts";
 import { DUPLICATE_STATUS_ID } from "../../src/shared/types/status.ts";
+import {
+  DUPLICATE_STATUS_NAME,
+  restoreDuplicateStatusBaseline,
+} from "../helpers/duplicateStatus.ts";
 
 vi.mock("../../src/database/conection.ts", async () => {
   const { testDb } = await import("../helpers/testDb.ts");
@@ -11,15 +15,10 @@ vi.mock("../../src/database/conection.ts", async () => {
 });
 
 const { registerRequest } = await import("../../src/modules/requests/requests.service.ts");
-const DUPLICATE_STATUS_NAME = "Duplicada";
 
 beforeEach(async () => {
   await resetTestDb();
-  await testDb("statuses").where({ status_id: DUPLICATE_STATUS_ID }).update({
-    name: DUPLICATE_STATUS_NAME,
-    is_terminal: true,
-    triage_mode: "conclusion_only",
-  });
+  await restoreDuplicateStatusBaseline();
 });
 afterAll(closeTestDb);
 

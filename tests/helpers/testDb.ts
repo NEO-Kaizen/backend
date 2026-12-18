@@ -244,37 +244,6 @@ export async function resetTestDb(): Promise<void> {
     .whereIn("status_id", INELIGIBLE_STATUS_IDS)
     .update({ is_duplicate_corpus_eligible: false });
 
-  // O Status 19 (Duplicada) é restaurado pela issue #351 como saída de Triagem
-  // e pode ser renomeado/reordenado/desativado pelos testes de configuração;
-  // devolve o baseline do id 19 sem tocar nos Status legados 18 e 20–22.
-  // `PATCH /portal-config/statuses` reordena o catálogo durante os testes; as
-  // migrations canônicas gravam `order_number = status_id` para os ids 1–22,
-  // então restauramos só essas linhas em um único UPDATE diferido.
-  await testDb.transaction(async (trx) => {
-    await trx.raw('SET CONSTRAINTS "uk_statuses_order" DEFERRED');
-    await trx.raw(`
-      UPDATE statuses
-      SET order_number = status_id
-      WHERE status_id <= 22
-        AND order_number IS DISTINCT FROM status_id
-    `);
-  });
-  await testDb("statuses").where({ status_id: 19 }).update({
-    order_number: 19,
-    name: "Duplicada",
-    description: "Solicitação duplicada de outra demanda",
-    tone: "neutral",
-    is_active: true,
-    is_core: false,
-    is_restricted: false,
-    is_terminal: true,
-    is_public: false,
-    is_paused: false,
-    triage_mode: "conclusion_only",
-    mapping_mode: "none",
-    is_duplicate_corpus_eligible: false,
-  });
-
   // Restaura a matriz de Permissões dos perfis base (idempotente) depois de
   // testes que editem concessões/flags.
   await testDb.seed.run({

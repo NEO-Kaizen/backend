@@ -93,6 +93,8 @@ corrente — para aceitar a entrada no Status 19.
 - `20261218120000_restore_duplicate_triage_exit`: flags de saída de Triagem do
   Status 19 e trigger aceitando `request.triage` ou `request.mark_duplicate`.
 
-Os testes `db` restauram o baseline local do Status 19 quando manipulam suas
-flags, porque o `resetTestDb` compartilhado normaliza `is_terminal` dos Status
-não core e o baseline da restauração vive nessa migration.
+Os testes `db` que manipulam o Status 19 restauram seu baseline pelo fixture
+`tests/helpers/duplicateStatus.ts`; o `resetTestDb` compartilhado não força as
+flags nem a ordem do 19. A aplicação real pelo runner de migrations é provada
+em `tests/db/triage.duplicate.test.ts`, que executa `down`/`up` da migration
+antes de consultar o catálogo do portal.

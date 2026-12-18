@@ -1,6 +1,6 @@
 /**
  * Restaura o Status canônico `Duplicada` (id 19) como saída de Triagem
- * (issue #351; spec #350), convivendo com a Marcação de duplicidade do RF25
+ * (issue de implementação #351; spec #350), convivendo com a Marcação de duplicidade do RF25
  * (issue #304).
  *
  * - `up` cria a linha 19 quando ausente e, se já existir, atualiza apenas as

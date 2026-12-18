@@ -23,26 +23,15 @@ import {
 } from "../helpers/testDb.ts";
 import { DUPLICATE_STATUS_ID, STATUS_IDS } from "../../src/shared/types/status.ts";
 import { resetDuplicateIndex } from "../../src/modules/duplicates/indexLifecycle.ts";
+import {
+  DUPLICATE_STATUS_BASELINE as DUPLICATE_BASELINE,
+  restoreDuplicateStatusBaseline,
+} from "../helpers/duplicateStatus.ts";
 
 vi.mock("../../src/database/conection.ts", async () => {
   const { testDb } = await import("../helpers/testDb.ts");
   return { default: testDb };
 });
-
-const DUPLICATE_BASELINE = {
-  name: "Duplicada",
-  description: "Solicitação duplicada de outra demanda",
-  tone: "neutral",
-  is_active: true,
-  is_core: false,
-  is_restricted: false,
-  is_terminal: true,
-  is_public: false,
-  is_paused: false,
-  triage_mode: "conclusion_only",
-  mapping_mode: "none",
-  is_duplicate_corpus_eligible: false,
-};
 
 const PUBLIC_IDENTITY_HEADER = "x-requester-identity";
 const PUBLIC_IDENTITY = JSON.stringify({
@@ -70,29 +59,6 @@ let server: TestServer;
 beforeAll(async () => {
   server = await startTestServer();
 });
-
-async function restoreDuplicateStatusBaseline(): Promise<void> {
-  const existing = await testDb("statuses")
-    .where({ status_id: DUPLICATE_STATUS_ID })
-    .first("status_id");
-
-  if (!existing) {
-    const max = await testDb("statuses")
-      .max({ orderNumber: "order_number" })
-      .first<{ orderNumber: number | string | null }>();
-    await testDb("statuses").insert({
-      status_id: DUPLICATE_STATUS_ID,
-      order_number: Number(max?.orderNumber ?? 0) + 1,
-      ...DUPLICATE_BASELINE,
-      stage_id: null,
-      next_stage_id: null,
-      sla_mode: "none",
-    });
-    return;
-  }
-
-  await testDb("statuses").where({ status_id: DUPLICATE_STATUS_ID }).update(DUPLICATE_BASELINE);
-}
 
 beforeEach(async () => {
   await resetTestDb();

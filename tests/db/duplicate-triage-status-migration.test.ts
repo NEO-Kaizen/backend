@@ -2,6 +2,12 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeRequestPayload } from "../helpers/factories.ts";
 import { closeTestDb, resetTestDb, testDb, updateRequestStatusForTest } from "../helpers/testDb.ts";
+import { DUPLICATE_STATUS_ID } from "../../src/shared/types/status.ts";
+import {
+  DUPLICATE_STATUS_DESCRIPTION,
+  DUPLICATE_STATUS_NAME,
+  restoreDuplicateStatusBaseline,
+} from "../helpers/duplicateStatus.ts";
 
 vi.mock("../../src/database/conection.ts", async () => {
   const { testDb } = await import("../helpers/testDb.ts");
@@ -16,9 +22,6 @@ const MIGRATION_URL = new URL(
   import.meta.url,
 ).href;
 const BASE_STATUS_IDS = Array.from({ length: 17 }, (_, index) => index + 1);
-const DUPLICATE_STATUS_ID = 19;
-const DUPLICATE_STATUS_NAME = "Duplicada";
-const DUPLICATE_STATUS_DESCRIPTION = "Solicitação duplicada de outra demanda";
 
 type Migration = {
   up: (knex: typeof testDb) => Promise<void>;
@@ -61,13 +64,22 @@ async function insertRequestAndTriageReferencing19(): Promise<{
   return { requestId: Number(request.request_id), triageId };
 }
 
-beforeEach(resetTestDb);
+beforeEach(async () => {
+  await resetTestDb();
+  await restoreDuplicateStatusBaseline();
+});
 afterAll(closeTestDb);
 
 describe("Status 19 Duplicada no catálogo canônico", () => {
-  it("expõe o Status 19 como saída de Triagem sem tocar nos status 1–17 nem no id 18", async () => {
-    const rows = await testDb("statuses").orderBy("status_id", "asc");
+  it("expõe o Status 19 como saída de Triagem sem tocar nos status 1–17 nem no id 18 legado", async () => {
+    const before = await statusRowsExcludingDuplicate();
+    expect(before.find((row) => row.status_id === 18)).toBeDefined();
+    const migration = await loadMigration();
 
+    await migration.up(testDb);
+
+    expect(await statusRowsExcludingDuplicate()).toEqual(before);
+    const rows = await testDb("statuses").orderBy("status_id", "asc");
     expect(rows.filter((row) => BASE_STATUS_IDS.includes(row.status_id))).toHaveLength(17);
     expect(rows.find((row) => row.status_id === DUPLICATE_STATUS_ID)).toMatchObject({
       status_id: DUPLICATE_STATUS_ID,

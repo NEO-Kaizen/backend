@@ -27,6 +27,11 @@ import type {
   PortalStatus,
   PortalStatusPatch,
 } from "../../src/shared/types/portalConfig.ts";
+import { DUPLICATE_STATUS_ID } from "../../src/shared/types/status.ts";
+import {
+  DUPLICATE_STATUS_NAME,
+  restoreDuplicateStatusBaseline,
+} from "../helpers/duplicateStatus.ts";
 
 vi.mock("../../src/database/conection.ts", async () => {
   const { testDb } = await import("../helpers/testDb.ts");
@@ -34,8 +39,7 @@ vi.mock("../../src/database/conection.ts", async () => {
 });
 
 const requests = await import("../../src/modules/requests/requests.service.ts");
-const DUPLICATE_STATUS_ID = 19;
-const DUPLICATE_STATUS_NAME = "Duplicada";
+const RESTORATION_MIGRATION = { name: "20261218120000_restore_duplicate_triage_exit.js" };
 const CORPUS_DEMAND = {
   title: "Automatizar a conferência de notas fiscais de fornecedores",
   requestType: "Automação",
@@ -58,6 +62,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await resetTestDb();
+  await restoreDuplicateStatusBaseline();
   resetDuplicateIndex();
   await testDb("system_settings")
     .where({ settings_id: 1 })
@@ -157,6 +162,46 @@ async function statusesPayload(): Promise<PortalStatusPatch[]> {
 }
 
 describe("Status 19 Duplicada como saída de Triagem", () => {
+  it("aplica a migration pelo runner e expõe o 19 restaurado no catálogo do portal", async () => {
+    let rolledBack = false;
+    try {
+      await testDb.migrate.down(RESTORATION_MIGRATION);
+      rolledBack = true;
+      const afterDown = await testDb("statuses")
+        .where({ status_id: DUPLICATE_STATUS_ID })
+        .first("triage_mode", "is_terminal");
+      expect(afterDown).toEqual({ triage_mode: "none", is_terminal: true });
+
+      await testDb.migrate.up(RESTORATION_MIGRATION);
+      rolledBack = false;
+      await expect(
+        testDb("knex_migrations").where({ name: RESTORATION_MIGRATION.name }).first("name"),
+      ).resolves.toEqual({ name: RESTORATION_MIGRATION.name });
+
+      const client = new TestClient(server.baseUrl);
+      const response = await client.get<PortalConfig>("/portal-config");
+      expect(response.status).toBe(200);
+      expect(
+        response.body.statuses.find((status) => status.id === DUPLICATE_STATUS_ID),
+      ).toMatchObject({
+        id: DUPLICATE_STATUS_ID,
+        name: DUPLICATE_STATUS_NAME,
+        isCore: false,
+        isPublic: false,
+        isTerminal: true,
+        isPaused: false,
+        triageMode: "conclusion_only",
+        mappingMode: "none",
+        isRestricted: false,
+        tone: "neutral",
+        isActive: true,
+        isDuplicateCorpusEligible: false,
+      });
+    } finally {
+      if (rolledBack) await testDb.migrate.up(RESTORATION_MIGRATION);
+    }
+  });
+
   it("expõe o 19 no catálogo da configuração do portal com as flags restauradas", async () => {
     const client = new TestClient(server.baseUrl);
     const response = await client.get<PortalConfig>("/portal-config");

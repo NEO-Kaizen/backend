@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeRequestPayload } from "../helpers/factories.ts";
 import { closeTestDb, resetTestDb, testDb } from "../helpers/testDb.ts";
 import { DUPLICATE_STATUS_ID } from "../../src/shared/types/status.ts";
+import { restoreDuplicateStatusBaseline } from "../helpers/duplicateStatus.ts";
 
 vi.mock("../../src/database/conection.ts", async () => {
   const { testDb } = await import("../helpers/testDb.ts");
@@ -56,7 +57,10 @@ const RF25_FLAGS = {
   is_duplicate_corpus_eligible: false,
 };
 
-beforeEach(resetTestDb);
+beforeEach(async () => {
+  await resetTestDb();
+  await restoreDuplicateStatusBaseline();
+});
 afterAll(closeTestDb);
 
 async function createRequestRow(
