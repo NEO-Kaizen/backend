@@ -9,7 +9,10 @@ export async function up(knex) {
       .onDelete("CASCADE");
     t.text("execution_ref").notNullable();
     t.text("cycle_ref").nullable();
-    t.integer("policy_version_id").nullable().references("policy_version_id").inTable("sla_policy_versions");
+    t.integer("policy_version_id")
+      .nullable()
+      .references("policy_version_id")
+      .inTable("sla_policy_versions");
     t.integer("priority_id").nullable().references("priority_id").inTable("priorities");
     t.text("stage_key").nullable();
     t.text("context").nullable();
@@ -31,7 +34,11 @@ export async function up(knex) {
     t.unique(["request_id", "execution_ref"], {
       indexName: "uk_sla_current_results_execution",
     });
-    t.check("publicavel = false OR knowledge_state = 'determinado'", [], "ck_sla_current_results_publicavel");
+    t.check(
+      "publicavel = false OR knowledge_state = 'determinado'",
+      [],
+      "ck_sla_current_results_publicavel",
+    );
   });
   await knex.raw(
     'CREATE INDEX "idx_sla_current_results_valid_until" ON "sla_current_results" ("valid_until")',
