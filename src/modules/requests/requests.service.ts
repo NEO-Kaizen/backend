@@ -37,9 +37,12 @@ import {
   createDuplicateSignaling,
   findDuplicateSignalingByRequestId,
   findDuplicateSignalingCandidates,
+  findSourceRequestRow,
+  findCandidateRefsByPublicIds,
 } from "../duplicates/duplicateSignaling.repository.ts";
 import { getCachedSolicitationMode } from "../portalConfig/portalConfig.cache.ts";
 import { attachmentDownloadUrl } from "../../shared/utils/attachmentUrl.ts";
+import { describeFailure } from "../../shared/utils/describeFailure.ts";
 import { assertPublicIdentity, PUBLIC_IDENTITY_ERROR } from "../../shared/access/publicIdentity.ts";
 import type { SavedAttachment } from "../../shared/storage/fileStorage.ts";
 import { removeFiles } from "../../shared/storage/fileStorage.ts";
@@ -199,10 +202,11 @@ export async function registerRequest(
 
     const result = await repository.createRequest(payload, attachments, authenticatedUserId);
 
-    // RF33 (issue #360): recalcula a detecção do RF16 após a criação. Falha,
-    // ausência de `high` ou flag desligada não bloqueiam a criação nem geram
-    // Sinalização. A Sinalização só é criada quando a confiança é `high`.
-    await createDuplicateSignalingAfterCreation(result.protocol, payload.demand);
+    // RF33 (issue #360): recalcula a detecção do RF16 após a criação. A Sinalização
+    // só é criada quando a confiança é `high`. Falha, ausência de `high` ou flag
+    // desligada não bloqueiam a criação nem geram Sinalização. Dispara fora do
+    // try de gravação para que uma falha pós-commit nunca derrube o registro.
+    void createDuplicateSignalingAfterCreation(result.protocol, payload.demand);
 
     return result;
   } catch (err) {
@@ -215,27 +219,17 @@ export async function registerRequest(
  * Após o commit da criação, recalcula a detecção do RF16 contra o corpus
  * vigente. Se `high`, persiste uma Sinalização pendente na Solicitação mais
  * nova com até três candidatas anteriores e grava Auditoria com ator de
- * sistema. Nunca bloqueia a criação da Solicitação.
+ * sistema. Nunca bloqueia a criação da Solicitação: qualquer falha é registrada
+ * e engolida aqui.
  */
 async function createDuplicateSignalingAfterCreation(
   protocol: string,
-  demand: {
-    title: string;
-    requestType: string;
-    category: string;
-    processName: string;
-    description: string;
-    problem: string;
-    expectedResult: string;
-    justification: string;
-  },
+  demand: DemandBlock,
 ): Promise<void> {
   let duplicateResult: DuplicateCheckResponse;
 
   try {
-    duplicateResult = await checkDuplicates(
-      demand as import("../../shared/types/requests.ts").DemandBlock,
-    );
+    duplicateResult = await checkDuplicates(demand);
   } catch {
     // Índice indisponível ou falha na detecção: não cria Sinalização, não
     // bloqueia a criação.
@@ -246,42 +240,49 @@ async function createDuplicateSignalingAfterCreation(
     return;
   }
 
-  // Resolve os request_ids das candidatas a partir dos public_id da projeção.
-  const candidateRequestIds: string[] = [];
-  for (const item of duplicateResult.items) {
-    const row = await db("request_public_projections")
-      .where({ public_id: item.publicId })
-      .first("request_id");
-    if (row) {
-      candidateRequestIds.push(String(row.request_id));
-    }
-  }
+  try {
+    await db.transaction(async (trx) => {
+      // Resolve a Solicitação-fonte pelo protocolo.
+      const source = await findSourceRequestRow(trx, protocol);
+      if (!source) return;
 
-  if (candidateRequestIds.length === 0) {
-    return;
-  }
+      // Resolve os request_ids das candidatas a partir dos public_id do Alerta,
+      // em uma única consulta `whereIn` (sem N+1).
+      const candidateRefs = await findCandidateRefsByPublicIds(
+        trx,
+        duplicateResult.items.map((item) => item.publicId),
+      );
 
-  // Busca o request_id da Solicitação-fonte pelo protocolo.
-  const sourceRow = await db("requests").where({ protocol }).first("request_id");
+      // A fonte deve ser sempre a mais nova e as candidatas, anteriores. Exclui a
+      // própria Solicitação e aplica desempate por (created_at, request_id): em
+      // empate de created_at, o request_id maior é considerado mais novo.
+      const priorCandidates = candidateRefs.filter(
+        (c) =>
+          c.candidateRequestId !== source.requestId &&
+          (c.createdAt < source.createdAt ||
+            (c.createdAt.getTime() === source.createdAt.getTime() &&
+              c.candidateRequestId < source.requestId)),
+      );
 
-  if (!sourceRow) {
-    return;
-  }
+      const candidateRequestIds = priorCandidates.map((c) => c.candidateRequestId).slice(0, 3);
 
-  const requestId = String(sourceRow.request_id);
+      if (candidateRequestIds.length === 0) return;
 
-  await db.transaction(async (trx) => {
-    await createDuplicateSignaling(trx, requestId, candidateRequestIds);
+      await createDuplicateSignaling(trx, source.requestId, candidateRequestIds);
 
-    await recordAudit(trx, {
-      entityType: "request",
-      entityId: protocol,
-      actionType: "request.duplicate_signaling_created",
-      userId: null,
-      changeOrigin: "system",
-      requestProtocol: protocol,
+      await recordAudit(trx, {
+        entityType: "request",
+        entityId: protocol,
+        actionType: "request.duplicate_signaling_created",
+        userId: null,
+        changeOrigin: "system",
+        requestProtocol: protocol,
+      });
     });
-  });
+  } catch (err) {
+    // Falha na persistência da Sinalização não derruba a criação da Solicitação.
+    console.error("[duplicates] persistência da sinalização falhou", describeFailure(err));
+  }
 }
 
 async function withAuthenticatedIdentity(
