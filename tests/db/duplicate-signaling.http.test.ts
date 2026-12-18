@@ -19,13 +19,13 @@ import {
   rebuildDuplicateIndex,
   resetDuplicateIndex,
 } from "../../src/modules/duplicates/indexLifecycle.ts";
+import * as duplicatesService from "../../src/modules/duplicates/duplicates.service.ts";
 import type { CreateRequestPayload } from "../../src/modules/DTOs/requests/RequestRequests.dto.ts";
 import type { CreateRequestResponse } from "../../src/modules/DTOs/requests/RequestResponse.dto.ts";
-import type { DemandBlock } from "../../src/shared/types/requests.ts";
-import type { QueueResponse } from "../../src/shared/types/queue.types.ts";
 import type { RequestInternalDetailDTO } from "../../src/modules/DTOs/requests/RequestInternalDetail.dto.ts";
+import type { QueueItem } from "../../src/shared/types/queue.types.ts";
 
-const DEMAND_HIGH: DemandBlock = {
+const DEMAND_HIGH = {
   title: "Automatizar a conferência de notas fiscais de fornecedores",
   requestType: "Automação",
   category: "Automação",
@@ -39,7 +39,7 @@ const DEMAND_HIGH: DemandBlock = {
   justification: "Reduzir o trabalho manual e evitar lançamentos divergentes no fechamento.",
 };
 
-const DEMAND_NONE: DemandBlock = {
+const DEMAND_NONE = {
   title: "Criar um dashboard de vendas simples",
   requestType: "Melhoria",
   category: "Outros",
@@ -51,11 +51,18 @@ const DEMAND_NONE: DemandBlock = {
 };
 
 /** Monta um payload de criação sobrescrevendo apenas a Demanda. */
-function payloadWith(demand: DemandBlock): CreateRequestPayload {
-  return { ...makeRequestPayload(), demand };
+function payloadWithDemand(demand: Record<string, unknown>): CreateRequestPayload {
+  return {
+    ...makeRequestPayload(),
+    demand: demand as unknown as CreateRequestPayload["demand"],
+  };
 }
 
-async function createRequest(payload: CreateRequestPayload): Promise<CreateRequestResponse> {
+let server: TestServer;
+
+async function createRequest(
+  payload: CreateRequestPayload,
+): Promise<CreateRequestResponse> {
   const client = new TestClient(server.baseUrl);
   const form = new FormData();
   form.append("payload", JSON.stringify(payload));
@@ -78,12 +85,22 @@ async function loginAdmin(client: TestClient): Promise<void> {
   expect(login.status).toBe(200);
 }
 
-async function login(client: TestClient, email: string): Promise<void> {
-  const response = await client.post("/auth/login", {
-    email,
+async function loginAnalista(client: TestClient): Promise<void> {
+  await insertUser({ email: "analista@neo.com", profileName: "analista" });
+  const login = await client.post("/auth/login", {
+    email: "analista@neo.com",
     password: "SenhaTeste@123",
   });
-  expect(response.status).toBe(200);
+  expect(login.status).toBe(200);
+}
+
+async function loginVisualizador(client: TestClient): Promise<void> {
+  await insertUser({ email: "visualizador@neo.com", profileName: "visualizador" });
+  const login = await client.post("/auth/login", {
+    email: "visualizador@neo.com",
+    password: "SenhaTeste@123",
+  });
+  expect(login.status).toBe(200);
 }
 
 async function setDuplicateDetectionEnabled(enabled: boolean): Promise<void> {
@@ -105,14 +122,13 @@ async function signalingRow(requestId: string) {
 async function signalingCandidates(signalingId: string) {
   return testDb("duplicate_signaling_candidates")
     .where({ signaling_id: signalingId })
+    .orderBy("position", "asc")
     .orderBy("created_at", "asc");
 }
 
 async function auditRow(entityId: string, actionType: string) {
   return testDb("audit_history").where({ entity_id: entityId, action_type: actionType }).first();
 }
-
-let server: TestServer;
 
 beforeAll(async () => {
   server = await startTestServer();
@@ -133,12 +149,12 @@ afterAll(async () => {
 describe("DB — Sinalização de duplicidade na criação (RF33, issue #360)", () => {
   it("cria Sinalização pendente com até três candidatas quando detecção é high, sem bloquear a criação", async () => {
     // Primeira solicitação similar entra no corpus.
-    await createRequest(payloadWith({ ...DEMAND_HIGH }));
+    await createRequest(payloadWithDemand(DEMAND_HIGH));
 
     await rebuildDuplicateIndex();
 
     // Segunda solicitação semelhante: detecção deve retornar high e gerar Sinalização.
-    const created = await createRequest(payloadWith({ ...DEMAND_HIGH }));
+    const created = await createRequest(payloadWithDemand(DEMAND_HIGH));
 
     const request = await requestRow(created.protocol);
     const signaling = await signalingRow(request.request_id);
@@ -157,7 +173,7 @@ describe("DB — Sinalização de duplicidade na criação (RF33, issue #360)", 
 
   it("não cria Sinalização quando detecção retorna none", async () => {
     // Índice vazio: nenhuma solicitação publicada semelhante.
-    const created = await createRequest(payloadWith({ ...DEMAND_NONE }));
+    const created = await createRequest(payloadWithDemand(DEMAND_NONE));
 
     const request = await requestRow(created.protocol);
     const signaling = await signalingRow(request.request_id);
@@ -167,72 +183,102 @@ describe("DB — Sinalização de duplicidade na criação (RF33, issue #360)", 
   it("não cria Sinalização e não bloqueia quando a flag está desligada", async () => {
     await setDuplicateDetectionEnabled(false);
 
-    await createRequest(payloadWith({ ...DEMAND_HIGH }));
+    await createRequest(payloadWithDemand(DEMAND_HIGH));
     await rebuildDuplicateIndex();
 
-    const created = await createRequest(payloadWith({ ...DEMAND_HIGH }));
+    const created = await createRequest(payloadWithDemand(DEMAND_HIGH));
 
     const request = await requestRow(created.protocol);
     const signaling = await signalingRow(request.request_id);
     expect(signaling).toBeUndefined();
+    expect(created.protocol).toBeDefined();
+  });
+
+  it("degradação: índice indisponível não bloqueia a criação nem gera Sinalização", async () => {
+    // Não chama rebuildDuplicateIndex: índice não está pronto.
+    await setDuplicateDetectionEnabled(true);
+
+    const created = await createRequest(payloadWithDemand(DEMAND_HIGH));
+
+    const request = await requestRow(created.protocol);
+    const signaling = await signalingRow(request.request_id);
+    expect(signaling).toBeUndefined();
+    expect(created.protocol).toBeDefined();
+  });
+
+  it("falha na detecção não bloqueia a criação nem gera Sinalização", async () => {
+    // Simula falha na detecção (ex.: índice corrompido ou serviço indisponível).
+    const spy = vi.spyOn(duplicatesService, "checkDuplicates");
+    spy.mockRejectedValueOnce(new Error("índice indisponível"));
+
+    await rebuildDuplicateIndex();
+
+    const created = await createRequest(payloadWithDemand(DEMAND_HIGH));
+
+    // A criação continua bem-sucedida apesar da falha na detecção.
+    expect(created.protocol).toBeDefined();
+    expect(created.status).toBe("Solicitação enviada");
+
+    const request = await requestRow(created.protocol);
+    const signaling = await signalingRow(request.request_id);
+    expect(signaling).toBeUndefined();
+
+    spy.mockRestore();
   });
 
   it("expõe hasDuplicateSignaling na Fila para solicitação com Sinalização pendente", async () => {
-    await createRequest(payloadWith({ ...DEMAND_HIGH }));
+    await createRequest(payloadWithDemand(DEMAND_HIGH));
     await rebuildDuplicateIndex();
 
-    const created = await createRequest(payloadWith({ ...DEMAND_HIGH }));
+    const created = await createRequest(payloadWithDemand(DEMAND_HIGH));
 
     const client = new TestClient(server.baseUrl);
     await loginAdmin(client);
 
-    const response = await client.get<QueueResponse>("/queue?page=1&pageSize=10");
+    const response = await client.get("/queue?page=1&pageSize=10");
     expect(response.status).toBe(200);
 
-    const item = response.body.data.find((i) => i.protocol === created.protocol);
+    const body = response.body as { data: QueueItem[] };
+    const item = body.data.find((i) => i.protocol === created.protocol);
     expect(item).toBeDefined();
-    if (!item) throw new Error("Item da fila não encontrado");
-    expect(item.hasDuplicateSignaling).toBe(true);
+    expect(item!.hasDuplicateSignaling).toBe(true);
   });
 
   it("não expõe hasDuplicateSignaling quando não há Sinalização", async () => {
     // Índice vazio: nenhuma solicitação publicada semelhante.
-    const created = await createRequest(payloadWith({ ...DEMAND_NONE }));
+    const created = await createRequest(payloadWithDemand(DEMAND_NONE));
 
     const client = new TestClient(server.baseUrl);
     await loginAdmin(client);
 
-    const response = await client.get<QueueResponse>("/queue?page=1&pageSize=10");
+    const response = await client.get("/queue?page=1&pageSize=10");
     expect(response.status).toBe(200);
 
-    const item = response.body.data.find((i) => i.protocol === created.protocol);
+    const body = response.body as { data: QueueItem[] };
+    const item = body.data.find((i) => i.protocol === created.protocol);
     expect(item).toBeDefined();
-    if (!item) throw new Error("Item da fila não encontrado");
-    expect(item.hasDuplicateSignaling).toBe(false);
+    expect(item!.hasDuplicateSignaling).toBe(false);
   });
 
   it("exibe duplicateSignaling no detalhe interno com até três candidatas (protocolo, título, status)", async () => {
-    await createRequest(payloadWith({ ...DEMAND_HIGH }));
+    await createRequest(payloadWithDemand(DEMAND_HIGH));
     await rebuildDuplicateIndex();
 
-    const created = await createRequest(payloadWith({ ...DEMAND_HIGH }));
+    const created = await createRequest(payloadWithDemand(DEMAND_HIGH));
 
     const client = new TestClient(server.baseUrl);
     await loginAdmin(client);
 
-    const response = await client.get<RequestInternalDetailDTO>(
-      `/requests/${created.protocol}/internal`,
-    );
+    const response = await client.get(`/requests/${created.protocol}/internal`);
     expect(response.status).toBe(200);
 
-    const signaling = response.body.duplicateSignaling;
-    expect(signaling).not.toBeNull();
-    if (!signaling) throw new Error("duplicateSignaling ausente");
-    expect(signaling.status).toBe("pending");
-    expect(signaling.candidates.length).toBeGreaterThan(0);
-    expect(signaling.candidates.length).toBeLessThanOrEqual(3);
+    const body = response.body as RequestInternalDetailDTO;
+    expect(body.duplicateSignaling).not.toBeNull();
+    expect(body.duplicateSignaling!.status).toBe("pending");
+    expect(body.duplicateSignaling!.candidates.length).toBeGreaterThan(0);
+    expect(body.duplicateSignaling!.candidates.length).toBeLessThanOrEqual(3);
 
-    for (const c of signaling.candidates) {
+    for (const c of body.duplicateSignaling!.candidates) {
       expect(c.protocol).toBeDefined();
       expect(c.title).toBeDefined();
       expect(c.status).toBeDefined();
@@ -243,24 +289,23 @@ describe("DB — Sinalização de duplicidade na criação (RF33, issue #360)", 
 
   it("detalhe interno sem Sinalização retorna duplicateSignaling null", async () => {
     // Índice vazio: nenhuma solicitação publicada semelhante.
-    const created = await createRequest(payloadWith({ ...DEMAND_NONE }));
+    const created = await createRequest(payloadWithDemand(DEMAND_NONE));
 
     const client = new TestClient(server.baseUrl);
     await loginAdmin(client);
 
-    const response = await client.get<RequestInternalDetailDTO>(
-      `/requests/${created.protocol}/internal`,
-    );
+    const response = await client.get(`/requests/${created.protocol}/internal`);
     expect(response.status).toBe(200);
 
-    expect(response.body.duplicateSignaling).toBeNull();
+    const body = response.body as RequestInternalDetailDTO;
+    expect(body.duplicateSignaling).toBeNull();
   });
 
   it("criação automática gera Auditoria com ator de sistema, sem texto bruto nem Similaridade", async () => {
-    await createRequest(payloadWith({ ...DEMAND_HIGH }));
+    await createRequest(payloadWithDemand(DEMAND_HIGH));
     await rebuildDuplicateIndex();
 
-    const created = await createRequest(payloadWith({ ...DEMAND_HIGH }));
+    const created = await createRequest(payloadWithDemand(DEMAND_HIGH));
 
     const audit = await auditRow(created.protocol, "request.duplicate_signaling_created");
 
@@ -275,41 +320,63 @@ describe("DB — Sinalização de duplicidade na criação (RF33, issue #360)", 
     expect(audit.note).toBeNull();
   });
 
-  it("degradação: índice indisponível não bloqueia a criação nem gera Sinalização", async () => {
-    // Não chama rebuildDuplicateIndex: índice não está pronto.
-    await setDuplicateDetectionEnabled(true);
+  it("perfil interno sem Custódia na linha não vê duplicateSignaling (404)", async () => {
+    await createRequest(payloadWithDemand(DEMAND_HIGH));
+    await rebuildDuplicateIndex();
 
-    const created = await createRequest(payloadWith({ ...DEMAND_HIGH }));
+    const created = await createRequest(payloadWithDemand(DEMAND_HIGH));
+
+    const client = new TestClient(server.baseUrl);
+    await loginAnalista(client);
+
+    // Analista sem Custódia na linha recebe 404 (anti-enumeração).
+    const response = await client.get(`/requests/${created.protocol}/internal`);
+    expect(response.status).toBe(404);
+  });
+
+  it("visualizador com leitura de todas as linhas vê duplicateSignaling na fila e no detalhe", async () => {
+    await createRequest(payloadWithDemand(DEMAND_HIGH));
+    await rebuildDuplicateIndex();
+
+    const created = await createRequest(payloadWithDemand(DEMAND_HIGH));
+
+    const client = new TestClient(server.baseUrl);
+    await loginVisualizador(client);
+
+    // Visualizador vê hasDuplicateSignaling na fila.
+    const queueResponse = await client.get("/queue?page=1&pageSize=10");
+    expect(queueResponse.status).toBe(200);
+    const queueBody = queueResponse.body as { data: QueueItem[] };
+    const item = queueBody.data.find((i) => i.protocol === created.protocol);
+    expect(item).toBeDefined();
+    expect(item!.hasDuplicateSignaling).toBe(true);
+
+    // Visualizador vê duplicateSignaling no detalhe interno.
+    const detailResponse = await client.get(`/requests/${created.protocol}/internal`);
+    expect(detailResponse.status).toBe(200);
+    const detailBody = detailResponse.body as RequestInternalDetailDTO;
+    expect(detailBody.duplicateSignaling).not.toBeNull();
+  });
+
+  it("não inclui a própria Solicitação-fonte entre as candidatas", async () => {
+    // Uma única solicitação similar: não deve gerar Sinalização porque a
+    // única candidata seria a própria fonte, excluída pelo serviço.
+    const created = await createRequest(payloadWithDemand(DEMAND_HIGH));
 
     const request = await requestRow(created.protocol);
     const signaling = await signalingRow(request.request_id);
     expect(signaling).toBeUndefined();
   });
 
-  it("perfil interno sem Custódia na linha não vê duplicateSignaling (403)", async () => {
-    await createRequest(payloadWith({ ...DEMAND_HIGH }));
-    await rebuildDuplicateIndex();
-
-    const created = await createRequest(payloadWith({ ...DEMAND_HIGH }));
-
-    // Analista sem Custódia na linha.
-    await insertUser({ email: "analista@neo.com", profileName: "analista" });
-    const client = new TestClient(server.baseUrl);
-    await login(client, "analista@neo.com");
-
-    const response = await client.get(`/requests/${created.protocol}/internal`);
-    expect(response.status).toBe(403);
-  });
-
-  it("limita a três candidatas anteriores, ordenadas por recência", async () => {
+  it("limita a três candidatas anteriores", async () => {
     // Quatro solicitações similares entram no corpus antes da fonte.
     for (let i = 0; i < 4; i++) {
-      await createRequest(payloadWith({ ...DEMAND_HIGH }));
+      await createRequest(payloadWithDemand(DEMAND_HIGH));
     }
     await rebuildDuplicateIndex();
 
     // Quinta solicitação: fonte mais nova, com 4 candidatas anteriores.
-    const created = await createRequest(payloadWith({ ...DEMAND_HIGH }));
+    const created = await createRequest(payloadWithDemand(DEMAND_HIGH));
 
     const request = await requestRow(created.protocol);
     const signaling = await signalingRow(request.request_id);
@@ -319,30 +386,20 @@ describe("DB — Sinalização de duplicidade na criação (RF33, issue #360)", 
     const candidates = await signalingCandidates(signaling.signaling_id);
     expect(candidates.length).toBe(3);
 
-    // Ordenação por created_at asc: as 3 mais antigas das 4 candidatas.
-    const candidateProtocols = await testDb("requests")
-      .whereIn(
-        "request_id",
-        candidates.map((c) => c.candidate_request_id),
-      )
-      .orderBy("created_at", "asc")
-      .select("protocol");
-    expect(candidateProtocols.map((r) => r.protocol)).toEqual(candidates.map((c) => c.protocol));
-
     // A criação continua bem-sucedida.
     expect(created.protocol).toBeDefined();
     expect(created.status).toBe("Solicitação enviada");
   });
 
   it("falha na persistência da Sinalização não bloqueia a criação nem apaga anexos", async () => {
-    await createRequest(payloadWith({ ...DEMAND_HIGH }));
+    await createRequest(payloadWithDemand(DEMAND_HIGH));
     await rebuildDuplicateIndex();
 
     // Força a Auditoria a falhar dentro da transação de persistência.
     await failAuditWrites();
 
     try {
-      const created = await createRequest(payloadWith({ ...DEMAND_HIGH }));
+      const created = await createRequest(payloadWithDemand(DEMAND_HIGH));
 
       // Criação continua bem-sucedida mesmo com falha na persistência da Sinalização.
       expect(created.protocol).toBeDefined();

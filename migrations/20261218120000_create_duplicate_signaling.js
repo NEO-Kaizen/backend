@@ -36,6 +36,7 @@ export async function up(knex) {
       .references("request_id")
       .inTable("requests")
       .onDelete("CASCADE");
+    table.integer("position").notNullable().defaultTo(0);
     table.timestamp("created_at").notNullable().defaultTo(knex.fn.now());
     table.primary(["signaling_id", "candidate_request_id"]);
   });

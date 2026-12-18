@@ -1,6 +1,6 @@
 import type { Knex } from "knex";
 import db from "../../database/conection.ts";
-import type { DuplicateSignalingStatus } from "../../shared/types/duplicates.ts";
+import { describeFailure } from "../../shared/utils/describeFailure.ts";
 
 /**
  * Repositório da Sinalização de duplicidade (issue #360).
@@ -14,96 +14,38 @@ import type { DuplicateSignalingStatus } from "../../shared/types/duplicates.ts"
  * acessa `db` diretamente.
  */
 
+/** Número máximo de candidatas por Sinalização (RF33, issue #360). */
+export const MAX_SIGNALING_CANDIDATES = 3;
+
+/** Status de uma Sinalização enquanto a revisão está aberta. */
+export const SIGNALING_STATUS_PENDING = "pending" as const;
+
 export interface DuplicateSignalingRow {
   signaling_id: string;
   request_id: string;
-  status: DuplicateSignalingStatus;
+  status: typeof SIGNALING_STATUS_PENDING;
   created_at: Date;
   updated_at: Date;
 }
 
 export interface DuplicateSignalingCandidateRow {
-  candidateRequestId: string;
+  candidate_request_id: string;
   protocol: string;
   title: string;
   status: string;
   created_at: Date;
 }
 
-export interface DuplicateSignalingSourceRow {
+/** Referência de recência de uma Solicitação candidata. */
+export interface RequestRecencyRef {
   requestId: string;
   createdAt: Date;
 }
 
-export interface DuplicateSignalingCandidateRef {
-  candidateRequestId: string;
-  createdAt: Date;
-}
-
-function isDuplicateSignalingStatus(value: unknown): value is DuplicateSignalingStatus {
-  return value === "pending" || value === "resolved";
-}
-
-function isDate(value: unknown): value is Date {
-  return value instanceof Date;
-}
-
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0;
-}
-
-function parseDuplicateSignalingRow(row: Record<string, unknown>): DuplicateSignalingRow {
-  const signalingId = row.signaling_id;
-  const requestId = row.request_id;
-  const status = row.status;
-  const createdAt = row.created_at;
-  const updatedAt = row.updated_at;
-
-  if (
-    typeof signalingId !== "string" ||
-    typeof requestId !== "string" ||
-    !isDuplicateSignalingStatus(status) ||
-    !isDate(createdAt) ||
-    !isDate(updatedAt)
-  ) {
-    throw new Error("Linha inválida em duplicate_signaling.");
+function assertString(value: unknown, field: string): asserts value is string {
+  if (typeof value !== "string") {
+    throw new Error(`Campo inválido em ${field}: ${describeFailure(value)}`);
   }
-
-  return {
-    signaling_id: signalingId,
-    request_id: requestId,
-    status,
-    created_at: createdAt,
-    updated_at: updatedAt,
-  };
-}
-
-function parseDuplicateSignalingCandidateRow(
-  row: Record<string, unknown>,
-): DuplicateSignalingCandidateRow {
-  const candidateRequestId = row.candidate_request_id;
-  const protocol = row.protocol;
-  const title = row.title;
-  const status = row.status;
-  const createdAt = row.created_at;
-
-  if (
-    typeof candidateRequestId !== "string" ||
-    !isNonEmptyString(protocol) ||
-    !isNonEmptyString(title) ||
-    !isNonEmptyString(status) ||
-    !isDate(createdAt)
-  ) {
-    throw new Error("Linha inválida em duplicate_signaling_candidates.");
-  }
-
-  return {
-    candidateRequestId,
-    protocol,
-    title,
-    status,
-    created_at: createdAt,
-  };
 }
 
 /** Insere a Sinalização e suas candidatas na mesma transação. */
@@ -117,7 +59,7 @@ export async function createDuplicateSignaling(
   const signalingRows = await trx("duplicate_signaling")
     .insert({
       request_id: requestId,
-      status: "pending",
+      status: SIGNALING_STATUS_PENDING,
     })
     .returning(["signaling_id"]);
 
@@ -128,11 +70,69 @@ export async function createDuplicateSignaling(
   }
 
   await trx("duplicate_signaling_candidates").insert(
-    candidateRequestIds.map((candidateRequestId) => ({
+    candidateRequestIds.map((candidateRequestId, position) => ({
       signaling_id: signalingId,
       candidate_request_id: candidateRequestId,
+      position,
     })),
   );
+}
+
+/**
+ * Resolve as candidatas a partir dos `public_id` da projeção pública,
+ * preservando a ordem de ranking de `duplicateResult.items` e retornando
+ * `(requestId, createdAt)` para cada uma, para que o service possa filtrar
+ * por recência (candidatas anteriores à fonte).
+ *
+ * A ordem de retorno segue a ordem de `publicIds`, não a ordem do banco.
+ */
+export async function findCandidateRefsByPublicIds(
+  trx: Knex.Transaction,
+  publicIds: readonly string[],
+): Promise<RequestRecencyRef[]> {
+  if (publicIds.length === 0) return [];
+
+  const rows = await trx("request_public_projections as p")
+    .join("requests as r", "r.request_id", "p.request_id")
+    .whereIn("p.public_id", publicIds)
+    .select("p.public_id", "r.request_id as request_id", "r.created_at as created_at");
+
+  const byPublicId = new Map(
+    rows.map((row) => [
+      String(row.public_id),
+      { requestId: String(row.request_id), createdAt: row.created_at },
+    ]),
+  );
+
+  return publicIds
+    .map((publicId) => byPublicId.get(publicId))
+    .filter((ref): ref is RequestRecencyRef => ref !== undefined);
+}
+
+/** Busca o `request_id` e `created_at` da Solicitação-fonte pelo protocolo. */
+export async function findSourceRecencyByProtocol(
+  trx: Knex.Transaction,
+  protocol: string,
+): Promise<RequestRecencyRef | null> {
+  const row = await trx("requests")
+    .where({ protocol })
+    .first("request_id", "created_at");
+
+  if (!row) return null;
+
+  return {
+    requestId: String(row.request_id),
+    createdAt: row.created_at,
+  };
+}
+
+/** Mantido para compatibilidade: resolve apenas os request_ids, preservando ordem. */
+export async function findCandidateRequestIdsByPublicIds(
+  trx: Knex.Transaction,
+  publicIds: readonly string[],
+): Promise<string[]> {
+  const refs = await findCandidateRefsByPublicIds(trx, publicIds);
+  return refs.map((ref) => ref.requestId);
 }
 
 /** Busca a Sinalização vigente de uma Solicitação-fonte. */
@@ -145,57 +145,24 @@ export async function findDuplicateSignalingByRequestId(
 
   if (!row) return null;
 
-  return parseDuplicateSignalingRow(row);
-}
+  assertString(row.status, "status");
 
-/** Resolve a linha-fonte (Solicitação mais nova) pelo protocolo. */
-export async function findSourceRequestRow(
-  trx: Knex.Transaction,
-  protocol: string,
-): Promise<DuplicateSignalingSourceRow | null> {
-  const row = await trx("requests").where({ protocol }).first("request_id", "created_at");
-
-  if (!row) return null;
-  if (typeof row.request_id !== "string" || !isDate(row.created_at)) {
-    throw new Error("Linha inválida em requests ao resolver a fonte da Sinalização.");
-  }
-
-  return { requestId: row.request_id, createdAt: row.created_at };
-}
-
-/**
- * Resolve os `request_id` das candidatas a partir dos `public_id` da projeção
- * pública, em uma única consulta (`whereIn`). Exclui a própria Solicitação-fonte
- * e devolve o `created_at` de cada candidata para o desempate por recência.
- */
-export async function findCandidateRefsByPublicIds(
-  trx: Knex.Transaction,
-  publicIds: readonly string[],
-): Promise<DuplicateSignalingCandidateRef[]> {
-  if (publicIds.length === 0) return [];
-
-  const rows: Record<string, unknown>[] = await trx("request_public_projections as p")
-    .join("requests as r", "r.request_id", "p.request_id")
-    .whereIn("p.public_id", publicIds)
-    .select("p.request_id as candidate_request_id", "r.created_at as created_at");
-
-  return rows.map((row) => {
-    const candidateRequestId = row.candidate_request_id;
-    const createdAt = row.created_at;
-    if (typeof candidateRequestId !== "string" || !isDate(createdAt)) {
-      throw new Error("Linha inválida ao resolver candidatas da Sinalização.");
-    }
-    return { candidateRequestId, createdAt };
-  });
+  return {
+    signaling_id: String(row.signaling_id),
+    request_id: String(row.request_id),
+    status: row.status as typeof SIGNALING_STATUS_PENDING,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
 }
 
 /**
  * Lista as candidatas de uma Sinalização com dados mínimos para exposição.
  *
  * Os dados das candidatas vêm da projeção pública (`request_public_projections`):
- * `public_title` (título tarjado) e `public_status` (Status público atual). Nunca
- * expõe Similaridade, texto bruto nem dados do Solicitante. O Protocolo vem de
- * `requests.protocol`.
+ * `public_title` (título tarjado) e `public_status` (Status público), nunca
+ * texto bruto nem Status interno. A ordenação segue o `position` de inserção,
+ * que preserva o ranking do RF16.
  */
 export async function findDuplicateSignalingCandidates(
   signalingId: string,
@@ -209,9 +176,23 @@ export async function findDuplicateSignalingCandidates(
       "r.protocol",
       "p.public_title as title",
       "p.public_status as status",
+      "c.position",
       "c.created_at",
     )
+    .orderBy("c.position", "asc")
     .orderBy("c.created_at", "asc");
 
-  return rows.map(parseDuplicateSignalingCandidateRow);
+  return rows.map((row) => {
+    assertString(row.protocol, "protocol");
+    assertString(row.title, "title");
+    assertString(row.status, "status");
+
+    return {
+      candidate_request_id: String(row.candidate_request_id),
+      protocol: row.protocol,
+      title: row.title,
+      status: row.status,
+      created_at: row.created_at,
+    };
+  });
 }
