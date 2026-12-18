@@ -127,7 +127,7 @@ describe("Status 19 Duplicada no catálogo canônico", () => {
       order_number: 42,
       name: "Duplicada da casa",
       description: "Configuração própria da operação",
-      tone: "neutral",
+      tone: "success",
       is_active: true,
       is_core: false,
       is_restricted: false,
@@ -140,6 +140,26 @@ describe("Status 19 Duplicada no catálogo canônico", () => {
     });
     expect(await statusRowsExcludingDuplicate()).toEqual(before);
     expect(await testDb("statuses").where({ status_id: DUPLICATE_STATUS_ID })).toHaveLength(1);
+
+    await migration.down(testDb);
+    expect(
+      await testDb("statuses").where({ status_id: DUPLICATE_STATUS_ID }).first(),
+    ).toMatchObject({
+      status_id: DUPLICATE_STATUS_ID,
+      order_number: 42,
+      name: "Duplicada da casa",
+      description: "Configuração própria da operação",
+      tone: "success",
+      is_active: true,
+      is_core: false,
+      is_restricted: false,
+      is_terminal: true,
+      triage_mode: "none",
+      mapping_mode: "none",
+      is_public: false,
+      is_paused: false,
+      is_duplicate_corpus_eligible: false,
+    });
   });
 
   it("cria o Status 19 quando ausente e ajusta a sequence", async () => {

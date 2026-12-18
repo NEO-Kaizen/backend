@@ -245,20 +245,22 @@ export async function resetTestDb(): Promise<void> {
     .update({ is_duplicate_corpus_eligible: false });
 
   // O Status 19 (Duplicada) é restaurado pela issue #351 como saída de Triagem
-  // e pode ser renomeado/desativado pelos testes de configuração; devolve o
-  // baseline completo sem apagar os Status legados 18 e 20–22.
+  // e pode ser renomeado/reordenado/desativado pelos testes de configuração;
+  // devolve o baseline do id 19 sem tocar nos Status legados 18 e 20–22.
+  // `PATCH /portal-config/statuses` reordena o catálogo durante os testes; as
+  // migrations canônicas gravam `order_number = status_id` para os ids 1–22,
+  // então restauramos só essas linhas em um único UPDATE diferido.
   await testDb.transaction(async (trx) => {
     await trx.raw('SET CONSTRAINTS "uk_statuses_order" DEFERRED');
-    const rows = await trx("statuses").select("status_id", "order_number").orderBy("status_id");
-    for (const row of rows) {
-      if (row.order_number !== row.status_id) {
-        await trx("statuses")
-          .where({ status_id: row.status_id })
-          .update({ order_number: row.status_id });
-      }
-    }
+    await trx.raw(`
+      UPDATE statuses
+      SET order_number = status_id
+      WHERE status_id <= 22
+        AND order_number IS DISTINCT FROM status_id
+    `);
   });
   await testDb("statuses").where({ status_id: 19 }).update({
+    order_number: 19,
     name: "Duplicada",
     description: "Solicitação duplicada de outra demanda",
     tone: "neutral",

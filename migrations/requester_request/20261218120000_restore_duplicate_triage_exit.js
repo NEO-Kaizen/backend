@@ -4,11 +4,18 @@
  * (issue #304).
  *
  * - `up` cria a linha 19 quando ausente e, se já existir, atualiza apenas as
- *   flags da restauração, sem renomear, reordenar nem apagar a linha vigente.
+ *   flags da restauração, sem renomear, reordenar, alterar o tom nem apagar a
+ *   linha vigente.
  * - `down` devolve o Status 19 às flags do RF25, sem apagar a linha nem as
  *   referências de Solicitações/Triagens.
  */
 const DUPLICATE_STATUS_ID = 19;
+
+const DUPLICATE_STATUS_DEFAULTS = {
+  name: "Duplicada",
+  description: "Solicitação duplicada de outra demanda",
+  tone: "neutral",
+};
 
 const RF25_FLAGS = {
   is_active: true,
@@ -22,9 +29,10 @@ const RF25_FLAGS = {
   is_duplicate_corpus_eligible: false,
 };
 
+// `tone` é configuração visual preservada em linha existente (assim como nome,
+// descrição e ordem); o valor neutro só entra na criação da linha ausente.
 const RESTORATION_FLAGS = {
   ...RF25_FLAGS,
-  tone: "neutral",
   triage_mode: "conclusion_only",
 };
 
@@ -123,8 +131,7 @@ export async function up(knex) {
       .insert({
         status_id: DUPLICATE_STATUS_ID,
         order_number: orderNumber,
-        name: "Duplicada",
-        description: "Solicitação duplicada de outra demanda",
+        ...DUPLICATE_STATUS_DEFAULTS,
         ...RESTORATION_FLAGS,
         stage_id: null,
         next_stage_id: null,
