@@ -242,6 +242,7 @@ describe("DB — POST /requests/:protocol/mark-duplicate (RF25)", () => {
       change_origin: "admin",
       status_id: DUPLICATE_STATUS_ID,
       previous_status_id: STATUS_IDS.requestSent,
+      transaction_id: expect.any(String),
     });
 
     const projection = await testDb("request_public_projections")
