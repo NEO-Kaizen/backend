@@ -3312,6 +3312,141 @@
           }
         }
       },
+      "SlaReportMode": {
+        "type": "string",
+        "enum": ["pause", "wait", "close_cycle", "close_cycle_wait"]
+      },
+      "SlaReportTimeStats": {
+        "type": "object",
+        "required": ["completedCount", "averageMs", "p90Ms"],
+        "properties": {
+          "completedCount": { "type": "integer", "minimum": 0 },
+          "averageMs": { "type": "integer", "minimum": 0, "nullable": true },
+          "p90Ms": { "type": "integer", "minimum": 0, "nullable": true }
+        }
+      },
+      "SlaReportOldestItem": {
+        "type": "object",
+        "required": ["protocol", "statusId", "statusName", "enteredAt", "ageMs"],
+        "properties": {
+          "protocol": { "type": "string" },
+          "statusId": { "type": "integer" },
+          "statusName": { "type": "string" },
+          "enteredAt": { "type": "string", "format": "date-time" },
+          "ageMs": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "SlaReportCurrent": {
+        "type": "object",
+        "required": ["count", "averageAgeMs", "oldest"],
+        "properties": {
+          "count": { "type": "integer", "minimum": 0 },
+          "averageAgeMs": { "type": "integer", "minimum": 0, "nullable": true },
+          "oldest": {
+            "type": "array",
+            "maxItems": 5,
+            "items": { "$ref": "#/components/schemas/SlaReportOldestItem" }
+          }
+        }
+      },
+      "SlaReportStage": {
+        "type": "object",
+        "required": ["stageId", "stageKey", "nextStageId", "timeStats", "current", "sla"],
+        "properties": {
+          "stageId": { "type": "integer", "enum": [1, 2, 3, 4, 5] },
+          "stageKey": {
+            "type": "string",
+            "enum": ["assignment", "triage", "mapping", "development", "homologation"]
+          },
+          "nextStageId": { "type": "integer", "enum": [2, 3], "nullable": true },
+          "timeStats": { "$ref": "#/components/schemas/SlaReportTimeStats" },
+          "current": { "$ref": "#/components/schemas/SlaReportCurrent" },
+          "sla": { "type": "object", "nullable": true }
+        }
+      },
+      "SlaReportStatus": {
+        "type": "object",
+        "required": ["statusId", "statusName", "slaMode", "timeStats", "current"],
+        "properties": {
+          "statusId": { "type": "integer" },
+          "statusName": { "type": "string" },
+          "slaMode": { "$ref": "#/components/schemas/SlaReportMode" },
+          "timeStats": { "$ref": "#/components/schemas/SlaReportTimeStats" },
+          "current": { "$ref": "#/components/schemas/SlaReportCurrent" }
+        }
+      },
+      "SlaReportResponse": {
+        "type": "object",
+        "required": [
+          "calculatedAt",
+          "timeBasis",
+          "filters",
+          "filterOptions",
+          "population",
+          "stages",
+          "nonStageStatuses",
+          "sla"
+        ],
+        "properties": {
+          "calculatedAt": { "type": "string", "format": "date-time" },
+          "timeBasis": { "type": "string", "enum": ["calendar"] },
+          "filters": {
+            "type": "object",
+            "required": ["from", "to", "categoryId", "priorityId"],
+            "properties": {
+              "from": { "type": "string", "format": "date", "nullable": true },
+              "to": { "type": "string", "format": "date", "nullable": true },
+              "categoryId": { "type": "integer", "nullable": true },
+              "priorityId": {
+                "oneOf": [
+                  { "type": "integer" },
+                  { "type": "string", "enum": ["unassigned"] },
+                  { "type": "null" }
+                ]
+              }
+            }
+          },
+          "filterOptions": {
+            "type": "object",
+            "required": ["categories", "priorities"],
+            "properties": {
+              "categories": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["id", "name"],
+                  "properties": { "id": { "type": "integer" }, "name": { "type": "string" } }
+                }
+              },
+              "priorities": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["id", "label"],
+                  "properties": {
+                    "id": { "type": "integer" },
+                    "label": { "type": "string", "enum": ["Baixa", "Média", "Alta", "Crítica"] }
+                  }
+                }
+              }
+            }
+          },
+          "population": {
+            "type": "object",
+            "required": ["requestCount", "unreconstructableCount"],
+            "properties": {
+              "requestCount": { "type": "integer", "minimum": 0 },
+              "unreconstructableCount": { "type": "integer", "minimum": 0 }
+            }
+          },
+          "stages": { "type": "array", "items": { "$ref": "#/components/schemas/SlaReportStage" } },
+          "nonStageStatuses": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SlaReportStatus" }
+          },
+          "sla": { "type": "object", "nullable": true }
+        }
+      },
       "PortalConfig": {
         "type": "object",
         "required": [
@@ -3909,7 +4044,7 @@
             "description": "Nota 1..5 por `criterion_id`. O peso vem de `criteria.weight`, nunca do payload; chaves extras são descartadas.",
             "example": { "impacto_operacional": 4, "urgencia": 5, "complexidade_estimada": 2 }
           },
-          "justification": { "type": "string", "maxLength": 500 }
+          "justification": { "type": "string", "maxLength": 1000 }
         }
       },
       "EvaluatePrioritizationResponse": {
@@ -3921,6 +4056,105 @@
           "classification": { "type": "string", "enum": ["Baixa", "Média", "Alta", "Crítica"] },
           "calculatedAt": { "type": "string", "format": "date-time" },
           "calculatedBy": { "type": "integer" }
+        }
+      },
+      "SuggestPrioritizationRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "triageDraft": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "preliminaryComplexity": {
+                "type": "string",
+                "maxLength": 4000,
+                "description": "Complexidade preliminar do rascunho da Triagem. Aceita no contrato, mas neutra no B1 (#322); passa a influenciar a Nota no B2 (#323)."
+              }
+            }
+          }
+        }
+      },
+      "SuggestPrioritizationResponse": {
+        "type": "object",
+        "required": ["protocol", "suggestion"],
+        "additionalProperties": false,
+        "properties": {
+          "protocol": { "type": "string" },
+          "suggestion": { "$ref": "#/components/schemas/PrioritySuggestion" }
+        }
+      },
+      "PrioritySuggestion": {
+        "type": "object",
+        "required": [
+          "notes",
+          "score",
+          "maxScore",
+          "classification",
+          "justification",
+          "rulesVersion",
+          "criteria"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "notes": {
+            "type": "object",
+            "additionalProperties": { "type": "integer", "minimum": 1, "maximum": 5 },
+            "description": "Nota 1..5 por `criterion_id`; pré-preenche a Calculadora de Priorização."
+          },
+          "score": { "type": "number", "multipleOf": 0.1, "minimum": 10, "maximum": 50 },
+          "maxScore": { "type": "number", "enum": [50] },
+          "classification": { "type": "string", "enum": ["Baixa", "Média", "Alta", "Crítica"] },
+          "justification": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "Justificativa fixa gerada da tabela de regras, somente leitura."
+          },
+          "rulesVersion": { "type": "string", "example": "rules-v1" },
+          "criteria": {
+            "type": "array",
+            "minItems": 10,
+            "maxItems": 10,
+            "items": { "$ref": "#/components/schemas/PrioritizationSuggestedCriterion" }
+          }
+        }
+      },
+      "PrioritizationSuggestedCriterion": {
+        "type": "object",
+        "required": ["id", "name", "weight", "note", "isDefault", "sources"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "maxLength": 50 },
+          "name": { "type": "string" },
+          "weight": { "type": "number", "minimum": 1, "maximum": 10 },
+          "note": { "type": "integer", "minimum": 1, "maximum": 5 },
+          "isDefault": {
+            "type": "boolean",
+            "description": "`true` quando nenhum Sinal do Critério teve evidência."
+          },
+          "sources": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": { "$ref": "#/components/schemas/PrioritizationSuggestionSource" }
+          }
+        }
+      },
+      "PrioritizationSuggestionSource": {
+        "type": "object",
+        "required": ["field", "weight", "score", "isDefault"],
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "Nome do Sinal de priorização; nunca o texto bruto."
+          },
+          "weight": { "type": "number", "enum": [10, 5] },
+          "score": { "type": "integer", "minimum": 1, "maximum": 5 },
+          "isDefault": {
+            "type": "boolean",
+            "description": "`true` quando o Sinal não teve evidência e a Nota 3 padrão foi usada."
+          }
         }
       },
       "Profile": {
@@ -8542,6 +8776,78 @@
         }
       }
     },
+    "/prioritization/{protocol}/suggestion": {
+      "post": {
+        "tags": ["Priorização"],
+        "summary": "Sugerir prioridade",
+        "description": "Calcula a Sugestão de prioridade (RF30) por regras determinísticas e reutiliza a Calculadora de Priorização: exige exatamente 10 Critérios ativos, calcula o score pela média ponderada dos pesos vigentes e classifica pelas faixas cadastradas. No B2 (#323) os Sinais de texto são avaliados por listas fechadas de palavras e contagem de itens, e o `preliminaryComplexity` do rascunho da Triagem (corpo) influencia a Nota de complexidade; ausente ou vazio vira Nota padrão 3. É somente leitura: não grava avaliação, não altera `requests.priority_id` e não cria evento de Auditoria. Exige `prioritization:write` + Custódia do Responsável da triagem.",
+        "operationId": "suggestPrioritization",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SuggestPrioritizationRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sugestão de prioridade calculada.",
+            "headers": {
+              "Cache-Control": {
+                "description": "A resposta não deve ser armazenada em cache.",
+                "schema": { "type": "string", "example": "no-store" }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SuggestPrioritizationResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Payload inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `prioritization:write` ou Custódia da linha.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Protocolo inexistente.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "500": {
+            "description": "Configuração de Critérios ou faixas inválida.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
     "/reports/dashboard": {
       "get": {
         "tags": ["Relatórios"],
@@ -8712,7 +9018,7 @@
                 "schema": { "type": "string" },
                 "description": "`attachment; filename=\"solicitacoes-AAAA-MM-DD.csv\"`."
               },
-              "Cache-Control": { "schema": { "type": "string", "enum": ["no-store"] } },
+              "Cache-Control": { "schema": { "type": "string", "enum": ["private, no-store"] } },
               "X-Content-Type-Options": { "schema": { "type": "string", "enum": ["nosniff"] } }
             },
             "content": { "text/csv": { "schema": { "type": "string", "format": "binary" } } }
@@ -8731,6 +9037,169 @@
           },
           "403": {
             "description": "Sem `queue:export` ou Custódia da linha.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/reports/sla": {
+      "get": {
+        "tags": ["Relatórios"],
+        "summary": "Relatório de SLA e gargalos",
+        "description": "Relatório de tempo corrido por etapa, esperas e pontos de acúmulo (Fase A, sem cálculo de conformidade SLA). Exige `reports:read`. O período filtra solicitações pela data de criação em UTC; os indicadores atuais ignoram o período, mas respeitam categoria e prioridade.",
+        "operationId": "getSlaReport",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "format": "date" },
+            "description": "Início inclusivo em UTC; não pode estar no futuro."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "format": "date" },
+            "description": "Fim inclusivo em UTC."
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1 }
+          },
+          {
+            "name": "priorityId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                { "type": "integer", "minimum": 1 },
+                { "type": "string", "enum": ["unassigned"] }
+              ]
+            },
+            "description": "`unassigned` filtra solicitações sem prioridade."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dados do relatório de SLA e gargalos.",
+            "headers": {
+              "Cache-Control": { "schema": { "type": "string", "example": "private, no-store" } }
+            },
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/SlaReportResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sessão sem a permissão `reports:read`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Query inválida.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha inesperada ao calcular o relatório.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/reports/sla.csv": {
+      "get": {
+        "tags": ["Relatórios"],
+        "summary": "Exportar relatório de SLA em CSV",
+        "description": "Exporta as mesmas etapas, status e filtros de `GET /reports/sla`, sem a lista `oldest`. Exige `reports:read`. Formato UTF-8 com BOM, separador `;`, CRLF e neutralização de fórmulas de planilha. Arquivo `relatorio-sla-AAAA-MM-DD.csv` com a data UTC de `calculatedAt`. Colunas: Tipo; Etapa / Status; Modo; Concluídas; Tempo médio (h); Tempo p90 (h); Em andamento agora; Idade média atual (h); Mais antiga (h). Durações em horas com uma casa decimal.",
+        "operationId": "exportSlaReportCsv",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "format": "date" },
+            "description": "Início inclusivo em UTC; não pode estar no futuro."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "format": "date" },
+            "description": "Fim inclusivo em UTC."
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1 }
+          },
+          {
+            "name": "priorityId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                { "type": "integer", "minimum": 1 },
+                { "type": "string", "enum": ["unassigned"] }
+              ]
+            },
+            "description": "`unassigned` filtra solicitações sem prioridade."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Arquivo CSV do relatório de SLA.",
+            "headers": {
+              "Content-Disposition": {
+                "schema": { "type": "string" },
+                "description": "`attachment; filename=\"relatorio-sla-AAAA-MM-DD.csv\"`."
+              },
+              "Cache-Control": { "schema": { "type": "string", "enum": ["no-store"] } },
+              "X-Content-Type-Options": { "schema": { "type": "string", "enum": ["nosniff"] } }
+            },
+            "content": { "text/csv": { "schema": { "type": "string", "format": "binary" } } }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sessão sem a permissão `reports:read`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Query inválida.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          },
+          "500": {
+            "description": "Falha inesperada ao exportar o relatório.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

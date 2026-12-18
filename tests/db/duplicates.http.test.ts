@@ -545,16 +545,26 @@ describe("DB — projeção pública e Alerta de duplicidade", () => {
   });
 
   it("status 19 (Duplicada) fica fora do corpus pela allowlist", async () => {
-    const created = await createRequest(makeRequestPayload());
-    await setStatusAndPublish(created.protocol, 19);
+    let requestId: string | null = null;
 
-    const body = await checkDuplicates(DEMAND);
+    try {
+      const created = await createRequest(makeRequestPayload());
+      const request = await requestRow(created.protocol);
+      requestId = request.request_id;
+      await setStatusAndPublish(created.protocol, 19);
 
-    expect(body).toEqual({ confidence: "none", items: [] });
-    await expect(projectionRow(created.protocol)).resolves.toMatchObject({
-      publication_status: "suppressed",
-      suppression_reason: "ineligible_status",
-    });
+      const body = await checkDuplicates(DEMAND);
+
+      expect(body).toEqual({ confidence: "none", items: [] });
+      await expect(projectionRow(created.protocol)).resolves.toMatchObject({
+        publication_status: "suppressed",
+        suppression_reason: "ineligible_status",
+      });
+    } finally {
+      if (requestId) {
+        await testDb("requests").where({ request_id: requestId }).del();
+      }
+    }
   });
 
   it("flag desligada e índice resetado degradam para 200 vazio", async () => {

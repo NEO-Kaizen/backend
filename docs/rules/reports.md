@@ -44,6 +44,41 @@ Responsável (triagem ou mapeamento); com `all`, vê tudo.
   início também é reconstruído quando ela já existia antes do período. Isso
   não se aplica a solicitações cujo status atual diverge do Status inicial.
 
+## Relatório de SLA e gargalos (RF15 — Fase A)
+
+- A população é definida pela criação da solicitação no período UTC. `from` é
+  inclusivo; `to` é inclusivo no dia, portanto a busca termina no início do dia
+  seguinte. Sem `to`, a criação não pode ser posterior ao instante do cálculo.
+- Os indicadores atuais são calculados para solicitações não terminalizadas
+  independentemente do período; categoria e prioridade continuam filtrando
+  esses itens. Os indicadores concluídos usam somente a população do período.
+- `current` conta o Status atual não terminal, usa a idade desde a entrada atual
+  e retorna a média e os cinco itens mais antigos. Empates são ordenados pelo
+  protocolo.
+- O tempo corrido de cada visita é a soma do tempo ativo e do tempo pausado.
+  Uma visita em `sla_mode='pause'` é pausada; `is_paused` é a fonte equivalente
+  usada pelo histórico de Status. Hoje ambos apontam para o mesmo conjunto de
+  Status, mas são colunas separadas e não há restrição cruzada que impeça
+  divergência futura.
+- As linhas sem etapa representam Status com `sla_mode` igual a `pause`,
+  `wait`, `close_cycle` ou `close_cycle_wait`. `none` e `close_terminal` não
+  geram linha no relatório.
+- O intervalo de um Status terminal tem duração ativa e pausada igual a zero;
+  a saída é o instante de entrada. A reabertura é uma transição posterior e o
+  intervalo terminal não recebe duração. A política de contagem de
+  cancelamentos e reaberturas nas estatísticas é comportamento atual, pendente
+  de definição de produto.
+- Visitas repetidas à mesma etapa são somadas antes do cálculo da estatística
+  da solicitação. A média usa a soma das durações dividida pela quantidade de
+  visitas concluídas; o p90 usa nearest-rank (`ceil(n * 0.9) - 1`) e retorna
+  `null` quando não há amostra.
+- `sla` retorna `null` porque a Fase A não calcula metas ou conformidade.
+- Uma trilha que não pode ser reconstruída é contabilizada em
+  `population.unreconstructableCount`; a solicitação não entra nas métricas.
+- `oldest` é limitado a cinco itens por linha. `filterOptions` acompanha a
+  resposta com as categorias e prioridades disponíveis, usando o mesmo
+  conjunto do dashboard.
+
 ## Métricas de usuários
 
 Ver [`users-and-profiles.md`](users-and-profiles.md).

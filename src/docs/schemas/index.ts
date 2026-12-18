@@ -181,6 +181,13 @@ import {
   DashboardCategoryMetric,
   DashboardTrendPoint,
   DashboardResponse,
+  SlaReportMode,
+  SlaReportTimeStats,
+  SlaReportOldestItem,
+  SlaReportCurrent,
+  SlaReportStage,
+  SlaReportStatus,
+  SlaReportResponse,
 } from "./reports.ts";
 
 import {
@@ -209,6 +216,11 @@ import {
   PrioritizationCriteriaList,
   EvaluatePrioritizationRequest,
   EvaluatePrioritizationResponse,
+  SuggestPrioritizationRequest,
+  SuggestPrioritizationResponse,
+  PrioritySuggestion,
+  PrioritizationSuggestedCriterion,
+  PrioritizationSuggestionSource,
 } from "./prioritization.ts";
 
 import { StatusTimeInterval, StatusTimeByStatus, StatusTimeResponse } from "./audit.ts";
@@ -418,6 +430,13 @@ export const schemas = {
   DashboardCategoryMetric,
   DashboardTrendPoint,
   DashboardResponse,
+  SlaReportMode,
+  SlaReportTimeStats,
+  SlaReportOldestItem,
+  SlaReportCurrent,
+  SlaReportStage,
+  SlaReportStatus,
+  SlaReportResponse,
 
   // Portal config
   PortalConfig,
@@ -447,6 +466,11 @@ export const schemas = {
   PrioritizationCriteriaList,
   EvaluatePrioritizationRequest,
   EvaluatePrioritizationResponse,
+  SuggestPrioritizationRequest,
+  SuggestPrioritizationResponse,
+  PrioritySuggestion,
+  PrioritizationSuggestedCriterion,
+  PrioritizationSuggestionSource,
 
   // Perfis
   Profile,

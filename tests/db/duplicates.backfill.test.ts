@@ -40,7 +40,7 @@ vi.mock(
   },
 );
 
-const OCCURRED_AT = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+const OCCURRED_AT = new Date(Date.now() - 24 * 60 * 60 * 1000);
 const LEGACY_UPDATED_AT = new Date("2020-01-01T00:00:00.000Z");
 
 let server: TestServer;
