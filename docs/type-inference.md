@@ -5,11 +5,11 @@
 ## Resumo
 
 - Arquivos-fonte analisados: **307**.
-- Tipos nomeados: **656** — 465 interfaces, 187 aliases `type`, 4 classes e 0 enums.
+- Tipos nomeados: **657** — 465 interfaces, 188 aliases `type`, 4 classes e 0 enums.
 - Declarações sem anotação explícita: **4550** — 3183 variáveis, 702 parâmetros e 665 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **69**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **249**; arquivos sem ocorrências são omitidos das seções 2 e 3.
-- Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
+- Erros de typecheck no momento da geração: **1** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
 ## Como interpretar
 
@@ -2091,7 +2091,7 @@ export interface SlaReportResponse {
 
 ### [src/modules/DTOs/requests/RequestInternalDetail.dto.ts](../src/modules/DTOs/requests/RequestInternalDetail.dto.ts)
 
-#### L28 — interface DuplicateSignalingCandidate
+#### L29 — interface DuplicateSignalingCandidate
 
 ```ts
 export interface DuplicateSignalingCandidate {
@@ -2101,16 +2101,16 @@ export interface DuplicateSignalingCandidate {
 }
 ```
 
-#### L34 — interface DuplicateSignaling
+#### L35 — interface DuplicateSignaling
 
 ```ts
 export interface DuplicateSignaling {
-  status: "pending";
+  status: DuplicateSignalingStatus;
   candidates: DuplicateSignalingCandidate[];
 }
 ```
 
-#### L39 — interface Assignee
+#### L40 — interface Assignee
 
 ```ts
 export interface Assignee {
@@ -2121,7 +2121,7 @@ export interface Assignee {
 }
 ```
 
-#### L46 — interface Prioritization
+#### L47 — interface Prioritization
 
 ```ts
 export interface Prioritization {
@@ -2131,7 +2131,7 @@ export interface Prioritization {
 }
 ```
 
-#### L52 — interface Meeting
+#### L53 — interface Meeting
 
 ```ts
 export interface Meeting {
@@ -2140,7 +2140,7 @@ export interface Meeting {
 }
 ```
 
-#### L57 — interface RequestInternalDetailDTO
+#### L58 — interface RequestInternalDetailDTO
 
 ```ts
 export interface RequestInternalDetailDTO {
@@ -3143,7 +3143,7 @@ export interface RepublishPublishedReport {
 
 ### [src/modules/duplicates/duplicateSignaling.repository.ts](../src/modules/duplicates/duplicateSignaling.repository.ts)
 
-#### L20 — interface DuplicateSignalingRow
+#### L23 — interface DuplicateSignalingRow
 
 ```ts
 export interface DuplicateSignalingRow {
@@ -3155,7 +3155,7 @@ export interface DuplicateSignalingRow {
 }
 ```
 
-#### L28 — interface DuplicateSignalingCandidateRow
+#### L31 — interface DuplicateSignalingCandidateRow
 
 ```ts
 export interface DuplicateSignalingCandidateRow {
@@ -3167,7 +3167,7 @@ export interface DuplicateSignalingCandidateRow {
 }
 ```
 
-#### L37 — interface RequestRecencyRef
+#### L40 — interface RequestRecencyRef
 
 ```ts
 export interface RequestRecencyRef {
@@ -4679,7 +4679,7 @@ export type UpdateStatusPayload = z.infer<typeof updateStatusSchema>;
 
 ### [src/modules/requests/requests.service.ts](../src/modules/requests/requests.service.ts)
 
-#### L108 — interface AuthenticatedIdentity
+#### L109 — interface AuthenticatedIdentity
 
 ```ts
 interface AuthenticatedIdentity {
@@ -4688,13 +4688,13 @@ interface AuthenticatedIdentity {
 }
 ```
 
-#### L113 — alias RequestActor
+#### L114 — alias RequestActor
 
 ```ts
 type RequestActor = PermissionActor;
 ```
 
-#### L115 — interface RequestMutationAcknowledgement
+#### L116 — interface RequestMutationAcknowledgement
 
 ```ts
 interface RequestMutationAcknowledgement {
@@ -6348,13 +6348,19 @@ export interface ZipEntry {
 export type DuplicateConfidence = "high" | "none";
 ```
 
-#### L5 — alias PublicationStatus
+#### L5 — alias DuplicateSignalingStatus
+
+```ts
+export type DuplicateSignalingStatus = "pending" | "resolved";
+```
+
+#### L8 — alias PublicationStatus
 
 ```ts
 export type PublicationStatus = "published" | "suppressed";
 ```
 
-#### L13 — alias SuppressionReason
+#### L16 — alias SuppressionReason
 
 ```ts
 export type SuppressionReason =
@@ -6368,7 +6374,7 @@ export type SuppressionReason =
   | "ineligible_status";
 ```
 
-#### L42 — interface DuplicateAlertItem
+#### L45 — interface DuplicateAlertItem
 
 ```ts
 export interface DuplicateAlertItem {
@@ -6381,7 +6387,7 @@ export interface DuplicateAlertItem {
 }
 ```
 
-#### L52 — interface DuplicateCheckResponse
+#### L55 — interface DuplicateCheckResponse
 
 ```ts
 export interface DuplicateCheckResponse {
@@ -6390,7 +6396,7 @@ export interface DuplicateCheckResponse {
 }
 ```
 
-#### L58 — interface SimilarityDocument
+#### L61 — interface SimilarityDocument
 
 ```ts
 export interface SimilarityDocument {
@@ -6403,7 +6409,7 @@ export interface SimilarityDocument {
 }
 ```
 
-#### L68 — interface SimilarityHit
+#### L71 — interface SimilarityHit
 
 ```ts
 export interface SimilarityHit extends SimilarityDocument {
@@ -9183,28 +9189,28 @@ interface GroupedIssues {
 
 ### [src/modules/duplicates/duplicateSignaling.repository.ts](../src/modules/duplicates/duplicateSignaling.repository.ts)
 
-- L15 — variável: `MAX_SIGNALING_CANDIDATES`
-- L18 — variável: `SIGNALING_STATUS_PENDING`
-- L56 — variável: `signalingRows`
-- L63 — variável: `signalingId`
-- L70 — parâmetro: `candidateRequestId`
-- L70 — parâmetro: `position`
-- L70 — retorno da função: `<anônima>()`
-- L92 — variável: `rows`
-- L96 — variável: `byPublicId`
-- L97 — parâmetro: `row`
-- L97 — retorno da função: `<anônima>()`
-- L104 — parâmetro: `publicId`
-- L104 — retorno da função: `<anônima>()`
-- L105 — parâmetro: `ref`
-- L113 — variável: `row`
-- L128 — variável: `refs`
-- L129 — parâmetro: `ref`
-- L129 — retorno da função: `<anônima>()`
-- L136 — variável: `row`
-- L164 — variável: `rows`
-- L179 — parâmetro: `row`
-- L179 — retorno da função: `<anônima>()`
+- L18 — variável: `MAX_SIGNALING_CANDIDATES`
+- L21 — variável: `SIGNALING_STATUS_PENDING`
+- L59 — variável: `signalingRows`
+- L66 — variável: `signalingId`
+- L73 — parâmetro: `candidateRequestId`
+- L73 — parâmetro: `position`
+- L73 — retorno da função: `<anônima>()`
+- L95 — variável: `rows`
+- L100 — variável: `byPublicId`
+- L101 — parâmetro: `row`
+- L101 — retorno da função: `<anônima>()`
+- L108 — parâmetro: `publicId`
+- L108 — retorno da função: `<anônima>()`
+- L109 — parâmetro: `ref`
+- L117 — variável: `row`
+- L134 — variável: `refs`
+- L135 — parâmetro: `ref`
+- L135 — retorno da função: `<anônima>()`
+- L142 — variável: `row`
+- L170 — variável: `rows`
+- L185 — parâmetro: `row`
+- L185 — retorno da função: `<anônima>()`
 
 ### [src/modules/duplicates/indexLifecycle.ts](../src/modules/duplicates/indexLifecycle.ts)
 
@@ -11460,15 +11466,15 @@ interface GroupedIssues {
 
 ### [src/modules/requests/requests.service.ts](../src/modules/requests/requests.service.ts)
 
-- L148 — variável: `user`
-- L161 — variável: `normalizedProtocol`
-- L163 — variável: `found`
-- L173 — variável: `identity`
-- L174 — variável: `isOwner`
-- L190 — retorno da função: `registerRequest()`
-- L198 — variável: `payload`
-- L203 — variável: `result`
-- L211 — variável: `err`
+- L149 — variável: `user`
+- L162 — variável: `normalizedProtocol`
+- L164 — variável: `found`
+- L174 — variável: `identity`
+- L175 — variável: `isOwner`
+- L191 — retorno da função: `registerRequest()`
+- L199 — variável: `payload`
+- L204 — variável: `result`
+- L214 — variável: `err`
 - L232 — variável: `duplicateResult`
 - L238 — parâmetro: `trx`
 - L238 — retorno da função: `<anônima>()`
@@ -13044,11 +13050,11 @@ interface GroupedIssues {
 
 ### [src/modules/duplicates/duplicateSignaling.repository.ts](../src/modules/duplicates/duplicateSignaling.repository.ts)
 
-- L63 — variável: `signalingId`
-- L97 — parâmetro: `row`
-- L113 — variável: `row`
-- L136 — variável: `row`
-- L179 — parâmetro: `row`
+- L66 — variável: `signalingId`
+- L101 — parâmetro: `row`
+- L117 — variável: `row`
+- L142 — variável: `row`
+- L185 — parâmetro: `row`
 
 ### [src/modules/pendingItems/pendingItems.repository.ts](../src/modules/pendingItems/pendingItems.repository.ts)
 
