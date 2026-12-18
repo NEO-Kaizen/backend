@@ -274,6 +274,24 @@ export async function listPauses(
   return (rows as Record<string, unknown>[]).map(mapSlaPauseRow);
 }
 
+/**
+ * Leitura pela autoridade da RF14, delimitada pelo protocolo. Reutiliza a
+ * mesma projeção e o mesmo mapeamento de `listPauses`; não decide efeitos
+ * temporais de SLA.
+ */
+export async function listPausesForProtocol(
+  protocol: string,
+  queryable: Knex | Knex.Transaction = db,
+): Promise<SlaPauseRecord[]> {
+  const rows = await pauseQuery(queryable)
+    .join("requests as request", "request.request_id", "p.request_id")
+    .where("request.protocol", protocol.trim())
+    .orderBy("p.started_at", "desc")
+    .orderBy("p.created_at", "desc");
+
+  return (rows as Record<string, unknown>[]).map(mapSlaPauseRow);
+}
+
 export async function findOpenPause(
   requestId: string,
   queryable: Knex | Knex.Transaction = db,

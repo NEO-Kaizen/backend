@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
 import type { Knex } from "knex";
 import type { Referencia } from "../../src/modules/sla/engine/contracts/foundation.ts";
-import type { LinhaDePausa } from "../../src/modules/sla/slaSuspensionSource.ts";
 import { adquirirSuspensoes } from "../../src/modules/sla/slaSuspensionSource.ts";
 
 const ref = (asOf = 100): Referencia => ({
@@ -11,8 +10,8 @@ const ref = (asOf = 100): Referencia => ({
   precisao: "ms",
   fusoDeclarado: "UTC",
 });
-const linha = (over: Partial<LinhaDePausa> = {}): LinhaDePausa => ({
-  pause_id: "11111111-1111-1111-1111-111111111111",
+const linha = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+  pause_id: "11111111-1111-4111-8111-111111111111",
   request_id: 1,
   reason: "third_party",
   justification: "just",
@@ -27,15 +26,18 @@ const linha = (over: Partial<LinhaDePausa> = {}): LinhaDePausa => ({
   ended_by_user_id: 7,
   resume_note: "ok",
   created_at: new Date(11),
+  created_by_name: "Criador",
+  ended_by_name: "Finalizador",
   ...over,
 });
-function fakeDb(linhas: LinhaDePausa[] | Error) {
+function fakeDb(linhas: Record<string, unknown>[] | Error) {
   const chamadas: string[] = [];
   const builder: Record<string, unknown> = {};
   builder.join = (...a: unknown[]) => {
     chamadas.push("join:" + a.slice(0, 2).map(String).join(":"));
     return builder;
   };
+  builder.leftJoin = builder.join;
   builder.select = () => {
     chamadas.push("select");
     return builder;
@@ -62,7 +64,7 @@ const entrada = (over: Record<string, unknown> = {}) => ({
   instanteDaAquisicao: 100,
   ...over,
 });
-async function avaliar(x: ReturnType<typeof entrada>, linhas: LinhaDePausa[] | Error) {
+async function avaliar(x: ReturnType<typeof entrada>, linhas: Record<string, unknown>[] | Error) {
   const { db } = fakeDb(linhas);
   const r = await adquirirSuspensoes(db, x);
   if (!r.ok) throw new Error(r.motivo);
@@ -74,38 +76,58 @@ it("SUS-INT-01/03/04 uma consulta, identidade e proveniência, suspensão encerr
   const r = await adquirirSuspensoes(db, entrada());
   if (!r.ok) throw new Error(r.motivo);
   expect(chamadas.filter((c) => c === "select")).toHaveLength(1);
-  expect(chamadas).toContain("where:r.protocol:P");
+  expect(chamadas).toContain("where:request.protocol:P");
   expect(chamadas).toContain("from:sla_pauses as p");
   if (r.valor.conhecimento.estado !== "determinado") throw new Error("estado");
   const s = r.valor.conhecimento.valor[0]!;
   expect(s.estadoNoCorte).toBe("encerrada");
   expect(s.suspensao).toMatchObject({
-    identidade: "11111111-1111-1111-1111-111111111111",
+    identidade: "11111111-1111-4111-8111-111111111111",
     intervalo: { inicio: 10, fim: 30 },
     motivo: "third_party",
     origem: "ledger-manual",
     aberta: false,
   });
   expect(s.suspensao.ciclo).toBeUndefined();
-  expect(s.evidencias).toEqual(["sla_pauses:11111111-1111-1111-1111-111111111111", "requests:1"]);
+  expect(s.evidencias).toEqual(["sla_pauses:11111111-1111-4111-8111-111111111111", "requests:1"]);
 });
 
 it("SUS-INT-02/06 isolamento por protocolo e corte: futura excluída, aberta limitada", async () => {
   const v = await avaliar(entrada({ corte: ref(50) }), [
-    linha({ pause_id: "a", started_at: new Date(10), ended_at: null }),
-    linha({ pause_id: "b", started_at: new Date(80), ended_at: null }),
-    linha({ pause_id: "c", started_at: new Date(5), ended_at: new Date(90) }),
+    linha({
+      pause_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      started_at: new Date(10),
+      ended_at: null,
+    }),
+    linha({
+      pause_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      started_at: new Date(80),
+      ended_at: null,
+    }),
+    linha({
+      pause_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      started_at: new Date(5),
+      ended_at: new Date(90),
+    }),
   ]);
   if (v.conhecimento.estado !== "determinado") throw new Error("estado");
   const porId = new Map(v.conhecimento.valor.map((x) => [x.suspensao.identidade, x]));
-  expect(porId.has("b")).toBe(false);
-  expect(porId.get("a")?.suspensao.intervalo).toEqual({ inicio: 10, fim: 50 });
-  expect(porId.get("a")?.estadoNoCorte).toBe("aberta");
-  expect(porId.get("c")?.suspensao.intervalo).toEqual({ inicio: 5, fim: 50 });
-  expect(porId.get("c")?.suspensao.aberta).toBe(true);
-  expect(porId.get("c")?.suspensao.conhecidaAte).toBeUndefined();
-  expect(porId.get("c")?.registroNaAquisicao.ended_at).toEqual(new Date(90));
-  expect(porId.get("c")?.estadoNoCorte).toBe("aberta");
+  expect(porId.has("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")).toBe(false);
+  expect(porId.get("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")?.suspensao.intervalo).toEqual({
+    inicio: 10,
+    fim: 50,
+  });
+  expect(porId.get("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")?.estadoNoCorte).toBe("aberta");
+  expect(porId.get("cccccccc-cccc-4ccc-8ccc-cccccccccccc")?.suspensao.intervalo).toEqual({
+    inicio: 5,
+    fim: 50,
+  });
+  expect(porId.get("cccccccc-cccc-4ccc-8ccc-cccccccccccc")?.suspensao.aberta).toBe(true);
+  expect(porId.get("cccccccc-cccc-4ccc-8ccc-cccccccccccc")?.suspensao.conhecidaAte).toBeUndefined();
+  expect(porId.get("cccccccc-cccc-4ccc-8ccc-cccccccccccc")?.registroNaAquisicao.ended_at).toEqual(
+    new Date(90),
+  );
+  expect(porId.get("cccccccc-cccc-4ccc-8ccc-cccccccccccc")?.estadoNoCorte).toBe("aberta");
 });
 
 it("SUS-INT-05 suspensão aberta preservada", async () => {
@@ -135,10 +157,14 @@ it("SUS-INT-08 falha de aquisição não vira histórico vazio", async () => {
 it("SUS-INT-14 insuficiência histórica e pertencimento não fabricado", async () => {
   const v = await avaliar(entrada(), [
     linha({ created_at: new Date(200) }),
-    linha({ pause_id: "x", ended_at: new Date(5), started_at: new Date(10) }),
+    linha({
+      pause_id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      ended_at: new Date(5),
+      started_at: new Date(10),
+    }),
   ]);
-  expect(v.naoQualificadas).toEqual(["intervalo-invalido:x"]);
-  expect(v.limitacoes).toContain("indisponivel-no-corte:11111111-1111-1111-1111-111111111111");
+  expect(v.naoQualificadas).toEqual(["intervalo-invalido:dddddddd-dddd-4ddd-8ddd-dddddddddddd"]);
+  expect(v.limitacoes).toContain("indisponivel-no-corte:11111111-1111-4111-8111-111111111111");
   expect(v.limitacoes).toContain("pertencimento-ao-ciclo-externo");
   const conhecimento = v.conhecimento;
   expect(conhecimento.estado).not.toBe("determinado");

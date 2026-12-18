@@ -144,7 +144,7 @@ export async function materiaisCorrentes(
   trx: Knex.Transaction,
   itens: readonly Item[],
   now: number,
-): Promise<Map<number, MaterialCorrente>> {
+): Promise<Map<number, readonly MaterialCorrente[]>> {
   const ids = [...new Set(itens.map((i) => i.requestId))];
   if (!ids.length) return new Map();
   const linhas: Record<string, unknown>[] = await trx("sla_current_results")
@@ -155,15 +155,14 @@ export async function materiaisCorrentes(
     ])
     .select("*");
   const testemunhos = await captureValidityWitnesses(trx, ids);
-  const porSolicitacao = new Map<number, MaterialCorrente>();
+  const porSolicitacao = new Map<number, MaterialCorrente[]>();
   for (const linha of linhas) {
     const requestId = Number(linha.request_id);
-    // Somente a leitura mais recente representa a execução corrente.
-    if (porSolicitacao.has(requestId)) continue;
     const witness = testemunhos.get(requestId);
     if (!witness) continue;
     const result = mapCurrentResultRow(linha);
-    porSolicitacao.set(requestId, {
+    const lista = porSolicitacao.get(requestId) ?? [];
+    lista.push({
       currentId: result.currentId,
       requestId,
       executionRef: result.executionRef,
@@ -177,6 +176,7 @@ export async function materiaisCorrentes(
       validUntil: result.validUntil,
       condition: evaluateCurrentCondition({ result, now, witness }),
     });
+    porSolicitacao.set(requestId, lista);
   }
   return porSolicitacao;
 }

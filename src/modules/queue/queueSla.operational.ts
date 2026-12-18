@@ -16,6 +16,7 @@ import {
 import type { LinhaDeSolicitacao } from "../sla/slaRequestContext.ts";
 import type { EntradaOperacional } from "../sla/slaOperationalEvaluation.ts";
 import { listPauses } from "../sla/slaPause.repository.ts";
+import { listVersionActivationRows } from "../sla/sla.repository.ts";
 import type { Attestation, EvidenceSource } from "./queueSla.repository.ts";
 
 const GRUPO_DE_PRODUCAO = "maat-operacional";
@@ -144,28 +145,7 @@ export async function lerAtivacoesDaPolitica(
   corte: Referencia,
   fusoFallback = "UTC",
 ): Promise<readonly AtivacaoDaPolitica[]> {
-  const rows = (await db("sla_policy_versions as v")
-    .leftJoin("sla_calendars as c", "c.policy_version_id", "v.policy_version_id")
-    .select(
-      "v.policy_version_id",
-      "v.version_number",
-      "v.state",
-      "v.created_at",
-      "v.activated_at",
-      "v.cutover_at",
-      "c.timezone",
-      db.raw("to_char(v.effective_from, 'YYYY-MM-DD') as effective_from"),
-    )
-    .orderBy("v.policy_version_id")) as Array<{
-    policy_version_id: number;
-    version_number: number;
-    state: string;
-    created_at: Date | string;
-    activated_at: Date | string | null;
-    cutover_at: Date | string | null;
-    timezone: string | null;
-    effective_from: string | null;
-  }>;
+  const rows = await listVersionActivationRows(db);
   const base: AtivacaoDaPolitica[] = [];
   for (const r of rows) {
     const criadaEm = ms(r.created_at);
@@ -595,37 +575,36 @@ export async function comporSolicitacao(
 }
 
 function eventosDaPausa(db: Knex, c: Composicao): Promise<EventoOperacional[]> {
-  return lerPausas(db, c.requestId)
-    .then((rows) =>
-      rows.flatMap((p) => {
-        const inicio = ms(p.started_at);
-        const fim = ms(p.ended_at);
-        const criada = ms(p.created_at);
-        if (inicio === null || criada === null || inicio > c.corte.asOf) return [];
-        const eventos: EventoOperacional[] = [
-          {
-            identidade: "sla_pauses:" + p.pause_id + ":pausa",
-            solicitacao: c.protocolo,
-            ciclo: c.ciclo,
-            execucao: c.execucao,
-            instante: inicio,
-            disponivelEm: criada,
-            tipo: "pausa",
-          },
-        ];
-        if (fim !== null && fim <= c.corte.asOf)
-          eventos.push({
-            identidade: "sla_pauses:" + p.pause_id + ":retomada",
-            solicitacao: c.protocolo,
-            ciclo: c.ciclo,
-            execucao: c.execucao,
-            instante: fim,
-            disponivelEm: Math.max(fim, criada),
-            tipo: "status",
-          });
-        return eventos;
-      }),
-    );
+  return lerPausas(db, c.requestId).then((rows) =>
+    rows.flatMap((p) => {
+      const inicio = ms(p.started_at);
+      const fim = ms(p.ended_at);
+      const criada = ms(p.created_at);
+      if (inicio === null || criada === null || inicio > c.corte.asOf) return [];
+      const eventos: EventoOperacional[] = [
+        {
+          identidade: "sla_pauses:" + p.pause_id + ":pausa",
+          solicitacao: c.protocolo,
+          ciclo: c.ciclo,
+          execucao: c.execucao,
+          instante: inicio,
+          disponivelEm: criada,
+          tipo: "pausa",
+        },
+      ];
+      if (fim !== null && fim <= c.corte.asOf)
+        eventos.push({
+          identidade: "sla_pauses:" + p.pause_id + ":retomada",
+          solicitacao: c.protocolo,
+          ciclo: c.ciclo,
+          execucao: c.execucao,
+          instante: fim,
+          disponivelEm: Math.max(fim, criada),
+          tipo: "status",
+        });
+      return eventos;
+    }),
+  );
 }
 
 /**

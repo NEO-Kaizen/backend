@@ -145,6 +145,29 @@ it("publica somente o resultado corrente válido e retira o inválido", async ()
   const valida = await publicacao.publicar(consulta, fonte);
   expect(valida.linhas).toMatchObject([{ solicitacao: protocolo, classificacao: "em-curso" }]);
 
+  // Uma execução anterior com corte cronologicamente posterior não pode
+  // substituir a execução efetivamente aplicável ao item.
+  const antiga = await saveCurrentResult(testDb, {
+    requestId,
+    executionRef: "exec-antiga",
+    cycleRef: "ciclo-antigo",
+    policyVersionId: politica,
+    priorityId: 1,
+    classification: "violado",
+    knowledgeState: "determinado",
+    publicavel: true,
+    corte: agora - 500,
+    evaluatedAt: agora - 500,
+    validUntil: agora + 60_000,
+    witness,
+    reasons: [],
+    provenance: { fonte: "teste" },
+  });
+  expect(antiga.ok).toBe(true);
+  expect((await publicacao.publicar(consulta, fonte)).linhas).toMatchObject([
+    { solicitacao: protocolo, classificacao: "em-curso" },
+  ]);
+
   const outraPrioridade = await testDb("priorities")
     .whereNot({ priority_id: 1 })
     .first("priority_id");

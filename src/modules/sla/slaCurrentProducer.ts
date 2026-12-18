@@ -291,7 +291,7 @@ export async function evaluateWithOperationalEngine(
   const politica = await db("sla_policy_versions")
     .where({ state: "active" })
     .first("policy_version_id");
-  const policyVersionId = politica ? Number(politica.policy_version_id) : null;
+  const politicaAtiva = politica ? Number(politica.policy_version_id) : null;
   const estadoDaSolicitacao = await db("requests")
     .where({ request_id: input.requestId })
     .first("priority_id", "status_id");
@@ -302,7 +302,7 @@ export async function evaluateWithOperationalEngine(
     return {
       requestId: input.requestId,
       executionRef: "sem-execucao:" + input.protocol,
-      policyVersionId: policyVersionId ?? undefined,
+      policyVersionId: politicaAtiva ?? undefined,
       knowledgeState: "ausente",
       publicavel: false,
       corte: input.now,
@@ -318,7 +318,7 @@ export async function evaluateWithOperationalEngine(
         fonte: "slaOperationalEvaluation",
         motivo: "sem-prioridade",
         corte: input.now,
-        politica: policyVersionId,
+        politica: politicaAtiva,
         autoridade: { origem: "requests", requestId: input.requestId },
       },
     };
@@ -331,6 +331,8 @@ export async function evaluateWithOperationalEngine(
   if (!r.ok) return undefined;
   const valor = r.valor.avaliacao?.conhecimento;
   const alvo = r.valor.avaliacao?.entrada.alvo.vinculo;
+  // A versão que mediu é a vinculada ao ciclo, não necessariamente a ativa agora.
+  const policyVersionId = alvo ? Number(alvo.versaoDaPolitica) : politicaAtiva;
   const determinado = valor?.estado === "determinado" ? valor.valor : undefined;
   const knowledgeState =
     r.valor.conhecimento.estado === "determinado"

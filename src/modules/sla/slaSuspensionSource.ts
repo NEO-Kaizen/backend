@@ -9,6 +9,7 @@ import {
   type Referencia,
 } from "./engine/contracts/foundation.ts";
 import type { SuspensaoQualificada } from "./engine/contracts/temporalEffects.ts";
+import { listPausesForProtocol } from "./slaPause.repository.ts";
 
 /** Linha estrutural efetivamente existente em `sla_pauses` (RF14). */
 export type LinhaDePausa = Readonly<{
@@ -57,32 +58,30 @@ const ms = (v: Date | string | null | undefined): number | null => {
   return Number.isSafeInteger(t) ? t : null;
 };
 
-/** Consulta única, delimitada pela solicitação, com identidade da pausa preservada. */
-export function construirConsultaDeSuspensoes(db: Knex, entrada: EntradaSuspensoes) {
-  return db("sla_pauses as p")
-    .join("requests as r", "r.request_id", "p.request_id")
-    .select(
-      "p.pause_id",
-      "p.request_id",
-      "p.reason",
-      "p.justification",
-      "p.dependency_description",
-      "p.supplier_name",
-      "p.external_protocol",
-      "p.status_id_at_pause",
-      "p.status_name_at_pause",
-      "p.started_at",
-      "p.ended_at",
-      "p.created_by_user_id",
-      "p.ended_by_user_id",
-      "p.resume_note",
-      "p.created_at",
-    )
-    .where("r.protocol", entrada.solicitacao)
-    .orderBy([
-      { column: "p.started_at", order: "asc" },
-      { column: "p.pause_id", order: "asc" },
-    ]);
+/**
+ * Normaliza a projeção da RF14 para o contrato consumido pelo motor. Não
+ * reinterpreta integridade nem escreve suspensões.
+ */
+function dePausaPersistida(
+  p: Awaited<ReturnType<typeof listPausesForProtocol>>[number],
+): LinhaDePausa {
+  return {
+    pause_id: p.pauseId,
+    request_id: p.requestId,
+    reason: p.reason,
+    justification: p.justification,
+    dependency_description: p.dependencyDescription,
+    supplier_name: p.supplierName,
+    external_protocol: p.externalProtocol,
+    status_id_at_pause: p.statusAtPause?.statusId ?? null,
+    status_name_at_pause: p.statusAtPause?.name ?? null,
+    started_at: p.startedAt,
+    ended_at: p.endedAt,
+    created_by_user_id: p.createdBy?.userId ?? null,
+    ended_by_user_id: p.endedBy?.userId ?? null,
+    resume_note: p.resumeNote,
+    created_at: p.createdAt,
+  };
 }
 
 function mapear(
@@ -147,7 +146,13 @@ export async function adquirirSuspensoes(
   }
   let linhas: LinhaDePausa[];
   try {
-    linhas = (await construirConsultaDeSuspensoes(db, entrada)) as unknown as LinhaDePausa[];
+    linhas = (await listPausesForProtocol(entrada.solicitacao, db))
+      .map(dePausaPersistida)
+      .sort(
+        (a, b) =>
+          new Date(a.started_at).getTime() - new Date(b.started_at).getTime() ||
+          a.pause_id.localeCompare(b.pause_id),
+      );
   } catch {
     return { ok: false, motivo: "falha de leitura da fonte" };
   }

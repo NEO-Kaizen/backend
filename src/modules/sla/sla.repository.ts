@@ -95,78 +95,128 @@ function versionColumns(connection: Knex): Array<string | Knex.Raw> {
 }
 
 export async function findVersionRow(
-  trx: Knex.Transaction,
+  connection: Knex,
   policyVersionId: number,
 ): Promise<SlaVersionRow | undefined> {
-  return (await trx("sla_policy_versions")
+  return (await connection("sla_policy_versions")
     .where({ policy_version_id: policyVersionId })
-    .select(versionColumns(trx))
+    .select(versionColumns(connection))
     .first()) as SlaVersionRow | undefined;
 }
 
-export async function findActiveVersion(trx: Knex.Transaction): Promise<SlaVersionRow | undefined> {
-  return (await trx("sla_policy_versions")
+export async function findActiveVersion(connection: Knex): Promise<SlaVersionRow | undefined> {
+  return (await connection("sla_policy_versions")
     .where({ state: "active" })
-    .select(versionColumns(trx))
+    .select(versionColumns(connection))
     .first()) as SlaVersionRow | undefined;
 }
 
-async function loadVersionBlocks(
-  trx: Knex.Transaction,
+export interface SlaVersionActivationRow extends SlaVersionRow {
+  readonly timezone: string | null;
+}
+/** Versões observáveis com o fuso do calendário, para reconstruir aplicabilidade. */
+export async function listVersionActivationRows(
+  connection: Knex,
+): Promise<SlaVersionActivationRow[]> {
+  return (await connection("sla_policy_versions as v")
+    .select(versionColumns(connection))
+    .select(
+      connection.raw(
+        "(SELECT c.timezone FROM sla_calendars c WHERE c.policy_version_id = v.policy_version_id) AS timezone",
+      ),
+    )
+    .orderBy("v.policy_version_id")) as SlaVersionActivationRow[];
+}
+
+/**
+ * Leitura agregada da versão e de todos os seus blocos: uma consulta,
+ * agregados independentes (sem produto entre metas, horários e feriados). É a
+ * única implementação da estrutura da política, compartilhada por HTTP e motor.
+ */
+async function readVersionSnapshot(
+  trx: Knex,
   policyVersionId: number,
-): Promise<Omit<SlaPolicySnapshot, "version">> {
-  // Consultas sequenciais na mesma transação/connection: uma transação do Knex
-  // usa um único cliente do pool, então `Promise.all` faria o pg enfileirar
-  // queries no mesmo cliente (e emitiria o aviso de query concorrente).
-  const stages = (await trx("sla_stage_policies")
-    .where({ policy_version_id: policyVersionId })
-    .select("stage_key", "sla_enabled")) as SlaStagePolicyRow[];
-
-  const targets = (await trx("sla_targets")
-    .where({ policy_version_id: policyVersionId })
-    .select(
-      "target_id",
-      "stage_key",
-      "context",
-      "priority_id",
-      "target_minutes",
-    )) as SlaTargetRow[];
-
-  const development = (await trx("sla_development_params")
-    .where({ policy_version_id: policyVersionId })
-    .first("default_hours", "min_hours", "max_hours")) as SlaDevelopmentParamsRow | undefined;
-
-  const calendar = (await trx("sla_calendars")
-    .where({ policy_version_id: policyVersionId })
-    .first("timezone")) as SlaCalendarRow | undefined;
-
-  const intervals = (await trx("sla_calendar_intervals")
-    .where({ calendar_version_id: policyVersionId })
-    .select("weekday", "start_time", "end_time")) as SlaCalendarIntervalRow[];
-
-  const holidays = (await trx("sla_holidays")
-    .where({ calendar_version_id: policyVersionId })
-    .select(
-      "holiday_id",
-      trx.raw("to_char(holiday_date, 'YYYY-MM-DD') as holiday_date"),
-      "name",
-      "scope",
-      "scope_value",
-      "description",
-      "created_at",
-    )) as SlaHolidayRow[];
-
-  // A tabela física continua `sla_alert_rules`; o termo de domínio público é
-  // Gatilho de consumo (`consumptionTriggers`).
-  const consumptionTriggers = (await trx("sla_alert_rules")
-    .where({ policy_version_id: policyVersionId })
-    .select("stage_key", "threshold_percent")) as SlaConsumptionTriggerRow[];
-
-  if (!development || !calendar) {
-    throw new AppError("Versão da Política de SLA incompleta.", 500);
-  }
-
-  return { stages, targets, development, calendar, intervals, holidays, consumptionTriggers };
+): Promise<SlaPolicySnapshotForEvaluation | undefined> {
+  const resultado = await trx.raw(
+    `
+    SELECT
+      v.policy_version_id, v.version_number, v.state, v.justification, v.created_by,
+      v.created_at, v.activated_by, v.activated_at,
+      to_char(v.effective_from, 'YYYY-MM-DD') AS effective_from,
+      v.cutover_at, c.timezone,
+      ARRAY(SELECT to_jsonb(e) FROM sla_stage_policies e
+        WHERE e.policy_version_id = v.policy_version_id ORDER BY stage_key) AS stages,
+      ARRAY(SELECT to_jsonb(m) FROM sla_targets m
+        WHERE m.policy_version_id = v.policy_version_id ORDER BY target_id) AS targets,
+      (SELECT to_jsonb(d) FROM sla_development_params d
+        WHERE d.policy_version_id = v.policy_version_id) AS development,
+      ARRAY(SELECT to_jsonb(i) FROM sla_calendar_intervals i
+        WHERE i.calendar_version_id = v.policy_version_id
+        ORDER BY weekday, start_time) AS intervals,
+      ARRAY(
+        SELECT jsonb_build_object(
+          'holiday_id', f.holiday_id,
+          'holiday_date', to_char(f.holiday_date, 'YYYY-MM-DD'),
+          'name', f.name,
+          'scope', f.scope,
+          'scope_value', f.scope_value,
+          'description', f.description,
+          'created_at', f.created_at
+        )
+        FROM sla_holidays f
+        WHERE f.calendar_version_id = v.policy_version_id
+        ORDER BY holiday_id
+      ) AS holidays,
+      ARRAY(SELECT to_jsonb(g) FROM sla_alert_rules g
+        WHERE g.policy_version_id = v.policy_version_id ORDER BY stage_key) AS consumption_triggers
+    FROM sla_policy_versions v
+    LEFT JOIN sla_calendars c ON c.policy_version_id = v.policy_version_id
+    WHERE v.policy_version_id = ?`,
+    [policyVersionId],
+  );
+  const row = resultado.rows[0] as
+    | {
+        policy_version_id: number;
+        version_number: number;
+        state: SlaVersionRow["state"];
+        justification: string;
+        created_by: string;
+        created_at: Date | string;
+        activated_by: string | null;
+        activated_at: Date | string | null;
+        effective_from: string | null;
+        cutover_at: Date | string | null;
+        timezone: string | null;
+        stages: SlaStagePolicyRow[];
+        targets: SlaTargetRow[];
+        development: SlaDevelopmentParamsRow | null;
+        intervals: SlaCalendarIntervalRow[];
+        holidays: SlaHolidayRow[];
+        consumption_triggers: SlaConsumptionTriggerRow[];
+      }
+    | undefined;
+  if (!row) return undefined;
+  return {
+    version: {
+      policy_version_id: row.policy_version_id,
+      version_number: row.version_number,
+      state: row.state,
+      justification: row.justification,
+      created_by: row.created_by,
+      created_at: row.created_at,
+      activated_by: row.activated_by,
+      activated_at: row.activated_at,
+      effective_from: row.effective_from,
+      cutover_at: row.cutover_at,
+    },
+    stages: row.stages,
+    targets: row.targets,
+    development: row.development ?? undefined,
+    calendar: row.timezone ? { timezone: row.timezone } : undefined,
+    intervals: row.intervals,
+    holidays: row.holidays,
+    consumptionTriggers: row.consumption_triggers,
+  };
 }
 
 /**
@@ -183,27 +233,46 @@ export async function getActivePolicySnapshot(): Promise<SlaPolicySnapshot | nul
       return null;
     }
 
-    const blocks = await loadVersionBlocks(trx, version.policy_version_id);
-    return { version, ...blocks };
+    return (await loadVersionSnapshot(trx, version.policy_version_id)) ?? null;
   });
 }
 
 /** Carrega qualquer versão (rascunho, vigente ou substituída) dentro da transação. */
 export async function loadVersionSnapshot(
-  trx: Knex.Transaction,
+  trx: Knex,
   policyVersionId: number,
 ): Promise<SlaPolicySnapshot | undefined> {
-  const version = await findVersionRow(trx, policyVersionId);
-  if (!version) return undefined;
+  const snapshot = await readVersionSnapshot(trx, policyVersionId);
+  if (!snapshot) return undefined;
+  if (!snapshot.development || !snapshot.calendar) {
+    throw new AppError("Versão da Política de SLA incompleta.", 500);
+  }
+  return { ...snapshot, development: snapshot.development, calendar: snapshot.calendar };
+}
 
-  const blocks = await loadVersionBlocks(trx, policyVersionId);
-  return { version, ...blocks };
+/**
+ * Snapshot para o motor: reutiliza a mesma leitura da RF10, mas preserva a
+ * ausência de blocos como ausência/indeterminação, em vez de erro HTTP.
+ */
+export type SlaPolicySnapshotForEvaluation = Readonly<{
+  version: SlaVersionRow;
+  stages: SlaStagePolicyRow[];
+  targets: SlaTargetRow[];
+  development: SlaDevelopmentParamsRow | undefined;
+  calendar: SlaCalendarRow | undefined;
+  intervals: SlaCalendarIntervalRow[];
+  holidays: SlaHolidayRow[];
+  consumptionTriggers: SlaConsumptionTriggerRow[];
+}>;
+export async function loadVersionSnapshotForEvaluation(
+  connection: Knex,
+  policyVersionId: number,
+): Promise<SlaPolicySnapshotForEvaluation | undefined> {
+  return readVersionSnapshot(connection, policyVersionId);
 }
 
 /** Resolve a versão vigente e seus blocos na transação corrente. */
-export async function loadActiveVersionSnapshot(
-  trx: Knex.Transaction,
-): Promise<SlaPolicySnapshot | undefined> {
+export async function loadActiveVersionSnapshot(trx: Knex): Promise<SlaPolicySnapshot | undefined> {
   const version = await findActiveVersion(trx);
   if (!version) return undefined;
 

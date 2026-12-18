@@ -1,11 +1,10 @@
 import type { Knex } from "knex";
-import { z } from "zod";
 import {
-  SLA_ASSIGNMENT_CONTEXTS,
-  SLA_HOLIDAY_SCOPES,
-  SLA_STAGES,
-  SLA_TARGET_STAGES,
-} from "../../shared/types/sla.ts";
+  loadVersionSnapshotForEvaluation,
+  type SlaPolicySnapshotForEvaluation,
+  type SlaStagePolicyRow,
+  type SlaVersionRow,
+} from "./sla.repository.ts";
 import {
   instante,
   referencia,
@@ -54,62 +53,6 @@ export type EntradaConfiguracao = Readonly<{
     corte: Referencia,
   ) => Promise<Fato<Grade & { versao: string }> | undefined>;
 }>;
-
-const id = z.number().int().positive();
-const bloco = z.object({
-  policy_version_id: id,
-  version_number: id,
-  state: z.enum(["draft", "active", "superseded"]),
-  created_at: z.date(),
-  activated_at: z.date().nullable(),
-  effective_from: z.string().nullable(),
-  cutover_at: z.date().nullable(),
-  timezone: z.string().nullable(),
-  etapas: z.array(z.object({ stage_key: z.enum(SLA_STAGES), sla_enabled: z.boolean() })),
-  metas: z.array(
-    z.object({
-      target_id: id,
-      stage_key: z.enum(SLA_TARGET_STAGES),
-      context: z.enum(SLA_ASSIGNMENT_CONTEXTS).nullable(),
-      priority_id: id,
-      target_minutes: id,
-    }),
-  ),
-  desenvolvimento: z.object({ min_hours: id, max_hours: id, default_hours: id }).nullable(),
-  horarios: z.array(
-    z.object({ weekday: id.max(7), start_time: z.string(), end_time: z.string() }),
-  ),
-  feriados: z.array(
-    z.object({
-      holiday_id: id,
-      holiday_date: z.string(),
-      scope: z.enum(SLA_HOLIDAY_SCOPES),
-      scope_value: z.string().nullable(),
-      created_at: z.coerce.date(),
-    }),
-  ),
-});
-type Bloco = z.infer<typeof bloco>;
-
-// Um snapshot MVCC. Agregações independentes evitam o produto entre metas, horários e feriados.
-async function lerBloco(db: Knex, versao: number): Promise<unknown> {
-  const resultado = await db.raw(
-    `
- SELECT v.policy_version_id,v.version_number,v.state,v.created_at,v.activated_at,
- to_char(v.effective_from,'YYYY-MM-DD') AS effective_from,v.cutover_at,c.timezone,
- ARRAY(SELECT to_jsonb(e) FROM sla_stage_policies e WHERE e.policy_version_id=v.policy_version_id ORDER BY stage_key) etapas,
- ARRAY(SELECT to_jsonb(m) FROM sla_targets m WHERE m.policy_version_id=v.policy_version_id ORDER BY target_id) metas,
- (SELECT to_jsonb(d) FROM sla_development_params d WHERE d.policy_version_id=v.policy_version_id) desenvolvimento,
- ARRAY(SELECT to_jsonb(i) FROM sla_calendar_intervals i WHERE i.calendar_version_id=c.policy_version_id ORDER BY weekday,start_time) horarios,
- ARRAY(SELECT jsonb_build_object('holiday_id', f.holiday_id, 'holiday_date', f.holiday_date,
-        'scope', f.scope, 'scope_value', f.scope_value, 'created_at', f.created_at)
-       FROM sla_holidays f WHERE f.calendar_version_id=c.policy_version_id ORDER BY holiday_id) feriados
- FROM sla_policy_versions v LEFT JOIN sla_calendars c ON c.policy_version_id=v.policy_version_id
- WHERE v.policy_version_id=?`,
-    [versao],
-  );
-  return resultado.rows[0];
-}
 
 function falta(motivo: string): Conhecimento<never> {
   return { estado: "insuficiente", lacunas: [motivo] };
@@ -222,10 +165,14 @@ function vincular(e: EntradaConfiguracao): Operacao<Conhecimento<Vinculo>> {
   };
 }
 
-function calendario(b: Bloco, v: Vinculo, ref: Referencia): Conhecimento<CalendarioQualificado> {
-  if (!b.horarios.length) return falta("jornada não demonstrada");
+function calendario(
+  b: SlaPolicySnapshotForEvaluation,
+  v: Vinculo,
+  ref: Referencia,
+): Conhecimento<CalendarioQualificado> {
+  if (!b.intervals.length) return falta("jornada não demonstrada");
   const grade = [];
-  for (const h of b.horarios) {
+  for (const h of b.intervals) {
     if (![h.start_time, h.end_time].every((t) => /^([01]\d|2[0-3]):[0-5]\d:00$/.test(t)))
       return falta("precisão da jornada");
     grade.push({
@@ -235,7 +182,7 @@ function calendario(b: Bloco, v: Vinculo, ref: Referencia): Conhecimento<Calenda
     });
   }
   const feriados = [];
-  for (const f of b.feriados) {
+  for (const f of b.holidays) {
     const criacao = new Date(f.created_at).getTime();
     if (!Number.isSafeInteger(criacao) || criacao > v.ativacao.conteudo.ativadaEm)
       return falta("feriado sem prova na ativação");
@@ -249,7 +196,7 @@ function calendario(b: Bloco, v: Vinculo, ref: Referencia): Conhecimento<Calenda
       referencia: { ...ref, origem: "sla_holidays", revisao: String(f.holiday_id) },
     });
   }
-  const versao = String(b.policy_version_id);
+  const versao = String(b.version.policy_version_id);
   return {
     estado: "determinado",
     valor: {
@@ -298,8 +245,8 @@ type Configuracao = Readonly<{
   vinculo: Vinculo;
   referencia: Referencia;
   versao: string;
-  estadoNaAquisicao: Bloco["state"];
-  etapas: readonly Bloco["etapas"][number][];
+  estadoNaAquisicao: SlaVersionRow["state"];
+  etapas: readonly SlaStagePolicyRow[];
   metas: Conhecimento<readonly MetaCandidata[]>;
   limitesDaManual: LimitesDaManual;
   coberturaDeSubstitutos: "nao-demonstrada";
@@ -332,31 +279,42 @@ export async function adquirirConfiguracao(
   const v = r.valor.valor;
   const a = v.ativacao.conteudo;
   const versao = a.versao;
-  if (!id.safeParse(Number(versao)).success || String(Number(versao)) !== versao)
+  const numeroVersao = Number(versao);
+  if (!Number.isSafeInteger(numeroVersao) || numeroVersao <= 0 || String(numeroVersao) !== versao)
     return saida(falta("identidade física da versão"));
-  let linha: unknown;
+  let b: SlaPolicySnapshotForEvaluation | undefined;
   try {
-    linha = await lerBloco(db, Number(versao));
+    b = await loadVersionSnapshotForEvaluation(db, numeroVersao);
   } catch {
     return { ok: false, motivo: "falha de leitura da configuração" };
   }
-  if (linha === undefined) return saida(ausente("sla_policy_versions:" + versao));
-  const parse = bloco.safeParse(linha);
-  if (!parse.success) return { ok: false, motivo: "formato de configuração inválido" };
-  const b = parse.data;
-  if (!b.activated_at || !b.cutover_at || !b.effective_from || b.state === "draft")
-    return saida(falta("ativação não comprovada"));
+  if (!b) return saida(ausente("sla_policy_versions:" + versao));
+  const versaoFisica = b.version;
+  // Guarda de compatibilidade do avaliador: campos temporais ausentes não
+  // podem ser interpretados como ausência de política.
   if (
-    b.policy_version_id !== Number(versao) ||
-    b.version_number !== a.numero ||
-    b.created_at.getTime() !== a.criadaEm ||
-    b.activated_at.getTime() !== a.ativadaEm ||
-    b.cutover_at.getTime() !== a.corteAplicacao
+    !Number.isSafeInteger(versaoFisica.policy_version_id) ||
+    !Number.isSafeInteger(versaoFisica.version_number) ||
+    typeof versaoFisica.state !== "string" ||
+    !versaoFisica.created_at ||
+    !versaoFisica.activated_at ||
+    !versaoFisica.cutover_at ||
+    typeof versaoFisica.effective_from !== "string"
+  )
+    return { ok: false, motivo: "formato de configuração inválido" };
+  if (versaoFisica.state === "draft") return saida(falta("ativação não comprovada"));
+  if (
+    versaoFisica.policy_version_id !== numeroVersao ||
+    versaoFisica.version_number !== a.numero ||
+    new Date(versaoFisica.created_at).getTime() !== a.criadaEm ||
+    new Date(versaoFisica.activated_at).getTime() !== a.ativadaEm ||
+    new Date(versaoFisica.cutover_at).getTime() !== a.corteAplicacao
   )
     return saida(conflito(v.ativacao.identidade, "sla_policy_versions:" + versao));
-  if (b.timezone === null) return saida(ausente("sla_calendars:" + versao));
-  if (!b.timezone.trim()) return saida(falta("fuso do calendário ausente"));
-  const data = b.effective_from;
+  const timezone = b.calendar?.timezone ?? null;
+  if (timezone === null) return saida(ausente("sla_calendars:" + versao));
+  if (!timezone.trim()) return saida(falta("fuso do calendário ausente"));
+  const data = versaoFisica.effective_from;
   const inicio = converterHorarioCivil(
     {
       ano: Number(data.slice(0, 4)),
@@ -365,7 +323,7 @@ export async function adquirirConfiguracao(
       hora: 0,
       minuto: 0,
     },
-    b.timezone,
+    timezone,
   );
   if (!inicio.ok) return saida(falta(inicio.motivo));
   if (inicio.valor !== a.vigenciaDesde)
@@ -377,10 +335,10 @@ export async function adquirirConfiguracao(
     revisao: String(a.numero),
     asOf: v.ativacao.referencia.asOf,
     precisao: "ms",
-    fusoDeclarado: b.timezone,
+    fusoDeclarado: timezone,
   };
-  const metas = b.metas.map((m): MetaCandidata => {
-    const habilitada = b.etapas.find((x) => x.stage_key === m.stage_key)?.sla_enabled;
+  const metas = b.targets.map((m): MetaCandidata => {
+    const habilitada = b.stages.find((x) => x.stage_key === m.stage_key)?.sla_enabled;
     return {
       identidade: "sla_targets:" + m.target_id,
       versaoDaPolitica: versao,
@@ -399,15 +357,15 @@ export async function adquirirConfiguracao(
   } catch {
     return { ok: false, motivo: "falha de leitura da grade" };
   }
-  const d = b.desenvolvimento;
+  const d = b.development;
   return saida({
     estado: "determinado",
     valor: {
       vinculo: v,
       referencia: ref,
       versao,
-      estadoNaAquisicao: b.state,
-      etapas: b.etapas,
+      estadoNaAquisicao: versaoFisica.state,
+      etapas: b.stages,
       metas: metas.length ? { estado: "determinado", valor: metas } : ausente("sla_targets"),
       limitesDaManual: d
         ? { estado: "conhecidos", minutosMin: d.min_hours * 60, minutosMax: d.max_hours * 60 }

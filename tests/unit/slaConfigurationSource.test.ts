@@ -6,6 +6,19 @@ import {
 } from "../../src/modules/sla/slaConfigurationSource.ts";
 import type { AtivacaoQualificada } from "../../src/modules/sla/engine/contracts/policyBinding.ts";
 
+const autoridade = vi.hoisted(() => ({
+  snapshots: new Map<number, unknown>(),
+  chamadas: [] as number[],
+  falhar: false,
+}));
+vi.mock("../../src/modules/sla/sla.repository.ts", () => ({
+  loadVersionSnapshotForEvaluation: async (_db: unknown, id: number) => {
+    autoridade.chamadas.push(id);
+    if (autoridade.falhar) throw new Error("db");
+    return autoridade.snapshots.get(id);
+  },
+}));
+
 const ref = {
   origem: "ensaio",
   revisao: "r",
@@ -69,9 +82,37 @@ const linha = {
   horarios: [{ interval_id: 2, weekday: 1, start_time: "08:00:00", end_time: "17:00:00" }],
   feriados: [],
 };
-function fonte(rows: unknown[]) {
-  const raw = vi.fn().mockResolvedValue({ rows });
-  return { db: { raw } as unknown as Knex, raw };
+function instantaneo(l: Record<string, unknown>) {
+  return {
+    version: {
+      policy_version_id: l.policy_version_id,
+      version_number: l.version_number,
+      state: l.state,
+      justification: "teste",
+      created_by: "teste",
+      created_at: l.created_at,
+      activated_by: null,
+      activated_at: l.activated_at,
+      cutover_at: l.cutover_at,
+      effective_from: l.effective_from,
+    },
+    stages: l.etapas,
+    targets: l.metas,
+    development: l.desenvolvimento,
+    calendar: l.timezone === null ? undefined : { timezone: l.timezone },
+    intervals: l.horarios,
+    holidays: l.feriados,
+    consumptionTriggers: [],
+  };
+}
+function fonte(rows: Array<Record<string, unknown>>, opcoes: { falhar?: boolean } = {}) {
+  autoridade.snapshots.clear();
+  autoridade.chamadas.length = 0;
+  autoridade.falhar = opcoes.falhar ?? false;
+  // O duplo representa a resposta da autoridade à versão consultada (7),
+  // inclusive quando a linha retornada é estruturalmente divergente.
+  for (const row of rows) autoridade.snapshots.set(7, instantaneo(row));
+  return { db: {} as Knex, chamadas: autoridade.chamadas };
 }
 async function avaliar(
   over: Record<string, unknown> = {},
@@ -83,10 +124,9 @@ async function avaliar(
   return r.valor.conhecimento;
 }
 it("consulta apenas o ID vinculado em uma leitura e separa estado atual da ativação", async () => {
-  const { db, raw } = fonte([linha]);
+  const { db, chamadas } = fonte([linha]);
   const r = await adquirirConfiguracao(db, entrada);
-  expect(raw).toHaveBeenCalledTimes(1);
-  expect(raw).toHaveBeenCalledWith(expect.stringContaining("WHERE v.policy_version_id=?"), [7]);
+  expect(chamadas).toEqual([7]);
   expect(r).toMatchObject({
     ok: true,
     valor: {
@@ -105,7 +145,7 @@ it("consulta apenas o ID vinculado em uma leitura e separa estado atual da ativa
   });
 });
 it("não consulta a ativa quando faltam histórico, cobertura, disponibilidade ou limite", async () => {
-  const { db, raw } = fonte([linha]);
+  const { db, chamadas } = fonte([linha]);
   for (const h of [
     { ...historico, atestados: [] },
     { ...historico, versoes: [{ ...ativacao, referencia: { ...ref, asOf: 101 } }] },
@@ -119,7 +159,7 @@ it("não consulta a ativa quando faltam histórico, cobertura, disponibilidade o
       await adquirirConfiguracao(db, { ...entrada, criacao: { criacao, historico: h } }),
     ).toMatchObject({ ok: true, valor: { conhecimento: { estado: "insuficiente" } } });
   }
-  expect(raw).not.toHaveBeenCalled();
+  expect(chamadas).toEqual([]);
 });
 it("preserva ausência atestada e versão não encontrada", async () => {
   expect(
@@ -188,11 +228,16 @@ it("feriado regional segue a aplicação global da RF10 e exige prova de disponi
     created_at: new Date(1).toISOString(),
   };
   expect(await avaliar({ feriados: [f] })).toMatchObject({
-    valor: { calendario: { estado: "determinado", valor: { feriados: [{ identidade: "sla_holidays:9" }] } } },
+    valor: {
+      calendario: {
+        estado: "determinado",
+        valor: { feriados: [{ identidade: "sla_holidays:9" }] },
+      },
+    },
   });
-  expect(await avaliar({ feriados: [{ ...f, created_at: new Date(110).toISOString() }] })).toMatchObject(
-    { valor: { calendario: { estado: "insuficiente" } } },
-  );
+  expect(
+    await avaliar({ feriados: [{ ...f, created_at: new Date(110).toISOString() }] }),
+  ).toMatchObject({ valor: { calendario: { estado: "insuficiente" } } });
 });
 it("grade ausente, futura ou de outra versão não ganha autoridade", async () => {
   const g = {
@@ -215,9 +260,7 @@ it("grade ausente, futura ou de outra versão não ganha autoridade", async () =
   ).toMatchObject({ valor: { grade: { estado: "insuficiente" } } });
 });
 it("falhas do banco, formato e fonte externa não viram ausência", async () => {
-  const { db, raw } = fonte([linha]);
-  raw.mockRejectedValueOnce(new Error("db"));
-  expect(await adquirirConfiguracao(db, entrada)).toEqual({
+  expect(await adquirirConfiguracao(fonte([linha], { falhar: true }).db, entrada)).toEqual({
     ok: false,
     motivo: "falha de leitura da configuração",
   });
@@ -225,6 +268,7 @@ it("falhas do banco, formato e fonte externa não viram ausência", async () => 
     ok: false,
     motivo: "formato de configuração inválido",
   });
+  const { db } = fonte([linha]);
   expect(
     await adquirirConfiguracao(db, {
       ...entrada,

@@ -94,6 +94,14 @@ async function esperarProdutorOcioso(servidor: Awaited<ReturnType<typeof createA
   );
 }
 
+async function executarCiclo(servidor: Awaited<ReturnType<typeof createAppServer>>) {
+  for (;;) {
+    const r = await servidor.slaCurrentProducer!.runOnce();
+    if (r.estado !== "sobreposto") return r;
+    await esperar(25);
+  }
+}
+
 async function lerPublicacao() {
   const observador = app.locals.queuePublication?.(USUARIO_PUBLICACAO);
   if (!observador) throw new Error("Fronteira de publicação não instalada");
@@ -140,7 +148,7 @@ try {
   evidencia.marcaPublicada = estado?.progress?.marcas?.[String(REQUEST_ID)] ?? null;
 
   await esperar(5);
-  const reuso = await servidor.slaCurrentProducer!.runOnce();
+  const reuso = await executarCiclo(servidor);
   const aposReuso = await lerCorrente();
   evidencia.segundoCiclo = {
     ...reuso,
@@ -162,7 +170,7 @@ try {
   evidencia.aposExpiracao = (await lerPublicacao()).get(PROTOCOLO) ?? null;
 
   await esperar(5);
-  const novo = await servidor.slaCurrentProducer!.runOnce();
+  const novo = await executarCiclo(servidor);
   const regenerado = await lerCorrente();
   evidencia.cicloAposExpiracao = {
     ...novo,
@@ -180,7 +188,7 @@ try {
   await new Promise<void>((resolve) => servidor.httpServer.listen(0, "127.0.0.1", resolve));
   await esperarProdutorOcioso(servidor);
   await esperar(5);
-  const recuperacao = await servidor.slaCurrentProducer!.runOnce();
+  const recuperacao = await executarCiclo(servidor);
   evidencia.reinicio = {
     ciclo: recuperacao,
     corrente: (await lerCorrente())?.current_id,
