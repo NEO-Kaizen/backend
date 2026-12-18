@@ -28,6 +28,10 @@ const auditFilterShape = {
   order: z.enum(["asc", "desc"]).optional(),
 };
 
+export const auditExportFilterKeys = Object.keys(auditFilterShape) as Array<
+  keyof typeof auditFilterShape
+>;
+
 function rejectInvertedRange(
   query: { from?: string; to?: string },
   context: z.RefinementCtx,
@@ -50,12 +54,24 @@ export const auditHistoryQuerySchema = z
   })
   .strict()
   .superRefine(rejectInvertedRange)
+  .refine((query) => !query.page || query.page >= 1, {
+    message: "Page deve ser maior ou igual a 1.",
+    path: ["page"],
+  })
+  .refine((query) => !query.limit || query.limit <= 100, {
+    message: "Limit não pode exceder 100.",
+    path: ["limit"],
+  })
+  .refine((query) => !query.page || !query.limit || query.page >= 1, {
+    message: "Page inválido.",
+    path: ["page"],
+  })
   .transform((query) => ({
     page: query.page ?? 1,
     limit: query.limit ?? 20,
     entityType: query.entityType ?? undefined,
-    actorId: query.actorId ?? undefined,
     protocol: query.protocol ?? undefined,
+    actorId: query.actorId ?? undefined,
     from: query.from ?? undefined,
     to: query.to ?? undefined,
     user: query.user || undefined,
@@ -63,6 +79,19 @@ export const auditHistoryQuerySchema = z
     search: query.search || undefined,
     order: query.order ?? "desc",
   })) satisfies z.ZodType<AuditHistoryQuery>;
+
+export const auditExportFilterSchema = z
+  .object(auditFilterShape)
+  .strict()
+  .superRefine(rejectInvertedRange);
+
+export const auditExportQuerySchema = z
+  .object({
+    ...auditFilterShape,
+    fields: z.union([z.string(), z.array(z.string())]).optional(),
+    presetId: z.coerce.number().int().positive().optional(),
+  })
+  .strict();
 
 export const auditProtocolParamsSchema = z
   .object({
@@ -76,12 +105,3 @@ export const auditAttachmentParamsSchema = z
     attachmentId: z.string().uuid("Anexo inválido."),
   })
   .strict();
-
-export const auditExportQuerySchema = z
-  .object({
-    ...auditFilterShape,
-    fields: z.union([z.string(), z.array(z.string())]).optional(),
-    presetId: z.coerce.number().int().positive().optional(),
-  })
-  .passthrough()
-  .superRefine(rejectInvertedRange);

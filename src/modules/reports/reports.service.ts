@@ -1,4 +1,3 @@
-import db from "../../database/conection.ts";
 import type {
   DashboardFilterOptions,
   DashboardPriorityMetric,
@@ -12,16 +11,18 @@ import type { RequestPriority } from "../../shared/types/requests.ts";
 import type { StatusTone } from "../../shared/types/systemTheme.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { resolveResponsibleScope } from "../../shared/access/custody.ts";
+import { recordReportExportAudit } from "../../shared/export/exportAudit.ts";
 import { csvDocument, csvField } from "../../shared/utils/csv.ts";
 import { buildXlsx, pruneEmptyColumns } from "../../shared/utils/xlsx.ts";
-import { resolveExportLogo } from "../../shared/export/exportLogo.ts";
+import { resolveExportLogo } from "../../modules/portalConfig/exportLogo.ts";
 import {
+  canViewSensitiveExportFields,
   parseFieldsParam,
   queueExportFields,
   resolveFields,
 } from "../../shared/export/exportPolicy.ts";
-import { recordAudit } from "../../shared/audit/auditLogger.ts";
 import type { PermissionActor } from "../../shared/access/permissionActor.ts";
+import db from "../../database/conection.ts";
 import * as repository from "./reports.repository.ts";
 import { getDashboardIndicators } from "./dashboardIndicators.service.ts";
 
@@ -223,17 +224,17 @@ export async function exportQueueXlsx(
   ipAddress: string | null,
   presetId: number | null,
 ): Promise<QueueXlsxExport> {
-  // Mesma Custódia da exportação CSV: `all` exporta tudo; `assigned` só as
-  // solicitações em que o ator é Responsável.
   const scope = resolveResponsibleScope(actor.permissions, "queue:export", actor.id);
   if (!scope) {
     throw new AppError("Custódia inválida para queue:export.", 403);
   }
   const scopedUserId = scope.kind === "assigned" ? scope.userId : undefined;
 
-  const parsedFields = parseFieldsParam(requestedFields);
-  const columns = resolveFields(queueExportFields, true, parsedFields);
-
+  const columns = resolveFields(
+    queueExportFields,
+    canViewSensitiveExportFields(actor.permissions),
+    parseFieldsParam(requestedFields),
+  );
   const rows = (await repository.fetchQueueExportRows(filters, scopedUserId)).map(formatQueueRow);
 
   // Remove colunas sem nenhum valor para evitar planilhas "brancas".
@@ -245,20 +246,15 @@ export async function exportQueueXlsx(
   });
 
   await db.transaction(async (trx) => {
-    await recordAudit(trx, {
-      entityType: "reports",
-      actionType: "reports.export_queue",
+    await recordReportExportAudit(trx, {
+      actionType: "report.export_queue",
       entityId: presetId ? `preset:${presetId}` : "queue",
-      userId: actor.id,
-      newValue: JSON.stringify({
-        format: "xlsx",
-        rowCount: rows.length,
-        fields: effectiveColumns.map((c) => c.key),
-        filters,
-        presetId,
-      }),
-      ipAddress: ipAddress ?? undefined,
-      changeOrigin: "user",
+      actor,
+      ipAddress,
+      rowCount: rows.length,
+      fields: effectiveColumns.map((column) => column.key),
+      filters,
+      presetId,
     });
   });
 

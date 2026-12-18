@@ -1,8 +1,64 @@
 import { auditCatalog } from "../../shared/audit/auditCatalog.ts";
-import { protocolParam } from "../components/parameters.ts";
+import { exportFieldsParam, exportPresetIdParam, protocolParam } from "../components/parameters.ts";
 import { error, json } from "../components/responses.ts";
 
 const auditEntityTypes = Object.keys(auditCatalog);
+
+// Filtros aceitos na listagem e na exportação (mesma semântica nas duas rotas).
+interface QueryParam {
+  name: string;
+  in: string;
+  required: boolean;
+  description: string;
+  schema: Record<string, unknown>;
+}
+
+const auditExtraFilterParams: QueryParam[] = [
+  {
+    name: "from",
+    in: "query",
+    required: false,
+    description: "Data inicial inclusiva (`AAAA-MM-DD`) no fuso `America/Sao_Paulo`.",
+    schema: { type: "string", format: "date", example: "2026-12-01" },
+  },
+  {
+    name: "to",
+    in: "query",
+    required: false,
+    description:
+      "Data final inclusiva (`AAAA-MM-DD`) no fuso `America/Sao_Paulo`. Não pode ser anterior a `from`.",
+    schema: { type: "string", format: "date", example: "2026-12-18" },
+  },
+  {
+    name: "user",
+    in: "query",
+    required: false,
+    description: "Busca parcial, sem diferenciar maiúsculas, pelo nome do ator.",
+    schema: { type: "string", maxLength: 200, example: "Ana" },
+  },
+  {
+    name: "actionType",
+    in: "query",
+    required: false,
+    description: "Ação composta exata — ex.: `request.status_change`.",
+    schema: { type: "string", maxLength: 200, example: "request.status_change" },
+  },
+  {
+    name: "search",
+    in: "query",
+    required: false,
+    description:
+      "Busca textual (ILIKE, curingas escapados) em nome do ator, ação, entidade, id da entidade, protocolo e nota.",
+    schema: { type: "string", maxLength: 200, example: "MAAT-8K3P" },
+  },
+  {
+    name: "order",
+    in: "query",
+    required: false,
+    description: "Ordenação por data do evento (padrão: `desc`).",
+    schema: { type: "string", enum: ["asc", "desc"], default: "desc" },
+  },
+];
 
 export default {
   "/audit-history": {
@@ -36,57 +92,6 @@ export default {
           schema: { type: "string", enum: auditEntityTypes, example: "conversation_message" },
         },
         {
-          name: "actorId",
-          in: "query",
-          required: false,
-          description: "Filtra pelo `user_id` do ator.",
-          schema: { type: "integer", minimum: 1, example: 12 },
-        },
-        {
-          name: "from",
-          in: "query",
-          required: false,
-          description: "Data inicial inclusiva (`AAAA-MM-DD`) no fuso `America/Sao_Paulo`.",
-          schema: { type: "string", format: "date", example: "2026-12-01" },
-        },
-        {
-          name: "to",
-          in: "query",
-          required: false,
-          description:
-            "Data final inclusiva (`AAAA-MM-DD`) no fuso `America/Sao_Paulo`. Não pode ser anterior a `from`.",
-          schema: { type: "string", format: "date", example: "2026-12-18" },
-        },
-        {
-          name: "user",
-          in: "query",
-          required: false,
-          description: "Busca parcial, sem diferenciar maiúsculas, pelo nome do ator.",
-          schema: { type: "string", maxLength: 200, example: "Ana" },
-        },
-        {
-          name: "actionType",
-          in: "query",
-          required: false,
-          description: "Ação composta exata — ex.: `request.status_change`.",
-          schema: { type: "string", maxLength: 200, example: "request.status_change" },
-        },
-        {
-          name: "search",
-          in: "query",
-          required: false,
-          description:
-            "Busca textual (ILIKE, curingas escapados) em nome do ator, ação, entidade, id da entidade, protocolo e nota.",
-          schema: { type: "string", maxLength: 200, example: "MAAT-8K3P" },
-        },
-        {
-          name: "order",
-          in: "query",
-          required: false,
-          description: "Ordenação por data do evento (padrão: `desc`).",
-          schema: { type: "string", enum: ["asc", "desc"], default: "desc" },
-        },
-        {
           name: "protocol",
           in: "query",
           required: false,
@@ -96,6 +101,14 @@ export default {
             "no evento, além das entidades históricas ligadas à mesma solicitação.",
           schema: { type: "string", example: "MAAT-8K3P-9X2M" },
         },
+        {
+          name: "actorId",
+          in: "query",
+          required: false,
+          description: "Filtra pelos eventos em que o usuário informado foi o ator.",
+          schema: { type: "integer", minimum: 1, example: 102 },
+        },
+        ...auditExtraFilterParams,
       ],
       responses: {
         "200": { description: "Página de eventos.", ...json("AuditHistoryListResponse") },
@@ -109,63 +122,55 @@ export default {
   "/audit-history/export.xlsx": {
     get: {
       tags: ["Auditoria"],
-      summary: "Exportar trilha de auditoria em XLSX",
+      summary: "Exportar histórico de logs em XLSX",
       description:
-        "Exporta os eventos que correspondem aos filtros (sem paginação), respeitando a mesma Custódia `audit:read` da listagem. " +
-        "Aceita os filtros `entityType`, `actorId`, `from`, `to`, `user`, `actionType`, `search` e `order` de `GET /audit-history`. " +
-        "`fields` (lista separada por vírgula ou repetida) escolhe as colunas e `presetId` aplica um preset salvo do usuário; a query explícita prevalece sobre o preset. " +
-        "Campos sensíveis (`previous_value`, `new_value`, `note`, `last_technical_message`, `ip_address`) só saem para quem tem Custódia `all`. " +
-        "A exportação é registrada na auditoria (`reports.export_audit_logs`). Query desconhecida em `fields` → `400`.",
-      operationId: "exportAuditHistoryXlsx",
+        "Exporta os eventos de auditoria correspondentes aos filtros, sem paginação. Exige `audit:read` + Custódia " +
+        "(`all` exporta todos; `assigned` recorta pelos mesmos vínculos da listagem administrativa).\n\n" +
+        "**Formato:** `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, arquivo " +
+        "`audit-logs-AAAA-MM-DD.xlsx` com `Content-Disposition: attachment`, `Cache-Control: private, no-store` e " +
+        "`X-Content-Type-Options: nosniff`. A planilha traz a logo vigente, título, cabeçalho congelado com autofiltro e " +
+        "linhas em zebra; colunas sem nenhum valor são removidas e, sem registros, exibe apenas a mensagem de vazio.\n\n" +
+        "**Campos:** whitelist `audit_id`, `occurred_at`, `entity_type`, `action_type`, `actor_name`, `entity_id`, " +
+        "`previous_value`, `new_value`, `note`, `last_technical_message`, `ip_address`, `change_origin`. " +
+        "Os campos `previous_value`, `new_value`, `note`, `last_technical_message` e `ip_address` são sensíveis e " +
+        "exportados apenas para perfis com a capacidade administrativa `user:manage` (Administrador/Admin Root na matriz base); " +
+        "para os demais são omitidos mesmo se solicitados em `fields` ou no preset. `presetId` usa um preset salvo do próprio usuário.\n\n" +
+        "Cada exportação registra `report.export_audit_logs` em `audit_history` com metadados no `new_value`, sem o conteúdo exportado.",
+      operationId: "exportAuditLogsXlsx",
       security: [{ cookieAuth: [] }],
       parameters: [
         {
           name: "entityType",
           in: "query",
           required: false,
-          schema: { type: "string", enum: auditEntityTypes },
-        },
-        { name: "actorId", in: "query", required: false, schema: { type: "integer", minimum: 1 } },
-        { name: "from", in: "query", required: false, schema: { type: "string", format: "date" } },
-        { name: "to", in: "query", required: false, schema: { type: "string", format: "date" } },
-        { name: "user", in: "query", required: false, schema: { type: "string", maxLength: 200 } },
-        {
-          name: "actionType",
-          in: "query",
-          required: false,
-          schema: { type: "string", maxLength: 200 },
+          description: "Filtra pelo tipo de entidade auditada.",
+          schema: { type: "string", enum: auditEntityTypes, example: "report" },
         },
         {
-          name: "search",
+          name: "actorId",
           in: "query",
           required: false,
-          schema: { type: "string", maxLength: 200 },
+          description: "Filtra pelos eventos em que o usuário informado foi o ator.",
+          schema: { type: "integer", minimum: 1, example: 102 },
         },
-        {
-          name: "order",
-          in: "query",
-          required: false,
-          schema: { type: "string", enum: ["asc", "desc"] },
-        },
-        {
-          name: "fields",
-          in: "query",
-          required: false,
-          description: "Chaves de coluna, ex.: `occurred_at,actor_name,action_type`.",
-          schema: { type: "string" },
-        },
-        { name: "presetId", in: "query", required: false, schema: { type: "integer", minimum: 1 } },
+        ...auditExtraFilterParams,
+        exportFieldsParam,
+        exportPresetIdParam,
       ],
       responses: {
         "200": {
-          description: "Planilha XLSX.",
+          description: "Arquivo XLSX do Histórico de Logs.",
           headers: {
             "Content-Disposition": {
               schema: { type: "string" },
               description: '`attachment; filename="audit-logs-AAAA-MM-DD.xlsx"`.',
             },
-            "Cache-Control": { schema: { type: "string", enum: ["private, no-store"] } },
-            "X-Content-Type-Options": { schema: { type: "string", enum: ["nosniff"] } },
+            "Cache-Control": {
+              schema: { type: "string", enum: ["private, no-store"] },
+            },
+            "X-Content-Type-Options": {
+              schema: { type: "string", enum: ["nosniff"] },
+            },
           },
           content: {
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
@@ -173,10 +178,10 @@ export default {
             },
           },
         },
-        "400": error("Filtros, campos ou preset inválidos."),
+        "400": error("Query, campos ou preset inválidos para o recurso."),
         "401": error("Sem sessão ou token inválido."),
-        "403": error("Sem `audit:read` ou Custódia."),
-        "404": error("Preset não encontrado."),
+        "403": error("Sem `audit:read` ou Custódia inválida."),
+        "404": error("Preset não encontrado para o usuário/recurso."),
       },
     },
   },

@@ -4,14 +4,10 @@ import { AppError } from "../../shared/errors/AppError.ts";
 import { ValidationError } from "../../shared/errors/ValidationError.ts";
 import { buildZodFieldErrors, formatZodIssues } from "../../shared/validation/zodErrors.ts";
 import { queueFilterQuerySchema } from "../queue/queue.schemas.ts";
-import {
-  allowedKeys,
-  queueExportFields,
-  parseFieldsParam,
-} from "../../shared/export/exportPolicy.ts";
-import { dashboardQuerySchema, queueExportQuerySchema } from "./reports.schema.ts";
-import { exportQueueCsv, exportQueueXlsx, getDashboard } from "./reports.service.ts";
+import { assertExportFieldsKnown, queueExportFields } from "../../shared/export/exportPolicy.ts";
 import { resolvePresetForUser } from "../exportPresets/exportPresets.service.ts";
+import { dashboardQuerySchema, queueExportOptionsSchema } from "./reports.schema.ts";
+import { exportQueueCsv, exportQueueXlsx, getDashboard } from "./reports.service.ts";
 import { slaReportQuerySchema } from "./slaReport.schema.ts";
 import { exportSlaReportCsv, getSlaReport } from "./slaReport.service.ts";
 
@@ -77,28 +73,45 @@ export async function exportQueueCsvController(req: Request, res: Response): Pro
 export async function exportQueueXlsxController(req: Request, res: Response): Promise<Response> {
   const actor = permissionActorFromRequest(req);
 
-  const raw = queueExportQuerySchema.safeParse(req.query);
-  if (!raw.success) {
-    throw new AppError(formatZodIssues(raw.error, "query"), 400);
+  const options = queueExportOptionsSchema.safeParse({
+    fields: req.query.fields,
+    presetId: req.query.presetId,
+  });
+  if (!options.success) {
+    throw new AppError(formatZodIssues(options.error, "query"), 400);
   }
 
   let filtersSource: Record<string, unknown> = { ...req.query };
   delete filtersSource.fields;
   delete filtersSource.presetId;
-  let requestedFields: unknown = raw.data.fields;
-  let presetId: number | null = raw.data.presetId ?? null;
 
-  if (raw.data.presetId) {
-    const preset = await resolvePresetForUser(raw.data.presetId, actor.id, "queue");
-    const presetFilters = (preset.config.filters ?? {}) as Record<string, unknown>;
-    const presetFields = preset.config.fields;
+  let requestedFields: unknown = options.data.fields;
+  const presetId: number | null = options.data.presetId ?? null;
 
-    // merge: preset como base, query explícita por cima (sem fields/presetId)
-    filtersSource = { ...presetFilters, ...filtersSource };
-    if (requestedFields === undefined && presetFields) {
-      requestedFields = presetFields;
+  if (presetId !== null) {
+    const preset = await resolvePresetForUser(presetId, actor.id, "queue");
+    const presetFilters: Record<string, unknown> = {
+      ...(preset.config.filters ?? {}),
+    };
+    delete presetFilters.fields;
+    delete presetFilters.presetId;
+
+    // Precedência: preset como base; parâmetro explícito da query sobrescreve.
+    // Filtros mutuamente exclusivos do preset não podem sobreviver a um
+    // override explícito do outro lado do par (assigneeId × unassigned).
+    const explicitFilters = { ...filtersSource };
+    const mergedFilters: Record<string, unknown> = { ...presetFilters, ...explicitFilters };
+    if ("assigneeId" in explicitFilters && !("unassigned" in explicitFilters)) {
+      delete mergedFilters.unassigned;
     }
-    presetId = preset.id;
+    if ("unassigned" in explicitFilters && !("assigneeId" in explicitFilters)) {
+      delete mergedFilters.assigneeId;
+    }
+    filtersSource = mergedFilters;
+
+    if (requestedFields === undefined && preset.config.fields) {
+      requestedFields = preset.config.fields;
+    }
   }
 
   const parsedFilters = queueFilterQuerySchema.safeParse(filtersSource);
@@ -106,14 +119,7 @@ export async function exportQueueXlsxController(req: Request, res: Response): Pr
     throw new AppError(formatZodIssues(parsedFilters.error, "query"), 400);
   }
 
-  const fieldsList = parseFieldsParam(requestedFields);
-  if (fieldsList) {
-    const allowed = allowedKeys(queueExportFields);
-    const unknown = fieldsList.filter((f) => !allowed.has(f));
-    if (unknown.length > 0) {
-      throw new AppError(`Campos inválidos: ${unknown.join(", ")}`, 400);
-    }
-  }
+  assertExportFieldsKnown(requestedFields, queueExportFields);
 
   const file = await exportQueueXlsx(
     parsedFilters.data,

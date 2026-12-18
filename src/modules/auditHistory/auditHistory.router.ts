@@ -3,10 +3,10 @@ import { authMiddleware } from "../../shared/middleware/auth.ts";
 import { requirePermission } from "../../shared/middleware/requirePermission.ts";
 import {
   exportAuditLogsXlsxController,
+  listAuditHistoryController,
   getAuditHistoryDetailController,
   getAuditAttachmentDownloadController,
   getAuditLogsByProtocolController,
-  listAuditHistoryController,
   getStatusTimesByProtocolController,
 } from "./auditHistory.controller.ts";
 

@@ -11,6 +11,7 @@ it("GET /audit-history documents its pagination filters and response envelope", 
       "page",
       "limit",
       "entityType",
+      "protocol",
       "actorId",
       "from",
       "to",
@@ -18,19 +19,20 @@ it("GET /audit-history documents its pagination filters and response envelope", 
       "actionType",
       "search",
       "order",
-      "protocol",
     ],
   );
   assert.equal(operation.parameters?.[0]?.schema.minimum, 1);
   assert.equal(operation.parameters?.[1]?.schema.maximum, 100);
-  assert.ok(operation.parameters?.[2]?.schema.enum?.includes("prioritization"));
+  assert.ok(
+    (operation.parameters?.[2]?.schema.enum as string[] | undefined)?.includes("prioritization"),
+  );
   assert.equal(
     operation.responses["200"].content["application/json"].schema.$ref,
     "#/components/schemas/AuditHistoryListResponse",
   );
 
   const responseSchema = schemas.AuditHistoryListResponse;
-  assert.deepEqual(responseSchema.required, ["items", "total", "page", "limit"]);
+  assert.deepEqual(responseSchema.required, ["items", "total", "page", "limit", "actors"]);
   assert.deepEqual(responseSchema.properties.items.items, {
     $ref: "#/components/schemas/AuditHistorySummary",
   });

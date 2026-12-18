@@ -2,6 +2,8 @@ import {
   createdFromParam,
   createdToParam,
   departmentParam,
+  exportFieldsParam,
+  exportPresetIdParam,
   searchParam,
   sortByParam,
   sortOrderParam,
@@ -216,9 +218,18 @@ export default {
       tags: ["Relatórios"],
       summary: "Exportar solicitações em XLSX",
       description:
-        "Exporta as solicitações correspondentes aos filtros da fila (os mesmos de `GET /reports/requests.csv`) em planilha XLSX, com logo e título. Exige `queue:export` + Custódia. " +
-        "`fields` (lista separada por vírgula) escolhe as colunas e `presetId` aplica um preset salvo do usuário; a query explícita prevalece sobre o preset. " +
-        "Colunas sem nenhum valor são omitidas. A exportação é registrada na auditoria (`reports.export_queue`).",
+        "Exporta todas as solicitações correspondentes aos filtros da fila (sem paginação). Exige `queue:export` + Custódia " +
+        "(`assigned` exporta apenas as solicitações em que o ator é Responsável da triagem ou do Mapeamento corrente; `all` exporta todas).\n\n" +
+        "**Formato:** `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, arquivo " +
+        "`solicitacoes-AAAA-MM-DD.xlsx` com `Content-Disposition: attachment`, `Cache-Control: no-store` e `X-Content-Type-Options: nosniff`. " +
+        "A planilha traz a logo vigente do portal, título, cabeçalho congelado com autofiltro e linhas em zebra; colunas sem nenhum valor " +
+        "são removidas e, sem registros, exibe apenas a mensagem de vazio.\n\n" +
+        "**Filtros:** os mesmos de `GET /queue` (`search`, `status`, `priority`, `assigneeId`, `unassigned`, `createdFrom`, `createdTo`, " +
+        "`department`, `sortBy`, `sortOrder`) e de `GET /reports/requests.csv`. `fields` restringe as colunas da whitelist " +
+        "(`protocol`, `createdAt`, `area`, `processName`, `category`, `status`, `priority`, `assignee`, `mappingScheduledFor`, " +
+        "`updatedAt`, `triageResult`, `completedAt`). `presetId` usa um preset salvo do próprio usuário como base.\n\n" +
+        "Cada exportação registra `report.export_queue` em `audit_history` com `new_value` contendo apenas metadados " +
+        "(`format`, `rowCount`, `fields` efetivos, `filters`, `presetId`), sem conteúdo exportado.",
       operationId: "exportRequestsXlsx",
       security: [{ cookieAuth: [] }],
       parameters: [
@@ -235,7 +246,12 @@ export default {
           required: false,
           schema: { type: "string", enum: ["Baixa", "Média", "Alta", "Crítica", "nenhum"] },
         },
-        { name: "assigneeId", in: "query", required: false, schema: { type: "string" } },
+        {
+          name: "assigneeId",
+          in: "query",
+          required: false,
+          schema: { type: "string" },
+        },
         {
           name: "unassigned",
           in: "query",
@@ -247,25 +263,23 @@ export default {
         departmentParam,
         sortByParam,
         sortOrderParam,
-        {
-          name: "fields",
-          in: "query",
-          required: false,
-          description: "Chaves de coluna, ex.: `protocol,status,priority`.",
-          schema: { type: "string" },
-        },
-        { name: "presetId", in: "query", required: false, schema: { type: "integer", minimum: 1 } },
+        exportFieldsParam,
+        exportPresetIdParam,
       ],
       responses: {
         "200": {
-          description: "Planilha XLSX.",
+          description: "Arquivo XLSX da Fila Centralizada.",
           headers: {
             "Content-Disposition": {
               schema: { type: "string" },
               description: '`attachment; filename="solicitacoes-AAAA-MM-DD.xlsx"`.',
             },
-            "Cache-Control": { schema: { type: "string", enum: ["no-store"] } },
-            "X-Content-Type-Options": { schema: { type: "string", enum: ["nosniff"] } },
+            "Cache-Control": {
+              schema: { type: "string", enum: ["no-store"] },
+            },
+            "X-Content-Type-Options": {
+              schema: { type: "string", enum: ["nosniff"] },
+            },
           },
           content: {
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
@@ -273,10 +287,10 @@ export default {
             },
           },
         },
-        "400": error("Filtros, campos ou preset inválidos."),
+        "400": error("Filtros, campos ou preset inválidos para o recurso."),
         "401": error("Sem sessão ou token inválido."),
-        "403": error("Sem `queue:export` ou Custódia da linha."),
-        "404": error("Preset não encontrado."),
+        "403": error("Sem `queue:export` ou Custódia inválida."),
+        "404": error("Preset não encontrado para o usuário/recurso."),
       },
     },
   },

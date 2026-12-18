@@ -263,12 +263,63 @@ export async function listAuditHistory(
 
   const totalRow = await countQuery.first<AuditCountRow>(db.raw("COUNT(*)::int AS total"));
   const total = Number(totalRow?.total ?? 0);
+
   const page = filters.page ?? 1;
   const limit = filters.limit ?? 20;
   const offset = (page - 1) * limit;
   const items = (await query.limit(limit).offset(offset)) as AuditSummaryRow[];
 
   return { items, total };
+}
+
+export async function listAuditActors(
+  filters: Pick<AuditHistoryQuery, "entityType" | "protocol">,
+  scope: AuditAccessScope,
+): Promise<Array<{ user_id: number | string; full_name: string | null }>> {
+  const query = db("audit_history as a")
+    .join("users as u", "u.user_id", "a.user_id")
+    .whereNotNull("a.user_id")
+    .distinct("a.user_id", "u.full_name")
+    .orderBy("u.full_name", "asc");
+
+  if (filters.entityType) {
+    query.where("a.entity_type", filters.entityType);
+  }
+  if (filters.protocol) {
+    applyProtocolFilter(query, filters.protocol);
+  }
+  applyAuditScope(query, scope);
+
+  return (await query) as Array<{ user_id: number | string; full_name: string | null }>;
+}
+
+export async function listAuditHistoryForExport(
+  filters: AuditHistoryFilters,
+  scope: AuditAccessScope,
+): Promise<AuditHistoryDetailRow[]> {
+  const query = db("audit_history as a")
+    .leftJoin("users as u", "u.user_id", "a.user_id")
+    .select(
+      "a.audit_id",
+      "a.entity_type",
+      "a.entity_id",
+      "a.action_type",
+      "a.user_id",
+      "u.full_name as actor_name",
+      "a.previous_value",
+      "a.new_value",
+      "a.note",
+      "a.last_technical_message",
+      "a.ip_address",
+      "a.change_origin",
+      "a.occurred_at",
+    );
+
+  applyAuditOrder(query, filters.order);
+  applyAuditFilters(query, filters);
+  applyAuditScope(query, scope);
+
+  return query as Promise<AuditHistoryDetailRow[]>;
 }
 
 export async function findAuditHistoryById(
@@ -423,34 +474,6 @@ export async function listAuditHistoryByProtocol(
     .orderBy("a.occurred_at", "desc")
     .orderBy("a.audit_id", "desc")
     .then((rows) => rows as AuditHistoryDetailRow[]);
-}
-
-export async function listAuditHistoryForExport(
-  filters: AuditHistoryFilters,
-  scope: AuditAccessScope,
-): Promise<AuditHistoryDetailRow[]> {
-  const query = db("audit_history as a")
-    .leftJoin("users as u", "u.user_id", "a.user_id")
-    .select(
-      "a.audit_id",
-      "a.entity_type",
-      "a.entity_id",
-      "a.action_type",
-      "a.user_id",
-      "u.full_name as actor_name",
-      "a.previous_value",
-      "a.new_value",
-      "a.note",
-      "a.last_technical_message",
-      "a.ip_address",
-      "a.change_origin",
-      "a.occurred_at",
-    );
-
-  applyAuditOrder(query, filters.order);
-  applyAuditFilters(query, filters);
-  applyAuditScope(query, scope);
-  return (await query) as AuditHistoryDetailRow[];
 }
 
 export async function listStatuses(): Promise<StatusRow[]> {

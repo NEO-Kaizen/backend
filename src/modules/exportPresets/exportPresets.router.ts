@@ -1,6 +1,6 @@
 import express from "express";
 import { authMiddleware } from "../../shared/middleware/auth.ts";
-import { requirePermission } from "../../shared/middleware/requirePermission.ts";
+import { requireAnyPermission } from "../../shared/middleware/requirePermission.ts";
 import {
   createPresetController,
   deletePresetController,
@@ -9,7 +9,7 @@ import {
 
 const exportPresetsRoutes = express.Router();
 
-exportPresetsRoutes.use(authMiddleware, requirePermission("queue:export"));
+exportPresetsRoutes.use(authMiddleware, requireAnyPermission(["queue:export", "audit:read"]));
 
 exportPresetsRoutes.get("/", listPresetsController);
 exportPresetsRoutes.post("/", createPresetController);

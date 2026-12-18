@@ -6,9 +6,9 @@ export interface AuditHistoryQuery {
   page?: number;
   limit?: number;
   entityType?: AuditEntityType;
+  protocol?: string;
   /** Filtro por usuário (ator). */
   actorId?: number;
-  protocol?: string;
   /** Data inicial (YYYY-MM-DD), inclusiva, no fuso comercial. */
   from?: string;
   /** Data final (YYYY-MM-DD), inclusiva, no fuso comercial. */
@@ -60,7 +60,9 @@ export interface AuditHistoryDetail {
   actor: AuditActor;
   previous_value: string | null;
   new_value: string | null;
+  /** Justificativa interna da transição. */
   note: string | null;
+  /** Snapshot do retorno público da transição (nunca concatenado em `note`). */
   last_technical_message: string | null;
   /** Reunião legada arquivada na reabertura, quando havia apenas projeção vigente. */
   previous_meeting?: { scheduledFor: string | null; link: string | null };
@@ -72,11 +74,18 @@ export interface AuditHistoryDetail {
   occurred_at: string;
 }
 
+export interface AuditActorOption {
+  userId: number;
+  displayName: string | null;
+}
+
 export interface AuditHistoryListResponse {
   items: AuditHistorySummary[];
   total: number;
   page: number;
   limit: number;
+  /** Atores distintos presentes na trilha visível (respeitam filtros e custódia). */
+  actors: AuditActorOption[];
 }
 
 export interface AuditLogExportRow {

@@ -2832,7 +2832,7 @@
           "audit_id": { "type": "integer", "example": 1 },
           "entity_type": {
             "type": "string",
-            "description": "Valor persistido em `audit_history.entity_type`. O catálogo atual é `user`, `prioritization`, `request`, `mapping`, `settings`, `pending_item`, `queue`, `reports`, `profile`, `conversation`, `conversation_message`, `sla_policy`, `sla_calendar`, `sla_holiday` e `sla_alert_rule`; valores anteriores fora do catálogo continuam legíveis.",
+            "description": "Valor persistido em `audit_history.entity_type`. O catálogo atual é `user`, `prioritization`, `request`, `mapping`, `settings`, `pending_item`, `queue`, `reports`, `report`, `profile`, `conversation`, `conversation_message`, `sla_policy`, `sla_calendar`, `sla_holiday`, `sla_alert_rule` e `sla_pause`; valores anteriores fora do catálogo continuam legíveis.",
             "example": "request"
           },
           "entity_type_label": { "type": "string", "example": "Usuários" },
@@ -2865,8 +2865,8 @@
               "sla_pause.resume",
               "queue.access_denied",
               "reports.access_denied",
-              "reports.export_queue",
-              "reports.export_audit_logs",
+              "report.export_queue",
+              "report.export_audit_logs",
               "mapping.assign",
               "mapping.save",
               "mapping.complete",
@@ -2909,7 +2909,7 @@
       },
       "AuditHistoryListResponse": {
         "type": "object",
-        "required": ["items", "total", "page", "limit"],
+        "required": ["items", "total", "page", "limit", "actors"],
         "properties": {
           "items": {
             "type": "array",
@@ -2917,7 +2917,19 @@
           },
           "total": { "type": "integer", "example": 120 },
           "page": { "type": "integer", "example": 1 },
-          "limit": { "type": "integer", "example": 20 }
+          "limit": { "type": "integer", "example": 20 },
+          "actors": {
+            "type": "array",
+            "description": "Atores distintos presentes na trilha visível para o filtro atual (respeitam entityType/protocol e custódia).",
+            "items": {
+              "type": "object",
+              "required": ["userId", "displayName"],
+              "properties": {
+                "userId": { "type": "integer", "example": 101 },
+                "displayName": { "type": "string", "nullable": true, "example": "Maria Silva" }
+              }
+            }
+          }
         }
       },
       "AuditHistoryDetail": {
@@ -2970,8 +2982,8 @@
               "sla_pause.resume",
               "queue.access_denied",
               "reports.access_denied",
-              "reports.export_queue",
-              "reports.export_audit_logs",
+              "report.export_queue",
+              "report.export_audit_logs",
               "mapping.assign",
               "mapping.save",
               "mapping.complete",
@@ -3035,6 +3047,61 @@
             "format": "date-time",
             "example": "2026-11-23T12:00:00.000Z"
           }
+        }
+      },
+      "ExportResource": {
+        "type": "string",
+        "enum": ["queue", "audit_logs"],
+        "description": "Recurso dono do preset: Fila Centralizada (`queue`) ou Histórico de Logs (`audit_logs`).",
+        "example": "queue"
+      },
+      "ExportPresetConfig": {
+        "type": "object",
+        "properties": {
+          "filters": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Filtros do recurso no mesmo formato da query de exportação."
+          },
+          "fields": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Campos da whitelist do recurso; validados na criação.",
+            "example": ["protocol", "status", "assignee"]
+          }
+        }
+      },
+      "ExportPreset": {
+        "type": "object",
+        "required": ["id", "resource", "name", "config", "createdAt", "updatedAt"],
+        "properties": {
+          "id": { "type": "integer", "example": 12 },
+          "resource": { "$ref": "#/components/schemas/ExportResource" },
+          "name": { "type": "string", "maxLength": 80, "example": "Fila - triagem alta" },
+          "config": { "$ref": "#/components/schemas/ExportPresetConfig" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ExportPresetListResponse": {
+        "type": "object",
+        "required": ["items"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/ExportPreset" } }
+        }
+      },
+      "CreateExportPresetRequest": {
+        "type": "object",
+        "required": ["resource", "name", "config"],
+        "properties": {
+          "resource": { "$ref": "#/components/schemas/ExportResource" },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "example": "Fila - triagem alta"
+          },
+          "config": { "$ref": "#/components/schemas/ExportPresetConfig" }
         }
       },
       "DashboardSituation": {
@@ -7422,7 +7489,7 @@
             "name": "sortBy",
             "in": "query",
             "required": false,
-            "description": "Campo de ordenação, aplicável a `GET /queue` e a `GET /reports/requests.csv`. `status` segue `statuses.order_number` e `priority` a Prioridade (Crítica antes de Baixa em `desc`), com solicitações sem prioridade sempre no fim. `protocol` é comparado sem diferenciar maiúsculas. O desempate é feito por `protocol` ascendente, exceto quando `protocol` é o próprio campo ordenado. Valores: `createdAt`, `protocol`, `status` ou `priority`.",
+            "description": "Campo de ordenação, aplicável a `GET /queue`, `GET /reports/requests.csv` e `GET /reports/requests.xlsx`. `status` segue `statuses.order_number` e `priority` a Prioridade (Crítica antes de Baixa em `desc`), com solicitações sem prioridade sempre no fim. `protocol` é comparado sem diferenciar maiúsculas. O desempate é feito por `protocol` ascendente, exceto quando `protocol` é o próprio campo ordenado. Valores: `createdAt`, `protocol`, `status` ou `priority`.",
             "schema": {
               "type": "string",
               "enum": ["createdAt", "protocol", "status", "priority"],
@@ -8999,7 +9066,7 @@
             "name": "sortBy",
             "in": "query",
             "required": false,
-            "description": "Campo de ordenação, aplicável a `GET /queue` e a `GET /reports/requests.csv`. `status` segue `statuses.order_number` e `priority` a Prioridade (Crítica antes de Baixa em `desc`), com solicitações sem prioridade sempre no fim. `protocol` é comparado sem diferenciar maiúsculas. O desempate é feito por `protocol` ascendente, exceto quando `protocol` é o próprio campo ordenado. Valores: `createdAt`, `protocol`, `status` ou `priority`.",
+            "description": "Campo de ordenação, aplicável a `GET /queue`, `GET /reports/requests.csv` e `GET /reports/requests.xlsx`. `status` segue `statuses.order_number` e `priority` a Prioridade (Crítica antes de Baixa em `desc`), com solicitações sem prioridade sempre no fim. `protocol` é comparado sem diferenciar maiúsculas. O desempate é feito por `protocol` ascendente, exceto quando `protocol` é o próprio campo ordenado. Valores: `createdAt`, `protocol`, `status` ou `priority`.",
             "schema": {
               "type": "string",
               "enum": ["createdAt", "protocol", "status", "priority"],
@@ -9052,7 +9119,7 @@
       "get": {
         "tags": ["Relatórios"],
         "summary": "Exportar solicitações em XLSX",
-        "description": "Exporta as solicitações correspondentes aos filtros da fila (os mesmos de `GET /reports/requests.csv`) em planilha XLSX, com logo e título. Exige `queue:export` + Custódia. `fields` (lista separada por vírgula) escolhe as colunas e `presetId` aplica um preset salvo do usuário; a query explícita prevalece sobre o preset. Colunas sem nenhum valor são omitidas. A exportação é registrada na auditoria (`reports.export_queue`).",
+        "description": "Exporta todas as solicitações correspondentes aos filtros da fila (sem paginação). Exige `queue:export` + Custódia (`assigned` exporta apenas as solicitações em que o ator é Responsável da triagem ou do Mapeamento corrente; `all` exporta todas).\n\n**Formato:** `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, arquivo `solicitacoes-AAAA-MM-DD.xlsx` com `Content-Disposition: attachment`, `Cache-Control: no-store` e `X-Content-Type-Options: nosniff`. A planilha traz a logo vigente do portal, título, cabeçalho congelado com autofiltro e linhas em zebra; colunas sem nenhum valor são removidas e, sem registros, exibe apenas a mensagem de vazio.\n\n**Filtros:** os mesmos de `GET /queue` (`search`, `status`, `priority`, `assigneeId`, `unassigned`, `createdFrom`, `createdTo`, `department`, `sortBy`, `sortOrder`) e de `GET /reports/requests.csv`. `fields` restringe as colunas da whitelist (`protocol`, `createdAt`, `area`, `processName`, `category`, `status`, `priority`, `assignee`, `mappingScheduledFor`, `updatedAt`, `triageResult`, `completedAt`). `presetId` usa um preset salvo do próprio usuário como base.\n\nCada exportação registra `report.export_queue` em `audit_history` com `new_value` contendo apenas metadados (`format`, `rowCount`, `fields` efetivos, `filters`, `presetId`), sem conteúdo exportado.",
         "operationId": "exportRequestsXlsx",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -9112,7 +9179,7 @@
             "name": "sortBy",
             "in": "query",
             "required": false,
-            "description": "Campo de ordenação, aplicável a `GET /queue` e a `GET /reports/requests.csv`. `status` segue `statuses.order_number` e `priority` a Prioridade (Crítica antes de Baixa em `desc`), com solicitações sem prioridade sempre no fim. `protocol` é comparado sem diferenciar maiúsculas. O desempate é feito por `protocol` ascendente, exceto quando `protocol` é o próprio campo ordenado. Valores: `createdAt`, `protocol`, `status` ou `priority`.",
+            "description": "Campo de ordenação, aplicável a `GET /queue`, `GET /reports/requests.csv` e `GET /reports/requests.xlsx`. `status` segue `statuses.order_number` e `priority` a Prioridade (Crítica antes de Baixa em `desc`), com solicitações sem prioridade sempre no fim. `protocol` é comparado sem diferenciar maiúsculas. O desempate é feito por `protocol` ascendente, exceto quando `protocol` é o próprio campo ordenado. Valores: `createdAt`, `protocol`, `status` ou `priority`.",
             "schema": {
               "type": "string",
               "enum": ["createdAt", "protocol", "status", "priority"],
@@ -9130,19 +9197,29 @@
             "name": "fields",
             "in": "query",
             "required": false,
-            "description": "Chaves de coluna, ex.: `protocol,status,priority`.",
-            "schema": { "type": "string" }
+            "description": "Lista CSV (ou parâmetro repetido) de campos a exportar, restrita à whitelist do recurso. Campo desconhecido responde `400`; campo válido mas não permitido ao perfil é omitido silenciosamente. Ausente usa todos os campos permitidos ao perfil (ou os campos do preset quando `presetId` é enviado).",
+            "schema": {
+              "oneOf": [
+                { "type": "string", "example": "protocol,status,assignee" },
+                {
+                  "type": "array",
+                  "items": { "type": "string" },
+                  "example": ["protocol", "status", "assignee"]
+                }
+              ]
+            }
           },
           {
             "name": "presetId",
             "in": "query",
             "required": false,
-            "schema": { "type": "integer", "minimum": 1 }
+            "description": "Preset salvo do próprio usuário para o recurso (ver `/export-presets`). O preset entra como base; parâmetros explícitos da query sobrescrevem os campos equivalentes do preset.",
+            "schema": { "type": "integer", "minimum": 1, "example": 12 }
           }
         ],
         "responses": {
           "200": {
-            "description": "Planilha XLSX.",
+            "description": "Arquivo XLSX da Fila Centralizada.",
             "headers": {
               "Content-Disposition": {
                 "schema": { "type": "string" },
@@ -9158,7 +9235,7 @@
             }
           },
           "400": {
-            "description": "Filtros, campos ou preset inválidos.",
+            "description": "Filtros, campos ou preset inválidos para o recurso.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -9170,13 +9247,13 @@
             }
           },
           "403": {
-            "description": "Sem `queue:export` ou Custódia da linha.",
+            "description": "Sem `queue:export` ou Custódia inválida.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "404": {
-            "description": "Preset não encontrado.",
+            "description": "Preset não encontrado para o usuário/recurso.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -9350,8 +9427,8 @@
     "/export-presets": {
       "get": {
         "tags": ["Relatórios"],
-        "summary": "Listar presets de exportação do usuário",
-        "description": "Presets (filtros + colunas) salvos pelo próprio usuário para um recurso exportável. Exige `queue:export`.",
+        "summary": "Listar presets de exportação",
+        "description": "Lista os presets salvos pelo usuário autenticado para o recurso informado, em ordem de nome. Presets são isolados por usuário e recurso. Exige a chave do recurso (`queue:export` para `queue`, `audit:read` para `audit_logs`).",
         "operationId": "listExportPresets",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -9359,44 +9436,20 @@
             "name": "resource",
             "in": "query",
             "required": true,
-            "schema": { "type": "string", "enum": ["queue", "audit_logs"] }
+            "schema": { "$ref": "#/components/schemas/ExportResource" }
           }
         ],
         "responses": {
           "200": {
-            "description": "Presets do usuário.",
+            "description": "Presets do usuário para o recurso.",
             "content": {
               "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": ["items"],
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "required": ["id", "resource", "name", "config"],
-                        "properties": {
-                          "id": { "type": "integer", "example": 1 },
-                          "resource": { "type": "string", "enum": ["queue", "audit_logs"] },
-                          "name": { "type": "string", "example": "Fila crítica" },
-                          "config": {
-                            "type": "object",
-                            "properties": {
-                              "filters": { "type": "object", "additionalProperties": true },
-                              "fields": { "type": "array", "items": { "type": "string" } }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
+                "schema": { "$ref": "#/components/schemas/ExportPresetListResponse" }
               }
             }
           },
           "400": {
-            "description": "Query inválida.",
+            "description": "Recurso inválido.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -9408,7 +9461,7 @@
             }
           },
           "403": {
-            "description": "Sem `queue:export`.",
+            "description": "Sem a permissão do recurso ou Custódia inválida.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -9418,30 +9471,14 @@
       "post": {
         "tags": ["Relatórios"],
         "summary": "Criar preset de exportação",
-        "description": "Salva filtros e colunas para reuso em `presetId`. As colunas são validadas contra a lista do recurso. Exige `queue:export`.",
+        "description": "Cria um preset para o usuário autenticado e o recurso informado. O nome é obrigatório (1 a 80 caracteres) e único para o mesmo usuário/recurso (duplicidade responde `409`). `config.fields` só aceita campos da whitelist do recurso e `config.filters` é validado pelo schema de filtros do recurso; ambos respondem `400` quando inválidos. Exige a chave do recurso (`queue:export` ou `audit:read`).",
         "operationId": "createExportPreset",
         "security": [{ "cookieAuth": [] }],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["resource", "name", "config"],
-                "additionalProperties": false,
-                "properties": {
-                  "resource": { "type": "string", "enum": ["queue", "audit_logs"] },
-                  "name": { "type": "string", "minLength": 1, "maxLength": 80 },
-                  "config": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "properties": {
-                      "filters": { "type": "object", "additionalProperties": true },
-                      "fields": { "type": "array", "maxItems": 60, "items": { "type": "string" } }
-                    }
-                  }
-                }
-              }
+              "schema": { "$ref": "#/components/schemas/CreateExportPresetRequest" }
             }
           }
         },
@@ -9449,28 +9486,11 @@
           "201": {
             "description": "Preset criado.",
             "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": ["id", "resource", "name", "config"],
-                  "properties": {
-                    "id": { "type": "integer", "example": 1 },
-                    "resource": { "type": "string", "enum": ["queue", "audit_logs"] },
-                    "name": { "type": "string", "example": "Fila crítica" },
-                    "config": {
-                      "type": "object",
-                      "properties": {
-                        "filters": { "type": "object", "additionalProperties": true },
-                        "fields": { "type": "array", "items": { "type": "string" } }
-                      }
-                    }
-                  }
-                }
-              }
+              "application/json": { "schema": { "$ref": "#/components/schemas/ExportPreset" } }
             }
           },
           "400": {
-            "description": "Corpo inválido.",
+            "description": "Payload inválido, nome fora do limite, filtros inválidos para o recurso ou campos fora da whitelist.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -9482,7 +9502,13 @@
             }
           },
           "403": {
-            "description": "Sem `queue:export`.",
+            "description": "Sem a permissão do recurso.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Já existe preset com o mesmo nome para o usuário/recurso.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -9493,8 +9519,8 @@
     "/export-presets/{id}": {
       "delete": {
         "tags": ["Relatórios"],
-        "summary": "Remover preset de exportação",
-        "description": "Remove um preset do próprio usuário. Exige `queue:export`.",
+        "summary": "Excluir preset de exportação",
+        "description": "Exclui um preset do próprio usuário autenticado. Preset de outro usuário ou inexistente responde `404`. Exige a chave do recurso do preset (`queue:export` ou `audit:read`).",
         "operationId": "deleteExportPreset",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -9502,11 +9528,11 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "schema": { "type": "integer", "minimum": 1, "example": 1 }
+            "schema": { "type": "integer", "minimum": 1, "example": 12 }
           }
         ],
         "responses": {
-          "204": { "description": "Preset removido." },
+          "204": { "description": "Preset excluído." },
           "400": {
             "description": "ID inválido.",
             "content": {
@@ -9520,13 +9546,13 @@
             }
           },
           "403": {
-            "description": "Sem `queue:export`.",
+            "description": "Sem a permissão do recurso.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "404": {
-            "description": "Preset não encontrado.",
+            "description": "Preset não encontrado para o usuário.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -9576,6 +9602,7 @@
                 "sla_pause",
                 "queue",
                 "reports",
+                "report",
                 "mapping",
                 "settings",
                 "pending_item",
@@ -9591,11 +9618,135 @@
             }
           },
           {
+            "name": "protocol",
+            "in": "query",
+            "required": false,
+            "description": "Filtra os eventos vinculados a uma solicitação. Inclui os eventos da Conversa (`conversation`, `conversation_message`) pelo protocolo gravado no evento, além das entidades históricas ligadas à mesma solicitação.",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          },
+          {
             "name": "actorId",
             "in": "query",
             "required": false,
-            "description": "Filtra pelo `user_id` do ator.",
-            "schema": { "type": "integer", "minimum": 1, "example": 12 }
+            "description": "Filtra pelos eventos em que o usuário informado foi o ator.",
+            "schema": { "type": "integer", "minimum": 1, "example": 102 }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "Data inicial inclusiva (`AAAA-MM-DD`) no fuso `America/Sao_Paulo`.",
+            "schema": { "type": "string", "format": "date", "example": "2026-12-01" }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Data final inclusiva (`AAAA-MM-DD`) no fuso `America/Sao_Paulo`. Não pode ser anterior a `from`.",
+            "schema": { "type": "string", "format": "date", "example": "2026-12-18" }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "required": false,
+            "description": "Busca parcial, sem diferenciar maiúsculas, pelo nome do ator.",
+            "schema": { "type": "string", "maxLength": 200, "example": "Ana" }
+          },
+          {
+            "name": "actionType",
+            "in": "query",
+            "required": false,
+            "description": "Ação composta exata — ex.: `request.status_change`.",
+            "schema": { "type": "string", "maxLength": 200, "example": "request.status_change" }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Busca textual (ILIKE, curingas escapados) em nome do ator, ação, entidade, id da entidade, protocolo e nota.",
+            "schema": { "type": "string", "maxLength": 200, "example": "MAAT-8K3P" }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "description": "Ordenação por data do evento (padrão: `desc`).",
+            "schema": { "type": "string", "enum": ["asc", "desc"], "default": "desc" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de eventos.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuditHistoryListResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Query inválida.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil sem acesso (Administrador ou Visualizador).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/audit-history/export.xlsx": {
+      "get": {
+        "tags": ["Auditoria"],
+        "summary": "Exportar histórico de logs em XLSX",
+        "description": "Exporta os eventos de auditoria correspondentes aos filtros, sem paginação. Exige `audit:read` + Custódia (`all` exporta todos; `assigned` recorta pelos mesmos vínculos da listagem administrativa).\n\n**Formato:** `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, arquivo `audit-logs-AAAA-MM-DD.xlsx` com `Content-Disposition: attachment`, `Cache-Control: private, no-store` e `X-Content-Type-Options: nosniff`. A planilha traz a logo vigente, título, cabeçalho congelado com autofiltro e linhas em zebra; colunas sem nenhum valor são removidas e, sem registros, exibe apenas a mensagem de vazio.\n\n**Campos:** whitelist `audit_id`, `occurred_at`, `entity_type`, `action_type`, `actor_name`, `entity_id`, `previous_value`, `new_value`, `note`, `last_technical_message`, `ip_address`, `change_origin`. Os campos `previous_value`, `new_value`, `note`, `last_technical_message` e `ip_address` são sensíveis e exportados apenas para perfis com a capacidade administrativa `user:manage` (Administrador/Admin Root na matriz base); para os demais são omitidos mesmo se solicitados em `fields` ou no preset. `presetId` usa um preset salvo do próprio usuário.\n\nCada exportação registra `report.export_audit_logs` em `audit_history` com metadados no `new_value`, sem o conteúdo exportado.",
+        "operationId": "exportAuditLogsXlsx",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "entityType",
+            "in": "query",
+            "required": false,
+            "description": "Filtra pelo tipo de entidade auditada.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "user",
+                "prioritization",
+                "request",
+                "sla_pause",
+                "queue",
+                "reports",
+                "report",
+                "mapping",
+                "settings",
+                "pending_item",
+                "profile",
+                "conversation",
+                "conversation_message",
+                "sla_policy",
+                "sla_calendar",
+                "sla_holiday",
+                "sla_alert_rule"
+              ],
+              "example": "report"
+            }
+          },
+          {
+            "name": "actorId",
+            "in": "query",
+            "required": false,
+            "description": "Filtra pelos eventos em que o usuário informado foi o ator.",
+            "schema": { "type": "integer", "minimum": 1, "example": 102 }
           },
           {
             "name": "from",
@@ -9640,136 +9791,32 @@
             "schema": { "type": "string", "enum": ["asc", "desc"], "default": "desc" }
           },
           {
-            "name": "protocol",
-            "in": "query",
-            "required": false,
-            "description": "Filtra os eventos vinculados a uma solicitação. Inclui os eventos da Conversa (`conversation`, `conversation_message`) pelo protocolo gravado no evento, além das entidades históricas ligadas à mesma solicitação.",
-            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Página de eventos.",
-            "content": {
-              "application/json": {
-                "schema": { "$ref": "#/components/schemas/AuditHistoryListResponse" }
-              }
-            }
-          },
-          "400": {
-            "description": "Query inválida.",
-            "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
-            }
-          },
-          "401": {
-            "description": "Sem sessão ou token inválido.",
-            "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
-            }
-          },
-          "403": {
-            "description": "Perfil sem acesso (Administrador ou Visualizador).",
-            "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
-            }
-          }
-        }
-      }
-    },
-    "/audit-history/export.xlsx": {
-      "get": {
-        "tags": ["Auditoria"],
-        "summary": "Exportar trilha de auditoria em XLSX",
-        "description": "Exporta os eventos que correspondem aos filtros (sem paginação), respeitando a mesma Custódia `audit:read` da listagem. Aceita os filtros `entityType`, `actorId`, `from`, `to`, `user`, `actionType`, `search` e `order` de `GET /audit-history`. `fields` (lista separada por vírgula ou repetida) escolhe as colunas e `presetId` aplica um preset salvo do usuário; a query explícita prevalece sobre o preset. Campos sensíveis (`previous_value`, `new_value`, `note`, `last_technical_message`, `ip_address`) só saem para quem tem Custódia `all`. A exportação é registrada na auditoria (`reports.export_audit_logs`). Query desconhecida em `fields` → `400`.",
-        "operationId": "exportAuditHistoryXlsx",
-        "security": [{ "cookieAuth": [] }],
-        "parameters": [
-          {
-            "name": "entityType",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "user",
-                "prioritization",
-                "request",
-                "sla_pause",
-                "queue",
-                "reports",
-                "mapping",
-                "settings",
-                "pending_item",
-                "profile",
-                "conversation",
-                "conversation_message",
-                "sla_policy",
-                "sla_calendar",
-                "sla_holiday",
-                "sla_alert_rule"
-              ]
-            }
-          },
-          {
-            "name": "actorId",
-            "in": "query",
-            "required": false,
-            "schema": { "type": "integer", "minimum": 1 }
-          },
-          {
-            "name": "from",
-            "in": "query",
-            "required": false,
-            "schema": { "type": "string", "format": "date" }
-          },
-          {
-            "name": "to",
-            "in": "query",
-            "required": false,
-            "schema": { "type": "string", "format": "date" }
-          },
-          {
-            "name": "user",
-            "in": "query",
-            "required": false,
-            "schema": { "type": "string", "maxLength": 200 }
-          },
-          {
-            "name": "actionType",
-            "in": "query",
-            "required": false,
-            "schema": { "type": "string", "maxLength": 200 }
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "required": false,
-            "schema": { "type": "string", "maxLength": 200 }
-          },
-          {
-            "name": "order",
-            "in": "query",
-            "required": false,
-            "schema": { "type": "string", "enum": ["asc", "desc"] }
-          },
-          {
             "name": "fields",
             "in": "query",
             "required": false,
-            "description": "Chaves de coluna, ex.: `occurred_at,actor_name,action_type`.",
-            "schema": { "type": "string" }
+            "description": "Lista CSV (ou parâmetro repetido) de campos a exportar, restrita à whitelist do recurso. Campo desconhecido responde `400`; campo válido mas não permitido ao perfil é omitido silenciosamente. Ausente usa todos os campos permitidos ao perfil (ou os campos do preset quando `presetId` é enviado).",
+            "schema": {
+              "oneOf": [
+                { "type": "string", "example": "protocol,status,assignee" },
+                {
+                  "type": "array",
+                  "items": { "type": "string" },
+                  "example": ["protocol", "status", "assignee"]
+                }
+              ]
+            }
           },
           {
             "name": "presetId",
             "in": "query",
             "required": false,
-            "schema": { "type": "integer", "minimum": 1 }
+            "description": "Preset salvo do próprio usuário para o recurso (ver `/export-presets`). O preset entra como base; parâmetros explícitos da query sobrescrevem os campos equivalentes do preset.",
+            "schema": { "type": "integer", "minimum": 1, "example": 12 }
           }
         ],
         "responses": {
           "200": {
-            "description": "Planilha XLSX.",
+            "description": "Arquivo XLSX do Histórico de Logs.",
             "headers": {
               "Content-Disposition": {
                 "schema": { "type": "string" },
@@ -9785,7 +9832,7 @@
             }
           },
           "400": {
-            "description": "Filtros, campos ou preset inválidos.",
+            "description": "Query, campos ou preset inválidos para o recurso.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -9797,13 +9844,13 @@
             }
           },
           "403": {
-            "description": "Sem `audit:read` ou Custódia.",
+            "description": "Sem `audit:read` ou Custódia inválida.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
           },
           "404": {
-            "description": "Preset não encontrado.",
+            "description": "Preset não encontrado para o usuário/recurso.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

@@ -7,6 +7,16 @@ import {
   hasAnyResponsibleCustody,
   recordAccessDeniedAttempt,
 } from "../../shared/access/requestAccess.ts";
+import { recordReportExportAudit } from "../../shared/export/exportAudit.ts";
+import { BUSINESS_TIME_ZONE } from "../../shared/datetime/businessDay.ts";
+import { resolveExportLogo } from "../../modules/portalConfig/exportLogo.ts";
+import {
+  auditLogExportFields,
+  canViewSensitiveExportFields,
+  parseFieldsParam,
+  resolveFields,
+} from "../../shared/export/exportPolicy.ts";
+import { buildXlsx, pruneEmptyColumns } from "../../shared/utils/xlsx.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { resolvePrivateAttachmentPath } from "../../shared/storage/fileStorage.ts";
 import { z } from "zod";
@@ -38,14 +48,6 @@ import {
   type StatusTimeSummary,
   type StatusTimeTransition,
 } from "./statusTime.ts";
-import { buildXlsx, pruneEmptyColumns } from "../../shared/utils/xlsx.ts";
-import { resolveExportLogo } from "../../shared/export/exportLogo.ts";
-import {
-  auditLogExportFields,
-  parseFieldsParam,
-  resolveFields,
-} from "../../shared/export/exportPolicy.ts";
-import { recordAudit } from "../../shared/audit/auditLogger.ts";
 import { toActorProfileSnapshot } from "../../shared/types/profile.ts";
 
 /** Rótulo do catálogo; valores históricos fora dele caem no próprio nome persistido. */
@@ -80,7 +82,11 @@ export async function listAuditHistoryLogs(
   filters: AuditHistoryQuery,
   actor: PermissionActor,
 ): Promise<AuditHistoryListResponse> {
-  const { items, total } = await repository.listAuditHistory(filters, auditScopeFor(actor));
+  const scope = auditScopeFor(actor);
+  const [{ items, total }, actorRows] = await Promise.all([
+    repository.listAuditHistory(filters, scope),
+    repository.listAuditActors(filters, scope),
+  ]);
 
   const formatted: AuditHistorySummary[] = items.map((row) => ({
     audit_id: Number(row.audit_id),
@@ -103,6 +109,10 @@ export async function listAuditHistoryLogs(
     total,
     page: filters.page ?? 1,
     limit: filters.limit ?? 20,
+    actors: actorRows.map((row) => ({
+      userId: Number(row.user_id),
+      displayName: row.full_name,
+    })),
   };
 }
 
@@ -499,14 +509,17 @@ export async function listAuditLogsByProtocol(
   return rows.map((row) => toDetail(row));
 }
 
-function formatOccurredAt(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : String(value);
-}
-
 export interface AuditLogXlsxExport {
   buffer: Buffer;
   filename: string;
 }
+
+const filenameDateFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: BUSINESS_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
 
 export async function exportAuditLogsXlsx(
   filters: AuditHistoryFilters,
@@ -515,20 +528,18 @@ export async function exportAuditLogsXlsx(
   ipAddress: string | null,
   presetId: number | null,
 ): Promise<AuditLogXlsxExport> {
-  // Mesma Custódia `audit:read` da listagem; só quem enxerga tudo (`all`)
-  // recebe os campos sensíveis (valores, nota, mensagem técnica e IP).
   const scope = auditScopeFor(actor);
-  const parsedFields = parseFieldsParam(requestedFields);
   const columns = resolveFields(
     auditLogExportFields,
-    scope.responsibleUserId === null,
-    parsedFields,
+    canViewSensitiveExportFields(actor.permissions),
+    parseFieldsParam(requestedFields),
   );
 
   const rows = (await repository.listAuditHistoryForExport(filters, scope)).map(
     (row): AuditLogExportRow => ({
       audit_id: Number(row.audit_id),
-      occurred_at: formatOccurredAt(row.occurred_at),
+      occurred_at:
+        row.occurred_at instanceof Date ? row.occurred_at.toISOString() : String(row.occurred_at),
       entity_type: row.entity_type,
       action_type: row.action_type,
       actor_name: row.actor_name,
@@ -551,26 +562,20 @@ export async function exportAuditLogsXlsx(
   });
 
   await db.transaction(async (trx) => {
-    await recordAudit(trx, {
-      entityType: "reports",
-      actionType: "reports.export_audit_logs",
+    await recordReportExportAudit(trx, {
+      actionType: "report.export_audit_logs",
       entityId: presetId ? `preset:${presetId}` : "audit_logs",
-      userId: actor.id,
-      newValue: JSON.stringify({
-        format: "xlsx",
-        rowCount: rows.length,
-        fields: effectiveColumns.map((c) => c.key),
-        filters,
-        presetId,
-      }),
-      ipAddress: ipAddress ?? undefined,
-      changeOrigin: "user",
+      actor,
+      ipAddress,
+      rowCount: rows.length,
+      fields: effectiveColumns.map((column) => column.key),
+      filters,
+      presetId,
     });
   });
 
-  const date = new Date().toISOString().slice(0, 10);
   return {
     buffer,
-    filename: `audit-logs-${date}.xlsx`,
+    filename: `audit-logs-${filenameDateFormatter.format(new Date())}.xlsx`,
   };
 }

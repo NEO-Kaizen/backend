@@ -1,29 +1,13 @@
-import { error } from "../components/responses.ts";
-
-const presetSchema = {
-  type: "object",
-  required: ["id", "resource", "name", "config"],
-  properties: {
-    id: { type: "integer", example: 1 },
-    resource: { type: "string", enum: ["queue", "audit_logs"] },
-    name: { type: "string", example: "Fila crítica" },
-    config: {
-      type: "object",
-      properties: {
-        filters: { type: "object", additionalProperties: true },
-        fields: { type: "array", items: { type: "string" } },
-      },
-    },
-  },
-} as const;
+import { error, json } from "../components/responses.ts";
 
 export default {
   "/export-presets": {
     get: {
       tags: ["Relatórios"],
-      summary: "Listar presets de exportação do usuário",
+      summary: "Listar presets de exportação",
       description:
-        "Presets (filtros + colunas) salvos pelo próprio usuário para um recurso exportável. Exige `queue:export`.",
+        "Lista os presets salvos pelo usuário autenticado para o recurso informado, em ordem de nome. " +
+        "Presets são isolados por usuário e recurso. Exige a chave do recurso (`queue:export` para `queue`, `audit:read` para `audit_logs`).",
       operationId: "listExportPresets",
       security: [{ cookieAuth: [] }],
       parameters: [
@@ -31,75 +15,58 @@ export default {
           name: "resource",
           in: "query",
           required: true,
-          schema: { type: "string", enum: ["queue", "audit_logs"] },
+          schema: { $ref: "#/components/schemas/ExportResource" },
         },
       ],
       responses: {
         "200": {
-          description: "Presets do usuário.",
-          content: {
-            "application/json": {
-              schema: {
-                type: "object",
-                required: ["items"],
-                properties: { items: { type: "array", items: presetSchema } },
-              },
-            },
-          },
+          description: "Presets do usuário para o recurso.",
+          ...json("ExportPresetListResponse"),
         },
-        "400": error("Query inválida."),
+        "400": error("Recurso inválido."),
         "401": error("Sem sessão ou token inválido."),
-        "403": error("Sem `queue:export`."),
+        "403": error("Sem a permissão do recurso ou Custódia inválida."),
       },
     },
     post: {
       tags: ["Relatórios"],
       summary: "Criar preset de exportação",
       description:
-        "Salva filtros e colunas para reuso em `presetId`. As colunas são validadas contra a lista do recurso. Exige `queue:export`.",
+        "Cria um preset para o usuário autenticado e o recurso informado. O nome é obrigatório (1 a 80 caracteres) e único " +
+        "para o mesmo usuário/recurso (duplicidade responde `409`). `config.fields` só aceita campos da whitelist do recurso e " +
+        "`config.filters` é validado pelo schema de filtros do recurso; ambos respondem `400` quando inválidos. " +
+        "Exige a chave do recurso (`queue:export` ou `audit:read`).",
       operationId: "createExportPreset",
       security: [{ cookieAuth: [] }],
       requestBody: {
         required: true,
         content: {
           "application/json": {
-            schema: {
-              type: "object",
-              required: ["resource", "name", "config"],
-              additionalProperties: false,
-              properties: {
-                resource: { type: "string", enum: ["queue", "audit_logs"] },
-                name: { type: "string", minLength: 1, maxLength: 80 },
-                config: {
-                  type: "object",
-                  additionalProperties: false,
-                  properties: {
-                    filters: { type: "object", additionalProperties: true },
-                    fields: { type: "array", maxItems: 60, items: { type: "string" } },
-                  },
-                },
-              },
-            },
+            schema: { $ref: "#/components/schemas/CreateExportPresetRequest" },
           },
         },
       },
       responses: {
         "201": {
           description: "Preset criado.",
-          content: { "application/json": { schema: presetSchema } },
+          ...json("ExportPreset"),
         },
-        "400": error("Corpo inválido."),
+        "400": error(
+          "Payload inválido, nome fora do limite, filtros inválidos para o recurso ou campos fora da whitelist.",
+        ),
         "401": error("Sem sessão ou token inválido."),
-        "403": error("Sem `queue:export`."),
+        "403": error("Sem a permissão do recurso."),
+        "409": error("Já existe preset com o mesmo nome para o usuário/recurso."),
       },
     },
   },
-
   "/export-presets/{id}": {
     delete: {
       tags: ["Relatórios"],
-      summary: "Remover preset de exportação",
-      description: "Remove um preset do próprio usuário. Exige `queue:export`.",
+      summary: "Excluir preset de exportação",
+      description:
+        "Exclui um preset do próprio usuário autenticado. Preset de outro usuário ou inexistente responde `404`. " +
+        "Exige a chave do recurso do preset (`queue:export` ou `audit:read`).",
       operationId: "deleteExportPreset",
       security: [{ cookieAuth: [] }],
       parameters: [
@@ -107,15 +74,15 @@ export default {
           name: "id",
           in: "path",
           required: true,
-          schema: { type: "integer", minimum: 1, example: 1 },
+          schema: { type: "integer", minimum: 1, example: 12 },
         },
       ],
       responses: {
-        "204": { description: "Preset removido." },
+        "204": { description: "Preset excluído." },
         "400": error("ID inválido."),
         "401": error("Sem sessão ou token inválido."),
-        "403": error("Sem `queue:export`."),
-        "404": error("Preset não encontrado."),
+        "403": error("Sem a permissão do recurso."),
+        "404": error("Preset não encontrado para o usuário."),
       },
     },
   },

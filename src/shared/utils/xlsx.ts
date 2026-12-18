@@ -16,7 +16,7 @@ export interface XlsxOptions {
   title?: string;
   /** Linha de contexto abaixo do título. Default: "Gerado em ...". */
   subtitle?: string;
-  /** Logo (PNG) já resolvida — ver `shared/export/exportLogo.ts`. */
+  /** Logo (PNG) já resolvida — ver `modules/portalConfig/exportLogo.ts`. */
   logo?: Buffer | null;
   /** Mensagem exibida quando não há linhas para exportar. */
   emptyMessage?: string;
