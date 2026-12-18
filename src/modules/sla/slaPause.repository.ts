@@ -73,6 +73,7 @@ export interface SlaPauseRecord {
   statusAtPause: SlaPauseStatusSnapshot | null;
   startedAt: Date;
   endedAt: Date | null;
+  createdAt: Date;
   createdBy: { userId: number; displayName: string } | null;
   endedBy: { userId: number; displayName: string } | null;
   resumeNote: string | null;
@@ -148,6 +149,7 @@ function mapSlaPauseRow(row: Record<string, unknown>): SlaPauseRecord {
     statusAtPause,
     startedAt: toDate(parsed.started_at),
     endedAt: toOptionalDate(parsed.ended_at),
+    createdAt: toDate(parsed.created_at),
     createdBy:
       parsed.created_by_user_id === null
         ? null

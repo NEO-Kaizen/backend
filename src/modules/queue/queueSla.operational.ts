@@ -15,6 +15,7 @@ import {
 } from "../sla/slaAuditSource.ts";
 import type { LinhaDeSolicitacao } from "../sla/slaRequestContext.ts";
 import type { EntradaOperacional } from "../sla/slaOperationalEvaluation.ts";
+import { listPauses } from "../sla/slaPause.repository.ts";
 import type { Attestation, EvidenceSource } from "./queueSla.repository.ts";
 
 const GRUPO_DE_PRODUCAO = "maat-operacional";
@@ -306,10 +307,14 @@ export function montarGradeDeStatus(
 }
 
 async function lerPausas(db: Knex, requestId: number): Promise<Pausa[]> {
-  return (await db("sla_pauses")
-    .select("pause_id", "request_id", "started_at", "ended_at", "created_at")
-    .where("request_id", requestId)
-    .orderBy("started_at")) as Pausa[];
+  const pausas = await listPauses(String(requestId), db);
+  return pausas.map((p) => ({
+    pause_id: p.pauseId,
+    request_id: p.requestId,
+    started_at: p.startedAt,
+    ended_at: p.endedAt,
+    created_at: p.createdAt,
+  }));
 }
 
 /**
@@ -590,11 +595,9 @@ export async function comporSolicitacao(
 }
 
 function eventosDaPausa(db: Knex, c: Composicao): Promise<EventoOperacional[]> {
-  return db("sla_pauses")
-    .select("pause_id", "started_at", "ended_at", "created_at")
-    .where("request_id", c.requestId)
+  return lerPausas(db, c.requestId)
     .then((rows) =>
-      (rows as Pausa[]).flatMap((p) => {
+      rows.flatMap((p) => {
         const inicio = ms(p.started_at);
         const fim = ms(p.ended_at);
         const criada = ms(p.created_at);
@@ -687,6 +690,12 @@ export async function prepararOperacao(
     .reverse()
     .find((a) => ["criacao", "prioridade", "reabertura"].includes(a.tipo) && a.instante <= asOf);
   if (!prioridadeEvento) throw new Error("Prioridade sem acontecimento");
+  const reaberturaEvento = [...c.acontecimentos]
+    .reverse()
+    .find((a) => a.tipo === "reabertura" && a.instante <= asOf);
+  const ativacaoReabertura = reaberturaEvento
+    ? (primeiraAplicavel(c.ativacoes, reaberturaEvento.instante) ?? c.ativacaoDeTrabalho)
+    : undefined;
 
   const precedencias = c.transicoes.slice(0, -1).map((t, i) => {
     const seguinte = c.transicoes[i + 1]!;
@@ -705,6 +714,21 @@ export async function prepararOperacao(
     projetarAte: asOf + 60 * 60_000,
     configuracao: {
       lerGrade: lerGradeDeStatus(db, c.corte),
+      ...(reaberturaEvento && ativacaoReabertura
+        ? {
+            reabertura: {
+              identidade: reaberturaEvento.identidade,
+              referencia: c.corte,
+              conteudo: {
+                solicitacao: c.protocolo,
+                ciclo: c.ciclo,
+                evento: reaberturaEvento.identidade,
+                instante: reaberturaEvento.instante,
+                ativacao: ativacaoReabertura.ativacao,
+              },
+            },
+          }
+        : {}),
       criacao: {
         criacao: {
           identidade: criacaoEvento.identidade,

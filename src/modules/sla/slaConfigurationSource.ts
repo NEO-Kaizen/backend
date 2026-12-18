@@ -77,7 +77,7 @@ const bloco = z.object({
   ),
   desenvolvimento: z.object({ min_hours: id, max_hours: id, default_hours: id }).nullable(),
   horarios: z.array(
-    z.object({ interval_id: id, weekday: id.max(7), start_time: z.string(), end_time: z.string() }),
+    z.object({ weekday: id.max(7), start_time: z.string(), end_time: z.string() }),
   ),
   feriados: z.array(
     z.object({
@@ -85,7 +85,7 @@ const bloco = z.object({
       holiday_date: z.string(),
       scope: z.enum(SLA_HOLIDAY_SCOPES),
       scope_value: z.string().nullable(),
-      created_at: z.iso.datetime({ offset: true }),
+      created_at: z.coerce.date(),
     }),
   ),
 });
@@ -222,12 +222,7 @@ function vincular(e: EntradaConfiguracao): Operacao<Conhecimento<Vinculo>> {
   };
 }
 
-function calendario(
-  b: Bloco,
-  e: EntradaConfiguracao,
-  v: Vinculo,
-  ref: Referencia,
-): Conhecimento<CalendarioQualificado> {
+function calendario(b: Bloco, v: Vinculo, ref: Referencia): Conhecimento<CalendarioQualificado> {
   if (!b.horarios.length) return falta("jornada não demonstrada");
   const grade = [];
   for (const h of b.horarios) {
@@ -241,26 +236,13 @@ function calendario(
   }
   const feriados = [];
   for (const f of b.feriados) {
-    const criacao = Date.parse(f.created_at);
-    if (criacao > v.ativacao.conteudo.ativadaEm) return falta("feriado sem prova na ativação");
+    const criacao = new Date(f.created_at).getTime();
+    if (!Number.isSafeInteger(criacao) || criacao > v.ativacao.conteudo.ativadaEm)
+      return falta("feriado sem prova na ativação");
     if (f.scope === "national" && f.scope_value !== null)
       return falta("escopo nacional inconsistente");
-    if (f.scope !== "national") {
-      const t = e.territorio;
-      if (
-        !t ||
-        !referencia(t.referencia) ||
-        t.referencia.asOf > e.identidade.corte.asOf ||
-        !t.identidade.trim() ||
-        !f.scope_value?.trim()
-      )
-        return falta("território não demonstrado");
-      if (t.conteudo.ciclo !== v.ciclo || t.conteudo.solicitacao !== e.identidade.solicitacao)
-        return conflito(t.identidade, v.ciclo);
-      const local = f.scope === "state" ? t.conteudo.estado : t.conteudo.municipio;
-      if (!local?.trim()) return falta("território incompleto");
-      if (local !== f.scope_value) continue;
-    }
+    // A RF10 aplica o calendário globalmente; o escopo do feriado é
+    // classificatório e não exclui a data da jornada efetiva.
     feriados.push({
       identidade: "sla_holidays:" + f.holiday_id,
       data: f.holiday_date,
@@ -317,7 +299,6 @@ type Configuracao = Readonly<{
   referencia: Referencia;
   versao: string;
   estadoNaAquisicao: Bloco["state"];
-  intervalosDeOrigem: readonly number[];
   etapas: readonly Bloco["etapas"][number][];
   metas: Conhecimento<readonly MetaCandidata[]>;
   limitesDaManual: LimitesDaManual;
@@ -427,13 +408,12 @@ export async function adquirirConfiguracao(
       versao,
       estadoNaAquisicao: b.state,
       etapas: b.etapas,
-      intervalosDeOrigem: b.horarios.map((h) => h.interval_id),
       metas: metas.length ? { estado: "determinado", valor: metas } : ausente("sla_targets"),
       limitesDaManual: d
         ? { estado: "conhecidos", minutosMin: d.min_hours * 60, minutosMax: d.max_hours * 60 }
         : { estado: "desconhecidos" },
       coberturaDeSubstitutos: "nao-demonstrada",
-      calendario: calendario(b, e, v, ref),
+      calendario: calendario(b, v, ref),
       grade,
     },
   });

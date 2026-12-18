@@ -30,6 +30,7 @@ export interface SlaStagePolicyRow {
 }
 
 export interface SlaTargetRow {
+  readonly target_id: number;
   readonly stage_key: SlaTargetStageKey;
   readonly context: SlaAssignmentContext | null;
   readonly priority_id: number;
@@ -53,11 +54,13 @@ export interface SlaCalendarIntervalRow {
 }
 
 export interface SlaHolidayRow {
+  readonly holiday_id: number;
   readonly holiday_date: string;
   readonly name: string;
   readonly scope: SlaHolidayScope;
   readonly scope_value: string | null;
   readonly description: string | null;
+  readonly created_at: Date;
 }
 
 export interface SlaConsumptionTriggerRow {
@@ -121,7 +124,13 @@ async function loadVersionBlocks(
 
   const targets = (await trx("sla_targets")
     .where({ policy_version_id: policyVersionId })
-    .select("stage_key", "context", "priority_id", "target_minutes")) as SlaTargetRow[];
+    .select(
+      "target_id",
+      "stage_key",
+      "context",
+      "priority_id",
+      "target_minutes",
+    )) as SlaTargetRow[];
 
   const development = (await trx("sla_development_params")
     .where({ policy_version_id: policyVersionId })
@@ -138,11 +147,13 @@ async function loadVersionBlocks(
   const holidays = (await trx("sla_holidays")
     .where({ calendar_version_id: policyVersionId })
     .select(
+      "holiday_id",
       trx.raw("to_char(holiday_date, 'YYYY-MM-DD') as holiday_date"),
       "name",
       "scope",
       "scope_value",
       "description",
+      "created_at",
     )) as SlaHolidayRow[];
 
   // A tabela física continua `sla_alert_rules`; o termo de domínio público é

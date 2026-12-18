@@ -179,7 +179,7 @@ it("jornada ausente ou imprecisa e matriz vazia não viram zero", async () => {
     valor: { metas: { valor: [{ aplicabilidade: "exterior" }] } },
   });
 });
-it("feriado regional exige território qualificado do ciclo e disponibilidade", async () => {
+it("feriado regional segue a aplicação global da RF10 e exige prova de disponibilidade", async () => {
   const f = {
     holiday_id: 9,
     holiday_date: "1970-01-05",
@@ -187,29 +187,11 @@ it("feriado regional exige território qualificado do ciclo e disponibilidade", 
     scope_value: "SP",
     created_at: new Date(1).toISOString(),
   };
-  const territorio = {
-    identidade: "t",
-    referencia: ref,
-    conteudo: { solicitacao: "S", ciclo: "S:ciclo:c", estado: "SP", municipio: "M" },
-  };
-  const calendario = async (estado: string, feriados: unknown[] = [f]) => {
-    const k = await avaliar(
-      { feriados },
-      { territorio: { ...territorio, conteudo: { ...territorio.conteudo, estado } } },
-    );
-    if (k.estado !== "determinado") throw new Error(k.estado);
-    return k.valor.calendario;
-  };
   expect(await avaliar({ feriados: [f] })).toMatchObject({
-    valor: { calendario: { estado: "insuficiente" } },
+    valor: { calendario: { estado: "determinado", valor: { feriados: [{ identidade: "sla_holidays:9" }] } } },
   });
-  expect(await calendario("SP")).toMatchObject({
-    estado: "determinado",
-    valor: { feriados: [{ identidade: "sla_holidays:9" }] },
-  });
-  expect(await calendario("RJ")).toMatchObject({ estado: "determinado", valor: { feriados: [] } });
-  expect(await calendario("SP", [{ ...f, created_at: new Date(110).toISOString() }])).toMatchObject(
-    { estado: "insuficiente" },
+  expect(await avaliar({ feriados: [{ ...f, created_at: new Date(110).toISOString() }] })).toMatchObject(
+    { valor: { calendario: { estado: "insuficiente" } } },
   );
 });
 it("grade ausente, futura ou de outra versão não ganha autoridade", async () => {
