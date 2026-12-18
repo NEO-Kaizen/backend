@@ -20,10 +20,6 @@ import { recordAudit } from "../../src/shared/audit/auditLogger.ts";
 const ROOT_DIR = fileURLToPath(new URL("../../", import.meta.url));
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
-const BASE_STATUS_COUNT = 17;
-const DUPLICATE_STATUS_ID = 19;
-const DUPLICATE_STATUS_NAME = "Duplicada";
-const DUPLICATE_STATUS_DESCRIPTION = "Solicitação duplicada de outra demanda";
 
 function readHost(): string {
   const host = process.env.TEST_DB_HOST ?? "127.0.0.1";
@@ -230,15 +226,10 @@ export async function resetTestDb(): Promise<void> {
   // exceto os desfechos 10, 13, 17 e 19. O 16 (Concluído) passou a ser
   // elegível na #210, dentro da janela configurável.
   const RESTRICTED_STATUS_ID = 11; // Priorizado (seed canônico)
-  const INELIGIBLE_STATUS_IDS = [10, 13, DUPLICATE_STATUS_ID, STATUS_IDS.canceled] as const;
+  const INELIGIBLE_STATUS_IDS = [10, 13, 19, STATUS_IDS.canceled] as const;
   const COMPLETED_STATUS_IDS = [STATUS_IDS.completed, STATUS_IDS.canceled] as const;
-  const CANONICAL_STATUS_IDS = Array.from(
-    { length: BASE_STATUS_COUNT },
-    (_, index) => index + 1,
-  ).concat(DUPLICATE_STATUS_ID);
 
   await testDb("categories").update({ status: "active", is_publicly_listable: true });
-  await testDb("statuses").whereNotIn("status_id", CANONICAL_STATUS_IDS).del();
   await testDb("statuses").update({
     is_active: true,
     is_terminal: false,
@@ -252,19 +243,6 @@ export async function resetTestDb(): Promise<void> {
   await testDb("statuses")
     .whereIn("status_id", INELIGIBLE_STATUS_IDS)
     .update({ is_duplicate_corpus_eligible: false });
-  // O Status 19 (Duplicada) é restaurado pela issue #351 e pode ser
-  // renomeado/desativado pelos testes de configuração; devolve o baseline.
-  await testDb("statuses").where({ status_id: DUPLICATE_STATUS_ID }).update({
-    order_number: DUPLICATE_STATUS_ID,
-    name: DUPLICATE_STATUS_NAME,
-    description: DUPLICATE_STATUS_DESCRIPTION,
-    tone: "neutral",
-    is_public: false,
-    is_core: false,
-    is_paused: false,
-    triage_mode: "conclusion_only",
-    mapping_mode: "none",
-  });
 
   // Restaura a matriz de Permissões dos perfis base (idempotente) depois de
   // testes que editem concessões/flags.
