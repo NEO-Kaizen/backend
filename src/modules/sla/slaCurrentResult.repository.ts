@@ -117,6 +117,10 @@ export async function captureValidityWitness(
           '|' ORDER BY v.policy_version_id
         )) FROM sla_policy_versions v
       ),
+      'priorityCatalog', (
+        SELECT md5(string_agg(p.priority_id::text || ':' || p.level, '|' ORDER BY p.priority_id))
+        FROM priorities p
+      ),
       'activePolicy', (
         SELECT jsonb_build_object(
           'versionId', v.policy_version_id,
