@@ -48,8 +48,9 @@ continuam disponíveis; o que muda é a capacidade de o Solicitante escrever.
 - O Responsável da fase ativa controla a Conversa: triagem durante a triagem;
   mapeamento durante o mapeamento/atendimento. Se o mapeamento não tiver
   responsável próprio, o de triagem continua.
-- Status terminal (`is_terminal = true`; hoje Concluído 16 e Cancelado 17)
-  deixa a Conversa somente leitura para envio, edição e liberação/bloqueio.
+- Status terminal (`is_terminal = true`, incluindo Concluído, Cancelado e
+  Duplicada) deixa a Conversa somente leitura para envio, edição e
+  liberação/bloqueio.
 - Exceção: no Status terminal, o Responsável corrente (ou Administrador/Admin
   Root com `conversation:write` `all`) ainda pode remover Mensagens por
   moderação, com o marcador de Mensagem removida. O Solicitante não escreve.

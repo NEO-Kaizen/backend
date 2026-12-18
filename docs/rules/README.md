@@ -39,6 +39,7 @@ OpenAPI deve ser corrigida se descrever o comportamento errado.
 | [`session-idle.md`](session-idle.md)                     | Janela de inatividade, renovação e expiração da sessão                |
 | [`request-search.md`](request-search.md)                 | Busca por conteúdo, filtros de data/departamento e ordenação          |
 | [`duplicate-detection.md`](duplicate-detection.md)       | Alerta de duplicidade, corpus, texto tarjado, janela e confiança      |
+| [`duplicate-marking.md`](duplicate-marking.md)           | Marcação de duplicidade (RF25), vínculo, Status 19 e leituras         |
 | [`sla.md`](sla.md)                                       | Política de SLA parametrizável, versões, metas, calendário e gatilhos |
 | [`sla-pause-resume.md`](sla-pause-resume.md)             | Pausa e retomada do SLA: motivos, invariantes e fronteira             |
 

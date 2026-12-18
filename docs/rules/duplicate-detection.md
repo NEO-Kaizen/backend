@@ -51,17 +51,10 @@ Uma Solicitação **concluída** (Status 16) entra no corpus quando:
 
 O Status 16 é terminal, mas **não** é suprimido por `terminal_status`: ele tem
 uma regra própria de janela. Os desfechos 10, 13, 17 e 19 continuam fora da
-allowlist. O Status `19` (`Duplicada`) existe no catálogo canônico como saída
-de Triagem (issue #351) com `is_duplicate_corpus_eligible = false`; ele **não**
-é a Marcação de duplicidade do RF25 e não cria vínculo com a Solicitação
-principal — o vínculo formal do RF25 ainda não existe.
-
-> **Nota de catálogo:** o catálogo canônico tem os Status 1–17 e o 19, com o id
-> 18 ausente. A migration de restauração do 19 (issue #351) o insere já com
-> `is_duplicate_corpus_eligible: false`, e a allowlist continua desligando o 19
-> em ambientes que o tenham customizado. O default da coluna é `true`: um Status
-> novo criado pelo cadastro ainda nasce elegível e deve ser desligado
-> explicitamente na administração quando for o caso.
+allowlist. O Status 19 (`Duplicada`) é terminal, interno e inelegível ao corpus
+(`is_duplicate_corpus_eligible = false`) pelo RF25
+([`duplicate-marking.md`](duplicate-marking.md)); a projeção de uma Solicitação
+marcada como duplicada é suprimida por `terminal_status` na mesma transação.
 
 ### Texto tarjado de aberta e de concluída
 
@@ -150,7 +143,7 @@ A #212 edita e audita a configuração por
 `PATCH /portal-config/duplicates` (`enabled` e `completedWindowMonths`, 1..36) e
 pelos PATCHes de Categorias/Status. O Status 16 permanece ligado na allowlist e
 o 17 desligado; 10 e 13 nascem desligados, mas podem ser ligados pelo
-Administrador (o 19 existe como saída de Triagem e nasce desligado). Alternar a
+Administrador (o 19 nasce desligado e é reservado ao RF25). Alternar a
 elegibilidade de uma Categoria ou de um Status — ou
 alterar `isActive`/`isTerminal`/`isRestricted` de um Status não-core — reavalia
 as projeções afetadas na mesma transação do PATCH, em lotes de até 50: desligar
@@ -234,8 +227,8 @@ desfecho da Triagem, pendências/RN-010 e revisão de campos. A atualização do
 - `statuses.is_duplicate_corpus_eligible` nasce `true`; os desfechos 10, 13, 17
   e 19 são desligados. O 16 foi **ligado** pela migration da issue #210; a #212
   deve preservar essa escolha ao editar a allowlist. Como o default é `true`,
-  um Status novo nasce elegível; o 19 foi criado pela restauração da issue #351
-  já desligado e não deve ser confundido com a Marcação do RF25.
+  um Status novo nasce elegível; a migration do Status 19 (RF25) o cria e/ou
+  preserva desligado explicitamente.
 
 Alterar allowlists, janela e flag pelo Administrador é escopo da issue #212.
 
