@@ -114,9 +114,7 @@ export async function findSourceRecencyByProtocol(
   trx: Knex.Transaction,
   protocol: string,
 ): Promise<RequestRecencyRef | null> {
-  const row = await trx("requests")
-    .where({ protocol })
-    .first("request_id", "created_at");
+  const row = await trx("requests").where({ protocol }).first("request_id", "created_at");
 
   if (!row) return null;
 

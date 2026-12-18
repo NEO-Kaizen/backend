@@ -60,9 +60,7 @@ function payloadWithDemand(demand: Record<string, unknown>): CreateRequestPayloa
 
 let server: TestServer;
 
-async function createRequest(
-  payload: CreateRequestPayload,
-): Promise<CreateRequestResponse> {
+async function createRequest(payload: CreateRequestPayload): Promise<CreateRequestResponse> {
   const client = new TestClient(server.baseUrl);
   const form = new FormData();
   form.append("payload", JSON.stringify(payload));
