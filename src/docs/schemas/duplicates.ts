@@ -150,9 +150,8 @@ export const DuplicateSignaling = {
   properties: {
     status: {
       type: "string",
-      enum: ["pending", "resolved"],
-      description:
-        "`pending` enquanto a revisão está aberta; `resolved` após Marcação RF25 ou rejeição total.",
+      enum: ["pending"],
+      description: "`pending` enquanto a revisão está aberta.",
       example: "pending",
     },
     candidates: {
