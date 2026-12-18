@@ -1,10 +1,6 @@
 import type { Express } from "express";
 import { openQueuePublication } from "./queueMonitoring.repository.ts";
-import {
-  readCandidates,
-  type EvidenceSource,
-  type SelectionSettings,
-} from "./queueSla.repository.ts";
+import { readCurrentCandidates, type SelectionSettings } from "./queueSla.repository.ts";
 
 type Publication = ReturnType<typeof openQueuePublication>;
 type Clock = Parameters<typeof openQueuePublication>[1];
@@ -14,7 +10,6 @@ export type QueueSlaOptions = {
   report: (error: unknown) => void;
   intervalMs: number;
   selection: SelectionSettings;
-  evidence: EvidenceSource;
 };
 
 /**
@@ -23,14 +18,12 @@ export type QueueSlaOptions = {
  * autoridade operacional.
  */
 export function connectQueueSla(app: Express, options: QueueSlaOptions) {
-  const { clock, selection, evidence, intervalMs } = options;
+  const { clock, selection, intervalMs } = options;
   if (
     app.locals.queuePublication ||
     !Number.isSafeInteger(intervalMs) ||
     intervalMs <= 0 ||
     intervalMs > 2147483647 ||
-    !Number.isSafeInteger(selection.horizonteEmMs) ||
-    selection.horizonteEmMs <= 0 ||
     ![selection.janelaDeConsolidacaoEmMs, selection.limiteDeEsperaEmMs].every(
       (x) => Number.isSafeInteger(x) && x >= 0,
     )
@@ -49,7 +42,7 @@ export function connectQueueSla(app: Express, options: QueueSlaOptions) {
         agendar: clock.agendar,
         comunicar: (notice) => options.notify(userId, notice),
       },
-      async (trx, allowed, now) => readCandidates(trx, now, evidence, selection, allowed),
+      async (trx, allowed, now) => readCurrentCandidates(trx, allowed, now, selection),
     );
     observers.set(userId, publication);
     return publication;

@@ -82,26 +82,11 @@ function item(): Item {
     solicitacao: protocolo,
     ciclo: "ciclo-pub",
     execucao,
-    prioridade: 1,
-    politica,
-    tecnologia: "T",
-    revisaoDasEvidencias: "R",
-    calendario: "C",
-    validoAte: agora + 60_000,
-    impactoGlobal: false,
-    eventos: [],
-    selecao: { agora, horizonteEmMs: 3_600_000, expediente: [] },
     acionamento: {
       agora,
       corte: agora,
       janelaDeConsolidacaoEmMs: 0,
       limiteDeEsperaEmMs: 1000,
-    },
-    candidato: {
-      solicitacao: protocolo,
-      elegibilidade: "elegivel",
-      evidencia: "suficiente",
-      condicoesAtuais: ["aberta"],
     },
   };
 }

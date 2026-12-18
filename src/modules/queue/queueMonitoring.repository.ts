@@ -2,6 +2,7 @@ import type { Request } from "express";
 import type { Knex } from "knex";
 import db from "../../database/conection.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
+import { custodyFor } from "../../shared/access/custody.ts";
 import { queueSignal } from "../../shared/requestMonitoring.ts";
 import {
   buildLastActivityAtSql,
@@ -21,19 +22,17 @@ import type { Item } from "./queueSla.repository.ts";
 import { applyQueueFilters } from "./queue.filters.ts";
 import { fetchQueueMetrics, findQueueRequests, queueBase } from "./queue.repository.ts";
 
-/** Perfis internos autorizados a observar o monitoramento da RF01. */
-export const SLA_MONITORING_PROFILES = ["Analista", "Visualizador"] as const;
-
-export function isSlaMonitoringProfile(name: string | undefined): boolean {
-  return name !== undefined && SLA_MONITORING_PROFILES.some((profile) => profile === name);
-}
-
-const profiles: string[] = [...SLA_MONITORING_PROFILES];
-function role(connection: Knex, userId: number) {
+/** Usuário ativo com alguma custódia de `queue:read`; o escopo exato é revalidado no snapshot. */
+function activeQueueUser(connection: Knex, userId: number) {
   return connection("users as u")
     .join("profiles as p", "p.profile_id", "u.profile_id")
-    .where({ "u.user_id": userId, "u.is_active": true, "p.is_active": true })
-    .whereIn("p.name", profiles);
+    .join("profile_permissions as g", "g.profile_id", "p.profile_id")
+    .where({
+      "u.user_id": userId,
+      "u.is_active": true,
+      "p.is_active": true,
+      "g.permission_key": "queue:read",
+    });
 }
 type Port = Parameters<typeof abrirPublicacao>[2];
 // O provedor atesta a execução corrente e as condições de reuso no mesmo
@@ -50,7 +49,7 @@ export function openQueuePublication(
   const publication = abrirPublicacao(db, visaoRf01(userId), {
     ...port,
     comunicar: async (notice) => {
-      if (await role(db, userId).first("u.user_id")) await port.comunicar(notice);
+      if (await activeQueueUser(db, userId).first("u.user_id")) await port.comunicar(notice);
     },
   });
   async function read(capture?: (trx: Knex.Transaction, now: number) => Promise<void>) {
@@ -64,8 +63,8 @@ export function openQueuePublication(
       },
       async (trx, allowed) => {
         if (capture) await capture(trx, now);
-        else if (!(await role(trx, userId).first("u.user_id")))
-          throw new AppError("Perfil sem monitoramento.", 403);
+        else if (!(await activeQueueUser(trx, userId).first("u.user_id")))
+          throw new AppError("Sem monitoramento da fila.", 403);
         const items = await source(trx, allowed, now);
         const unique = new Map<number, Item | null>();
         for (const item of items) {
@@ -95,13 +94,17 @@ export function openQueuePublication(
 }
 
 type Publication = ReturnType<typeof openQueuePublication>;
-export type MonitoringContext = { profile: string; publication?: Publication };
+export type MonitoringContext = {
+  custodia: "all" | "assigned";
+  publication?: Publication;
+};
 export function monitoringContext(req: Request): MonitoringContext | undefined {
-  const profile = req.user?.profileName;
-  if (!profile || !profiles.includes(profile)) return;
+  if (!req.user) return;
+  const custodia = custodyFor(req.permissions ?? [], "queue:read");
+  if (custodia !== "all" && custodia !== "assigned") return;
   const lookup: ((id: number) => Publication | undefined) | undefined =
     req.app.locals.queuePublication;
-  return { profile, publication: lookup?.(Number(req.user?.id)) };
+  return { custodia, publication: lookup?.(Number(req.user.id)) };
 }
 
 type Fact = {
@@ -122,10 +125,13 @@ async function snapshot<T>(
 ) {
   type Delay = Readonly<{ overdue: boolean; classification: SlaClassification }>;
   const capture = async (trx: Knex.Transaction, now: number) => {
-    const grant = await role(trx, id)
-      .join("profile_permissions as g", "p.profile_id", "g.profile_id")
+    const grant = await trx("users as u")
+      .join("profiles as p", "p.profile_id", "u.profile_id")
+      .join("profile_permissions as g", "g.profile_id", "p.profile_id")
       .where({
-        "p.name": context.profile,
+        "u.user_id": id,
+        "u.is_active": true,
+        "p.is_active": true,
         "g.permission_key": "queue:read",
         "g.custody": scopedUserId === undefined ? "all" : "assigned",
       })
@@ -189,6 +195,7 @@ async function snapshot<T>(
         Number(f.entryOrder),
         delay?.overdue,
         delay?.classification,
+        !!context.publication,
       ),
     );
   }
@@ -287,9 +294,8 @@ export async function monitoredPage(
     ({ monitoring: m }) =>
       m &&
       {
-        attention: m.requiresAttention,
-        overdue: m.isSlaOverdue,
-        indeterminate: m.isSlaOverdue === null,
+        overdue: m.isSlaOverdue === true,
+        indeterminate: m.slaState === "indeterminate",
         stopped: m.isStopped,
       }[filter],
   );
@@ -308,11 +314,17 @@ export async function monitoredMetrics(
     fetchQueueMetrics(scope, trx),
   );
   const rows = [...signals.values()];
+  const disponivel = !!context.publication;
+  // Uma única autoridade de atraso: o resultado válido e aplicável do motor.
+  const atrasadas = disponivel
+    ? rows.filter((r) => r.slaState === "valid" && r.isSlaOverdue === true).length
+    : null;
   return {
     ...data,
+    overdueRequests: atrasadas,
+    slaOverdueRequests: atrasadas,
+    slaIndeterminateRequests: rows.filter((r) => r.slaState === "indeterminate").length,
+    slaUnavailableRequests: rows.filter((r) => r.slaState === "unavailable").length,
     stoppedRequests: rows.filter((r) => r.isStopped).length,
-    slaOverdueRequests: rows.filter((r) => r.isSlaOverdue).length,
-    slaIndeterminateRequests: rows.filter((r) => r.isSlaOverdue === null).length,
-    attentionRequests: rows.filter((r) => r.requiresAttention).length,
   };
 }

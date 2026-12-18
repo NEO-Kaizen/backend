@@ -66,6 +66,8 @@ export const listQueueService = async (
   context?: MonitoringContext,
 ): Promise<QueueResponse> => {
   if (filters.monitoring && !context) throw new AppError("Filtro de monitoramento restrito.", 403);
+  if (filters.monitoring && filters.monitoring !== "stopped" && !context?.publication)
+    throw new AppError("Monitoramento de SLA indisponível.", 503, "sla_monitoring_unavailable");
   const { page, pageSize, assigneeId, sortBy, sortOrder, monitoring, ...queueFilters } = filters;
   const offset = (page - 1) * pageSize;
 

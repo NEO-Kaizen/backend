@@ -18,11 +18,11 @@ Subprotocolo: sla-queue.v1
 - Autenticação: a mesma sessão do HTTP, pelo cookie `session_id` (JWT
   HttpOnly) enviado no upgrade. Sem sessão, o upgrade é recusado com HTTP
   `401`; token de troca de senha (`scope = change_password`) também é recusado.
-- Autorização: exige Perfil de monitoramento (`Analista` ou `Visualizador`) e
-  `queue:read` com custódia `assigned` ou `all`. Sem isso o upgrade é recusado
-  com HTTP `403` e a recusa entra na trilha de acesso negado
-  (`queue.access_denied`). Administrador mantém o acesso comum à fila, mas não
-  recebe o monitoramento de SLA da RF01.
+- Autorização: exige `queue:read` com custódia `assigned` ou `all`. Não há
+  gate por nome textual de Perfil: analistas ficam restritos pela custódia e
+  gestores, administradores e visualizadores recebem conforme suas concessões
+  efetivas. Sem a chave/custódia o upgrade é recusado com HTTP `403` e a recusa
+  entra na trilha de acesso negado (`queue.access_denied`).
 - O subprotocolo `sla-queue.v1` é obrigatório no upgrade; a ausência é
   recusada com HTTP `400`.
 - Origin: quando o cabeçalho `Origin` está presente, precisa estar na
@@ -148,8 +148,8 @@ estreitou e uma pendência deixou de ser anunciável.
 - `sessao_encerrada`: token inválido/expirado, conta desativada, senha trocada
   ou troca de senha pendente. O servidor envia o frame e fecha com código
   `4401`.
-- `acesso_revogado`: Perfil de monitoramento, `queue:read` ou custódia válida
-  deixaram de existir. O servidor envia o frame e fecha com código `4403`.
+- `acesso_revogado`: `queue:read` ou custódia válida deixou de existir. O
+  servidor envia o frame e fecha com código `4403`.
 - `interno`: falha inesperada ao validar ou processar. A conexão é preservada
   para nova tentativa.
 

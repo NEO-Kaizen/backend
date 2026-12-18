@@ -16,7 +16,6 @@ import {
 } from "../../shared/transport/websocket.ts";
 import { resolveSessionPermissions } from "../auth/auth.permissions.ts";
 import { authenticateSessionToken, peekSessionActivity } from "../auth/auth.session.ts";
-import { isSlaMonitoringProfile } from "../queue/queueMonitoring.repository.ts";
 import { abrirPublicacao, agendarPrazo, visaoRf01, type AvisoPublicado } from "./slaPublication.ts";
 import { protocolosAutorizados } from "./slaPublication.repository.ts";
 import {
@@ -219,7 +218,7 @@ export function attachSlaQueueWebSocket(
       });
       const scope = resolveResponsibleScope(permissions, "queue:read", principal.id);
 
-      if (!isSlaMonitoringProfile(principal.profileName) || !scope) {
+      if (!scope) {
         sendError(socket, "acesso_revogado", "Acesso ao monitoramento da fila revogado.");
         socket.close(WS_CLOSE_ACCESS_REVOKED, "Acesso revogado");
         return false;
@@ -500,7 +499,7 @@ export function attachSlaQueueWebSocket(
             ? request.socket.remoteAddress
             : undefined;
 
-        if (!isSlaMonitoringProfile(principal.profileName) || !scope) {
+        if (!scope) {
           await recordDeniedAccess(principal.id, ipAddress, scope !== undefined);
           rejectUpgrade(socket, 403, "Acesso restrito ao monitoramento da fila");
           return;

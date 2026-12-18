@@ -1,21 +1,23 @@
 import { expect, it } from "vitest";
 import { monitoringContext } from "../../src/modules/queue/queueMonitoring.repository.ts";
+import type { EffectivePermission } from "../../src/shared/catalog/permissionCatalog.ts";
 
-const req = (profileName?: string) =>
+const req = (permissions?: EffectivePermission[]) =>
   ({
-    user: profileName === undefined ? undefined : { profileName, id: "1" },
+    user: { profileName: "Qualquer", id: "1" },
+    permissions,
     app: { locals: {} },
   }) as never;
 
-it("aceita apenas Analista e Visualizador no monitoramento RF01", () => {
-  for (const p of ["Analista", "Visualizador"]) {
-    expect(monitoringContext(req(p))?.profile).toBe(p);
-  }
+it("autoriza o monitoramento pela custódia existente de queue:read", () => {
+  expect(monitoringContext(req([{ key: "queue:read", custody: "all" }]))?.custodia).toBe("all");
+  expect(monitoringContext(req([{ key: "queue:read", custody: "assigned" }]))?.custodia).toBe(
+    "assigned",
+  );
 });
 
-it("recusa Administrador, Solicitante e sessão sem perfil", () => {
-  // Administrador conserva a fila comum; a exclusão é só do monitoramento RF01.
-  expect(monitoringContext(req("Administrador"))).toBeUndefined();
-  expect(monitoringContext(req("Solicitante"))).toBeUndefined();
+it("recusa sem queue:read ou sem sessão, independentemente do nome do Perfil", () => {
+  expect(monitoringContext(req([]))).toBeUndefined();
   expect(monitoringContext(req())).toBeUndefined();
+  expect(monitoringContext({ app: { locals: {} } } as never)).toBeUndefined();
 });

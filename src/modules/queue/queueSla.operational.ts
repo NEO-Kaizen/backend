@@ -17,7 +17,6 @@ import type { LinhaDeSolicitacao } from "../sla/slaRequestContext.ts";
 import type { EntradaOperacional } from "../sla/slaOperationalEvaluation.ts";
 import { listPauses } from "../sla/slaPause.repository.ts";
 import { listPolicyActivationIntervals, listVersionActivationRows } from "../sla/sla.repository.ts";
-import type { Attestation, EvidenceSource } from "./queueSla.repository.ts";
 
 const GRUPO_DE_PRODUCAO = "maat-operacional";
 const AUTORIDADE = "MAAT";
@@ -636,86 +635,6 @@ export async function comporSolicitacao(
   };
 }
 
-function eventosDaPausa(db: Knex, c: Composicao): Promise<EventoOperacional[]> {
-  return lerPausas(db, c.requestId).then((rows) =>
-    rows.flatMap((p) => {
-      const inicio = ms(p.started_at);
-      const fim = ms(p.ended_at);
-      const criada = ms(p.created_at);
-      if (inicio === null || criada === null || inicio > c.corte.asOf) return [];
-      const eventos: EventoOperacional[] = [
-        {
-          identidade: "sla_pauses:" + p.pause_id + ":pausa",
-          solicitacao: c.protocolo,
-          ciclo: c.ciclo,
-          execucao: c.execucao,
-          instante: inicio,
-          disponivelEm: criada,
-          tipo: "pausa",
-        },
-      ];
-      if (fim !== null && fim <= c.corte.asOf)
-        eventos.push({
-          identidade: "sla_pauses:" + p.pause_id + ":retomada",
-          solicitacao: c.protocolo,
-          ciclo: c.ciclo,
-          execucao: c.execucao,
-          instante: fim,
-          disponivelEm: Math.max(fim, criada),
-          tipo: "status",
-        });
-      return eventos;
-    }),
-  );
-}
-
-/**
- * Fonte leve de elegibilidade. Só atesta a solicitação quando o mesmo snapshot
- * prova o estado físico, o ciclo/execução corrente, a Política e a grade.
- */
-export const atestarOperacao: EvidenceSource = async (trx, requests, now) => {
-  const saida: Attestation[] = [];
-  for (const state of requests) {
-    const c = await comporSolicitacao(trx, state.protocol, now);
-    if (!c) continue;
-    if (
-      c.requestId !== state.requestId ||
-      c.criadaEm !== state.createdAt ||
-      c.statusCorrente !== state.status ||
-      c.prioridadeCorrente !== state.priority ||
-      c.ultimaReabertura !== state.reopenedAt ||
-      c.referenciaDeReabertura !== state.reopenRef
-    )
-      continue;
-    if (!c.destinoNoInstante || !c.coberturaComprovada) continue;
-    const politica = c.ativacaoNaCriacao ?? c.ativacaoDeTrabalho;
-    const eventos = await eventosDaPausa(trx, c);
-    saida.push({
-      state,
-      asOf: now,
-      cycle: c.ciclo,
-      execution: c.execucao,
-      policyVersion: Number(politica.versao),
-      technology: "audit_history+requests",
-      calendar: "sla_calendars:" + politica.versao,
-      revision: c.revisao,
-      validUntil: now + 60 * 60_000,
-      conditions: [
-        "aberta",
-        "status:" + c.statusCorrente,
-        "prioridade:" + c.prioridadeCorrente,
-        "politica:" + politica.versao,
-      ],
-      eligibility: "elegivel",
-      shifts: [],
-      events: eventos,
-      priority: c.prioridadeCorrente,
-      globalImpact: false,
-    });
-  }
-  return saida;
-};
-
 /** Prepara a entrada operacional completa para o lease revalidado. */
 export async function prepararOperacao(
   db: Knex,
@@ -871,16 +790,3 @@ export async function prepararOperacao(
 }
 
 export type { Composicao };
-export type ProducaoDeEvidencia = {
-  atestar: EvidenceSource;
-  preparar: (
-    lease: Readonly<{ solicitacao: string; corte: number; requestId: number }>,
-  ) => Promise<EntradaOperacional>;
-};
-
-export function producaoOperacional(db: Knex): ProducaoDeEvidencia {
-  return {
-    atestar: atestarOperacao,
-    preparar: (lease) => prepararOperacao(db, lease),
-  };
-}

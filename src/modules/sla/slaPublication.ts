@@ -119,11 +119,7 @@ function projetarCorrente(
   return {
     requestId: i.requestId,
     solicitacao: i.solicitacao,
-    ciclo: i.ciclo,
     execucao: i.execucao,
-    avaliacaoId: r.currentId,
-    politica: i.politica,
-    corte: r.corte,
     classificacao: r.classification,
   };
 }

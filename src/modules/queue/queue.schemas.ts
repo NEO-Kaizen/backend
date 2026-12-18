@@ -95,7 +95,7 @@ export const queueQuerySchema = applyQueueRefinements(
     {
       ...queueFilterShape,
       ...queueSortShape,
-      monitoring: z.enum(["stopped", "overdue", "attention", "indeterminate"]).optional(),
+      monitoring: z.enum(["stopped", "overdue", "indeterminate"]).optional(),
       page: z.coerce.number().int("Deve ser um número inteiro.").min(1, "Mínimo de 1."),
       pageSize: z.coerce
         .number()

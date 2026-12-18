@@ -7,24 +7,27 @@ export const QueueMetrics = {
     inProgressRequests: { type: "integer", example: 54 },
     overdueRequests: {
       type: "integer",
+      nullable: true,
       example: 9,
-      description: "Prazo desejado vencido em solicitações abertas.",
+      description:
+        "Indicador oficial de atrasadas: resultado válido e aplicável do motor de SLA. `null` quando o motor não está disponível; nunca usa `desired_deadline` como substituto.",
     },
     stoppedRequests: {
       type: "integer",
-      description: "Abertas paradas. Apenas Analista e Visualizador.",
+      description: "Abertas paradas por inatividade; independe da disponibilidade do motor.",
     },
     slaOverdueRequests: {
       type: "integer",
-      description: "Abertas com atraso oficial. Apenas Analista e Visualizador.",
+      nullable: true,
+      description: "Alias de compatibilidade com a mesma autoridade de `overdueRequests`.",
     },
     slaIndeterminateRequests: {
       type: "integer",
-      description: "Abertas sem conclusão oficial atual. Apenas Analista e Visualizador.",
+      description: "Abertas sem resultado válido atual, com o motor disponível.",
     },
-    attentionRequests: {
+    slaUnavailableRequests: {
       type: "integer",
-      description: "União de abertas paradas ou atrasadas. Apenas Analista e Visualizador.",
+      description: "Abertas quando a publicação do motor não está disponível.",
     },
   },
 };
@@ -57,7 +60,8 @@ export const QueueItem = {
     monitoring: {
       type: "object",
       nullable: true,
-      description: "Apenas Analista e Visualizador. Nulo para encerradas.",
+      description:
+        "Presente para quem possui `queue:read`. Nulo apenas quando o item não participa do conjunto autorizado; encerradas não recebem sinais.",
       required: [
         "isStopped",
         "isSlaOverdue",
@@ -72,7 +76,14 @@ export const QueueItem = {
         isSlaOverdue: {
           type: "boolean",
           nullable: true,
-          description: "Nulo quando indeterminado. A classificação é sempre a publicada.",
+          description:
+            "Nulo quando indeterminado ou indisponível; `slaState` distingue os dois. A classificação é sempre a publicada.",
+        },
+        slaState: {
+          type: "string",
+          enum: ["valid", "indeterminate", "unavailable"],
+          description:
+            "`valid`: resultado atual do motor; `indeterminate`: motor disponível sem resultado válido; `unavailable`: publicação do motor indisponível.",
         },
         slaClassification: {
           type: "string",
@@ -108,7 +119,11 @@ export const QueueItem = {
             },
           },
         },
-        requiresAttention: { type: "boolean", description: "Parada ou com atraso oficial." },
+        requiresAttention: {
+          type: "boolean",
+          description:
+            "Sinal individual: parada ou com atraso oficial. Não há indicador agregado de atenção.",
+        },
         entryOrder: {
           type: "integer",
           description:

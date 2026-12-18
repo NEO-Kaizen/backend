@@ -1,8 +1,6 @@
 import type { Express } from "express";
-import db from "../../database/conection.ts";
 import { agendarPrazo } from "../sla/slaPublication.ts";
 import type { SlaQueueWebSocketServer } from "../sla/slaQueueWebSocket.ts";
-import { producaoOperacional } from "./queueSla.operational.ts";
 import { connectQueueSla, type QueueSlaRuntime } from "./queueSla.service.ts";
 
 export type { QueueSlaRuntime };
@@ -15,7 +13,6 @@ export function startQueueSla(
   app: Express,
   notify: SlaQueueWebSocketServer["notify"],
 ): QueueSlaRuntime {
-  const producao = producaoOperacional(db);
   return connectQueueSla(app, {
     clock: {
       agora: Date.now,
@@ -27,10 +24,8 @@ export function startQueueSla(
     report: (error) => console.error("[sla-queue] falha na ligação operacional", error),
     intervalMs: 60_000,
     selection: {
-      horizonteEmMs: 60 * 60_000,
       janelaDeConsolidacaoEmMs: 0,
       limiteDeEsperaEmMs: 5_000,
     },
-    evidence: producao.atestar,
   });
 }

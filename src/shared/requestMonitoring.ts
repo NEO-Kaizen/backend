@@ -82,11 +82,14 @@ export function computeRequestMonitoring(input: RequestMonitoringInput): Request
   };
 }
 
+export type SlaSignalState = "valid" | "indeterminate" | "unavailable";
+
 export function queueSignal(
   input: RequestMonitoringInput,
   entryOrder: number,
   overdue?: boolean,
   classification?: "em-curso" | "no-limite" | "violado" | "cumprido",
+  slaAvailable = true,
 ) {
   const activity = computeRequestMonitoring(input);
   return {
@@ -94,6 +97,11 @@ export function queueSignal(
     entryOrder,
     isSlaOverdue: overdue ?? null,
     slaClassification: classification ?? null,
+    slaState: (!slaAvailable
+      ? "unavailable"
+      : overdue === undefined
+        ? "indeterminate"
+        : "valid") as SlaSignalState,
     requiresAttention: activity.isStopped || overdue === true,
   };
 }

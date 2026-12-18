@@ -485,7 +485,7 @@ describe("HTTP real — exportação CSV com os filtros compartilhados", () => {
 });
 
 describe("RF01 com HTTP, PER, OPS e PUB", () => {
-  it("omite sinais e rejeita filtros para administrador com acesso à fila", async () => {
+  it("mantém monitoramento convencional para administrador com queue:read", async () => {
     await insertUser({ email: "adminrf@neo.com", profileName: "Administrador" });
     const admin = new TestClient(server.baseUrl);
     expect(
@@ -496,9 +496,9 @@ describe("RF01 com HTTP, PER, OPS e PUB", () => {
         })
       ).status,
     ).toBe(200);
-    expect((await getQueue(admin, "page=1&pageSize=1")).data[0]).not.toHaveProperty("monitoring");
-    expect((await admin.get("/queue/metrics")).body).not.toHaveProperty("attentionRequests");
-    expect((await admin.get("/queue?page=1&pageSize=1&monitoring=stopped")).status).toBe(403);
+    expect((await getQueue(admin, "page=1&pageSize=1")).data[0]).toHaveProperty("monitoring");
+    expect((await admin.get("/queue?page=1&pageSize=1&monitoring=stopped")).status).toBe(200);
+    expect((await admin.get("/queue?page=1&pageSize=1&monitoring=overdue")).status).toBe(503);
   });
   it("limita indicadores à custódia do analista e preserva incerteza sem fonte", async () => {
     const analyst = await insertUser({ email: "ar@neo.com" });
@@ -513,14 +513,13 @@ describe("RF01 com HTTP, PER, OPS e PUB", () => {
       (await a.post("/auth/login", { email: "ar@neo.com", password: DEFAULT_TEST_PASSWORD }))
         .status,
     ).toBe(200);
-    expect(await getQueue(a, "page=1&pageSize=1&monitoring=indeterminate")).toMatchObject({
-      total: 1,
-      data: [{ protocol: "TESTE-0002", monitoring: { entryOrder: 1, isSlaOverdue: null } }],
-    });
+    expect((await a.get("/queue?page=1&pageSize=1&monitoring=indeterminate")).status).toBe(503);
+    expect((await a.get("/queue?page=1&pageSize=1&monitoring=stopped")).status).toBe(200);
     expect((await a.get("/queue/metrics")).body).toMatchObject({
       totalRequests: 1,
-      slaIndeterminateRequests: 1,
-      slaOverdueRequests: 0,
+      overdueRequests: null,
+      slaOverdueRequests: null,
+      slaUnavailableRequests: 1,
     });
   });
   it("separa parada, prazo e SLA, filtra globalmente e comunica a invalidação", async () => {
@@ -599,7 +598,7 @@ describe("RF01 com HTTP, PER, OPS e PUB", () => {
             requestId: i.requestId,
             executionRef: i.execucao,
             cycleRef: i.ciclo,
-            policyVersionId: i.politica,
+            policyVersionId: policy.policy_version_id,
             evaluatedAt: start,
             corte: start,
             knowledgeState: "determinado",
@@ -644,21 +643,16 @@ describe("RF01 com HTTP, PER, OPS e PUB", () => {
       expect(counts).toHaveLength(2);
       expect((await client.get("/queue/metrics")).body).toMatchObject({
         totalRequests: 4,
-        overdueRequests: 1,
+        overdueRequests: 2,
         stoppedRequests: 2,
         slaOverdueRequests: 2,
         slaIndeterminateRequests: 0,
-        attentionRequests: 3,
       });
       expect(await getQueue(client, "page=2&pageSize=1&monitoring=overdue")).toMatchObject({
         total: 2,
         data: [{ protocol: "TESTE-0003" }],
       });
-      expect(protocols(await listQueue("monitoring=attention"))).toEqual([
-        "TESTE-0001",
-        "TESTE-0002",
-        "TESTE-0003",
-      ]);
+      expect((await client.get("/queue?monitoring=attention&page=1&pageSize=1")).status).toBe(400);
       expect(protocols(await listQueue("monitoring=stopped"))).toEqual([
         "TESTE-0001",
         "TESTE-0003",
@@ -673,9 +667,9 @@ describe("RF01 com HTTP, PER, OPS e PUB", () => {
       });
       expect(protocols(await listQueue("monitoring=indeterminate"))).toEqual(["TESTE-0002"]);
       expect((await client.get("/queue/metrics")).body).toMatchObject({
+        overdueRequests: 1,
         slaOverdueRequests: 1,
         slaIndeterminateRequests: 1,
-        attentionRequests: 2,
       });
       expect(receipts).toEqual([]);
       now = start + 60010;
@@ -683,6 +677,13 @@ describe("RF01 com HTTP, PER, OPS e PUB", () => {
       expect(receipts).toHaveLength(1);
       expect(await pub.confirm(receipts[0]!)).toBe(true);
       expect(await pub.confirm(receipts[0]!)).toBe(false);
+      // A leitura não produziu resultados nem admissão de trabalho.
+      expect(
+        await testDb("sla_current_results").whereBetween("request_id", [9001, 9004]),
+      ).toHaveLength(4);
+      expect(
+        await testDb("sla_current_producer_progress").whereBetween("request_id", [9001, 9004]),
+      ).toHaveLength(0);
     } finally {
       testDb.off("query", query);
       delete app.locals.queuePublication;
