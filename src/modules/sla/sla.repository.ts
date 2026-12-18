@@ -200,6 +200,55 @@ export async function listPolicyActivationEvents(
   return eventos;
 }
 
+export interface SlaPolicyActivationInterval {
+  readonly versionId: number | null;
+  readonly versionNumber: number | null;
+  readonly versionCreatedAt: number | null;
+  readonly auditId: string;
+  readonly start: number;
+  readonly end: number | null;
+  readonly cutoverAt: number;
+  readonly effectiveFrom: string | null;
+}
+
+/**
+ * Linha do tempo de ativações reconstruída da auditoria autoritativa. Um evento
+ * fecha o intervalo anterior e abre o seguinte; a versão de bootstrap sem
+ * `versionId` só é resolvida pela criação imediatamente anterior no mesmo
+ * instante. Intervalos sem versão resolvida são preservados como desconhecidos.
+ */
+export async function listPolicyActivationIntervals(
+  connection: Knex,
+): Promise<SlaPolicyActivationInterval[]> {
+  const rows = await listVersionActivationRows(connection);
+  const eventos = await listPolicyActivationEvents(connection);
+  const porNumero = new Map(rows.map((r) => [r.version_number, r]));
+  const intervalos: SlaPolicyActivationInterval[] = [];
+  let aberto: SlaPolicyActivationInterval | undefined;
+  for (const evento of eventos) {
+    if (aberto && aberto.end === null) {
+      intervalos[intervalos.length - 1] = { ...aberto, end: evento.occurredAt };
+    }
+    const numero =
+      evento.versionId !== null
+        ? (rows.find((r) => r.policy_version_id === evento.versionId)?.version_number ?? null)
+        : evento.versionNumber;
+    const linha = numero === null ? undefined : porNumero.get(numero);
+    aberto = {
+      versionId: evento.versionId ?? (linha ? linha.policy_version_id : null),
+      versionNumber: numero,
+      versionCreatedAt: linha ? new Date(linha.created_at).getTime() : null,
+      auditId: evento.auditId,
+      start: evento.occurredAt,
+      end: null,
+      cutoverAt: evento.cutoverAt ?? evento.occurredAt,
+      effectiveFrom: evento.effectiveFrom,
+    };
+    intervalos.push(aberto);
+  }
+  return intervalos;
+}
+
 /**
  * Leitura agregada da versão e de todos os seus blocos: uma consulta,
  * agregados independentes (sem produto entre metas, horários e feriados). É a

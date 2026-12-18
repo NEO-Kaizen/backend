@@ -16,7 +16,7 @@ import {
 import type { LinhaDeSolicitacao } from "../sla/slaRequestContext.ts";
 import type { EntradaOperacional } from "../sla/slaOperationalEvaluation.ts";
 import { listPauses } from "../sla/slaPause.repository.ts";
-import { listPolicyActivationEvents, listVersionActivationRows } from "../sla/sla.repository.ts";
+import { listPolicyActivationIntervals, listVersionActivationRows } from "../sla/sla.repository.ts";
 import type { Attestation, EvidenceSource } from "./queueSla.repository.ts";
 
 const GRUPO_DE_PRODUCAO = "maat-operacional";
@@ -134,14 +134,6 @@ function situacaoAtivacao(v: AtivacaoQualificada, t: number): string {
   return "aplicavel";
 }
 
-type IntervaloDeAtivacao = {
-  versao: string;
-  inicio: number;
-  fim: number | null;
-  cutoverAt: number;
-  effectiveFrom: string | null;
-};
-
 /**
  * Reconstrói as ativações conhecidas da Política de SLA.
  *
@@ -158,32 +150,14 @@ export async function lerAtivacoesDaPolitica(
   fusoFallback = "UTC",
 ): Promise<readonly AtivacaoDaPolitica[]> {
   const rows = await listVersionActivationRows(db);
-  const eventos = await listPolicyActivationEvents(db);
-  const porNumero = new Map(rows.map((r) => [r.version_number, String(r.policy_version_id)]));
-  const intervalos: IntervaloDeAtivacao[] = [];
-  let aberto: IntervaloDeAtivacao | undefined;
-  for (const evento of eventos) {
-    if (aberto) aberto.fim = evento.occurredAt;
-    const versao =
-      evento.versionId !== null
-        ? String(evento.versionId)
-        : evento.versionNumber !== null
-          ? (porNumero.get(evento.versionNumber) ?? "")
-          : "";
-    aberto = {
-      versao,
-      inicio: evento.occurredAt,
-      fim: null,
-      cutoverAt: evento.cutoverAt ?? evento.occurredAt,
-      effectiveFrom: evento.effectiveFrom,
-    };
-    intervalos.push(aberto);
-  }
-  const porVersao = new Map<string, IntervaloDeAtivacao[]>();
+  const intervalos = await listPolicyActivationIntervals(db);
+  const porVersao = new Map<string, typeof intervalos>();
   for (const intervalo of intervalos) {
-    const lista = porVersao.get(intervalo.versao) ?? [];
+    if (intervalo.versionId === null) continue;
+    const versao = String(intervalo.versionId);
+    const lista = porVersao.get(versao) ?? [];
     lista.push(intervalo);
-    porVersao.set(intervalo.versao, lista);
+    porVersao.set(versao, lista);
   }
 
   const historicos: AtivacaoDaPolitica[] = [];
@@ -207,11 +181,11 @@ export async function lerAtivacoesDaPolitica(
           numero: r.version_number,
           timezone,
           ativacao: {
-            identidade: "sla_policy_versions:" + versao + ":ativacao:" + intervalo.inicio,
+            identidade: "sla_policy_versions:" + versao + ":ativacao:" + intervalo.start,
             referencia: {
               origem: "audit_history",
               revisao: String(r.version_number),
-              asOf: intervalo.inicio,
+              asOf: intervalo.start,
               precisao: "ms",
               fusoDeclarado: timezone,
             },
@@ -220,13 +194,13 @@ export async function lerAtivacoesDaPolitica(
               numero: r.version_number,
               estado: "ativada",
               criadaEm,
-              ativadaEm: intervalo.inicio,
+              ativadaEm: intervalo.start,
               vigenciaDesde: inicio.valor,
               corteAplicacao: intervalo.cutoverAt,
               limite:
-                intervalo.fim === null
+                intervalo.end === null
                   ? { tipo: "confirmadaAte", instante: corte.asOf }
-                  : { tipo: "fim", instante: intervalo.fim },
+                  : { tipo: "fim", instante: intervalo.end },
             },
           },
         });

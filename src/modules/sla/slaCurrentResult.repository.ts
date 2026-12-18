@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import type { Knex } from "knex";
+import { listPolicyActivationIntervals } from "./sla.repository.ts";
 import {
   changedWitnessKeys,
   evaluateCurrentCondition,
@@ -81,20 +83,8 @@ export function mapCurrentResultRow(r: Record<string, unknown>): CurrentResult {
 const WITNESS_CATALOGO = `
     catalogo AS (
       SELECT
-        (SELECT md5(string_agg(
-          v.policy_version_id::text || ':' || v.state || ':' ||
-          COALESCE(v.activated_at::text,'') || ':' || COALESCE(v.cutover_at::text,'') || ':' ||
-          COALESCE(v.effective_from::text,''),
-          '|' ORDER BY v.policy_version_id
-        )) FROM sla_policy_versions v) AS policy_versions,
         (SELECT md5(string_agg(p.priority_id::text || ':' || p.level, '|' ORDER BY p.priority_id))
           FROM priorities p) AS priority_catalog,
-        (SELECT jsonb_build_object(
-          'versionId', v.policy_version_id,
-          'activatedAt', v.activated_at,
-          'cutoverAt', v.cutover_at,
-          'effectiveFrom', v.effective_from
-        ) FROM sla_policy_versions v WHERE v.state = 'active') AS active_policy,
         (SELECT md5(string_agg(
           s.status_id::text || ':' || s.name || ':' || COALESCE(s.stage_id::text,'') || ':' ||
           COALESCE(s.next_stage_id::text,'') || ':' || s.sla_mode || ':' ||
@@ -134,9 +124,7 @@ const WITNESS_PROJECTION = `
           ), ''))
         ) FROM sla_pauses p WHERE p.request_id = r.request_id
       ),
-      'policyVersions', c.policy_versions,
       'priorityCatalog', c.priority_catalog,
-      'activePolicy', c.active_policy,
       'statusCatalog', jsonb_build_object('statuses', c.statuses, 'stages', c.stages)
     )`;
 
@@ -168,15 +156,44 @@ export async function captureValidityWitnesses(
   if (!ids.length) return new Map();
   const r = await db.raw(
     `WITH ${WITNESS_CATALOGO}
-     SELECT r.request_id, ${WITNESS_PROJECTION} AS witness
+     SELECT
+       r.request_id,
+       (extract(epoch FROM COALESCE(r.last_reopened_at, r.created_at)) * 1000)::bigint
+         AS instante_relevante,
+       ${WITNESS_PROJECTION} AS witness
      FROM requests r CROSS JOIN catalogo c
      WHERE r.request_id = ANY(?::bigint[])
      ORDER BY r.request_id`,
     [ids],
   );
+  const intervalos = await listPolicyActivationIntervals(db);
+  const linhaTempo = createHash("sha256").update(JSON.stringify(intervalos)).digest("hex");
   const testemunhos = new Map<number, Record<string, unknown>>();
-  for (const row of r.rows as Array<{ request_id: number | string; witness: unknown }>) {
-    if (obj(row.witness)) testemunhos.set(Number(row.request_id), row.witness);
+  for (const row of r.rows as Array<{
+    request_id: number | string;
+    instante_relevante: string | number;
+    witness: unknown;
+  }>) {
+    if (!obj(row.witness)) continue;
+    const instante = Number(row.instante_relevante);
+    // Somente a ativação que cobre o instante de vinculação (criação ou
+    // reabertura corrente) integra o testemunho. Ativações posteriores que
+    // apenas alongam o intervalo não o invalidam.
+    const candidatos = intervalos.filter(
+      (x) => x.start <= instante && (x.end === null || instante < x.end),
+    );
+    const aplicavel = candidatos.length === 1 ? candidatos[0] : undefined;
+    const policy = aplicavel
+      ? {
+          versao: String(aplicavel.versionId),
+          inicio: aplicavel.start,
+          numero: aplicavel.versionNumber,
+          criadaEm: aplicavel.versionCreatedAt,
+          corteAplicacao: aplicavel.cutoverAt,
+          effectiveFrom: aplicavel.effectiveFrom,
+        }
+      : { indeterminado: linhaTempo, candidatos: candidatos.length };
+    testemunhos.set(Number(row.request_id), { ...row.witness, policy });
   }
   return testemunhos;
 }
