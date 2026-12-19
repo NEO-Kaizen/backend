@@ -44,6 +44,7 @@ const STATUS_TRANSITION_ACTIONS = [
   "request.status_override",
   "request.reopen",
   "request.triage",
+  "request.mark_duplicate",
 ] as const;
 
 function applyReportFilters(query: Knex.QueryBuilder, filters: SlaReportQuery): void {

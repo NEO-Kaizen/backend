@@ -28,6 +28,11 @@ vi.mock("../../src/modules/requests/requests.repository.ts", () => ({
   findAssignmentContextByProtocol: vi.fn(),
 }));
 
+vi.mock("../../src/modules/requests/requestDuplicates.repository.ts", () => ({
+  findDuplicateOfProtocol: vi.fn(),
+  findDuplicateProtocolsByPrimaryId: vi.fn(),
+}));
+
 const repository = await import("../../src/modules/requests/requests.repository.ts");
 const { getTracking } = await import("../../src/modules/requests/requests.service.ts");
 

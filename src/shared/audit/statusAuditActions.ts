@@ -8,6 +8,7 @@ export const STATUS_AUDIT_ACTIONS = [
   "request.status_change",
   "request.override_status_admin",
   "request.triage",
+  "request.mark_duplicate",
 ] as const;
 
 export type StatusAuditAction = (typeof STATUS_AUDIT_ACTIONS)[number];

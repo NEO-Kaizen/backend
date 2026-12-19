@@ -45,6 +45,16 @@ O destino precisa ser, ao mesmo tempo:
 > [`README.md`](README.md). O Administrador pode triar uma solicitação que já
 > está em Status restrito, mas o destino continua não podendo ser restrito.
 
+O Status 19 (`Duplicada`) é uma saída de Triagem selecionável desde que as
+flags do catálogo o elegam: `is_active = true`, `is_restricted = false`,
+`triage_mode = conclusion_only` e `is_terminal = true`. Ele é interno, não-core,
+inelegível ao corpus do RF16 e configurável pelo Administrador (renomear ou
+desativar reflete imediatamente nas opções e na validação). A conclusão da
+Triagem com o 19 não cria vínculo com Solicitação principal; isso é exclusivo da
+Marcação de duplicidade do RF25 ([`duplicate-marking.md`](duplicate-marking.md)),
+comportamento separado que convive com este destino. Registros antigos com o
+resultado `Duplicada` continuam legíveis.
+
 ## Efeitos atômicos
 
 Na mesma transação:

@@ -37,6 +37,8 @@ export const auditCatalog = {
       "reopen",
       "update",
       "triage",
+      // RF25 (issue #304): vínculo Solicitação duplicada → principal.
+      "mark_duplicate",
       // Motor de Status v4 (issue #124): bypass de perfil/restrição do
       // `PATCH /requests/:protocol/status` e tentativas de acesso negado.
       "override_status_admin",
