@@ -26,7 +26,7 @@ const DEMAND_HIGH = {
   category: "Automação",
   processName: "Conferência de notas fiscais",
   description:
-    "O time fiscal confere manualmente as notas fiscais recebidas dos fornecedores, comparando o valor, os impostos e o pedido de compra antes do lançamento no SAP.",
+    "O time fiscal confere manualmente as notas fiscais recebidos dos fornecedores, comparando o valor, os impostos e o pedido de compra antes do lançamento no SAP.",
   problem:
     "São cerca de 600 notas por mês conferidas em planilhas, o que gera retrabalho, atraso no fechamento e risco de lançamento com divergência.",
   expectedResult:
@@ -35,10 +35,10 @@ const DEMAND_HIGH = {
 };
 
 /** Monta um payload de criação sobrescrevendo apenas a Demanda. */
-function payloadWithDemand(demand: Record<string, unknown>): CreateRequestPayload {
+function payloadWithDemand(demand: CreateRequestPayload["demand"]): CreateRequestPayload {
   return {
     ...makeRequestPayload(),
-    demand: demand as unknown as CreateRequestPayload["demand"],
+    demand,
   };
 }
 
@@ -110,8 +110,9 @@ async function auditRow(entityId: string, actionType: string) {
  */
 async function setupSignalingInDb(): Promise<{
   sourceProtocol: string;
-  candidateProtocols: string[];
+  candidateProtocol: string;
   signalingId: string;
+  sourceRequestId: string;
 }> {
   const primeiro = await createRequest(payloadWithDemand(DEMAND_HIGH));
   const source = await createRequest(payloadWithDemand(DEMAND_HIGH));
@@ -119,27 +120,31 @@ async function setupSignalingInDb(): Promise<{
   const primeiroRow = await requestRow(primeiro.protocol);
   const sourceRow = await requestRow(source.protocol);
 
-  const [signalingInserted] = (await testDb("duplicate_signaling")
-    .insert({
-      request_id: sourceRow.request_id,
-      status: "pending",
-    })
-    .returning(["signaling_id"])) as { signaling_id: string }[];
+  const signalingInserted = (
+    await testDb("duplicate_signaling")
+      .insert({
+        request_id: sourceRow.request_id,
+        status: "pending",
+      })
+      .returning(["signaling_id"])
+  )[0] as { signaling_id: string };
+  const signalingId = signalingInserted.signaling_id;
 
   await testDb("duplicate_signaling_candidates").insert({
-    signaling_id: signalingInserted!.signaling_id,
+    signaling_id: signalingId,
     candidate_request_id: primeiroRow.request_id,
     position: 0,
   });
 
   const signaling = await signalingRow(sourceRow.request_id);
   expect(signaling).toBeDefined();
-  expect(signaling!.status).toBe("pending");
+  expect(signaling.status).toBe("pending");
 
   return {
     sourceProtocol: source.protocol,
-    candidateProtocols: [primeiro.protocol],
-    signalingId: signalingInserted!.signaling_id,
+    candidateProtocol: primeiro.protocol,
+    signalingId,
+    sourceRequestId: sourceRow.request_id,
   };
 }
 
@@ -165,13 +170,13 @@ afterAll(async () => {
 
 describe("DB — Rejeição e descarte da Sinalização (RF33.2, issue #361)", () => {
   it("rejeita individualmente a candidata e persiste a rejeição (última → resolved)", async () => {
-    const { sourceProtocol, candidateProtocols, signalingId } = await setupSignalingInDb();
+    const { sourceProtocol, candidateProtocol, signalingId } = await setupSignalingInDb();
 
     const client = new TestClient(server.baseUrl);
     await loginAdmin(client);
 
     const rejectResponse = await client.post(
-      `/requests/${sourceProtocol}/duplicates/signaling/candidates/${candidateProtocols[0]}/reject`,
+      `/requests/${sourceProtocol}/duplicates/signaling/candidates/${candidateProtocol}/reject`,
       { justification: "Candidata atende a necessidade diferente da fonte." },
     );
     expect(rejectResponse.status).toBe(200);
@@ -182,7 +187,7 @@ describe("DB — Rejeição e descarte da Sinalização (RF33.2, issue #361)", (
       remainingCandidates: number;
     };
     expect(body.protocol).toBe(sourceProtocol);
-    expect(body.candidateProtocol).toBe(candidateProtocols[0]);
+    expect(body.candidateProtocol).toBe(candidateProtocol);
     expect(body.status).toBe("resolved"); // última candidata → resolved
     expect(body.remainingCandidates).toBe(0);
 
@@ -218,59 +223,45 @@ describe("DB — Rejeição e descarte da Sinalização (RF33.2, issue #361)", (
     const segundoRow = await requestRow(segundo.protocol);
     const terceiroRow = await requestRow(terceiro.protocol);
 
-    const [signalingRowInserted] = (await testDb("duplicate_signaling")
-      .insert({
-        request_id: terceiroRow.request_id,
-        status: "pending",
-      })
-      .returning(["signaling_id"])) as { signaling_id: string }[];
+    const signalingRowInserted = (
+      await testDb("duplicate_signaling")
+        .insert({
+          request_id: terceiroRow.request_id,
+          status: "pending",
+        })
+        .returning(["signaling_id"])
+    )[0] as { signaling_id: string };
+    const signalingId = signalingRowInserted.signaling_id;
+
+    // Garante isolamento: remove quaisquer candidatos órfãos deste signaling.
+    await testDb("duplicate_signaling_candidates").where({ signaling_id: signalingId }).delete();
 
     await testDb("duplicate_signaling_candidates").insert([
       {
-        signaling_id: signalingRowInserted!.signaling_id,
+        signaling_id: signalingId,
         candidate_request_id: primeiroRow.request_id,
         position: 0,
       },
       {
-        signaling_id: signalingRowInserted!.signaling_id,
+        signaling_id: signalingId,
         candidate_request_id: segundoRow.request_id,
         position: 1,
       },
     ]);
 
-    const candidatosIds = [primeiroRow.request_id, segundoRow.request_id];
-    // Garante isolamento: remove quaisquer candidatos órfãos deste signaling
-    // (o reset padrão não trunca estas tabelas).
-    await testDb("duplicate_signaling_candidates")
-      .where({ signaling_id: signalingRowInserted!.signaling_id })
-      .delete();
-
-    await testDb("duplicate_signaling_candidates").insert(
-      candidatosIds.map((candidateRequestId, position) => ({
-        signaling_id: signalingRowInserted!.signaling_id,
-        candidate_request_id: candidateRequestId,
-        position,
-      })),
-    );
-
     // Resolve os protocolos das candidatas para montar a URL da requisição HTTP.
     const candidatosProtocolos = await testDb("requests")
-      .whereIn("request_id", candidatosIds)
+      .whereIn("request_id", [primeiroRow.request_id, segundoRow.request_id])
       .select("request_id", "protocol");
-    const protocoloPorId = new Map(
-      candidatosProtocolos.map((r) => [r.request_id, r.protocol] as [string, string]),
-    );
+    const protocoloPorId = new Map(candidatosProtocolos.map((r) => [r.request_id, r.protocol]));
 
-    const candidatesDb = await testDb("duplicate_signaling_candidates")
-      .where({ signaling_id: signalingRowInserted!.signaling_id })
-      .orderBy("position", "asc")
-      .orderBy("created_at", "asc");
+    const candidatesDb = await signalingCandidates(signalingId);
     expect(candidatesDb.length).toBe(2);
 
     const client = new TestClient(server.baseUrl);
     await loginAdmin(client);
 
-    const primeiroProtocolo = protocoloPorId.get(candidatesDb[0].candidate_request_id);
+    const primeiroProtocolo = protocoloPorId.get(primeiroRow.request_id);
     expect(primeiroProtocolo).toBeDefined();
 
     const rejectResponse = await client.post(
@@ -284,15 +275,17 @@ describe("DB — Rejeição e descarte da Sinalização (RF33.2, issue #361)", (
 
     // Apenas a primeira foi rejeitada; a segunda permanece.
     const updated = await testDb("duplicate_signaling_candidates")
-      .where({ signaling_id: signalingRowInserted!.signaling_id })
+      .where({ signaling_id: signalingId })
       .orderBy("position", "asc")
       .orderBy("created_at", "asc");
     const primeiroId = candidatesDb[0].candidate_request_id;
     const segundoId = candidatesDb[1].candidate_request_id;
     const rejected = updated.find((c) => c.candidate_request_id === primeiroId);
     const stillPending = updated.find((c) => c.candidate_request_id === segundoId);
-    expect(rejected!.rejected_at).not.toBeNull();
-    expect(stillPending!.rejected_at).toBeNull();
+    expect(rejected).toBeDefined();
+    expect(stillPending).toBeDefined();
+    expect(rejected && rejected.rejected_at).not.toBeNull();
+    expect(stillPending && stillPending.rejected_at).toBeNull();
   });
 
   it("descarte encerra permanentemente a Sinalização e rejeita todas as candidatas", async () => {
@@ -313,8 +306,8 @@ describe("DB — Rejeição e descarte da Sinalização (RF33.2, issue #361)", (
     // A Sinalização está descartada no banco.
     const signaling = await signalingRow((await requestRow(sourceProtocol)).request_id);
     expect(signaling).toBeDefined();
-    expect(signaling!.discarded_at).not.toBeNull();
-    expect(signaling!.status).toBe("resolved");
+    expect(signaling.discarded_at).not.toBeNull();
+    expect(signaling.status).toBe("resolved");
 
     // Todas as candidatas foram rejeitadas.
     const candidatesDb = await testDb("duplicate_signaling_candidates")
@@ -337,14 +330,38 @@ describe("DB — Rejeição e descarte da Sinalização (RF33.2, issue #361)", (
     expect(audit.request_protocol).toBe(sourceProtocol);
   });
 
+  it("rollback do descarte falha quando a auditoria falha", async () => {
+    const { sourceProtocol, signalingId } = await setupSignalingInDb();
+
+    const client = new TestClient(server.baseUrl);
+    await loginAdmin(client);
+
+    await failAuditWrites();
+    try {
+      const response = await client.post(
+        `/requests/${sourceProtocol}/duplicates/signaling/discard`,
+        { justification: "Justificativa qualquer." },
+      );
+      expect(response.status).toBe(500);
+
+      // O descarte não persiste (rollback).
+      const signaling = await signalingRow((await requestRow(sourceProtocol)).request_id);
+      expect(signaling.discarded_at).toBeNull();
+      const candidates = await signalingCandidates(signalingId);
+      expect(candidates.every((c) => c.rejected_at === null)).toBe(true);
+    } finally {
+      await restoreAuditWrites();
+    }
+  });
+
   it("exige justificativa obrigatória (422 sem justificativa)", async () => {
-    const { sourceProtocol, candidateProtocols } = await setupSignalingInDb();
+    const { sourceProtocol, candidateProtocol } = await setupSignalingInDb();
 
     const client = new TestClient(server.baseUrl);
     await loginAdmin(client);
 
     const response = await client.post(
-      `/requests/${sourceProtocol}/duplicates/signaling/candidates/${candidateProtocols[0]}/reject`,
+      `/requests/${sourceProtocol}/duplicates/signaling/candidates/${candidateProtocol}/reject`,
       { justification: "" },
     );
     expect(response.status).toBe(422);
@@ -357,14 +374,14 @@ describe("DB — Rejeição e descarte da Sinalização (RF33.2, issue #361)", (
   });
 
   it("sem custódia na linha-fonte retorna 404 (anti-enumeração)", async () => {
-    const { sourceProtocol, candidateProtocols } = await setupSignalingInDb();
+    const { sourceProtocol, candidateProtocol } = await setupSignalingInDb();
 
     // Analista tem a permissão, mas não é responsável pela linha-fonte → 404.
     const client = new TestClient(server.baseUrl);
     await loginAnalista(client);
 
     const response = await client.post(
-      `/requests/${sourceProtocol}/duplicates/signaling/candidates/${candidateProtocols[0]}/reject`,
+      `/requests/${sourceProtocol}/duplicates/signaling/candidates/${candidateProtocol}/reject`,
       { justification: "Justificativa qualquer." },
     );
     expect(response.status).toBe(404);
@@ -386,25 +403,30 @@ describe("DB — Rejeição e descarte da Sinalização (RF33.2, issue #361)", (
     expect(response.status).toBe(404);
   });
 
-  it("falha na auditoria desfaz a rejeição (rollback da transação)", async () => {
-    const { sourceProtocol, candidateProtocols, signalingId } = await setupSignalingInDb();
+  it("Sinalização já encerrada retorna 409", async () => {
+    const { sourceProtocol, candidateProtocol } = await setupSignalingInDb();
 
     const client = new TestClient(server.baseUrl);
     await loginAdmin(client);
 
-    await failAuditWrites();
-    try {
-      const response = await client.post(
-        `/requests/${sourceProtocol}/duplicates/signaling/candidates/${candidateProtocols[0]}/reject`,
-        { justification: "Justificativa qualquer." },
-      );
-      expect(response.status).toBe(500);
+    // Primeira rejeição encerra (última candidata → resolved).
+    await client.post(
+      `/requests/${sourceProtocol}/duplicates/signaling/candidates/${candidateProtocol}/reject`,
+      { justification: "Última candidata não é duplicada." },
+    );
 
-      // A rejeição não persiste (rollback).
-      const candidates = await signalingCandidates(signalingId);
-      expect(candidates.every((c) => c.rejected_at === null)).toBe(true);
-    } finally {
-      await restoreAuditWrites();
-    }
+    // Segunda rejeição na mesma Sinalização já encerrada → 409.
+    const response = await client.post(
+      `/requests/${sourceProtocol}/duplicates/signaling/candidates/${candidateProtocol}/reject`,
+      { justification: "Tentativa após encerramento." },
+    );
+    expect(response.status).toBe(409);
+
+    // Descarte em Sinalização já encerrada → 409.
+    const discardResponse = await client.post(
+      `/requests/${sourceProtocol}/duplicates/signaling/discard`,
+      { justification: "Tentativa após encerramento." },
+    );
+    expect(discardResponse.status).toBe(409);
   });
 });

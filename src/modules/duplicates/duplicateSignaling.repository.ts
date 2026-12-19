@@ -145,22 +145,7 @@ export async function findCandidateRequestIdsByPublicIds(
 export async function findDuplicateSignalingByRequestId(
   requestId: string,
 ): Promise<DuplicateSignalingRow | null> {
-  const row = await db("duplicate_signaling")
-    .where({ request_id: requestId })
-    .first("signaling_id", "request_id", "status", "discarded_at", "created_at", "updated_at");
-
-  if (!row) return null;
-
-  assertString(row.status, "status");
-
-  return {
-    signaling_id: String(row.signaling_id),
-    request_id: String(row.request_id),
-    status: row.status as DuplicateSignalingStatus,
-    discarded_at: row.discarded_at ?? null,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-  };
+  return findDuplicateSignalingByRequestIdSource(db, requestId);
 }
 
 /** Mesmo que `findDuplicateSignalingByRequestId`, mas dentro de uma transação. */
@@ -168,22 +153,30 @@ export async function findDuplicateSignalingByRequestIdInTransaction(
   trx: Knex.Transaction,
   requestId: string,
 ): Promise<DuplicateSignalingRow | null> {
-  const row = await trx("duplicate_signaling")
+  return findDuplicateSignalingByRequestIdSource(trx, requestId);
+}
+
+function findDuplicateSignalingByRequestIdSource(
+  source: Knex | Knex.Transaction,
+  requestId: string,
+): Promise<DuplicateSignalingRow | null> {
+  return source("duplicate_signaling")
     .where({ request_id: requestId })
-    .first("signaling_id", "request_id", "status", "discarded_at", "created_at", "updated_at");
+    .first("signaling_id", "request_id", "status", "discarded_at", "created_at", "updated_at")
+    .then((row) => {
+      if (!row) return null;
 
-  if (!row) return null;
+      assertString(row.status, "status");
 
-  assertString(row.status, "status");
-
-  return {
-    signaling_id: String(row.signaling_id),
-    request_id: String(row.request_id),
-    status: row.status as DuplicateSignalingStatus,
-    discarded_at: row.discarded_at ?? null,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-  };
+      return {
+        signaling_id: String(row.signaling_id),
+        request_id: String(row.request_id),
+        status: row.status as DuplicateSignalingStatus,
+        discarded_at: row.discarded_at ?? null,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+      };
+    });
 }
 
 /**
@@ -231,11 +224,10 @@ export async function findDuplicateSignalingCandidates(
 
 /** Conta candidatas ainda não rejeitadas de uma Sinalização. */
 export async function countNonRejectedCandidates(
-  trxOrSource: Knex.Transaction | typeof db,
+  trx: Knex.Transaction,
   signalingId: string,
 ): Promise<number> {
-  const source = trxOrSource as Knex.Transaction;
-  const row = await source("duplicate_signaling_candidates")
+  const row = await trx("duplicate_signaling_candidates")
     .where({ signaling_id: signalingId })
     .whereNull("rejected_at")
     .count("*", { as: "count" })
@@ -251,12 +243,11 @@ export async function countNonRejectedCandidates(
  * testes ou quando a candidata não está publicada).
  */
 export async function findNonRejectedCandidateByRequestId(
-  trxOrSource: Knex.Transaction | typeof db,
+  trx: Knex.Transaction,
   signalingId: string,
   candidateRequestId: string,
 ): Promise<{ candidate_request_id: string } | null> {
-  const source = trxOrSource as Knex.Transaction;
-  const row = await source("duplicate_signaling_candidates")
+  const row = await trx("duplicate_signaling_candidates")
     .where({ signaling_id: signalingId, candidate_request_id: candidateRequestId })
     .whereNull("rejected_at")
     .first("candidate_request_id");
@@ -284,5 +275,5 @@ export async function markSignalingDiscarded(
 ): Promise<void> {
   await trx("duplicate_signaling")
     .where({ signaling_id: signalingId })
-    .update({ discarded_at: discardedAt, status: "resolved" });
+    .update({ discarded_at: discardedAt, status: SIGNALING_STATUS_RESOLVED });
 }

@@ -114,15 +114,15 @@ export const getInternalRequestByProtocol = async (
   return res.status(200).json(request);
 };
 
-/** Valida e devolve `req.params.protocol` — comum aos dois handlers da rota. */
-function assertProtocolParam(req: Request): string {
-  const protocol = req.params.protocol;
+/** Valida e devolve o protocolo de `req.params[name]` (padrão "protocol"). */
+function assertProtocolParam(req: Request, name = "protocol"): string {
+  const value = req.params[name];
 
-  if (!protocol || typeof protocol !== "string" || protocol.trim() === "") {
-    throw new AppError("Protocolo é obrigatório", 400);
+  if (!value || typeof value !== "string" || value.trim() === "") {
+    throw new AppError(`${name} é obrigatório`, 400);
   }
 
-  return protocol.trim();
+  return value.trim();
 }
 
 /** Ator autenticado (id numérico + e-mail + papel) — `req.user` vem do authMiddleware. */
@@ -325,7 +325,7 @@ export const postRejectDuplicateSignalingCandidate = async (
   res: Response,
 ): Promise<Response> => {
   const protocol = assertProtocolParam(req);
-  const candidateProtocol = assertProtocolParamCandidate(req);
+  const candidateProtocol = assertProtocolParam(req, "candidateProtocol");
 
   const parsed = rejectDuplicateSignalingCandidateSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -371,18 +371,3 @@ export const postDiscardDuplicateSignaling = async (
 
   return res.status(200).json(response);
 };
-
-/** Valida e devolve `req.params.candidateProtocol` (protocolo da candidata). */
-function assertProtocolParamCandidate(req: Request): string {
-  const candidateProtocol = req.params.candidateProtocol;
-
-  if (
-    !candidateProtocol ||
-    typeof candidateProtocol !== "string" ||
-    candidateProtocol.trim() === ""
-  ) {
-    throw new AppError("Protocolo da candidata é obrigatório", 400);
-  }
-
-  return candidateProtocol.trim();
-}

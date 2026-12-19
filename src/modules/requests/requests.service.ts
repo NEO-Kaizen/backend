@@ -37,6 +37,7 @@ import {
   createDuplicateSignaling,
   findCandidateRefsByPublicIds,
   findDuplicateSignalingByRequestId,
+  findDuplicateSignalingByRequestIdInTransaction,
   findDuplicateSignalingCandidates,
   findSourceRecencyByProtocol,
   MAX_SIGNALING_CANDIDATES,
@@ -254,9 +255,10 @@ async function createDuplicateSignalingAfterCreation(
 
       // RF33.2 (issue #361): se a fonte já teve a Sinalização descartada
       // (rejeitar todas), nunca recria — o descarte é permanente, mesmo após
-      // edição ou mudança material.
-      const existing = await findDuplicateSignalingByRequestId(source.requestId);
-      if (existing?.discarded_at !== null) {
+      // edição ou mudança material. Usa a variante transacional para não
+      // ler fora da `trx` lockada.
+      const existing = await findDuplicateSignalingByRequestIdInTransaction(trx, source.requestId);
+      if (existing && existing.discarded_at != null) {
         return;
       }
 
