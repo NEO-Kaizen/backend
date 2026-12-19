@@ -41,6 +41,13 @@ const ALERT_REASON_EXHAUSTED = "Tentativas de envio esgotadas";
 const ALERT_REASON_INVALID = "Credencial do Conector inválida";
 const ALERT_REASON_CONFIGURATION = "Configuração do Conector incompleta";
 
+/** Registro sem segredo/PII de falha que não pode ser classificada nem gravada. */
+function logUnexpectedFailure(operationId: string, error: unknown): void {
+  console.error(
+    `[operações duráveis] falha inesperada na operação ${operationId}: ${sanitizeProviderError(error)}`,
+  );
+}
+
 async function alertHolders(operation: OperationRow, reason: string): Promise<void> {
   // Toda operação durável nasce de um Evento de Solicitação: o vínculo é obrigatório.
   const requestId = operation.request_id;
@@ -153,36 +160,11 @@ export async function processDueOperations(limit = CLAIM_LIMIT): Promise<number>
     try {
       await processOne(operation, config);
     } catch (error) {
-      // Erro inesperado não derruba o executor, mas deixa rastro: a tentativa é
-      // classificada, sanitizada e gravada antes de devolver a operação à fila.
-      const classification = classifyFailure(error);
-      const sanitized = sanitizeProviderError(error);
-      const attempts = operation.attempts + 1;
-      const delay = classification.isTransient ? nextRetryDelayMs(attempts) : null;
-
-      try {
-        await recordAttempt(
-          operation,
-          {
-            status: classification.isTransient ? "transient_failure" : "permanent_failure",
-            error: sanitized,
-            providerMessageId: null,
-          },
-          {
-            status: classification.isTransient ? "failed_transient" : "failed_permanent",
-            attempts,
-            nextAttemptAt: delay === null ? null : new Date(Date.now() + delay),
-            isCompleted: false,
-          },
-        );
-        await markSyncResult({
-          lastSyncAt: new Date(),
-          lastError: sanitized,
-          errorKind: classification.kind,
-        });
-      } catch {
-        console.error("[operações duráveis] falha ao registrar tentativa inesperada");
-      }
+      // `processOne` já classifica e grava as falhas de envio esperadas. Aqui
+      // só chega erro inesperado de infraestrutura (ex.: falha ao gravar a
+      // própria tentativa). Não gravamos uma segunda tentativa — isso
+      // sobrescreveria o status correto — e deixamos o lock expirado recuperar.
+      logUnexpectedFailure(operation.operation_id, error);
     }
   }
 

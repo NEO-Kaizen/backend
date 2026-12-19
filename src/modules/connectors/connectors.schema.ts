@@ -11,7 +11,7 @@ export const updateEmailConfigSchema = z
     senderEmail: emailSchema.nullable().optional(),
     senderName: z.string().trim().min(1).max(120).nullable().optional(),
     isActive: z.boolean().optional(),
-    credential: z.string().min(1).max(1024).nullable().optional(),
+    credential: z.string().max(1024).nullable().optional(),
   })
   .strict();
 

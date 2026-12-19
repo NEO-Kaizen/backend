@@ -6,7 +6,7 @@
 
 - Arquivos-fonte analisados: **342**.
 - Tipos nomeados: **722** — 510 interfaces, 207 aliases `type`, 5 classes e 0 enums.
-- Declarações sem anotação explícita: **5119** — 3578 variáveis, 783 parâmetros e 758 retornos de funções/métodos.
+- Declarações sem anotação explícita: **5118** — 3578 variáveis, 782 parâmetros e 758 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **69**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **276**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -1072,7 +1072,8 @@ export type ConnectorErrorKind = "auth" | "configuration" | "provider" | "transi
 
 ```ts
 export interface EmailConnectorConfigDto {
-  readonly connectorId: string;
+  /** Nulo enquanto o Conector nunca foi configurado. */
+  readonly connectorId: string | null;
   readonly kind: "email";
   readonly provider: string;
   readonly host: string | null;
@@ -1089,7 +1090,7 @@ export interface EmailConnectorConfigDto {
 }
 ```
 
-#### L25 — interface UpdateEmailConfigInput
+#### L26 — interface UpdateEmailConfigInput
 
 ```ts
 export interface UpdateEmailConfigInput {
@@ -6352,7 +6353,7 @@ export interface RenderedEmail {
 
 ### [src/shared/email/smtpClient.ts](../src/shared/email/smtpClient.ts)
 
-#### L19 — interface SmtpSettings
+#### L34 — interface SmtpSettings
 
 ```ts
 export interface SmtpSettings {
@@ -6365,7 +6366,7 @@ export interface SmtpSettings {
 }
 ```
 
-#### L28 — interface OutgoingEmail
+#### L43 — interface OutgoingEmail
 
 ```ts
 export interface OutgoingEmail {
@@ -6376,7 +6377,7 @@ export interface OutgoingEmail {
 }
 ```
 
-#### L35 — interface DeliveryResult
+#### L50 — interface DeliveryResult
 
 ```ts
 export interface DeliveryResult {
@@ -6384,7 +6385,7 @@ export interface DeliveryResult {
 }
 ```
 
-#### L39 — class EmailDeliveryError
+#### L54 — class EmailDeliveryError
 
 ```ts
 export class EmailDeliveryError extends Error {
@@ -6400,7 +6401,7 @@ export class EmailDeliveryError extends Error {
 }
 ```
 
-#### L51 — interface SmtpReply
+#### L66 — interface SmtpReply
 
 ```ts
 interface SmtpReply {
@@ -8522,8 +8523,8 @@ interface GroupedIssues {
 
 ### [src/app.ts](../src/app.ts)
 
-- L10 — variável: `app`
-- L26 — variável: `uploadRoot`
+- L15 — variável: `app`
+- L31 — variável: `uploadRoot`
 
 ### [src/bootstrap.ts](../src/bootstrap.ts)
 
@@ -8693,7 +8694,7 @@ interface GroupedIssues {
 
 - L6 — variável: `EmailConnectorState`
 - L13 — variável: `EmailConnectorConfig`
-- L63 — variável: `UpdateEmailConfigBody`
+- L64 — variável: `UpdateEmailConfigBody`
 - L93 — variável: `TestEmailBody`
 - L102 — variável: `TestEmailResponse`
 - L112 — variável: `PendingEmailOperation`
@@ -9459,11 +9460,9 @@ interface GroupedIssues {
 - L296 — variável: `rows`
 - L298 — parâmetro: `userId`
 - L298 — retorno da função: `<anônima>()`
-- L310 — parâmetro: `index`
-- L310 — parâmetro: `userId`
-- L310 — retorno da função: `<anônima>()`
-- L311 — variável: `row`
-- L321 — variável: `query`
+- L315 — parâmetro: `row`
+- L315 — retorno da função: `<anônima>()`
+- L326 — variável: `query`
 
 ### [src/modules/connectors/connectors.router.ts](../src/modules/connectors/connectors.router.ts)
 
@@ -9527,35 +9526,31 @@ interface GroupedIssues {
 - L40 — variável: `ALERT_REASON_EXHAUSTED`
 - L41 — variável: `ALERT_REASON_INVALID`
 - L42 — variável: `ALERT_REASON_CONFIGURATION`
-- L46 — variável: `requestId`
-- L48 — variável: `payload`
-- L55 — parâmetro: `trx`
-- L55 — retorno da função: `<anônima>()`
-- L55 — variável: `deliveries`
-- L56 — variável: `userIds`
-- L73 — variável: `attempts`
-- L74 — variável: `sealed`
-- L77 — variável: `error`
-- L89 — variável: `rendered`
-- L92 — variável: `result`
-- L104 — variável: `error`
-- L105 — variável: `classification`
-- L106 — variável: `errorText`
-- L109 — variável: `isExhausted`
-- L118 — variável: `delay`
-- L146 — parâmetro: `limit`
-- L147 — variável: `config`
-- L150 — variável: `operations`
-- L152 — variável: `operation`
-- L155 — variável: `error`
-- L158 — variável: `classification`
-- L159 — variável: `sanitized`
-- L160 — variável: `attempts`
-- L161 — variável: `delay`
-- L195 — retorno da função: `<anônima>()`
-- L195 — variável: `tick`
-- L196 — retorno da função: `<anônima>()`
-- L201 — variável: `timer`
+- L53 — variável: `requestId`
+- L55 — variável: `payload`
+- L62 — parâmetro: `trx`
+- L62 — retorno da função: `<anônima>()`
+- L62 — variável: `deliveries`
+- L63 — variável: `userIds`
+- L80 — variável: `attempts`
+- L81 — variável: `sealed`
+- L84 — variável: `error`
+- L96 — variável: `rendered`
+- L99 — variável: `result`
+- L111 — variável: `error`
+- L112 — variável: `classification`
+- L113 — variável: `errorText`
+- L116 — variável: `isExhausted`
+- L125 — variável: `delay`
+- L153 — parâmetro: `limit`
+- L154 — variável: `config`
+- L157 — variável: `operations`
+- L159 — variável: `operation`
+- L162 — variável: `error`
+- L177 — retorno da função: `<anônima>()`
+- L177 — variável: `tick`
+- L178 — retorno da função: `<anônima>()`
+- L183 — variável: `timer`
 
 ### [src/modules/connectors/emailOperationSink.ts](../src/modules/connectors/emailOperationSink.ts)
 
@@ -13389,9 +13384,9 @@ interface GroupedIssues {
 
 ### [src/server.ts](../src/server.ts)
 
-- L8 — variável: `PORT`
-- L14 — parâmetro: `e`
-- L14 — retorno da função: `<anônima>()`
+- L7 — variável: `PORT`
+- L10 — parâmetro: `e`
+- L10 — retorno da função: `<anônima>()`
 
 ### [src/shared/access/accountAuthority.ts](../src/shared/access/accountAuthority.ts)
 
@@ -13656,70 +13651,75 @@ interface GroupedIssues {
 - L15 — variável: `COMMAND_TIMEOUT_MS`
 - L16 — variável: `MAX_LINE_BYTES`
 - L17 — variável: `IMPLICIT_TLS_PORT`
-- L58 — parâmetro: `reject`
-- L58 — parâmetro: `resolve`
-- L58 — retorno da função: `<anônima>()`
-- L59 — variável: `pending`
-- L61 — variável: `isSettled`
-- L63 — retorno da função: `<anônima>()`
-- L63 — variável: `cleanup`
-- L70 — retorno da função: `<anônima>()`
-- L70 — variável: `fail`
-- L77 — retorno da função: `<anônima>()`
-- L77 — variável: `onData`
-- L85 — variável: `end`
-- L87 — variável: `line`
-- L92 — variável: `code`
-- L101 — variável: `isTransient`
-- L108 — retorno da função: `<anônima>()`
-- L108 — variável: `onError`
-- L109 — retorno da função: `<anônima>()`
-- L109 — variável: `onClose`
-- L115 — retorno da função: `<anônima>()`
-- L122 — variável: `code`
-- L123 — variável: `permanentCodes`
-- L143 — parâmetro: `line`
-- L143 — retorno da função: `<anônima>()`
-- L147 — parâmetro: `reject`
-- L147 — parâmetro: `resolve`
-- L147 — retorno da função: `<anônima>()`
-- L148 — parâmetro: `error`
-- L148 — retorno da função: `<anônima>()`
-- L155 — variável: `isImplicitTls`
-- L157 — parâmetro: `reject`
-- L157 — parâmetro: `resolve`
-- L157 — retorno da função: `<anônima>()`
-- L158 — variável: `socket`
-- L166 — variável: `readyEvent`
-- L167 — retorno da função: `<anônima>()`
-- L167 — variável: `onError`
-- L168 — retorno da função: `<anônima>()`
-- L168 — variável: `onTimeout`
-- L170 — retorno da função: `<anônima>()`
-- L170 — variável: `fail`
-- L177 — retorno da função: `<anônima>()`
-- L177 — variável: `onReady`
-- L192 — parâmetro: `reject`
-- L192 — parâmetro: `resolve`
-- L192 — retorno da função: `<anônima>()`
-- L193 — variável: `secure`
-- L194 — retorno da função: `<anônima>()`
-- L194 — variável: `onError`
+- L20 — variável: `SMTP_REPLY`
+- L29 — variável: `TRANSIENT_CODE_MIN`
+- L30 — variável: `TRANSIENT_CODE_MAX`
+- L31 — variável: `MIN_REPLY_LINE_LENGTH`
+- L32 — variável: `DATA_TERMINATOR`
+- L73 — parâmetro: `reject`
+- L73 — parâmetro: `resolve`
+- L73 — retorno da função: `<anônima>()`
+- L74 — variável: `pending`
+- L76 — variável: `isSettled`
+- L78 — retorno da função: `<anônima>()`
+- L78 — variável: `cleanup`
+- L85 — retorno da função: `<anônima>()`
+- L85 — variável: `fail`
+- L92 — retorno da função: `<anônima>()`
+- L92 — variável: `onData`
+- L100 — variável: `end`
+- L102 — variável: `line`
+- L107 — variável: `code`
+- L119 — variável: `isTransient`
+- L126 — retorno da função: `<anônima>()`
+- L126 — variável: `onError`
+- L127 — retorno da função: `<anônima>()`
+- L127 — variável: `onClose`
+- L133 — retorno da função: `<anônima>()`
+- L140 — variável: `code`
+- L141 — variável: `permanentCodes`
+- L161 — parâmetro: `line`
+- L161 — retorno da função: `<anônima>()`
+- L165 — parâmetro: `reject`
+- L165 — parâmetro: `resolve`
+- L165 — retorno da função: `<anônima>()`
+- L166 — parâmetro: `error`
+- L166 — retorno da função: `<anônima>()`
+- L173 — variável: `isImplicitTls`
+- L175 — parâmetro: `reject`
+- L175 — parâmetro: `resolve`
+- L175 — retorno da função: `<anônima>()`
+- L176 — variável: `socket`
+- L184 — variável: `readyEvent`
+- L185 — retorno da função: `<anônima>()`
+- L185 — variável: `onError`
+- L186 — retorno da função: `<anônima>()`
+- L186 — variável: `onTimeout`
+- L188 — retorno da função: `<anônima>()`
+- L188 — variável: `fail`
 - L195 — retorno da função: `<anônima>()`
-- L195 — variável: `onTimeout`
-- L197 — retorno da função: `<anônima>()`
-- L197 — variável: `fail`
-- L204 — retorno da função: `<anônima>()`
-- L204 — variável: `onReady`
-- L224 — variável: `provider`
-- L239 — variável: `domain`
-- L241 — variável: `ehlo`
-- L242 — variável: `advertised`
-- L274 — variável: `subject`
-- L275 — variável: `from`
-- L276 — variável: `body`
-- L287 — variável: `accepted`
-- L297 — variável: `error`
+- L195 — variável: `onReady`
+- L210 — parâmetro: `reject`
+- L210 — parâmetro: `resolve`
+- L210 — retorno da função: `<anônima>()`
+- L211 — variável: `secure`
+- L212 — retorno da função: `<anônima>()`
+- L212 — variável: `onError`
+- L213 — retorno da função: `<anônima>()`
+- L213 — variável: `onTimeout`
+- L215 — retorno da função: `<anônima>()`
+- L215 — variável: `fail`
+- L222 — retorno da função: `<anônima>()`
+- L222 — variável: `onReady`
+- L242 — variável: `provider`
+- L257 — variável: `domain`
+- L259 — variável: `ehlo`
+- L260 — variável: `advertised`
+- L292 — variável: `subject`
+- L293 — variável: `from`
+- L294 — variável: `body`
+- L305 — variável: `accepted`
+- L315 — variável: `error`
 
 ### [src/shared/errors/AppError.ts](../src/shared/errors/AppError.ts)
 
@@ -14595,7 +14595,7 @@ interface GroupedIssues {
 
 ### [src/server.ts](../src/server.ts)
 
-- L14 — parâmetro: `e`
+- L10 — parâmetro: `e`
 
 ### [src/shared/access/assignability.ts](../src/shared/access/assignability.ts)
 

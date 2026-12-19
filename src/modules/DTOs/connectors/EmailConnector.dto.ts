@@ -6,7 +6,8 @@ export type ConnectorState = "inactive" | "active" | "error" | "invalid";
 export type ConnectorErrorKind = "auth" | "configuration" | "provider" | "transient";
 
 export interface EmailConnectorConfigDto {
-  readonly connectorId: string;
+  /** Nulo enquanto o Conector nunca foi configurado. */
+  readonly connectorId: string | null;
   readonly kind: "email";
   readonly provider: string;
   readonly host: string | null;

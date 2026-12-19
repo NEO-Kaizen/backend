@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeTestDb, insertAdmin, insertUser, resetTestDb, testDb } from "../helpers/testDb.ts";
 import { makeRequestPayload } from "../helpers/factories.ts";
+import { withFakeDate } from "../helpers/clock.ts";
 import { EmailDeliveryError } from "../../src/shared/email/smtpClient.ts";
 import { encryptCredential } from "../../src/shared/crypto/credentialCipher.ts";
 
@@ -104,19 +105,24 @@ describe("executor de Operações duráveis de e-mail (banco real)", () => {
   });
 
   it("agenda a primeira retentativa em 1 minuto para falha transitória", async () => {
-    await createScenario("tentativa-1");
-    vi.mocked(smtp.sendEmail).mockRejectedValue(new EmailDeliveryError("timeout", true, 451));
+    const now = new Date("2030-01-01T12:00:00.000Z");
+    await withFakeDate(now, async () => {
+      await createScenario("tentativa-1");
+      vi.mocked(smtp.sendEmail).mockRejectedValue(new EmailDeliveryError("timeout", true, 451));
 
-    await executor.processDueOperations();
+      await executor.processDueOperations();
 
-    const operation = await testDb("external_operations").first();
-    expect(operation).toMatchObject({ status: "failed_transient", attempts: 1 });
-    expect(new Date(operation.next_attempt_at).getTime()).toBeGreaterThan(Date.now());
-    const attempts = await testDb("delivery_attempts").where(
-      "operation_id",
-      operation.operation_id,
-    );
-    expect(attempts[0]).toMatchObject({ status: "transient_failure", attempt_number: 1 });
+      const operation = await testDb("external_operations").first();
+      expect(operation).toMatchObject({ status: "failed_transient", attempts: 1 });
+      expect(new Date(operation.next_attempt_at).toISOString()).toBe(
+        new Date(now.getTime() + 60_000).toISOString(),
+      );
+      const attempts = await testDb("delivery_attempts").where(
+        "operation_id",
+        operation.operation_id,
+      );
+      expect(attempts[0]).toMatchObject({ status: "transient_failure", attempt_number: 1 });
+    });
   });
 
   it("trata SMTP 535 como credencial inválida, sem retentativa, e alerta uma vez", async () => {
@@ -158,20 +164,17 @@ describe("executor de Operações duráveis de e-mail (banco real)", () => {
 
   it("não deixa pendências antigas fora da listagem por causa de envios recentes", async () => {
     await createScenario("pendente-antiga");
-    await testDb("external_operations").insert(
-      Array.from({ length: 60 }, (_, index) => ({
-        connector_kind: "email",
-        event_type: "status_changed",
-        event_key: `request.status_change:sent-${index}`,
-        dedup_key: `sent-${index}`,
-        recipient_email: "solicitante@example.com",
-        recipient_user_id: null,
-        request_id: "1",
-        protocol: "MAAT-TEST-0001",
-        payload: {},
-        status: "sent",
-      })),
-    );
+    const sentIds: string[] = [];
+    await testDb.transaction(async (trx) => {
+      for (let index = 0; index < 60; index += 1) {
+        const id = await repository.insertOperation(trx, {
+          ...operationInput("MAAT-TEST-0001", `sent-${index}`),
+          dedupKey: `sent-${index}`,
+        });
+        if (id) sentIds.push(id);
+      }
+    });
+    await testDb("external_operations").whereIn("operation_id", sentIds).update({ status: "sent" });
 
     const pending = await repository.listPendingOperations(5);
     expect(pending.map((row) => row.status)).not.toContain("sent");

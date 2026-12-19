@@ -305,12 +305,17 @@ export async function insertConnectorAlertNotifications(
     )
     .onConflict("dedup_key")
     .ignore()
-    .returning<{ notification_id: string }[]>("notification_id");
+    .returning<{ notification_id: string; recipient_user_id: number }[]>([
+      "notification_id",
+      "recipient_user_id",
+    ]);
 
-  return input.userIds.flatMap((userId, index) => {
-    const row = rows.at(index);
-    return row ? [{ notificationId: row.notification_id, recipientUserId: userId }] : [];
-  });
+  // Alguns inserts podem ser ignorados pelo dedup_key: associe pelo destinatário
+  // devolvido, nunca pela posição do array.
+  return rows.map((row) => ({
+    notificationId: row.notification_id,
+    recipientUserId: Number(row.recipient_user_id),
+  }));
 }
 
 /** Novo ciclo de retentativas para operações pendentes. */

@@ -93,7 +93,7 @@ export async function getEmailConfig(): Promise<EmailConnectorConfigDto> {
   const row = await getConnectorConfig();
   if (!row) {
     return {
-      connectorId: "",
+      connectorId: null,
       kind: "email",
       provider: "smtp",
       host: null,

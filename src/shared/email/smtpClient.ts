@@ -16,6 +16,21 @@ const COMMAND_TIMEOUT_MS = 10_000;
 const MAX_LINE_BYTES = 512 * 1024;
 const IMPLICIT_TLS_PORT = 465;
 
+/** Respostas SMTP usadas no handshake — números nomeados (§1). */
+const SMTP_REPLY = {
+  SERVICE_READY: 220,
+  AUTH_OK: 235,
+  OK: 250,
+  FORWARD_OK: 251,
+  AUTH_CONTINUE: 334,
+  START_DATA: 354,
+  BYE: 221,
+} as const;
+const TRANSIENT_CODE_MIN = 400;
+const TRANSIENT_CODE_MAX = 500;
+const MIN_REPLY_LINE_LENGTH = 4;
+const DATA_TERMINATOR = ".";
+
 export interface SmtpSettings {
   readonly host: string;
   readonly port: number;
@@ -88,17 +103,20 @@ function readReply(socket: net.Socket, expectCode: number): Promise<SmtpReply> {
         pending = pending.slice(end + 2);
         lines.push(line);
 
-        if (line.length < 4 || !/^\d{3}[ -]/.test(line)) continue;
+        if (line.length < MIN_REPLY_LINE_LENGTH || !/^\d{3}[ -]/.test(line)) continue;
         const code = Number(line.slice(0, 3));
         if (line[3] === "-") continue;
 
         if (isSettled) return;
         isSettled = true;
         cleanup();
-        if (code === expectCode || (expectCode === 250 && code === 251)) {
+        if (
+          code === expectCode ||
+          (expectCode === SMTP_REPLY.OK && code === SMTP_REPLY.FORWARD_OK)
+        ) {
           resolve({ code, lines });
         } else {
-          const isTransient = code >= 400 && code < 500;
+          const isTransient = code >= TRANSIENT_CODE_MIN && code < TRANSIENT_CODE_MAX;
           fail(new EmailDeliveryError(`Provedor recusou o comando (${code}).`, isTransient, code));
         }
         return;
@@ -234,19 +252,19 @@ export async function sendEmail(
   let socket: net.Socket | undefined;
   try {
     socket = await connect(settings);
-    await readReply(socket, 220);
+    await readReply(socket, SMTP_REPLY.SERVICE_READY);
 
     const domain = settings.senderEmail.split("@")[1] ?? "localhost";
     await write(socket, `EHLO ${domain}`);
-    const ehlo = await readReply(socket, 250);
+    const ehlo = await readReply(socket, SMTP_REPLY.OK);
     const advertised = ehlo.lines.join("\n").toUpperCase();
 
     if (settings.port !== IMPLICIT_TLS_PORT && advertised.includes("STARTTLS")) {
       await write(socket, "STARTTLS");
-      await readReply(socket, 220);
+      await readReply(socket, SMTP_REPLY.SERVICE_READY);
       socket = await upgradeToTls(socket, settings.host);
       await write(socket, `EHLO ${domain}`);
-      await readReply(socket, 250);
+      await readReply(socket, SMTP_REPLY.OK);
     }
 
     if (advertised.includes("PLAIN")) {
@@ -254,22 +272,22 @@ export async function sendEmail(
         socket,
         `AUTH PLAIN ${Buffer.from(`\0${settings.user}\0${settings.password}`, "utf8").toString("base64")}`,
       );
-      await readReply(socket, 235);
+      await readReply(socket, SMTP_REPLY.AUTH_OK);
     } else {
       await write(socket, "AUTH LOGIN");
-      await readReply(socket, 334);
+      await readReply(socket, SMTP_REPLY.AUTH_CONTINUE);
       await write(socket, Buffer.from(settings.user, "utf8").toString("base64"));
-      await readReply(socket, 334);
+      await readReply(socket, SMTP_REPLY.AUTH_CONTINUE);
       await write(socket, Buffer.from(settings.password, "utf8").toString("base64"));
-      await readReply(socket, 235);
+      await readReply(socket, SMTP_REPLY.AUTH_OK);
     }
 
     await write(socket, `MAIL FROM:<${settings.senderEmail}>`);
-    await readReply(socket, 250);
+    await readReply(socket, SMTP_REPLY.OK);
     await write(socket, `RCPT TO:<${message.to}>`);
-    await readReply(socket, 250);
+    await readReply(socket, SMTP_REPLY.OK);
     await write(socket, "DATA");
-    await readReply(socket, 354);
+    await readReply(socket, SMTP_REPLY.START_DATA);
 
     const subject = encodeHeader(message.subject);
     const from = `${encodeHeader(settings.senderName)} <${settings.senderEmail}>`;
@@ -281,14 +299,14 @@ export async function sendEmail(
       'Content-Type: text/html; charset="UTF-8"',
       "",
       message.html || message.text,
-      ".",
+      DATA_TERMINATOR,
     ].join("\r\n");
     await write(socket, dotStuff(body.split("\r\n")));
-    const accepted = await readReply(socket, 250);
+    const accepted = await readReply(socket, SMTP_REPLY.OK);
 
     try {
       await write(socket, "QUIT");
-      await readReply(socket, 221);
+      await readReply(socket, SMTP_REPLY.BYE);
     } catch {
       // QUIT é cortesia: o resultado do DATA já foi obtido.
     }

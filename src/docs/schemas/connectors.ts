@@ -32,7 +32,8 @@ export const EmailConnectorConfig = {
     connectorId: {
       type: "string",
       format: "uuid",
-      description: "Vazio enquanto o Conector nunca foi configurado.",
+      nullable: true,
+      description: "Nulo enquanto o Conector nunca foi configurado.",
       example: "f0000000-0000-4000-8000-000000000001",
     },
     kind: { type: "string", enum: ["email"], example: "email" },
@@ -81,7 +82,6 @@ export const UpdateEmailConfigBody = {
     isActive: { type: "boolean", example: true },
     credential: {
       type: "string",
-      minLength: 1,
       maxLength: 1024,
       nullable: true,
       description: "Senha/app password do SMTP. Nunca é devolvida na leitura.",

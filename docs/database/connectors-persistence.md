@@ -50,7 +50,7 @@ Instância única por finalidade (`kind = email`).
 | `dedup_key`           | varchar(500) | sim         | `uk_external_operations_dedup_key` | Uma entrega por evento×destinatário |
 | `recipient_email`     | varchar(320) | sim         | —                                  | Destinatário (conta ou declarado)   |
 | `recipient_user_id`   | integer      | não         | FK `users` `ON DELETE SET NULL`    | Conta, quando autenticado           |
-| `request_id`          | varchar(32)  | não         | —                                  | Solicitação de origem               |
+| `request_id`          | varchar(32)  | sim         | `not null` (migration de vínculo)  | Solicitação de origem               |
 | `protocol`            | varchar(25)  | não         | —                                  | Protocolo exibido no acompanhamento |
 | `payload`             | jsonb        | sim         | `{}`                               | Payload já filtrado pela allowlist  |
 | `status`              | varchar(24)  | sim         | `ck_external_operations_status`    | Ciclo da operação                   |
@@ -94,6 +94,7 @@ mesma fatia). Tentativas ficam apenas em `delivery_attempts`. Toda rota exige
 - `migrations/20261219000100_add_connector_audit_entity_type.js`
 - `migrations/20261219000200_backfill_connector_permission.js`
 - `migrations/20261219000300_add_connector_error_kind.js`
+- `migrations/20261219000400_require_operation_request_id.js`
 
 Rollback das duas primeiras é reversível; a de auditoria recusa rollback quando
 já existem eventos `connector`, para não perder rastro.
