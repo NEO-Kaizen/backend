@@ -2,7 +2,7 @@
 export type DuplicateConfidence = "high" | "none";
 
 /** Status da Sinalização de duplicidade (issue #360). */
-export type DuplicateSignalingStatus = "pending" | "resolved";
+export type DuplicateSignalingStatus = "pending";
 
 /** Estado da linha em `request_public_projections`. */
 export type PublicationStatus = "published" | "suppressed";

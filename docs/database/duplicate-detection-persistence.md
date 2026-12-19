@@ -188,27 +188,29 @@ Armazenam a Sinalização de duplicidade persistida durante a criação de uma
 Solicitação quando o RF16 retorna `high`. Uma linha por Solicitação-fonte (a
 mais nova de um par suspeito), com até três Solicitações candidatas anteriores.
 
-| Campo          | Tipo                      | Obrigatório | Restrição / Default                    | Finalidade                                         |
-| -------------- | ------------------------- | ----------- | -------------------------------------- | -------------------------------------------------- |
-| `signaling_id` | UUID                      | Sim         | PK; `gen_random_uuid()`                | Identificador da Sinalização                       |
-| `request_id`   | BIGINT                    | Sim         | UK; FK `requests.request_id` (CASCADE) | Solicitação-fonte (mais nova)                      |
-| `status`       | ENUM `pending`/`resolved` | Sim         | DEFAULT `pending`                      | `pending` = revisão aberta; `resolved` = encerrada |
-| `created_at`   | TIMESTAMPTZ               | Sim         | DEFAULT `CURRENT_TIMESTAMP`            | Criação                                            |
-| `updated_at`   | TIMESTAMPTZ               | Sim         | DEFAULT `CURRENT_TIMESTAMP`            | Última atualização                                 |
+| Campo          | Tipo           | Obrigatório | Restrição / Default                    | Finalidade                    |
+| -------------- | -------------- | ----------- | -------------------------------------- | ----------------------------- |
+| `signaling_id` | UUID           | Sim         | PK; `gen_random_uuid()`                | Identificador da Sinalização  |
+| `request_id`   | BIGINT         | Sim         | UK; FK `requests.request_id` (CASCADE) | Solicitação-fonte (mais nova) |
+| `status`       | ENUM `pending` | Sim         | DEFAULT `pending`                      | `pending` = revisão aberta    |
+| `created_at`   | TIMESTAMPTZ    | Sim         | DEFAULT `CURRENT_TIMESTAMP`            | Criação                       |
+| `updated_at`   | TIMESTAMPTZ    | Sim         | DEFAULT `CURRENT_TIMESTAMP`            | Última atualização            |
 
-| Campo                  | Tipo        | Obrigatório | Restrição / Default                             | Finalidade                     |
-| ---------------------- | ----------- | ----------- | ----------------------------------------------- | ------------------------------ |
-| `signaling_id`         | UUID        | Sim         | FK `duplicate_signaling.signaling_id` (CASCADE) | Vínculo à Sinalização          |
-| `candidate_request_id` | BIGINT      | Sim         | FK `requests.request_id` (CASCADE)              | Solicitação candidata anterior |
-| `created_at`           | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`                     | Associação                     |
+| Campo                  | Tipo        | Obrigatório | Restrição / Default                             | Finalidade                            |
+| ---------------------- | ----------- | ----------- | ----------------------------------------------- | ------------------------------------- |
+| `signaling_id`         | UUID        | Sim         | FK `duplicate_signaling.signaling_id` (CASCADE) | Vínculo à Sinalização                 |
+| `candidate_request_id` | BIGINT      | Sim         | FK `requests.request_id` (CASCADE)              | Solicitação candidata anterior        |
+| `position`             | INTEGER     | Sim         | DEFAULT `0`                                     | Ordem da candidata no ranking do RF16 |
+| `created_at`           | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`                     | Associação                            |
 
 - PK composta em `(signaling_id, candidate_request_id)`.
 - `request_id` é `UNIQUE` em `duplicate_signaling`: uma Solicitação-fonte tem no
   máximo uma Sinalização vigente.
-- O Status `resolved` é gravado quando a Sinalização é encerrada por Marcação
-  RF25 ou rejeição total das candidatas (escopo de issues subsequentes).
+- A resolução da Sinalização por Marcação RF25 ou rejeição total das
+  candidatas (status `resolved`) pertence às issues #361–#363.
 - A leitura expõe apenas Protocolo, título tarjado e Status público atual das
-  candidatas; nunca Similaridade, texto bruto ou dados do Solicitante.
+  candidatas, na ordem de `position` (ranking do RF16); nunca Similaridade,
+  texto bruto ou dados do Solicitante.
 
 ## Testes
 

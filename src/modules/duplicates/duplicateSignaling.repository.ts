@@ -7,8 +7,7 @@ import { describeFailure } from "../../shared/utils/describeFailure.ts";
  *
  * Uma Sinalização pertence à Solicitação mais nova (fonte) e aponta para até
  * três Solicitações candidatas anteriores. O Status `pending` fica enquanto
- * houver revisão em aberto; `resolved` encerra a Sinalização (Marcação RF25 ou
- * rejeição total das candidatas).
+ * houver revisão em aberto; a resolução pertence às issues #361–#363.
  *
  * Todas as leituras/escritas de banco ficam concentradas aqui. O service não
  * acessa `db` diretamente.
@@ -124,15 +123,6 @@ export async function findSourceRecencyByProtocol(
   };
 }
 
-/** Mantido para compatibilidade: resolve apenas os request_ids, preservando ordem. */
-export async function findCandidateRequestIdsByPublicIds(
-  trx: Knex.Transaction,
-  publicIds: readonly string[],
-): Promise<string[]> {
-  const refs = await findCandidateRefsByPublicIds(trx, publicIds);
-  return refs.map((ref) => ref.requestId);
-}
-
 /** Busca a Sinalização vigente de uma Solicitação-fonte. */
 export async function findDuplicateSignalingByRequestId(
   requestId: string,
@@ -143,12 +133,14 @@ export async function findDuplicateSignalingByRequestId(
 
   if (!row) return null;
 
-  assertString(row.status, "status");
+  if (row.status !== SIGNALING_STATUS_PENDING) {
+    throw new Error(`Status inválido em duplicate_signaling: ${describeFailure(row.status)}`);
+  }
 
   return {
     signaling_id: String(row.signaling_id),
     request_id: String(row.request_id),
-    status: row.status as typeof SIGNALING_STATUS_PENDING,
+    status: SIGNALING_STATUS_PENDING,
     created_at: row.created_at,
     updated_at: row.updated_at,
   };

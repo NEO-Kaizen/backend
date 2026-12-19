@@ -43,6 +43,7 @@ import {
 } from "../duplicates/duplicateSignaling.repository.ts";
 import { getCachedSolicitationMode } from "../portalConfig/portalConfig.cache.ts";
 import { attachmentDownloadUrl } from "../../shared/utils/attachmentUrl.ts";
+import { describeFailure } from "../../shared/utils/describeFailure.ts";
 import { assertPublicIdentity, PUBLIC_IDENTITY_ERROR } from "../../shared/access/publicIdentity.ts";
 import type { SavedAttachment } from "../../shared/storage/fileStorage.ts";
 import { removeFiles } from "../../shared/storage/fileStorage.ts";
@@ -291,10 +292,13 @@ async function createDuplicateSignalingAfterCreation(
         requestProtocol: protocol,
       });
     });
-  } catch {
-    // Falha na detecção, consulta ou persistência: não bloqueia a criação.
-    // A captura silenciosa é deliberada: o requisito é nunca bloquear a
-    // criação da Solicitação por causa da Sinalização de duplicidade.
+  } catch (err) {
+    // Falha na detecção, consulta ou persistência: não bloqueia a criação da
+    // Solicitação, mas a causa é registrada uma vez aqui (a exceção não sobe).
+    console.error(
+      "[duplicates] falha ao registrar Sinalização de duplicidade",
+      describeFailure(err),
+    );
   }
 }
 
@@ -412,29 +416,18 @@ export async function findInternalByProtocol(
     repository.findEvaluationByProtocol(protocol),
   ]);
 
-  // Sinalização de duplicidade: nunca bloqueia a leitura do detalhe. Se a
-  // tabela não estiver disponível (ex.: repositories mockados em testes), a
-  // Sinalização simplesmente não é exposta.
   let duplicateSignaling: DuplicateSignaling | null = null;
-  try {
-    const signaling = await findDuplicateSignalingByRequestId(requestId);
-    if (signaling && signaling.status === "pending") {
-      const candidates = await findDuplicateSignalingCandidates(signaling.signaling_id);
-      duplicateSignaling = {
-        status: signaling.status,
-        candidates: candidates.map((c) => ({
-          protocol: c.protocol,
-          title: c.title,
-          status: c.status,
-        })),
-      };
-    }
-  } catch (err) {
-    console.error(
-      "[RF33] Falha ao ler Sinalização de duplicidade:",
-      err instanceof Error ? err.message : String(err),
-    );
-    duplicateSignaling = null;
+  const signaling = await findDuplicateSignalingByRequestId(requestId);
+  if (signaling) {
+    const candidates = await findDuplicateSignalingCandidates(signaling.signaling_id);
+    duplicateSignaling = {
+      status: signaling.status,
+      candidates: candidates.map((c) => ({
+        protocol: c.protocol,
+        title: c.title,
+        status: c.status,
+      })),
+    };
   }
 
   const meetingScheduledFor: string | null = request["meeting_scheduled_for"]

@@ -3,8 +3,7 @@
  *
  * Uma linha por Solicitação-fonte (a mais nova de um par suspeito), com até
  * três Solicitações candidatas anteriores. O Status `pending` indica que a
- * revisão ainda não foi encerrada (nenhuma Marcação RF25 nem rejeição total);
- * `resolved` indica que a Sinalização foi encerrada.
+ * revisão ainda não foi encerrada; a resolução pertence às issues #361–#363.
  *
  * @param { import("knex").Knex } knex
  */
@@ -18,7 +17,7 @@ export async function up(knex) {
       .inTable("requests")
       .onDelete("CASCADE");
     table.unique("request_id");
-    table.enum("status", ["pending", "resolved"]).notNullable().defaultTo("pending");
+    table.enum("status", ["pending"]).notNullable().defaultTo("pending");
     table.timestamp("created_at").notNullable().defaultTo(knex.fn.now());
     table.timestamp("updated_at").notNullable().defaultTo(knex.fn.now());
   });

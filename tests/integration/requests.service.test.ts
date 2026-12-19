@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildEffectivePermissions } from "../../src/shared/catalog/permissionCatalog.ts";
 import { makeAuthState } from "../helpers/factories.ts";
 import { resetFakeDb } from "../helpers/fakeDb.ts";
@@ -30,14 +30,26 @@ vi.mock("../../src/modules/requests/requests.repository.ts", () => ({
   findAssignmentContextByProtocol: vi.fn(),
 }));
 
+vi.mock("../../src/modules/duplicates/duplicateSignaling.repository.ts", () => ({
+  findDuplicateSignalingByRequestId: vi.fn(),
+  findDuplicateSignalingCandidates: vi.fn(),
+}));
+
 const authRepository = await import("../../src/modules/auth/auth.repository.ts");
 const portalConfigRepository =
   await import("../../src/modules/portalConfig/portalConfig.repository.ts");
 const repository = await import("../../src/modules/requests/requests.repository.ts");
+const duplicateSignalingRepository =
+  await import("../../src/modules/duplicates/duplicateSignaling.repository.ts");
 const requestsService = await import("../../src/modules/requests/requests.service.ts");
 
 const PROTOCOL = "MAAT-ABCD-EFGH";
 const detail = { protocol: PROTOCOL } as RequestDetail;
+
+beforeEach(() => {
+  vi.mocked(duplicateSignalingRepository.findDuplicateSignalingByRequestId).mockResolvedValue(null);
+  vi.mocked(duplicateSignalingRepository.findDuplicateSignalingCandidates).mockResolvedValue([]);
+});
 
 afterEach(() => {
   vi.resetAllMocks();
@@ -349,6 +361,25 @@ describe("requests.service.findInternalByProtocol — custódia de leitura", () 
         actorWith([{ permission_key: "request:read", custody: "assigned" }]),
       ),
     ).rejects.toMatchObject({ statusCode: 404, code: "request_not_found" });
+  });
+
+  it("propaga falha ao ler a Sinalização de duplicidade", async () => {
+    vi.mocked(repository.findInternalRequestByProtocol).mockResolvedValue(
+      internalRow({ assignee_user_id: 7, mapping_user_id: null }) as never,
+    );
+    vi.mocked(repository.findAttachmentsByRequestId).mockResolvedValue([]);
+    vi.mocked(repository.findSchedulePreferencesByRequestId).mockResolvedValue([]);
+    vi.mocked(repository.findEvaluationByProtocol).mockResolvedValue(undefined);
+    vi.mocked(duplicateSignalingRepository.findDuplicateSignalingByRequestId).mockRejectedValueOnce(
+      new Error("falha de leitura da Sinalização"),
+    );
+
+    await expect(
+      requestsService.findInternalByProtocol(
+        PROTOCOL,
+        actorWith([{ permission_key: "request:read", custody: "assigned" }]),
+      ),
+    ).rejects.toThrow("falha de leitura da Sinalização");
   });
 });
 
