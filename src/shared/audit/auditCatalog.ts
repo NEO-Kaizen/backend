@@ -37,6 +37,8 @@ export const auditCatalog = {
       "reopen",
       "update",
       "triage",
+      // RF25 (issue #304): vínculo Solicitação duplicada → principal.
+      "mark_duplicate",
       // Motor de Status v4 (issue #124): bypass de perfil/restrição do
       // `PATCH /requests/:protocol/status` e tentativas de acesso negado.
       "override_status_admin",
@@ -56,9 +58,16 @@ export const auditCatalog = {
     label: "Fila",
     actions: ["access_denied"],
   },
+  // `reports` (plural) registra recusas de acesso das rotas de relatórios;
+  // `report` (singular) preserva o namespace das ações de exportação XLSX
+  // publicado no contrato (`report.export_queue`/`report.export_audit_logs`).
   reports: {
     label: "Relatórios",
     actions: ["access_denied"],
+  },
+  report: {
+    label: "Relatórios",
+    actions: ["export_queue", "export_audit_logs"],
   },
   mapping: {
     label: "Mapeamento",

@@ -2,6 +2,7 @@ import express from "express";
 import { authMiddleware } from "../../shared/middleware/auth.ts";
 import { requirePermission } from "../../shared/middleware/requirePermission.ts";
 import {
+  exportAuditLogsXlsxController,
   listAuditHistoryController,
   getAuditHistoryDetailController,
   getAuditAttachmentDownloadController,
@@ -29,6 +30,13 @@ auditHistoryRoutes.get(
   authMiddleware,
   requirePermission("audit:read"),
   listAuditHistoryController,
+);
+
+auditHistoryRoutes.get(
+  "/export.xlsx",
+  authMiddleware,
+  requirePermission("audit:read"),
+  exportAuditLogsXlsxController,
 );
 
 auditHistoryRoutes.get(

@@ -28,7 +28,8 @@ migrations novas e não reescreve conteúdo, valores anteriores/novos ou atores.
 Os nomes das entidades e os valores de ação vigentes estão definidos na
 [OpenAPI](../openapi.json). A fundação da Política de SLA (#293) acrescenta
 `sla_policy` (`create`, `activate`), `sla_calendar` (`update`), `sla_holiday`
-(`create`, `remove`) e `sla_alert_rule` (`update`).
+(`create`, `remove`) e `sla_alert_rule` (`update`); a exportação XLSX adiciona
+`report` (`export_queue`, `export_audit_logs`).
 
 Entidade nova exige atualização do catálogo em código **e** do `CHECK` do banco
 no mesmo PR.
@@ -39,7 +40,12 @@ no mesmo PR.
   transação. Uma tentativa negada não altera o Status.
 - Uma constraint trigger exige, no commit, exatamente um evento de auditoria
   correspondente a cada mudança real de `requests.status_id` na mesma
-  transação.
+  transação. Ao entrar no Status 19 (`Duplicada`), o evento precisa ser
+  `request.mark_duplicate` (Marcação RF25) ou `request.triage` (conclusão da
+  Triagem).
+- A Marcação de duplicidade (RF25) usa a ação dedicada
+  `request.mark_duplicate`, com `previous_value` do Status anterior e
+  `new_value` JSON `{"status":"<nome vigente do 19>","primaryProtocol":"<protocolo>"}`.
 - Transições automáticas usam origem de sistema; ações humanas usam o ator da
   sessão.
 
@@ -96,7 +102,11 @@ persistido. As regras de domínio estão em
   do Designado do mapeamento corrente.
 - A listagem administrativa filtra por entidade e por solicitação; a trilha por
   protocolo inclui os eventos da Conversa.
-- A listagem é ordenada do evento mais recente para o mais antigo.
+- A listagem é ordenada do evento mais recente para o mais antigo por padrão;
+  `order=asc` inverte a ordem. Em ambos os casos o desempate é por `audit_id`.
+- A listagem aceita ainda os filtros `from`/`to` (dias inclusivos em
+  `America/Sao_Paulo`), `user`, `actionType` e `search`, aplicados também ao
+  total e à exportação.
 - Respostas administrativas não devem ser armazenadas por navegador ou
   intermediários.
 

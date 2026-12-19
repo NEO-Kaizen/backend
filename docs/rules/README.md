@@ -34,11 +34,13 @@ OpenAPI deve ser corrigida se descrever o comportamento errado.
 | [`portal-config.md`](portal-config.md)                   | Configuração do portal, categorias, status e assets                   |
 | [`users-and-profiles.md`](users-and-profiles.md)         | Extensões de solicitante/profissional e autoatendimento               |
 | [`reports.md`](reports.md)                               | Dashboard, métricas e exportação CSV                                  |
+| [`export.md`](export.md)                                 | Exportação XLSX da fila e do histórico: presets, campos e auditoria   |
 | [`notifications.md`](notifications.md)                   | Eventos, audiência, allowlist e entrega SSE                           |
 | [`public-tracking.md`](public-tracking.md)               | Modo de acesso, identidade do solicitante e anti-enumeração           |
 | [`session-idle.md`](session-idle.md)                     | Janela de inatividade, renovação e expiração da sessão                |
 | [`request-search.md`](request-search.md)                 | Busca por conteúdo, filtros de data/departamento e ordenação          |
 | [`duplicate-detection.md`](duplicate-detection.md)       | Alerta de duplicidade, corpus, texto tarjado, janela e confiança      |
+| [`duplicate-marking.md`](duplicate-marking.md)           | Marcação de duplicidade (RF25), vínculo, Status 19 e leituras         |
 | [`sla.md`](sla.md)                                       | Política de SLA parametrizável, versões, metas, calendário e gatilhos |
 | [`sla-pause-resume.md`](sla-pause-resume.md)             | Pausa e retomada do SLA: motivos, invariantes e fronteira             |
 

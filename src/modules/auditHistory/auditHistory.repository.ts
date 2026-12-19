@@ -1,7 +1,12 @@
 import type { Knex } from "knex";
+import { escapeLike } from "../../shared/utils/likePattern.ts";
 import db from "../../database/conection.ts";
 import { CURRENT_MAPPING_ASSIGNEE_JOIN } from "../../shared/access/currentMapping.ts";
-import type { AuditHistoryQuery } from "../DTOs/auditHistory/AuditHistory.dto.ts";
+import type {
+  AuditHistoryFilters,
+  AuditHistoryQuery,
+} from "../DTOs/auditHistory/AuditHistory.dto.ts";
+import { whereBusinessDayRange } from "../../shared/datetime/businessDay.ts";
 
 /** Recorte de linhas da listagem administrativa; `null` = Custódia `all`. */
 export interface AuditAccessScope {
@@ -181,6 +186,50 @@ function applyProtocolFilter(builder: Knex.QueryBuilder, protocol: string): void
   });
 }
 
+/** Escapa curingas do LIKE para que a busca do usuário seja literal. */
+function likePattern(term: string): string {
+  return `%${escapeLike(term)}%`;
+}
+
+/**
+ * Filtros comuns da listagem, da contagem e da exportação. Exige os aliases
+ * `a` (audit_history) e `u` (users, ator) na consulta.
+ */
+function applyAuditFilters(builder: Knex.QueryBuilder, filters: AuditHistoryFilters): void {
+  if (filters.entityType) {
+    builder.where("a.entity_type", filters.entityType);
+  }
+  if (filters.actorId) {
+    builder.where("a.user_id", filters.actorId);
+  }
+  if (filters.actionType) {
+    builder.where("a.action_type", filters.actionType);
+  }
+  if (filters.user) {
+    builder.whereRaw("u.full_name ILIKE ?", [likePattern(filters.user)]);
+  }
+  if (filters.from || filters.to) {
+    whereBusinessDayRange(builder, "a.occurred_at", { from: filters.from, to: filters.to });
+  }
+  if (filters.search) {
+    const pattern = likePattern(filters.search);
+    builder.where((search) => {
+      search
+        .whereRaw("u.full_name ILIKE ?", [pattern])
+        .orWhereRaw("a.action_type ILIKE ?", [pattern])
+        .orWhereRaw("a.entity_type ILIKE ?", [pattern])
+        .orWhereRaw("a.entity_id ILIKE ?", [pattern])
+        .orWhereRaw("a.request_protocol ILIKE ?", [pattern])
+        .orWhereRaw("a.note ILIKE ?", [pattern]);
+    });
+  }
+}
+
+function applyAuditOrder(builder: Knex.QueryBuilder, order: "asc" | "desc" | undefined): void {
+  const direction = order ?? "desc";
+  builder.orderBy("a.occurred_at", direction).orderBy("a.audit_id", direction);
+}
+
 export async function listAuditHistory(
   filters: AuditHistoryQuery,
   scope: AuditAccessScope,
@@ -197,21 +246,17 @@ export async function listAuditHistory(
       "a.actor_profile_name",
       "a.change_origin",
       "a.occurred_at",
-    )
-    .orderBy("a.occurred_at", "desc");
+    );
 
-  if (filters.entityType) {
-    query.where("a.entity_type", filters.entityType);
-  }
+  applyAuditOrder(query, filters.order);
+  applyAuditFilters(query, filters);
   if (filters.protocol) {
     applyProtocolFilter(query, filters.protocol);
   }
   applyAuditScope(query, scope);
 
-  const countQuery = db("audit_history as a");
-  if (filters.entityType) {
-    countQuery.where("a.entity_type", filters.entityType);
-  }
+  const countQuery = db("audit_history as a").leftJoin("users as u", "u.user_id", "a.user_id");
+  applyAuditFilters(countQuery, filters);
   if (filters.protocol) {
     applyProtocolFilter(countQuery, filters.protocol);
   }
@@ -226,6 +271,56 @@ export async function listAuditHistory(
   const items = (await query.limit(limit).offset(offset)) as AuditSummaryRow[];
 
   return { items, total };
+}
+
+export async function listAuditActors(
+  filters: Pick<AuditHistoryQuery, "entityType" | "protocol">,
+  scope: AuditAccessScope,
+): Promise<Array<{ user_id: number | string; full_name: string | null }>> {
+  const query = db("audit_history as a")
+    .join("users as u", "u.user_id", "a.user_id")
+    .whereNotNull("a.user_id")
+    .distinct("a.user_id", "u.full_name")
+    .orderBy("u.full_name", "asc");
+
+  if (filters.entityType) {
+    query.where("a.entity_type", filters.entityType);
+  }
+  if (filters.protocol) {
+    applyProtocolFilter(query, filters.protocol);
+  }
+  applyAuditScope(query, scope);
+
+  return (await query) as Array<{ user_id: number | string; full_name: string | null }>;
+}
+
+export async function listAuditHistoryForExport(
+  filters: AuditHistoryFilters,
+  scope: AuditAccessScope,
+): Promise<AuditHistoryDetailRow[]> {
+  const query = db("audit_history as a")
+    .leftJoin("users as u", "u.user_id", "a.user_id")
+    .select(
+      "a.audit_id",
+      "a.entity_type",
+      "a.entity_id",
+      "a.action_type",
+      "a.user_id",
+      "u.full_name as actor_name",
+      "a.previous_value",
+      "a.new_value",
+      "a.note",
+      "a.last_technical_message",
+      "a.ip_address",
+      "a.change_origin",
+      "a.occurred_at",
+    );
+
+  applyAuditOrder(query, filters.order);
+  applyAuditFilters(query, filters);
+  applyAuditScope(query, scope);
+
+  return query as Promise<AuditHistoryDetailRow[]>;
 }
 
 export async function findAuditHistoryById(

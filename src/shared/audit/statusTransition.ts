@@ -6,6 +6,7 @@ const requestStatusTransitionActions = [
   "request.status_override",
   "request.reopen",
   "request.triage",
+  "request.mark_duplicate",
 ] as const satisfies readonly `${"request"}.${(typeof auditCatalog.request.actions)[number]}`[];
 
 const requestStatusTransitionActionSet = new Set<string>(requestStatusTransitionActions);

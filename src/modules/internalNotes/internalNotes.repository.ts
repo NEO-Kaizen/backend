@@ -28,6 +28,7 @@ const REQUEST_EVENT_ACTIONS: AuditTimelineAction[] = [
   "request.reopen",
   "request.override_status_admin",
   "request.status_override",
+  "request.mark_duplicate",
 ];
 
 const MAPPING_RECORD_ACTIONS = ["mapping.save", "mapping.complete", "mapping.assign"];

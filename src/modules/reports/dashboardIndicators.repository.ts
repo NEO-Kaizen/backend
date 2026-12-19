@@ -84,12 +84,14 @@ export async function fetchDashboardIndicatorRows(
         FROM audit_history AS a
         LEFT JOIN statuses AS previous_status
           ON previous_status.name = CASE
-            WHEN a.action_type = 'request.triage' THEN a.previous_value::jsonb ->> 'status'
+            WHEN left(ltrim(a.previous_value), 1) IN ('{', '[')
+              THEN a.previous_value::jsonb ->> 'status'
             ELSE a.previous_value
           END
         LEFT JOIN statuses AS new_status
           ON new_status.name = CASE
-            WHEN a.action_type = 'request.triage' THEN a.new_value::jsonb ->> 'status'
+            WHEN left(ltrim(a.new_value), 1) IN ('{', '[')
+              THEN a.new_value::jsonb ->> 'status'
             ELSE a.new_value
           END
         WHERE a.entity_type = 'request'
@@ -98,7 +100,8 @@ export async function fetchDashboardIndicatorRows(
             'request.override_status_admin',
             'request.triage',
             'request.status_override',
-            'request.reopen'
+            'request.reopen',
+            'request.mark_duplicate'
           )
       ),
       assignment_events AS (

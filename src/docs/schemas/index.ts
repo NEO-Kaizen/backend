@@ -75,6 +75,8 @@ import {
   RequesterUpdateResponse,
   UpdateStatusPayload,
   UpdateStatusResponse,
+  MarkDuplicatePayload,
+  MarkDuplicateResponse,
 } from "./request.ts";
 
 import {
@@ -172,6 +174,14 @@ import {
   AuditHistoryListResponse,
   AuditHistoryDetail,
 } from "./auditHistory.ts";
+
+import {
+  ExportResource,
+  ExportPresetConfig,
+  ExportPreset,
+  ExportPresetListResponse,
+  CreateExportPresetRequest,
+} from "./export.ts";
 
 import {
   DashboardSituation,
@@ -345,6 +355,8 @@ export const schemas = {
   RequesterUpdateResponse,
   UpdateStatusPayload,
   UpdateStatusResponse,
+  MarkDuplicatePayload,
+  MarkDuplicateResponse,
 
   // Duplicate alert (RF16)
   DuplicateCheckRequest,
@@ -421,6 +433,13 @@ export const schemas = {
   AuditHistorySummary,
   AuditHistoryListResponse,
   AuditHistoryDetail,
+
+  // Exportação
+  ExportResource,
+  ExportPresetConfig,
+  ExportPreset,
+  ExportPresetListResponse,
+  CreateExportPresetRequest,
 
   // Reports
   DashboardSituation,

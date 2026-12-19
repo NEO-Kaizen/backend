@@ -1,4 +1,5 @@
 import type { StatusAuditAction } from "../../shared/audit/statusAuditActions.ts";
+import { parseAuditedStatusName } from "../../shared/audit/statusTransition.ts";
 import { isCompletedStatus } from "../../shared/types/status.ts";
 
 /**
@@ -48,11 +49,12 @@ export function resolveAuditEventStatusId(
     return readTriageExitStatus(event.new_value);
   }
 
-  if (event.new_value === null || event.new_value.trim() === "") {
+  const statusName = parseAuditedStatusName(event.new_value);
+  if (statusName === null || statusName.trim() === "") {
     return null;
   }
 
-  return statusIdsByName.get(event.new_value) ?? null;
+  return statusIdsByName.get(statusName) ?? null;
 }
 
 function readTriageExitStatus(newValue: string | null): number | null {

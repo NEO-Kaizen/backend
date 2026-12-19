@@ -11,6 +11,7 @@ import {
   createRequestPayloadSchema,
   listAuthenticatedRequestsQuerySchema,
   listRequestsQuerySchema,
+  markDuplicateSchema,
   reopenRequestSchema,
   updateRequestPayloadSchema,
   updateStatusSchema,
@@ -18,6 +19,7 @@ import {
 import * as service from "./requests.service.ts";
 import type { TrackingCaller } from "./requests.service.ts";
 import { reopenRequest } from "./requests-reopen.service.ts";
+import { markRequestAsDuplicate } from "./duplicateMarking.service.ts";
 
 /**
  * `req.user` só existe quando o `requireAccessMode`/`authMiddleware` autenticou
@@ -281,6 +283,24 @@ export const patchRequestStatus = async (req: Request, res: Response): Promise<R
   const response = await service.updateRequestStatus(
     protocol,
     parsed.data,
+    actorFromRequest(req),
+    req.ip,
+  );
+
+  return res.status(200).json(response);
+};
+
+export const postMarkDuplicate = async (req: Request, res: Response): Promise<Response> => {
+  const protocol = assertProtocolParam(req);
+
+  const parsed = markDuplicateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    throw new AppError(formatZodIssues(parsed.error), 400);
+  }
+
+  const response = await markRequestAsDuplicate(
+    protocol,
+    parsed.data.primaryProtocol,
     actorFromRequest(req),
     req.ip,
   );
