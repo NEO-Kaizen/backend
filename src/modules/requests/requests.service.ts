@@ -37,6 +37,7 @@ import {
   createDuplicateSignaling,
   findCandidateRefsByPublicIds,
   findDuplicateSignalingByRequestId,
+  findDuplicateSignalingByRequestIdInTransaction,
   findDuplicateSignalingCandidates,
   findSourceRecencyByProtocol,
   MAX_SIGNALING_CANDIDATES,
@@ -118,7 +119,7 @@ interface RequestMutationAcknowledgement {
   readonly updated: true;
 }
 
-async function requireRequestCustody<T>(
+export async function requireRequestCustody<T>(
   request: T | null | undefined,
   actor: RequestActor,
   protocol: string,
@@ -250,6 +251,15 @@ async function createDuplicateSignalingAfterCreation(
       const source = await findSourceRecencyByProtocol(trx, protocol);
 
       if (!source) {
+        return;
+      }
+
+      // RF33.2 (issue #361): se a fonte já teve a Sinalização descartada
+      // (rejeitar todas), nunca recria — o descarte é permanente, mesmo após
+      // edição ou mudança material. Usa a variante transacional para não
+      // ler fora da `trx` lockada.
+      const existing = await findDuplicateSignalingByRequestIdInTransaction(trx, source.requestId);
+      if (existing && existing.discarded_at != null) {
         return;
       }
 
@@ -416,18 +426,34 @@ export async function findInternalByProtocol(
     repository.findEvaluationByProtocol(protocol),
   ]);
 
+  // Sinalização de duplicidade: nunca bloqueia a leitura do detalhe. Se a
+  // tabela não estiver disponível (ex.: repositories mockados em testes), a
+  // Sinalização simplesmente não é exposta. Sinalizações descartadas e
+  // candidatas rejeitadas não aparecem (RF33.2 — issue #361).
   let duplicateSignaling: DuplicateSignaling | null = null;
-  const signaling = await findDuplicateSignalingByRequestId(requestId);
-  if (signaling) {
-    const candidates = await findDuplicateSignalingCandidates(signaling.signaling_id);
-    duplicateSignaling = {
-      status: signaling.status,
-      candidates: candidates.map((c) => ({
-        protocol: c.protocol,
-        title: c.title,
-        status: c.status,
-      })),
-    };
+  try {
+    const signaling = await findDuplicateSignalingByRequestId(requestId);
+    if (signaling && signaling.status === "pending" && signaling.discarded_at === null) {
+      const candidates = (await findDuplicateSignalingCandidates(signaling.signaling_id)).filter(
+        (c) => c.rejected_at === null,
+      );
+      if (candidates.length > 0) {
+        duplicateSignaling = {
+          status: signaling.status,
+          candidates: candidates.map((c) => ({
+            protocol: c.protocol,
+            title: c.title,
+            status: c.status,
+          })),
+        };
+      }
+    }
+  } catch (err) {
+    console.error(
+      "[RF33] Falha ao ler Sinalização de duplicidade:",
+      err instanceof Error ? err.message : String(err),
+    );
+    duplicateSignaling = null;
   }
 
   const meetingScheduledFor: string | null = request["meeting_scheduled_for"]

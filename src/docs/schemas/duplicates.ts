@@ -150,8 +150,9 @@ export const DuplicateSignaling = {
   properties: {
     status: {
       type: "string",
-      enum: ["pending"],
-      description: "`pending` enquanto a revisão está aberta.",
+      enum: ["pending", "resolved"],
+      description:
+        "`pending` enquanto a revisão está aberta; `resolved` quando encerrada (rejeição de todas as candidatas ou descarte).",
       example: "pending",
     },
     candidates: {
@@ -159,6 +160,79 @@ export const DuplicateSignaling = {
       maxItems: 3,
       items: { $ref: "#/components/schemas/DuplicateSignalingCandidate" },
       description: "Até três Solicitações candidatas anteriores.",
+    },
+  },
+};
+
+/**
+ * Sinalização de duplicidade — rejeição de candidata e descarte (RF33.2, issue #361).
+ *
+ * Rejeitar individualmente afasta permanentemente uma candidata do par
+ * fonte–candidata. Descartar encerra permanentemente a Sinalização da fonte,
+ * rejeitando candidatas atuais e futuras. Nenhuma das duas cria vínculo nem
+ * altera Status; ambas exigem `request:status_change`, Custódia e justificativa
+ * obrigatória, e gravam Auditoria na mesma transação.
+ */
+export const DuplicateSignalingJustificationBody = {
+  type: "object",
+  required: ["justification"],
+  additionalProperties: false,
+  properties: {
+    justification: {
+      type: "string",
+      description: "Justificativa do Responsável para a rejeição ou descarte.",
+      example: "A candidata atende a uma necessidade diferente da Solicitação-fonte.",
+    },
+  },
+};
+
+export const RejectDuplicateSignalingCandidateResponse = {
+  type: "object",
+  required: ["protocol", "candidateProtocol", "status", "remainingCandidates"],
+  additionalProperties: false,
+  properties: {
+    protocol: {
+      type: "string",
+      example: "MAAT-9Z2P-8X4M",
+      description: "Protocolo da Solicitação-fonte da Sinalização.",
+    },
+    candidateProtocol: {
+      type: "string",
+      example: "MAAT-8K3P-9X2M",
+      description: "Protocolo da candidata rejeitada.",
+    },
+    status: {
+      type: ["string", "null"],
+      enum: ["pending", null],
+      description:
+        "`pending` quando ainda há candidatas não rejeitadas; `null` quando a última candidata foi rejeitada e a Sinalização foi removida (não descarta a fonte, permite nova Sinalização depois).",
+      example: "pending",
+    },
+    remainingCandidates: {
+      type: "integer",
+      minimum: 0,
+      maximum: 3,
+      description: "Candidatas ainda não rejeitadas nesta Sinalização.",
+      example: 2,
+    },
+  },
+};
+
+export const DiscardDuplicateSignalingResponse = {
+  type: "object",
+  required: ["protocol", "status"],
+  additionalProperties: false,
+  properties: {
+    protocol: {
+      type: "string",
+      example: "MAAT-9Z2P-8X4M",
+      description: "Protocolo da Solicitação-fonte cuja Sinalização foi descartada.",
+    },
+    status: {
+      type: "string",
+      enum: ["discarded"],
+      description: "`discarded` indica que a Sinalização foi encerrada permanentemente.",
+      example: "discarded",
     },
   },
 };

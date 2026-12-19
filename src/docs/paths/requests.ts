@@ -3,6 +3,15 @@ import { error, json } from "../components/responses.ts";
 
 const binaryAttachment = { schema: { type: "string", format: "binary" } };
 
+/** Parâmetro de caminho do protocolo da candidata (RF33.2, issue #361). */
+const candidateProtocolParam = {
+  name: "candidateProtocol",
+  in: "path",
+  required: true,
+  description: "Protocolo da Solicitação candidata.",
+  schema: { type: "string", example: "MAAT-8K3P-9X2M" },
+};
+
 export default {
   "/requests": {
     get: {
@@ -590,6 +599,78 @@ export default {
           "Sessão sem `request:track` ou verificação indisponível no modo AUTHENTICATED.",
         ),
         "404": error("Protocolo não encontrado ou de terceiro."),
+      },
+    },
+  },
+
+  "/requests/{protocol}/duplicates/signaling/candidates/{candidateProtocol}/reject": {
+    post: {
+      tags: ["Solicitações"],
+      summary: "Rejeitar candidata da Sinalização de duplicidade",
+      description:
+        "RF33.2 (issue #361). Rejeita individualmente uma candidata da Sinalização da Solicitação-fonte. " +
+        "Remove apenas a candidata daquele par, mantém as demais e persiste a rejeição para o par fonte–candidata. " +
+        "Quando é a última candidata, a Sinalização sai da Fila/detalhe (status `resolved`) sem impedir " +
+        "futura Sinalização por candidata diferente. " +
+        "Não cria vínculo nem altera Status. Exige `request:status_change`, Custódia da linha-fonte e justificativa obrigatória; " +
+        "registra Auditoria na mesma transação. Protocolo inexistente ou fora da Custódia → 404 (anti-enumeração).",
+      operationId: "postRejectDuplicateSignalingCandidate",
+      security: [{ cookieAuth: [] }],
+      parameters: [protocolParam, candidateProtocolParam],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/DuplicateSignalingJustificationBody" },
+          },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Candidata rejeitada com sucesso.",
+          ...json("RejectDuplicateSignalingCandidateResponse"),
+        },
+        "400": error("Justificativa ausente ou parâmetros inválidos."),
+        "422": error("Justificativa ausente ou inválida.", "ValidationErrorResponse"),
+        "401": error("Sessão inválida ou ausente."),
+        "403": error("Sessão sem `request:status_change`."),
+        "404": error("Solicitação-fonte ou candidata não encontrada, ou fora da Custódia."),
+        "409": error("A Sinalização já foi encerrada."),
+      },
+    },
+  },
+
+  "/requests/{protocol}/duplicates/signaling/discard": {
+    post: {
+      tags: ["Solicitações"],
+      summary: "Descartar Sinalização de duplicidade (rejeitar todas)",
+      description:
+        "RF33.2 (issue #361). Encerra permanentemente a Sinalização da Solicitação-fonte, rejeitando candidatas atuais e futuras. " +
+        "Impede qualquer nova Sinalização para a fonte mesmo após edição ou mudança material. " +
+        "Não cria vínculo nem altera Status. Exige `request:status_change`, Custódia da linha-fonte e justificativa obrigatória; " +
+        "registra Auditoria na mesma transação. Protocolo inexistente ou fora da Custódia → 404 (anti-enumeração).",
+      operationId: "postDiscardDuplicateSignaling",
+      security: [{ cookieAuth: [] }],
+      parameters: [protocolParam],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/DuplicateSignalingJustificationBody" },
+          },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Sinalização descartada permanentemente.",
+          ...json("DiscardDuplicateSignalingResponse"),
+        },
+        "400": error("Justificativa ausente ou parâmetro inválido."),
+        "422": error("Justificativa ausente ou inválida.", "ValidationErrorResponse"),
+        "401": error("Sessão inválida ou ausente."),
+        "403": error("Sessão sem `request:status_change`."),
+        "404": error("Solicitação-fonte não encontrada ou fora da Custódia."),
+        "409": error("A Sinalização já foi encerrada."),
       },
     },
   },

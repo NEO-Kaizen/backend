@@ -19,10 +19,17 @@ export const MAX_SIGNALING_CANDIDATES = 3;
 /** Status de uma Sinalização enquanto a revisão está aberta. */
 export const SIGNALING_STATUS_PENDING = "pending" as const;
 
+/** Status de uma Sinalização quando a revisão foi encerrada. */
+export const SIGNALING_STATUS_RESOLVED = "resolved" as const;
+
+export type DuplicateSignalingStatus =
+  typeof SIGNALING_STATUS_PENDING | typeof SIGNALING_STATUS_RESOLVED;
+
 export interface DuplicateSignalingRow {
   signaling_id: string;
   request_id: string;
-  status: typeof SIGNALING_STATUS_PENDING;
+  status: DuplicateSignalingStatus;
+  discarded_at: Date | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -32,6 +39,7 @@ export interface DuplicateSignalingCandidateRow {
   protocol: string;
   title: string;
   status: string;
+  rejected_at: Date | null;
   created_at: Date;
 }
 
@@ -44,6 +52,14 @@ export interface RequestRecencyRef {
 function assertString(value: unknown, field: string): asserts value is string {
   if (typeof value !== "string") {
     throw new Error(`Campo inválido em ${field}: ${describeFailure(value)}`);
+  }
+}
+
+/** Valida que o status vindo do banco pertence ao domínio da Sinalização. */
+function assertSignalingStatus(value: unknown): asserts value is DuplicateSignalingStatus {
+  assertString(value, "status");
+  if (value !== SIGNALING_STATUS_PENDING && value !== SIGNALING_STATUS_RESOLVED) {
+    throw new Error(`Status de Sinalização inválido: ${describeFailure(value)}`);
   }
 }
 
@@ -127,23 +143,60 @@ export async function findSourceRecencyByProtocol(
 export async function findDuplicateSignalingByRequestId(
   requestId: string,
 ): Promise<DuplicateSignalingRow | null> {
-  const row = await db("duplicate_signaling")
+  return findDuplicateSignalingByRequestIdSource(db, requestId);
+}
+
+/** Mesmo que `findDuplicateSignalingByRequestId`, mas dentro de uma transação. */
+export async function findDuplicateSignalingByRequestIdInTransaction(
+  trx: Knex.Transaction,
+  requestId: string,
+): Promise<DuplicateSignalingRow | null> {
+  return findDuplicateSignalingByRequestIdSource(trx, requestId);
+}
+
+function findDuplicateSignalingByRequestIdSource(
+  source: Knex | Knex.Transaction,
+  requestId: string,
+): Promise<DuplicateSignalingRow | null> {
+  return source("duplicate_signaling")
     .where({ request_id: requestId })
-    .first("signaling_id", "request_id", "status", "created_at", "updated_at");
+    .first("signaling_id", "request_id", "status", "discarded_at", "created_at", "updated_at")
+    .then((row) => {
+      if (!row) return null;
 
-  if (!row) return null;
+      assertSignalingStatus(row.status);
 
-  if (row.status !== SIGNALING_STATUS_PENDING) {
-    throw new Error(`Status inválido em duplicate_signaling: ${describeFailure(row.status)}`);
-  }
+      return {
+        signaling_id: String(row.signaling_id),
+        request_id: String(row.request_id),
+        status: row.status as DuplicateSignalingStatus,
+        discarded_at: row.discarded_at ?? null,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+      };
+    });
+}
 
-  return {
-    signaling_id: String(row.signaling_id),
-    request_id: String(row.request_id),
-    status: SIGNALING_STATUS_PENDING,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-  };
+/** Remove a Sinalização da fonte (usado quando a última candidata é rejeitada individualmente, permitindo futura Sinalização). */
+export async function removeSignaling(trx: Knex.Transaction, signalingId: string): Promise<void> {
+  await trx("duplicate_signaling").where({ signaling_id: signalingId }).delete();
+}
+
+/** Bloqueia a linha de Sinalização para leitura/gravação dentro de uma transação. */
+export async function lockSignaling(trx: Knex.Transaction, signalingId: string): Promise<void> {
+  await trx("duplicate_signaling").where({ signaling_id: signalingId }).forUpdate();
+}
+
+/** Rejeita todas as candidatas ainda não rejeitadas de uma Sinalização (descarte total). */
+export async function rejectAllCandidates(
+  trx: Knex.Transaction,
+  signalingId: string,
+  rejectedAt: Date,
+): Promise<void> {
+  await trx("duplicate_signaling_candidates")
+    .where({ signaling_id: signalingId })
+    .whereNull("rejected_at")
+    .update({ rejected_at: rejectedAt });
 }
 
 /**
@@ -166,6 +219,7 @@ export async function findDuplicateSignalingCandidates(
       "r.protocol",
       "p.public_title as title",
       "p.public_status as status",
+      "c.rejected_at",
       "c.position",
       "c.created_at",
     )
@@ -182,7 +236,64 @@ export async function findDuplicateSignalingCandidates(
       protocol: row.protocol,
       title: row.title,
       status: row.status,
+      rejected_at: row.rejected_at ?? null,
       created_at: row.created_at,
     };
   });
+}
+
+/** Conta candidatas ainda não rejeitadas de uma Sinalização. */
+export async function countNonRejectedCandidates(
+  trx: Knex.Transaction,
+  signalingId: string,
+): Promise<number> {
+  const row = await trx("duplicate_signaling_candidates")
+    .where({ signaling_id: signalingId })
+    .whereNull("rejected_at")
+    .count("*", { as: "count" })
+    .first();
+
+  return Number((row as { count: string | number } | undefined)?.count ?? 0);
+}
+
+/** Busca a candidata por request_id dentro de uma Sinalização, se não rejeitada.
+ *
+ * A rejeição só precisa saber se a candidata existe na Sinalização e ainda não
+ * foi rejeitada; não depende da projeção pública (que pode estar ausente em
+ * testes ou quando a candidata não está publicada).
+ */
+export async function findNonRejectedCandidateByRequestId(
+  trx: Knex.Transaction,
+  signalingId: string,
+  candidateRequestId: string,
+): Promise<{ candidate_request_id: string } | null> {
+  const row = await trx("duplicate_signaling_candidates")
+    .where({ signaling_id: signalingId, candidate_request_id: candidateRequestId })
+    .whereNull("rejected_at")
+    .first("candidate_request_id");
+
+  return row ? { candidate_request_id: String(row.candidate_request_id) } : null;
+}
+
+/** Marca uma candidata como rejeitada para o par fonte–candidata (rejeição individual). */
+export async function markCandidateRejected(
+  trx: Knex.Transaction,
+  signalingId: string,
+  candidateRequestId: string,
+  rejectedAt: Date,
+): Promise<void> {
+  await trx("duplicate_signaling_candidates")
+    .where({ signaling_id: signalingId, candidate_request_id: candidateRequestId })
+    .update({ rejected_at: rejectedAt });
+}
+
+/** Encerra permanentemente a Sinalização da fonte (descarte / rejeitar todas). */
+export async function markSignalingDiscarded(
+  trx: Knex.Transaction,
+  signalingId: string,
+  discardedAt: Date,
+): Promise<void> {
+  await trx("duplicate_signaling")
+    .where({ signaling_id: signalingId })
+    .update({ discarded_at: discardedAt, status: SIGNALING_STATUS_RESOLVED });
 }

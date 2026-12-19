@@ -18,6 +18,14 @@ import {
 import * as service from "./requests.service.ts";
 import type { TrackingCaller } from "./requests.service.ts";
 import { reopenRequest } from "./requests-reopen.service.ts";
+import {
+  discardDuplicateSignaling,
+  rejectDuplicateSignalingCandidate,
+} from "./duplicateSignalingReview.service.ts";
+import {
+  discardDuplicateSignalingSchema,
+  rejectDuplicateSignalingCandidateSchema,
+} from "../duplicates/duplicates.schema.ts";
 
 /**
  * `req.user` só existe quando o `requireAccessMode`/`authMiddleware` autenticou
@@ -106,15 +114,16 @@ export const getInternalRequestByProtocol = async (
   return res.status(200).json(request);
 };
 
-/** Valida e devolve `req.params.protocol` — comum aos dois handlers da rota. */
-function assertProtocolParam(req: Request): string {
-  const protocol = req.params.protocol;
+/** Valida e devolve o protocolo de `req.params[name]` (padrão "protocol"). */
+function assertProtocolParam(req: Request, name = "protocol", friendlyName?: string): string {
+  const value = req.params[name];
+  const label = friendlyName ?? name;
 
-  if (!protocol || typeof protocol !== "string" || protocol.trim() === "") {
-    throw new AppError("Protocolo é obrigatório", 400);
+  if (!value || typeof value !== "string" || value.trim() === "") {
+    throw new AppError(`${label} é obrigatório`, 400);
   }
 
-  return protocol.trim();
+  return value.trim();
 }
 
 /** Ator autenticado (id numérico + e-mail + papel) — `req.user` vem do authMiddleware. */
@@ -302,5 +311,64 @@ export const postCancelRequest = async (req: Request, res: Response): Promise<Re
     actorFromRequest(req),
     req.ip,
   );
+  return res.status(200).json(response);
+};
+
+/**
+ * RF33.2 (issue #361) — rejeita individualmente uma candidata da Sinalização
+ * da Solicitação-fonte. `candidateProtocol` vem da URL; o body exige
+ * justificativa. A rota já aplica `request:status_change`; o service aplica a
+ * Custódia da linha-fonte (404 anti-enumeração) e grava Auditoria na mesma
+ * transação.
+ */
+export const postRejectDuplicateSignalingCandidate = async (
+  req: Request,
+  res: Response,
+): Promise<Response> => {
+  const protocol = assertProtocolParam(req);
+  const candidateProtocol = assertProtocolParam(req, "candidateProtocol", "Protocolo da candidata");
+
+  const parsed = rejectDuplicateSignalingCandidateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    const { fields, message } = buildZodFieldErrors(parsed.error);
+    throw new ValidationError(fields, message);
+  }
+
+  const response = await rejectDuplicateSignalingCandidate(
+    protocol,
+    candidateProtocol,
+    actorFromRequest(req),
+    parsed.data.justification,
+    req.ip,
+  );
+
+  return res.status(200).json(response);
+};
+
+/**
+ * RF33.2 (issue #361) — descarta permanentemente a Sinalização da
+ * Solicitação-fonte (rejeitar todas). O body exige justificativa. A rota já
+ * aplica `request:status_change`; o service aplica a Custódia da linha-fonte
+ * (404 anti-enumeração) e grava Auditoria na mesma transação.
+ */
+export const postDiscardDuplicateSignaling = async (
+  req: Request,
+  res: Response,
+): Promise<Response> => {
+  const protocol = assertProtocolParam(req);
+
+  const parsed = discardDuplicateSignalingSchema.safeParse(req.body);
+  if (!parsed.success) {
+    const { fields, message } = buildZodFieldErrors(parsed.error);
+    throw new ValidationError(fields, message);
+  }
+
+  const response = await discardDuplicateSignaling(
+    protocol,
+    actorFromRequest(req),
+    parsed.data.justification,
+    req.ip,
+  );
+
   return res.status(200).json(response);
 };
