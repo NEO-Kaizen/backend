@@ -54,8 +54,8 @@ const TRIAGE = {
 
 const statusActionsMigration = { name: "20261201120000_fix_request_status_audit_actions.js" };
 const statusConstraintsMigration = { name: "20261201150000_fix_status_audit_constraints.js" };
-const duplicateMarkingAuditMigrationUrl = new URL(
-  "../../migrations/requester_request/20261215122000_add_duplicate_marking_audit.js",
+const duplicateTriageExitMigrationUrl = new URL(
+  "../../migrations/requester_request/20261218120000_restore_duplicate_triage_exit.js",
   import.meta.url,
 ).href;
 
@@ -249,10 +249,10 @@ it("rollback das migrations de Status preserva as transições e snapshots anter
     if (constraintsMigrationRolledBack) await testDb.migrate.up(statusConstraintsMigration);
     // As migrations antigas recriariam a função de auditoria anterior ao RF25;
     // reaplica a versão vigente para manter o banco coerente depois do teste.
-    const duplicateMarkingAuditMigration = (await import(duplicateMarkingAuditMigrationUrl)) as {
+    const duplicateTriageExitMigration = (await import(duplicateTriageExitMigrationUrl)) as {
       up: (knex: typeof testDb) => Promise<void>;
     };
-    await duplicateMarkingAuditMigration.up(testDb);
+    await duplicateTriageExitMigration.up(testDb);
   }
 });
 

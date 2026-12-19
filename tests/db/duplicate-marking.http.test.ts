@@ -23,30 +23,15 @@ import {
 } from "../helpers/testDb.ts";
 import { DUPLICATE_STATUS_ID, STATUS_IDS } from "../../src/shared/types/status.ts";
 import { resetDuplicateIndex } from "../../src/modules/duplicates/indexLifecycle.ts";
+import {
+  DUPLICATE_STATUS_BASELINE as DUPLICATE_BASELINE,
+  restoreDuplicateStatusBaseline,
+} from "../helpers/duplicateStatus.ts";
 
 vi.mock("../../src/database/conection.ts", async () => {
   const { testDb } = await import("../helpers/testDb.ts");
   return { default: testDb };
 });
-
-const RF25_FLAGS = {
-  is_active: true,
-  is_core: false,
-  is_restricted: false,
-  is_terminal: true,
-  is_public: false,
-  is_paused: false,
-  triage_mode: "none",
-  mapping_mode: "none",
-  is_duplicate_corpus_eligible: false,
-};
-
-const DUPLICATE_BASELINE = {
-  name: "Duplicada",
-  description: "Solicitação duplicada de outra demanda",
-  tone: "neutral",
-  ...RF25_FLAGS,
-};
 
 const PUBLIC_IDENTITY_HEADER = "x-requester-identity";
 const PUBLIC_IDENTITY = JSON.stringify({
@@ -74,29 +59,6 @@ let server: TestServer;
 beforeAll(async () => {
   server = await startTestServer();
 });
-
-async function restoreDuplicateStatusBaseline(): Promise<void> {
-  const existing = await testDb("statuses")
-    .where({ status_id: DUPLICATE_STATUS_ID })
-    .first("status_id");
-
-  if (!existing) {
-    const max = await testDb("statuses")
-      .max({ orderNumber: "order_number" })
-      .first<{ orderNumber: number | string | null }>();
-    await testDb("statuses").insert({
-      status_id: DUPLICATE_STATUS_ID,
-      order_number: Number(max?.orderNumber ?? 0) + 1,
-      ...DUPLICATE_BASELINE,
-      stage_id: null,
-      next_stage_id: null,
-      sla_mode: "none",
-    });
-    return;
-  }
-
-  await testDb("statuses").where({ status_id: DUPLICATE_STATUS_ID }).update(DUPLICATE_BASELINE);
-}
 
 beforeEach(async () => {
   await resetTestDb();
@@ -542,13 +504,12 @@ describe("DB — POST /requests/:protocol/mark-duplicate (RF25)", () => {
     );
 
     const freshDuplicate = await createRequest("Status indisponível");
-    const baseFlags = { ...RF25_FLAGS, ...DUPLICATE_BASELINE };
+    const baseFlags = { ...DUPLICATE_BASELINE };
     const unavailableCases: Array<Record<string, unknown>> = [
       { is_active: false },
       { is_terminal: false },
       { is_restricted: true },
       { is_duplicate_corpus_eligible: true },
-      { triage_mode: "conclusion_only" },
       { mapping_mode: "conclusion_only" },
     ];
     for (const flags of unavailableCases) {
@@ -636,10 +597,11 @@ describe("DB — POST /requests/:protocol/mark-duplicate (RF25)", () => {
     ).resolves.toHaveLength(0);
   });
 
-  it("bloqueia o Status 19 no PATCH /status, na Triagem e no Mapeamento", async () => {
+  it("bloqueia o Status 19 no PATCH /status e no Mapeamento, mas aceita a conclusão da Triagem", async () => {
     const { client: adminHttp } = await adminClient();
     const primary = await createRequest("Principal bloqueios");
     const duplicate = await createRequest("Duplicada bloqueios");
+    const triageTarget = await createRequest("Alvo da triagem bloqueios");
     expect((await markDuplicate(adminHttp, duplicate.protocol, primary.protocol)).status).toBe(200);
 
     const leaveDuplicate = await adminHttp.patch(`/requests/${duplicate.protocol}/status`, {
@@ -670,15 +632,6 @@ describe("DB — POST /requests/:protocol/mark-duplicate (RF25)", () => {
     );
     expectError(mappingOnDuplicate, 422);
 
-    const triageTarget19 = await adminHttp.post(`/requests/${primary.protocol}/triage`, {
-      ...TRIAGE_PAYLOAD,
-      exitStatus: DUPLICATE_STATUS_ID,
-    });
-    expectError(triageTarget19, 422);
-    expect((triageTarget19.body as { fields?: Record<string, string> }).fields).toHaveProperty(
-      "exitStatus",
-    );
-
     const mappingTarget19 = await adminHttp.put(`/queue/requests/${primary.protocol}/mapping`, {
       completeMapping: true,
       targetStatus: DUPLICATE_STATUS_ID,
@@ -689,12 +642,24 @@ describe("DB — POST /requests/:protocol/mark-duplicate (RF25)", () => {
       "targetStatus",
     );
 
+    const triageTarget19 = await adminHttp.post(`/requests/${triageTarget.protocol}/triage`, {
+      ...TRIAGE_PAYLOAD,
+      exitStatus: DUPLICATE_STATUS_ID,
+    });
+    expect(triageTarget19.status, triageTarget19.text).toBe(201);
+
     await expect(requestRow(primary.protocol)).resolves.toMatchObject({
       status_id: STATUS_IDS.requestSent,
     });
     await expect(requestRow(duplicate.protocol)).resolves.toMatchObject({
       status_id: DUPLICATE_STATUS_ID,
     });
+    await expect(requestRow(triageTarget.protocol)).resolves.toMatchObject({
+      status_id: DUPLICATE_STATUS_ID,
+    });
+    await expect(
+      testDb("request_duplicates").where({ duplicate_request_id: triageTarget.requestId }),
+    ).resolves.toHaveLength(0);
   });
 
   it("mantém o comportamento terminal genérico e não permite reabrir o Status 19", async () => {

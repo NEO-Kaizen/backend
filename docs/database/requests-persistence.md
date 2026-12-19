@@ -195,13 +195,16 @@ Valores semeados (referência, não invariante):
 | 15  | Em homologação              | não  | não     | não      | free            | none            | não      |
 | 16  | Concluído                   | sim  | sim     | sim      | conclusion_only | conclusion_only | não      |
 | 17  | Cancelado                   | sim  | sim     | sim      | conclusion_only | conclusion_only | não      |
-| 19  | Duplicada                   | não  | não     | sim      | none            | none            | não      |
+| 19  | Duplicada                   | não  | não     | sim      | conclusion_only | none            | não      |
 
-O id 19 (`Duplicada`) é criado/reservado pela migration do RF25
-(`20261215120000_create_duplicate_status`): terminal, interno, inelegível ao
-corpus (`is_duplicate_corpus_eligible = false`) e fora de Triagem/Mapeamento.
-O nome pode ser alterado pelo Administrador; a operação resolve o id e usa o
-nome vigente. A tabela `request_duplicates` guarda o vínculo da Marcação; ver
+O id 19 (`Duplicada`) é criado pela migration do RF25
+(`20261215120000_create_duplicate_status`) e restaurado como saída de Triagem
+pela migration `20261218120000_restore_duplicate_triage_exit`: terminal,
+interno, não restrito, inelegível ao corpus
+(`is_duplicate_corpus_eligible = false`), com `triage_mode = conclusion_only` e
+`mapping_mode = none`. O nome pode ser alterado pelo Administrador; a Triagem e
+a Marcação resolvem o id e usam o nome vigente, sem depender do literal. A
+tabela `request_duplicates` guarda o vínculo da Marcação; ver
 [`duplicate-marking-persistence.md`](duplicate-marking-persistence.md).
 
 As regras de transição estão em
@@ -917,10 +920,13 @@ Marcos relevantes do domínio:
     colunas e CHECKs em `mappings`, tabela `mapping_appointment_events` e
     backfill dos mapeamentos legados concluídos para o Status 6.
 14. `20261215120000`–`20261215122000`: Marcação de duplicidade (RF25/#304) —
-    Status 19 `Duplicada` com flags reservadas ao RF25, tabela
-    `request_duplicates` com triggers de cadeia/imutabilidade e
-    `enforce_request_status_audit` exigindo `request.mark_duplicate` no
-    Status 19.
+    Status 19 `Duplicada` com flags do RF25, tabela `request_duplicates` com
+    triggers de cadeia/imutabilidade e `enforce_request_status_audit` exigindo
+    `request.mark_duplicate` no Status 19.
+15. `20261218120000`: restauração do Status 19 como saída de Triagem (#351) —
+    `triage_mode = conclusion_only`, ajuste do trigger para aceitar
+    `request.triage` ou `request.mark_duplicate` ao entrar no 19 e `down`
+    reversível às flags do RF25 sem apagar o Status.
 
 ### Execução
 

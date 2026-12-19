@@ -22,6 +22,7 @@ import { toSaoPauloQuarter } from "../../src/modules/duplicates/template.ts";
 import type { DemandBlock } from "../../src/shared/types/requests.ts";
 import type { CreateRequestPayload } from "../../src/modules/DTOs/requests/RequestRequests.dto.ts";
 import type { CreateRequestResponse } from "../../src/modules/DTOs/requests/RequestResponse.dto.ts";
+import { restoreDuplicateStatusBaseline } from "../helpers/duplicateStatus.ts";
 
 vi.mock("../../src/database/conection.ts", async () => {
   const { testDb } = await import("../helpers/testDb.ts");
@@ -133,6 +134,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await resetTestDb();
+  await restoreDuplicateStatusBaseline();
   resetDuplicateIndex();
   await testDb("system_settings")
     .where({ settings_id: 1 })

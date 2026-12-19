@@ -31,30 +31,38 @@ e a decisão de modelagem no
 
 ## Status 19 (`Duplicada`)
 
-O id 19 é reservado ao RF25 e não é core (`DUPLICATE_STATUS_ID` em
-`src/shared/types/status.ts`). O nome é configurável pelo Administrador; a
-operação resolve o id e usa o nome vigente no banco, sem decidir regra por
-nome. A migration garante as flags:
+O id 19 é a saída de Triagem restaurada pela issue #351 e o alvo da Marcação do
+RF25; não é core (`DUPLICATE_STATUS_ID` em `src/shared/types/status.ts`). O nome
+é configurável pelo Administrador; a operação resolve o id e usa o nome vigente
+no banco, sem decidir regra por nome. As migrations garantem as flags:
 
 - `is_active = true`, `is_terminal = true`, `is_public = false`;
 - ordem canônica 19 quando criado (se outro Status customizado já ocupar essa
   ordem, a migration usa a próxima ordem livre sem reordenar o catálogo);
 - `is_core = false`, `is_restricted = false`, `is_paused = false`;
-- `triage_mode = none` e `mapping_mode = none`;
+- `triage_mode = conclusion_only` (saída de Triagem) e `mapping_mode = none`;
 - `is_duplicate_corpus_eligible = false`.
 
 Regras de convivência:
 
-- **Triagem e Mapeamento** não oferecem nem aceitam o 19 como saída/alvo: os
-  modos são `none`.
+- **Triagem** oferece e aceita o 19 como saída enquanto as flags o elegerem
+  (`is_active`, não restrito e `triage_mode = conclusion_only`). Concluir a
+  Triagem com o 19 **não** cria vínculo em `request_duplicates`; esse vínculo é
+  exclusivo da Marcação do RF25.
+- **Mapeamento** não oferece nem aceita o 19 como alvo (`mapping_mode = none`).
 - **`PATCH /requests/{protocol}/status`** recusa o alvo 19 com
   `409 rf25_use_mark_duplicate` e recusa sair de uma Solicitação em 19 com
   `409 rf25_duplicate_immutable`.
 - A Marcação revalida as flags e responde `409 rf25_status_unavailable` se o
-  Status estiver ausente, inativo, restrito ou com configuração incompatível.
-- O Status 19 é terminal: fecha pausa de SLA aberta, deixa a Conversa somente
-  leitura para envio/edição/liberação e suprime a projeção do RF16 com motivo
-  `terminal_status`, na mesma transação.
+  Status estiver ausente, inativo, restrito, inelegível ao corpus ou com
+  `mapping_mode` diferente de `none`. O `triage_mode = conclusion_only` faz
+  parte da restauração e não torna o 19 indisponível para a Marcação.
+- O Status 19 é terminal: deixa a Conversa somente leitura para
+  envio/edição/liberação e suprime a projeção do RF16 com motivo
+  `terminal_status` na mesma transação, tanto na conclusão da Triagem quanto na
+  Marcação. Na Marcação, `applyStatusTransition` também fecha pausa de SLA
+  aberta na mesma transação; a conclusão da Triagem reutiliza o fluxo vigente
+  das demais saídas de Triagem, sem efeito colateral novo.
 
 ## Autorização e custódia
 
@@ -105,9 +113,10 @@ Depois das validações iniciais, a operação abre uma única transação:
    ou `internal`.
 
 O trigger `enforce_request_status_audit` exige, na mesma transação, um evento
-`request.mark_duplicate` ao entrar no Status 19 — defesa adicional contra
-`PATCH /status` ou SQL direto. Não há Notificação pós-commit (o Status é
-interno).
+compatível ao entrar no Status 19: `request.mark_duplicate` (Marcação) ou
+`request.triage` (conclusão da Triagem). Outros eventos e a ausência de
+auditoria continuam recusados — defesa adicional contra `PATCH /status` ou SQL
+direto. Não há Notificação pós-commit (o Status é interno).
 
 ## Leituras
 
@@ -122,5 +131,6 @@ null`) e `duplicateProtocols` (`string[]`, somente quando é principal,
 ## Fora do escopo
 
 Alerta/detecção do RF16, desmarcação ou reversão, união de conteúdo/Conversa/
-Anexos/Pendências, interface de Frontend e reabertura de Solicitação
-concluída/cancelada para marcá-la como duplicada.
+Anexos/Pendências, interface de Frontend, reabertura de Solicitação
+concluída/cancelada para marcá-la como duplicada e a restauração do Status 19
+como saída de Triagem (issue #351, documentada em [`triage.md`](triage.md)).

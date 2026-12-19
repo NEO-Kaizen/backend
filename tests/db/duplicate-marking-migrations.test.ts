@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeRequestPayload } from "../helpers/factories.ts";
 import { closeTestDb, resetTestDb, testDb } from "../helpers/testDb.ts";
 import { DUPLICATE_STATUS_ID } from "../../src/shared/types/status.ts";
+import { restoreDuplicateStatusBaseline } from "../helpers/duplicateStatus.ts";
 
 vi.mock("../../src/database/conection.ts", async () => {
   const { testDb } = await import("../helpers/testDb.ts");
@@ -22,6 +23,10 @@ const AUDIT_MIGRATION_URL = new URL(
   "../../migrations/requester_request/20261215122000_add_duplicate_marking_audit.js",
   import.meta.url,
 ).href;
+const RESTORATION_MIGRATION_URL = new URL(
+  "../../migrations/requester_request/20261218120000_restore_duplicate_triage_exit.js",
+  import.meta.url,
+).href;
 
 const statusMigration = (await import(STATUS_MIGRATION_URL)) as {
   up: (knex: typeof testDb) => Promise<void>;
@@ -32,6 +37,10 @@ const duplicatesMigration = (await import(DUPLICATES_MIGRATION_URL)) as {
   down: (knex: typeof testDb) => Promise<void>;
 };
 const auditMigration = (await import(AUDIT_MIGRATION_URL)) as {
+  up: (knex: typeof testDb) => Promise<void>;
+  down: (knex: typeof testDb) => Promise<void>;
+};
+const restorationMigration = (await import(RESTORATION_MIGRATION_URL)) as {
   up: (knex: typeof testDb) => Promise<void>;
   down: (knex: typeof testDb) => Promise<void>;
 };
@@ -48,7 +57,10 @@ const RF25_FLAGS = {
   is_duplicate_corpus_eligible: false,
 };
 
-beforeEach(resetTestDb);
+beforeEach(async () => {
+  await resetTestDb();
+  await restoreDuplicateStatusBaseline();
+});
 afterAll(closeTestDb);
 
 async function createRequestRow(
@@ -328,5 +340,6 @@ describe("DB — migration do trigger de Auditoria", () => {
     expect(await readFunction()).not.toContain("request.mark_duplicate");
     await auditMigration.up(testDb);
     expect(await readFunction()).toContain("request.mark_duplicate");
+    await restorationMigration.up(testDb);
   });
 });
