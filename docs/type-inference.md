@@ -4,9 +4,9 @@
 
 ## Resumo
 
-- Arquivos-fonte analisados: **321**.
-- Tipos nomeados: **674** — 477 interfaces, 193 aliases `type`, 4 classes e 0 enums.
-- Declarações sem anotação explícita: **4793** — 3330 variáveis, 752 parâmetros e 711 retornos de funções/métodos.
+- Arquivos-fonte analisados: **322**.
+- Tipos nomeados: **677** — 480 interfaces, 193 aliases `type`, 4 classes e 0 enums.
+- Declarações sem anotação explícita: **4832** — 3358 variáveis, 757 parâmetros e 717 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **69**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **259**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -2068,6 +2068,24 @@ export interface QueueExportRow {
 export interface QueueCsvExport {
   content: string;
   filename: string;
+}
+```
+
+### [src/modules/DTOs/reports/RequestPdfExport.dto.ts](../src/modules/DTOs/reports/RequestPdfExport.dto.ts)
+
+#### L1 — interface RequestExportRow
+
+```ts
+export interface RequestExportRow {
+  title: string;
+}
+```
+
+#### L5 — interface RequestPdfExport
+
+```ts
+export interface RequestPdfExport {
+  protocol: string;
 }
 ```
 
@@ -4342,7 +4360,15 @@ export interface DashboardFilterOptionRows {
 
 ### [src/modules/reports/reports.service.ts](../src/modules/reports/reports.service.ts)
 
-#### L198 — interface QueueXlsxExport
+#### L79 — interface PdfAttachment
+
+```ts
+interface PdfAttachment {
+  fileName: string;
+}
+```
+
+#### L629 — interface QueueXlsxExport
 
 ```ts
 export interface QueueXlsxExport {
@@ -8076,7 +8102,7 @@ interface GroupedIssues {
 
 ### [src/docs/paths/reports.ts](../src/docs/paths/reports.ts)
 
-- L13 — variável: `slaReportParameters`
+- L15 — variável: `slaReportParameters`
 
 ### [src/docs/paths/requests.ts](../src/docs/paths/requests.ts)
 
@@ -11283,22 +11309,27 @@ interface GroupedIssues {
 
 ### [src/modules/reports/reports.controller.ts](../src/modules/reports/reports.controller.ts)
 
-- L14 — retorno da função: `parseSlaReportQuery()`
-- L15 — variável: `parsed`
-- L17 — variável: `{ message, fields }`
-- L24 — variável: `parsed`
-- L27 — variável: `dateIssue`
-- L28 — parâmetro: `issue`
-- L28 — retorno da função: `<anônima>()`
-- L41 — variável: `file`
-- L54 — variável: `parsed`
-- L60 — variável: `file`
-- L74 — variável: `actor`
-- L76 — variável: `options`
-- L92 — variável: `preset`
-- L102 — variável: `explicitFilters`
-- L117 — variável: `parsedFilters`
-- L124 — variável: `file`
+- L24 — retorno da função: `parseSlaReportQuery()`
+- L25 — variável: `parsed`
+- L27 — variável: `{ message, fields }`
+- L34 — variável: `parsed`
+- L40 — variável: `pdfBuffer`
+- L62 — variável: `rawProtocol`
+- L63 — variável: `protocol`
+- L69 — variável: `pdfBuffer`
+- L87 — variável: `parsed`
+- L90 — variável: `dateIssue`
+- L91 — parâmetro: `issue`
+- L91 — retorno da função: `<anônima>()`
+- L104 — variável: `file`
+- L117 — variável: `parsed`
+- L123 — variável: `file`
+- L137 — variável: `actor`
+- L139 — variável: `options`
+- L155 — variável: `preset`
+- L165 — variável: `explicitFilters`
+- L180 — variável: `parsedFilters`
+- L187 — variável: `file`
 
 ### [src/modules/reports/reports.repository.ts](../src/modules/reports/reports.repository.ts)
 
@@ -11314,62 +11345,96 @@ interface GroupedIssues {
 
 ### [src/modules/reports/reports.router.ts](../src/modules/reports/reports.router.ts)
 
-- L12 — variável: `reportsRoutes`
-- L13 — parâmetro: `_req`
-- L13 — parâmetro: `next`
-- L13 — parâmetro: `res`
-- L13 — retorno da função: `<anônima>()`
+- L15 — variável: `reportsRoutes`
+- L16 — parâmetro: `_req`
+- L16 — parâmetro: `next`
+- L16 — parâmetro: `res`
+- L16 — retorno da função: `<anônima>()`
 
 ### [src/modules/reports/reports.schema.ts](../src/modules/reports/reports.schema.ts)
 
-- L5 — variável: `optionalDate`
-- L6 — variável: `optionalId`
-- L8 — variável: `dashboardQuerySchema`
-- L18 — parâmetro: `query`
-- L18 — retorno da função: `<anônima>()`
-- L22 — parâmetro: `query`
-- L22 — retorno da função: `<anônima>()`
-- L28 — variável: `queueExportOptionsSchema`
+- L6 — variável: `optionalDate`
+- L7 — variável: `optionalId`
+- L9 — variável: `requestPdfExportSchema`
+- L14 — parâmetro: `data`
+- L14 — retorno da função: `<anônima>()`
+- L18 — variável: `dashboardQuerySchema`
+- L28 — parâmetro: `query`
+- L28 — retorno da função: `<anônima>()`
+- L32 — parâmetro: `query`
+- L32 — retorno da função: `<anônima>()`
+- L38 — variável: `queueExportOptionsSchema`
 
 ### [src/modules/reports/reports.service.ts](../src/modules/reports/reports.service.ts)
 
-- L29 — variável: `CSV_HEADERS`
-- L44 — variável: `dateTimeFormatter`
-- L54 — variável: `filenameDateFormatter`
-- L62 — variável: `[indicators, summary, byStatus, byPriority, byCategory, openedOverTime, filterOptions]`
-- L91 — parâmetro: `item`
-- L91 — retorno da função: `<anônima>()`
-- L98 — parâmetro: `item`
-- L103 — parâmetro: `item`
-- L103 — retorno da função: `<anônima>()`
-- L108 — parâmetro: `item`
-- L108 — retorno da função: `<anônima>()`
-- L116 — variável: `filterOptions`
-- L118 — parâmetro: `item`
-- L118 — retorno da função: `<anônima>()`
-- L122 — parâmetro: `item`
-- L122 — retorno da função: `<anônima>()`
-- L126 — parâmetro: `item`
-- L126 — retorno da função: `<anônima>()`
-- L136 — variável: `date`
-- L147 — variável: `record`
-- L148 — variável: `assessment`
-- L184 — variável: `scope`
-- L188 — variável: `scopedUserId`
-- L189 — variável: `rows`
-- L190 — variável: `lines`
-- L203 — retorno da função: `formatQueueRow()`
-- L227 — variável: `scope`
-- L231 — variável: `scopedUserId`
-- L233 — variável: `columns`
-- L238 — variável: `rows`
-- L241 — variável: `effectiveColumns`
-- L242 — variável: `logo`
-- L243 — variável: `buffer`
-- L248 — parâmetro: `trx`
-- L248 — retorno da função: `<anônima>()`
-- L255 — parâmetro: `column`
-- L255 — retorno da função: `<anônima>()`
+- L40 — variável: `CSV_HEADERS`
+- L55 — variável: `dateTimeFormatter`
+- L65 — variável: `filenameDateFormatter`
+- L72 — variável: `PDF_MARGIN`
+- L73 — variável: `PDF_BOTTOM_MARGIN`
+- L74 — variável: `PDF_HEADING_COLOR`
+- L75 — variável: `PDF_LABEL_COLOR`
+- L76 — variável: `PDF_RULE_COLOR`
+- L77 — variável: `PDF_TEXT_COLOR`
+- L86 — variável: `[year, month, day]`
+- L97 — variável: `{ score, maxScore, label }`
+- L107 — variável: `lineY`
+- L154 — variável: `range`
+- L155 — variável: `contentWidth`
+- L157 — variável: `pageIndex`
+- L169 — variável: `footer`
+- L172 — variável: `footerX`
+- L182 — parâmetro: `reject`
+- L182 — parâmetro: `resolve`
+- L182 — retorno da função: `<anônima>()`
+- L183 — variável: `doc`
+- L200 — retorno da função: `<anônima>()`
+- L201 — retorno da função: `<anônima>()`
+- L209 — variável: `error`
+- L287 — variável: `complementary`
+- L324 — variável: `preference`
+- L337 — variável: `attachment`
+- L353 — parâmetro: `doc`
+- L353 — retorno da função: `<anônima>()`
+- L442 — variável: `complementary`
+- L461 — parâmetro: `doc`
+- L461 — retorno da função: `<anônima>()`
+- L475 — variável: `detail`
+- L488 — variável: `tracking`
+- L493 — variável: `[indicators, summary, byStatus, byPriority, byCategory, openedOverTime, filterOptions]`
+- L522 — parâmetro: `item`
+- L522 — retorno da função: `<anônima>()`
+- L529 — parâmetro: `item`
+- L534 — parâmetro: `item`
+- L534 — retorno da função: `<anônima>()`
+- L539 — parâmetro: `item`
+- L539 — retorno da função: `<anônima>()`
+- L547 — variável: `filterOptions`
+- L549 — parâmetro: `item`
+- L549 — retorno da função: `<anônima>()`
+- L553 — parâmetro: `item`
+- L553 — retorno da função: `<anônima>()`
+- L557 — parâmetro: `item`
+- L557 — retorno da função: `<anônima>()`
+- L567 — variável: `date`
+- L578 — variável: `record`
+- L579 — variável: `assessment`
+- L615 — variável: `scope`
+- L619 — variável: `scopedUserId`
+- L620 — variável: `rows`
+- L621 — variável: `lines`
+- L634 — retorno da função: `formatQueueRow()`
+- L658 — variável: `scope`
+- L662 — variável: `scopedUserId`
+- L664 — variável: `columns`
+- L669 — variável: `rows`
+- L672 — variável: `effectiveColumns`
+- L673 — variável: `logo`
+- L674 — variável: `buffer`
+- L679 — parâmetro: `trx`
+- L679 — retorno da função: `<anônima>()`
+- L686 — parâmetro: `column`
+- L686 — retorno da função: `<anônima>()`
 
 ### [src/modules/reports/slaReport.calculations.ts](../src/modules/reports/slaReport.calculations.ts)
 
