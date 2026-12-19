@@ -85,17 +85,16 @@ import type {
 } from "./requests.schema.ts";
 import {
   custodyFor,
-  denyRequestAccess,
   hasAnyResponsibleCustody,
   hasResponsibleCustody,
   isRequesterOwner,
   recordAccessDeniedAttempt,
   requesterOwnershipFromRow,
+  requireRequestCustody,
   type PermissionActor,
 } from "../../shared/access/requestAccess.ts";
 import { hasAdministrativeAuditOrigin } from "../../shared/access/custody.ts";
 import type { UpdateStatusResponse } from "../DTOs/requests/RequestRequests.dto.ts";
-import type { PermissionKey } from "../../shared/catalog/permissionCatalog.ts";
 
 interface AuthenticatedIdentity {
   fullName: string;
@@ -107,27 +106,6 @@ type RequestActor = PermissionActor;
 interface RequestMutationAcknowledgement {
   readonly protocol: string;
   readonly updated: true;
-}
-
-async function requireRequestCustody<T>(
-  request: T | null | undefined,
-  actor: RequestActor,
-  protocol: string,
-  ipAddress: string | undefined,
-  detail: string,
-  canAccess: (request: T) => boolean,
-  deniedPermissionKeys: readonly PermissionKey[],
-): Promise<T> {
-  if (request === null || request === undefined) {
-    // Recurso inexistente não é recusa de Permissão: nenhuma chave vai para a trilha.
-    return denyRequestAccess(protocol, actor.id, ipAddress, detail);
-  }
-
-  if (!canAccess(request)) {
-    return denyRequestAccess(protocol, actor.id, ipAddress, detail, deniedPermissionKeys);
-  }
-
-  return request;
 }
 
 /**

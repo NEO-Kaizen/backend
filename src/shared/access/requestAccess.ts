@@ -165,6 +165,34 @@ export async function denyRequestAccess(
 }
 
 /**
+ * Recusa a linha quando está ausente ou fora da Custódia do ator.
+ *
+ * Usada por serviços que aplicam um predicado de acesso arbitrário sobre a
+ * linha (ex.: custódia de `request:status_change` sobre triagem + mapeamento).
+ * Linha ausente e linha fora da Custódia recebem o mesmo 404 (anti-enumeração).
+ */
+export async function requireRequestCustody<T>(
+  request: T | null | undefined,
+  actor: PermissionActor,
+  protocol: string,
+  ipAddress: string | undefined,
+  detail: string,
+  canAccess: (request: T) => boolean,
+  deniedPermissionKeys: readonly PermissionKey[],
+): Promise<T> {
+  if (request === null || request === undefined) {
+    // Recurso inexistente não é recusa de Permissão: nenhuma chave vai para a trilha.
+    return denyRequestAccess(protocol, actor.id, ipAddress, detail);
+  }
+
+  if (!canAccess(request)) {
+    return denyRequestAccess(protocol, actor.id, ipAddress, detail, deniedPermissionKeys);
+  }
+
+  return request;
+}
+
+/**
  * Concede a operação apenas quando a chave alcança o Responsável da linha.
  * Linha ausente e linha fora da Custódia recebem o mesmo 404.
  */

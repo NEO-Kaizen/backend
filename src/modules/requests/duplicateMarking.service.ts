@@ -3,12 +3,11 @@ import db from "../../database/conection.ts";
 import { recordAudit } from "../../shared/audit/auditLogger.ts";
 import { hasAdministrativeAuditOrigin } from "../../shared/access/custody.ts";
 import {
-  denyRequestAccess,
   hasAnyResponsibleCustody,
+  requireRequestCustody,
   type PermissionActor,
 } from "../../shared/access/requestAccess.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
-import type { PermissionKey } from "../../shared/catalog/permissionCatalog.ts";
 import { DUPLICATE_STATUS_ID, STATUS_IDS } from "../../shared/types/status.ts";
 import * as requestsRepository from "./requests.repository.ts";
 import type { RequestStatusContext } from "./requests.repository.ts";
@@ -24,26 +23,6 @@ const TERMINAL_DUPLICATE_STATUS_IDS = new Set<number>([
   STATUS_IDS.canceled,
   DUPLICATE_STATUS_ID,
 ]);
-
-async function requireRequestCustody<T>(
-  request: T | null | undefined,
-  actor: PermissionActor,
-  protocol: string,
-  ipAddress: string | undefined,
-  detail: string,
-  canAccess: (request: T) => boolean,
-  deniedPermissionKeys: readonly PermissionKey[],
-): Promise<T> {
-  if (request === null || request === undefined) {
-    return denyRequestAccess(protocol, actor.id, ipAddress, detail);
-  }
-
-  if (!canAccess(request)) {
-    return denyRequestAccess(protocol, actor.id, ipAddress, detail, deniedPermissionKeys);
-  }
-
-  return request;
-}
 
 function hasStatusChangeCustody(actor: PermissionActor, request: RequestStatusContext): boolean {
   return hasAnyResponsibleCustody(actor, "request:status_change", [
