@@ -11,19 +11,18 @@ vi.mock("../../src/database/conection.ts", () => ({
 vi.mock("../../src/modules/connectors/connectors.repository.ts", () => ({
   getConnectorConfig: vi.fn(),
   upsertConnectorConfig: vi.fn(),
-  countOperations: vi.fn(),
+  listPendingOperations: vi.fn(),
   findOperation: vi.fn(),
-  listOperations: vi.fn(),
-  markSyncResult: vi.fn(),
   resetOperations: vi.fn(),
+  markSyncResult: vi.fn(),
 }));
 
-vi.mock("../../src/modules/connectors/connectors.audit.ts", () => ({
-  recordConnectorAudit: vi.fn(),
-}));
+// Fronteira de auditoria mockada; o helper de domínio `recordConnectorAudit`
+// é exercitado de verdade.
+vi.mock("../../src/shared/audit/auditLogger.ts", () => ({ recordAudit: vi.fn() }));
 
 const repository = await import("../../src/modules/connectors/connectors.repository.ts");
-const audit = await import("../../src/modules/connectors/connectors.audit.ts");
+const auditLogger = await import("../../src/shared/audit/auditLogger.ts");
 const service = await import("../../src/modules/connectors/connectors.service.ts");
 
 function row(overrides: Partial<ConnectorConfigRow> = {}): ConnectorConfigRow {
@@ -47,11 +46,23 @@ function row(overrides: Partial<ConnectorConfigRow> = {}): ConnectorConfigRow {
   };
 }
 
-function upsertInput() {
-  const call = vi.mocked(repository.upsertConnectorConfig).mock.calls.at(0);
-  const input = call?.at(0) as UpsertConfigInput | undefined;
-  if (!input) throw new Error("upsertConnectorConfig não foi chamado");
+function isUpsertInput(value: unknown): value is UpsertConfigInput {
+  return (
+    typeof value === "object" && value !== null && "provider" in value && "credential" in value
+  );
+}
+
+function upsertInput(): UpsertConfigInput {
+  const input = vi.mocked(repository.upsertConnectorConfig).mock.calls.at(0)?.at(0);
+  if (!isUpsertInput(input)) throw new Error("upsertConnectorConfig não foi chamado");
   return input;
+}
+
+function auditActions(): string[] {
+  return vi
+    .mocked(auditLogger.recordAudit)
+    .mock.calls.map((call) => call.at(1))
+    .flatMap((entry) => (entry && "actionType" in entry ? [String(entry.actionType)] : []));
 }
 
 beforeEach(() => {
@@ -69,6 +80,7 @@ beforeEach(() => {
       credential_tag: input.credential?.tag ?? "tag",
     }),
   );
+  vi.mocked(auditLogger.recordAudit).mockResolvedValue("1");
 });
 
 describe("configuração do Conector de e-mail", () => {
@@ -86,9 +98,8 @@ describe("configuração do Conector de e-mail", () => {
   it("credencial vazia mantém a atual", async () => {
     await service.updateEmailConfig({ credential: "   ", port: 465 }, 1);
 
-    const input = upsertInput();
-    expect(input.credential).toEqual({ ciphertext: "cipher", iv: "iv", tag: "tag" });
-    expect(input.port).toBe(465);
+    expect(upsertInput().credential).toEqual({ ciphertext: "cipher", iv: "iv", tag: "tag" });
+    expect(upsertInput().port).toBe(465);
   });
 
   it("rejeita ativação sem configuração completa", async () => {
@@ -100,23 +111,40 @@ describe("configuração do Conector de e-mail", () => {
     });
   });
 
-  it("audita configuração, credencial e ativação no mesmo ato", async () => {
+  it("audita ativação também quando a primeira configuração já nasce ativa", async () => {
+    vi.mocked(repository.getConnectorConfig).mockResolvedValue(undefined);
+
+    await service.updateEmailConfig(
+      {
+        host: "smtp.example.com",
+        port: 587,
+        senderEmail: "maat@example.com",
+        credential: "senha-de-app",
+        isActive: true,
+      },
+      1,
+    );
+
+    expect(auditActions()).toContain("connector.activate");
+    expect(auditActions()).toContain("connector.configure");
+  });
+
+  it("audita configuração, credencial e ativação de uma linha existente", async () => {
     await service.updateEmailConfig({ isActive: true, credential: "senha-nova" }, 1);
 
-    const actions = vi
-      .mocked(audit.recordConnectorAudit)
-      .mock.calls.map((call) => (call.at(1) as { actionType: string } | undefined)?.actionType);
-    expect(actions).toEqual([
-      "connector.configure",
-      "connector.credential_update",
-      "connector.activate",
-    ]);
+    expect(auditActions()).toEqual(
+      expect.arrayContaining([
+        "connector.configure",
+        "connector.credential_update",
+        "connector.activate",
+      ]),
+    );
   });
 
   it("nunca registra a credencial na auditoria", async () => {
     await service.updateEmailConfig({ credential: "senha-super-secreta" }, 1);
 
-    const serialized = JSON.stringify(vi.mocked(audit.recordConnectorAudit).mock.calls);
+    const serialized = JSON.stringify(vi.mocked(auditLogger.recordAudit).mock.calls);
     expect(serialized).not.toContain("senha-super-secreta");
   });
 });

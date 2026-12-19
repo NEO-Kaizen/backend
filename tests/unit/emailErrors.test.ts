@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { AppError } from "../../src/shared/errors/AppError.ts";
 import { EmailDeliveryError } from "../../src/shared/email/smtpClient.ts";
 import {
-  classifyDeliveryError,
   classifyFailure,
   MAX_ATTEMPTS,
   nextRetryDelayMs,
@@ -11,20 +11,34 @@ import {
 
 describe("política de erro do Conector de e-mail", () => {
   it("classifica erro SMTP transitório e permanente", () => {
-    expect(classifyDeliveryError(new EmailDeliveryError("timeout", true, 451))).toBe("transient");
-    expect(classifyDeliveryError(new EmailDeliveryError("auth", false, 535))).toBe("permanent");
+    expect(classifyFailure(new EmailDeliveryError("timeout", true, 451))).toMatchObject({
+      kind: "transient",
+      isTransient: true,
+    });
+    expect(classifyFailure(new EmailDeliveryError("auth", false, 535))).toMatchObject({
+      kind: "auth",
+      isCredentialFailure: true,
+    });
   });
 
-  it("trata autenticação SMTP 535 como credencial inválida e não transitória", () => {
-    const failure = classifyFailure(new EmailDeliveryError("auth 535", false, 535));
-    expect(failure).toEqual({ kind: "auth", isTransient: false, isCredentialFailure: true });
+  it("usa o código estável de credencial indecifrável", () => {
+    const error = new AppError(
+      "Não foi possível decifrar.",
+      500,
+      "connector_credential_undecryptable",
+    );
+    expect(classifyFailure(error)).toEqual({
+      kind: "auth",
+      isTransient: false,
+      isCredentialFailure: true,
+    });
   });
 
   it("classifica erros de conexão conhecidos", () => {
     const timeout = Object.assign(new Error("timeout"), { code: "ETIMEDOUT" });
     const notFound = Object.assign(new Error("dns"), { code: "ENOTFOUND" });
-    expect(classifyDeliveryError(timeout)).toBe("transient");
-    expect(classifyDeliveryError(notFound)).toBe("permanent");
+    expect(classifyFailure(timeout).isTransient).toBe(true);
+    expect(classifyFailure(notFound).isTransient).toBe(false);
   });
 
   it("sanitiza e-mail, URL, IP e limita o tamanho", () => {

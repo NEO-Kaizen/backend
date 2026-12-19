@@ -1,5 +1,9 @@
+import { AppError } from "../../shared/errors/AppError.ts";
 import { EmailDeliveryError } from "../../shared/email/smtpClient.ts";
 import type { ConnectorErrorKind } from "../DTOs/connectors/EmailConnector.dto.ts";
+
+/** Códigos SMTP de autenticação inválida. */
+export const AUTH_REJECTION_CODES = [530, 535] as const;
 
 /**
  * Classificação estruturada de erro do provedor externo (RF31).
@@ -9,21 +13,15 @@ import type { ConnectorErrorKind } from "../DTOs/connectors/EmailConnector.dto.t
  * reenvia, muda o estado do Conector e dispara o alerta de invalidade.
  */
 
-export type DeliveryFailureKind = "transient" | "permanent";
-
 export interface FailureClassification {
   readonly kind: ConnectorErrorKind;
   readonly isTransient: boolean;
   readonly isCredentialFailure: boolean;
 }
 
-export function classifyDeliveryError(error: unknown): DeliveryFailureKind {
-  return classifyFailure(error).isTransient ? "transient" : "permanent";
-}
-
 export function classifyFailure(error: unknown): FailureClassification {
   if (error instanceof EmailDeliveryError) {
-    if (error.smtpCode === 530 || error.smtpCode === 535) {
+    if (error.smtpCode !== null && AUTH_REJECTION_CODES.some((code) => code === error.smtpCode)) {
       return { kind: "auth", isTransient: false, isCredentialFailure: true };
     }
     return {
@@ -33,11 +31,12 @@ export function classifyFailure(error: unknown): FailureClassification {
     };
   }
 
+  if (error instanceof AppError && error.code === "connector_credential_undecryptable") {
+    return { kind: "auth", isTransient: false, isCredentialFailure: true };
+  }
+
   if (error instanceof Error) {
-    if (error.message.includes("decifrar a credencial")) {
-      return { kind: "auth", isTransient: false, isCredentialFailure: true };
-    }
-    const code = (error as NodeJS.ErrnoException).code ?? "";
+    const code = "code" in error && typeof error.code === "string" ? error.code : "";
     const transientCodes = new Set([
       "ETIMEDOUT",
       "ECONNRESET",

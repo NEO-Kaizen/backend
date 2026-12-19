@@ -2,7 +2,7 @@ import Config from "../../configs.ts";
 import db from "../../database/conection.ts";
 import { sendEmail } from "../../shared/email/smtpClient.ts";
 import { connectorFailedPayloadSchema } from "../../shared/notifications/notificationEvents.ts";
-import "./emailOperationSink.ts"; // registra a porta do canal na inicialização
+import { publishCommittedNotifications } from "../../shared/notifications/notificationEmitter.ts";
 import type { OperationRow } from "./connectors.repository.ts";
 import {
   claimDueOperations,
@@ -39,10 +39,11 @@ const STALE_IN_FLIGHT_MS = 5 * 60_000;
 const CLAIM_LIMIT = 20;
 const ALERT_REASON_EXHAUSTED = "Tentativas de envio esgotadas";
 const ALERT_REASON_INVALID = "Credencial do Conector inválida";
+const ALERT_REASON_CONFIGURATION = "Configuração do Conector incompleta";
 
 async function alertHolders(operation: OperationRow, reason: string): Promise<void> {
+  // Toda operação durável nasce de um Evento de Solicitação: o vínculo é obrigatório.
   const requestId = operation.request_id;
-  if (!requestId) return;
 
   const payload = connectorFailedPayloadSchema.parse({
     type: "connector_failed",
@@ -51,9 +52,9 @@ async function alertHolders(operation: OperationRow, reason: string): Promise<vo
     operationId: operation.operation_id,
   });
 
-  await db.transaction(async (trx) => {
+  const deliveries = await db.transaction(async (trx) => {
     const userIds = await findConnectorPermissionHolderUserIds(trx);
-    await insertConnectorAlertNotifications(
+    return insertConnectorAlertNotifications(
       {
         operationId: operation.operation_id,
         requestId,
@@ -63,6 +64,9 @@ async function alertHolders(operation: OperationRow, reason: string): Promise<vo
       trx,
     );
   });
+
+  // Publicação pós-commit: o alerta também chega ao stream SSE dos detentores.
+  publishCommittedNotifications(deliveries);
 }
 
 async function processOne(operation: OperationRow, config: ConnectorConfigRow): Promise<void> {
@@ -74,9 +78,10 @@ async function processOne(operation: OperationRow, config: ConnectorConfigRow): 
     await recordAttempt(
       operation,
       { status: "permanent_failure", error, providerMessageId: null },
-      { status: "failed_permanent", attempts, nextAttemptAt: null, completed: false },
+      { status: "failed_permanent", attempts, nextAttemptAt: null, isCompleted: false },
     );
     await markSyncResult({ lastSyncAt: new Date(), lastError: error, errorKind: "configuration" });
+    await alertHolders(operation, ALERT_REASON_CONFIGURATION);
     return;
   }
 
@@ -92,7 +97,7 @@ async function processOne(operation: OperationRow, config: ConnectorConfigRow): 
     await recordAttempt(
       operation,
       { status: "sent", error: null, providerMessageId: result.providerMessageId },
-      { status: "sent", attempts, nextAttemptAt: null, completed: true },
+      { status: "sent", attempts, nextAttemptAt: null, isCompleted: true },
     );
     await markSyncResult({ lastSyncAt: new Date(), lastError: null, errorKind: null });
     return;
@@ -119,7 +124,7 @@ async function processOne(operation: OperationRow, config: ConnectorConfigRow): 
         status,
         attempts,
         nextAttemptAt: delay === null ? null : new Date(Date.now() + delay),
-        completed: false,
+        isCompleted: false,
       },
     );
 
@@ -147,9 +152,37 @@ export async function processDueOperations(limit = CLAIM_LIMIT): Promise<number>
   for (const operation of operations) {
     try {
       await processOne(operation, config);
-    } catch {
-      // Erro inesperado não derruba o executor: a operação volta para `in_flight`
-      // e é recuperada pelo lock expirado na próxima varredura.
+    } catch (error) {
+      // Erro inesperado não derruba o executor, mas deixa rastro: a tentativa é
+      // classificada, sanitizada e gravada antes de devolver a operação à fila.
+      const classification = classifyFailure(error);
+      const sanitized = sanitizeProviderError(error);
+      const attempts = operation.attempts + 1;
+      const delay = classification.isTransient ? nextRetryDelayMs(attempts) : null;
+
+      try {
+        await recordAttempt(
+          operation,
+          {
+            status: classification.isTransient ? "transient_failure" : "permanent_failure",
+            error: sanitized,
+            providerMessageId: null,
+          },
+          {
+            status: classification.isTransient ? "failed_transient" : "failed_permanent",
+            attempts,
+            nextAttemptAt: delay === null ? null : new Date(Date.now() + delay),
+            isCompleted: false,
+          },
+        );
+        await markSyncResult({
+          lastSyncAt: new Date(),
+          lastError: sanitized,
+          errorKind: classification.kind,
+        });
+      } catch {
+        console.error("[operações duráveis] falha ao registrar tentativa inesperada");
+      }
     }
   }
 

@@ -1,7 +1,6 @@
 import type { Knex } from "knex";
 import { emitNotification, type CommittedNotification } from "./emitNotification.ts";
 import { anonymousEmailDedupKey, enqueueAnonymousRequesterEmail } from "./emailOperationPort.ts";
-import type { NotificationEvent } from "./notificationEvents.ts";
 import type {
   NotificationEventBase,
   PendingItemNotificationEvent,
@@ -87,7 +86,7 @@ async function emitPendingItemNotification(
     const event = eventBuilder.build(
       { eventKey, requestId: request.requestId, actorUserId, recipientUserIds: [] },
       request.pointer,
-    ) as NotificationEvent;
+    );
 
     await enqueueAnonymousRequesterEmail(trx, {
       eventType: event.type,
@@ -110,7 +109,7 @@ async function emitPendingItemNotification(
         recipientUserIds: [request.requesterUserId],
       },
       request.pointer,
-    ) as NotificationEvent,
+    ),
   );
 }
 

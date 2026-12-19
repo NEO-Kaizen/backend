@@ -16,13 +16,6 @@ import {
  * nenhum SMTP é chamado aqui. A persistência vem da porta registrada pelo módulo
  * de Conectores, mantendo `src/shared/` livre de dependência de domínio.
  */
-
-/** `dedupKey` do in-app é `<eventKey>:<userId>`; o evento é o prefixo. */
-function eventKeyFromDedupKey(dedupKey: string): string {
-  const separator = dedupKey.lastIndexOf(":");
-  return separator > 0 ? dedupKey.slice(0, separator) : dedupKey;
-}
-
 export const emailNotificationChannel: NotificationChannel = {
   name: "email",
 
@@ -36,7 +29,7 @@ export const emailNotificationChannel: NotificationChannel = {
 
     await enqueueEmailOperation(trx, {
       eventType: notification.eventType,
-      eventKey: eventKeyFromDedupKey(notification.dedupKey),
+      eventKey: notification.eventKey,
       dedupKey: notification.dedupKey,
       recipientEmail: email,
       recipientUserId: notification.recipientUserId,

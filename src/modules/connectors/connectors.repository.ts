@@ -43,7 +43,7 @@ export interface OperationRow {
   readonly dedup_key: string;
   readonly recipient_email: string;
   readonly recipient_user_id: number | null;
-  readonly request_id: string | null;
+  readonly request_id: string;
   readonly protocol: string | null;
   readonly payload: unknown;
   readonly status: OperationStatus;
@@ -61,7 +61,7 @@ export interface InsertOperationInput {
   readonly dedupKey: string;
   readonly recipientEmail: string;
   readonly recipientUserId: number | null;
-  readonly requestId: string | null;
+  readonly requestId: string;
   readonly protocol: string | null;
   readonly payload: unknown;
 }
@@ -199,7 +199,7 @@ export interface NextOperationState {
   readonly status: OperationStatus;
   readonly attempts: number;
   readonly nextAttemptAt: Date | null;
-  readonly completed: boolean;
+  readonly isCompleted: boolean;
 }
 
 export async function recordAttempt(
@@ -233,7 +233,7 @@ export async function recordAttempt(
         next_attempt_at: nextState.nextAttemptAt ?? NO_NEXT_ATTEMPT_AT,
         last_error: outcome.error,
         provider_message_id: outcome.providerMessageId ?? operation.provider_message_id,
-        completed_at: nextState.completed ? trx.fn.now() : null,
+        completed_at: nextState.isCompleted ? trx.fn.now() : null,
         updated_at: trx.fn.now(),
       });
   });
@@ -277,6 +277,11 @@ export async function findConnectorPermissionHolderUserIds(source: Db = db): Pro
  * alerta não pode voltar pelo próprio canal de e-mail que falhou. A dedup por
  * operação garante um aviso por operação.
  */
+export interface AlertDelivery {
+  readonly notificationId: string;
+  readonly recipientUserId: number;
+}
+
 export async function insertConnectorAlertNotifications(
   input: {
     readonly operationId: string;
@@ -285,8 +290,8 @@ export async function insertConnectorAlertNotifications(
     readonly payload: unknown;
   },
   source: Db = db,
-): Promise<number> {
-  if (input.userIds.length === 0) return 0;
+): Promise<AlertDelivery[]> {
+  if (input.userIds.length === 0) return [];
 
   const rows = await source("notifications")
     .insert(
@@ -302,7 +307,10 @@ export async function insertConnectorAlertNotifications(
     .ignore()
     .returning<{ notification_id: string }[]>("notification_id");
 
-  return rows.length;
+  return input.userIds.flatMap((userId, index) => {
+    const row = rows.at(index);
+    return row ? [{ notificationId: row.notification_id, recipientUserId: userId }] : [];
+  });
 }
 
 /** Novo ciclo de retentativas para operações pendentes. */

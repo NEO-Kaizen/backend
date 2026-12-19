@@ -14,6 +14,7 @@ import Config from "../../configs.ts";
 
 const COMMAND_TIMEOUT_MS = 10_000;
 const MAX_LINE_BYTES = 512 * 1024;
+const IMPLICIT_TLS_PORT = 465;
 
 export interface SmtpSettings {
   readonly host: string;
@@ -57,7 +58,7 @@ function readReply(socket: net.Socket, expectCode: number): Promise<SmtpReply> {
   return new Promise((resolve, reject) => {
     let pending = "";
     const lines: string[] = [];
-    let settled = false;
+    let isSettled = false;
 
     const cleanup = () => {
       socket.off("data", onData);
@@ -67,8 +68,8 @@ function readReply(socket: net.Socket, expectCode: number): Promise<SmtpReply> {
     };
 
     const fail = (error: EmailDeliveryError) => {
-      if (settled) return;
-      settled = true;
+      if (isSettled) return;
+      isSettled = true;
       cleanup();
       reject(error);
     };
@@ -91,8 +92,8 @@ function readReply(socket: net.Socket, expectCode: number): Promise<SmtpReply> {
         const code = Number(line.slice(0, 3));
         if (line[3] === "-") continue;
 
-        if (settled) return;
-        settled = true;
+        if (isSettled) return;
+        isSettled = true;
         cleanup();
         if (code === expectCode || (expectCode === 250 && code === 251)) {
           resolve({ code, lines });
@@ -118,7 +119,7 @@ function readReply(socket: net.Socket, expectCode: number): Promise<SmtpReply> {
 }
 
 function classifySocketError(error: Error): EmailDeliveryError {
-  const code = (error as NodeJS.ErrnoException).code ?? "";
+  const code = "code" in error && typeof error.code === "string" ? error.code : "";
   const permanentCodes = new Set([
     "ENOTFOUND",
     "EAI_AGAIN",
@@ -151,7 +152,7 @@ async function write(socket: net.Socket, command: string): Promise<void> {
 }
 
 async function connect(settings: SmtpSettings): Promise<net.Socket> {
-  const isImplicitTls = settings.port === 465;
+  const isImplicitTls = settings.port === IMPLICIT_TLS_PORT;
 
   return new Promise((resolve, reject) => {
     const socket = isImplicitTls
@@ -240,7 +241,7 @@ export async function sendEmail(
     const ehlo = await readReply(socket, 250);
     const advertised = ehlo.lines.join("\n").toUpperCase();
 
-    if (settings.port !== 465 && advertised.includes("STARTTLS")) {
+    if (settings.port !== IMPLICIT_TLS_PORT && advertised.includes("STARTTLS")) {
       await write(socket, "STARTTLS");
       await readReply(socket, 220);
       socket = await upgradeToTls(socket, settings.host);

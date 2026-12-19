@@ -90,7 +90,7 @@ mesma fatia). Tentativas ficam apenas em `delivery_attempts`. Toda rota exige
 
 ## Migrations
 
-- `migrations/20261219000000_create_email_connector_outbox.js`
+- `migrations/20261219000000_create_email_connector_operations.js`
 - `migrations/20261219000100_add_connector_audit_entity_type.js`
 - `migrations/20261219000200_backfill_connector_permission.js`
 - `migrations/20261219000300_add_connector_error_kind.js`

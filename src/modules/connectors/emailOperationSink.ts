@@ -1,20 +1,18 @@
 import type { Knex } from "knex";
-import {
-  registerEmailOperationSink,
-  type EmailOperationSink,
-  type EmailOperationInput,
+import type {
+  EmailOperationInput,
+  EmailOperationSink,
 } from "../../shared/notifications/emailOperationPort.ts";
-import {
-  CONNECTOR_KIND_EMAIL,
-  getConnectorConfig,
-  insertOperation,
-} from "./connectors.repository.ts";
+import { getConnectorConfig, insertOperation } from "./connectors.repository.ts";
+import { isConfiguredConnector } from "./connectors.service.ts";
+import { sealedCredentialOf } from "./credential.ts";
 
 /**
- * Implementação da porta de e-mail pelo módulo de Conectores. Registrada na
- * importação: o bootstrap importa o executor, que importa este módulo. A gravação
- * da Operação durável acontece na transação do ato de domínio; nenhum envio SMTP
- * acontece aqui.
+ * Implementação da porta de e-mail pelo módulo de Conectores.
+ *
+ * O registro é explícito, feito pela composição (`bootstrapConnectors`), sem
+ * dependência de import por efeito colateral. A gravação da Operação durável
+ * acontece na transação do ato de domínio; nenhum SMTP é chamado aqui.
  */
 export const emailOperationSink: EmailOperationSink = {
   name: "email",
@@ -29,9 +27,11 @@ export const emailOperationSink: EmailOperationSink = {
   async enqueue(trx: Knex.Transaction, input: EmailOperationInput): Promise<string | null> {
     const config = await getConnectorConfig(trx);
 
-    // Conector inativo/não configurado não cria operação: evita rajada de e-mails
-    // antigos no dia da ativação (épico RF31).
-    if (!config?.is_active) return null;
+    // Inativo, não configurado ou incompleto não cria operação: evita rajada de
+    // e-mails velhos no dia da ativação e operações que nunca poderiam ser enviadas.
+    if (!config?.is_active || !isConfiguredConnector(config) || !sealedCredentialOf(config)) {
+      return null;
+    }
 
     return insertOperation(trx, {
       eventType: input.eventType,
@@ -45,7 +45,3 @@ export const emailOperationSink: EmailOperationSink = {
     });
   },
 };
-
-registerEmailOperationSink(emailOperationSink);
-
-export { CONNECTOR_KIND_EMAIL };

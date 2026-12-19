@@ -2,7 +2,11 @@ import db from "../../database/conection.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { canonicalJson } from "../../shared/utils/json.ts";
 import { getPortalConfig } from "../portalConfig/portalConfig.service.ts";
-import { decryptCredential, encryptCredential } from "../../shared/crypto/credentialCipher.ts";
+import {
+  decryptCredential,
+  encryptCredential,
+  maskCredential,
+} from "../../shared/crypto/credentialCipher.ts";
 import type {
   ConnectorErrorKind,
   EmailConnectorConfigDto,
@@ -55,7 +59,7 @@ function toDto(row: ConnectorConfigRow): EmailConnectorConfigDto {
     senderEmail: row.sender_email,
     senderName: row.sender_name,
     hasCredential,
-    credentialMask: hasCredential ? "••••••••" : null,
+    credentialMask: maskCredential(hasCredential),
     isActive: row.is_active,
     state: stateOf(row),
     lastSyncAt: toIso(row.last_sync_at),
@@ -159,7 +163,8 @@ export async function updateEmailConfig(
       });
     }
 
-    if (previous && previous.isActive !== next.isActive) {
+    const wasActive = previous?.isActive ?? false;
+    if (wasActive !== next.isActive) {
       await recordConnectorAudit(trx, {
         actionType: next.isActive ? "connector.activate" : "connector.deactivate",
         userId: actorId,

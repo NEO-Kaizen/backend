@@ -53,6 +53,7 @@ export async function emitNotification(
       const delivery = await channel.deliver(trx, {
         recipientUserId,
         eventType: data.type,
+        eventKey: data.eventKey,
         requestId: data.requestId,
         payload: data.payload,
         dedupKey: `${data.eventKey}:${recipientUserId}`,

@@ -20,7 +20,7 @@ const smtp = await import("../../src/shared/email/smtpClient.ts");
 const repository = await import("../../src/modules/connectors/connectors.repository.ts");
 const service = await import("../../src/modules/connectors/connectors.service.ts");
 const executor = await import("../../src/modules/connectors/emailOperationExecutor.ts");
-await import("../../src/modules/connectors/emailOperationSink.ts");
+const { bootstrapConnectors } = await import("../../src/modules/connectors/bootstrap.ts");
 const { registerRequest } = await import("../../src/modules/requests/requests.service.ts");
 
 const CONFIG = {
@@ -78,6 +78,7 @@ async function createScenario(dedupKey: string) {
 
 beforeEach(async () => {
   await resetTestDb();
+  bootstrapConnectors();
   vi.resetAllMocks();
   vi.mocked(smtp.sendEmail).mockResolvedValue({ providerMessageId: "smtp-ok" });
 });
