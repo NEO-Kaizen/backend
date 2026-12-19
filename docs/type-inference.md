@@ -4956,7 +4956,7 @@ interface TriageRow {
 }
 ```
 
-#### L197 — interface ApplyRequestOutcomeInput
+#### L199 — interface ApplyRequestOutcomeInput
 
 ```ts
 export interface ApplyRequestOutcomeInput {
@@ -11971,11 +11971,11 @@ interface GroupedIssues {
 
 - L80 — variável: `TRIAGE_COLUMNS`
 - L133 — variável: `row`
-- L167 — retorno da função: `<anônima>()`
-- L189 — variável: `raw`
-- L209 — variável: `{ protocol, categoryId, statusId, isStatusPublic, lastTechnicalMessage, expectedStatusId, updatedBy, trx, }`
-- L219 — variável: `source`
-- L247 — variável: `updatedRows`
+- L169 — retorno da função: `<anônima>()`
+- L191 — variável: `raw`
+- L211 — variável: `{ protocol, categoryId, statusId, isStatusPublic, lastTechnicalMessage, expectedStatusId, updatedBy, trx, }`
+- L221 — variável: `source`
+- L249 — variável: `updatedRows`
 
 ### [src/modules/requests/triage/triage.router.ts](../src/modules/requests/triage/triage.router.ts)
 
