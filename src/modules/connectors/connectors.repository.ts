@@ -1,12 +1,21 @@
 import type { Knex } from "knex";
 import db from "../../database/conection.ts";
 import type { SealedCredential } from "../../shared/crypto/credentialCipher.ts";
+import type { ConnectorErrorKind } from "../DTOs/connectors/EmailConnector.dto.ts";
+import type {
+  DeliveryAttemptStatus,
+  OperationOutcome,
+  OperationStatus,
+} from "../DTOs/connectors/PendingEmailOperation.dto.ts";
 
-/** Fronteira de persistência do Conector de e-mail e do outbox durável. */
+/** Fronteira de persistência do Conector de e-mail e da Operação durável. */
 
 type Db = Knex | Knex.Transaction;
 
 export const CONNECTOR_KIND_EMAIL = "email";
+
+/** Sentinela explícita para operações sem próxima tentativa. */
+export const NO_NEXT_ATTEMPT_AT = new Date("1970-01-01T00:00:00.000Z");
 
 export interface ConnectorConfigRow {
   readonly connector_id: string;
@@ -22,6 +31,7 @@ export interface ConnectorConfigRow {
   readonly is_active: boolean;
   readonly last_sync_at: Date | string | null;
   readonly last_error: string | null;
+  readonly last_error_kind: ConnectorErrorKind | null;
   readonly updated_by: number | null;
 }
 
@@ -30,12 +40,13 @@ export interface OperationRow {
   readonly connector_kind: string;
   readonly event_type: string;
   readonly event_key: string;
+  readonly dedup_key: string;
   readonly recipient_email: string;
   readonly recipient_user_id: number | null;
   readonly request_id: string | null;
   readonly protocol: string | null;
   readonly payload: unknown;
-  readonly status: string;
+  readonly status: OperationStatus;
   readonly attempts: number;
   readonly next_attempt_at: Date | string;
   readonly last_error: string | null;
@@ -64,6 +75,12 @@ export interface UpsertConfigInput {
   readonly credential: SealedCredential | null;
   readonly isActive: boolean;
   readonly updatedBy: number | null;
+}
+
+function requireRow<T>(rows: readonly T[]): T {
+  const row = rows.at(0);
+  if (!row) throw new Error("esperava uma linha do banco, mas a consulta não devolveu nenhuma");
+  return row;
 }
 
 export async function getConnectorConfig(source: Db = db): Promise<ConnectorConfigRow | undefined> {
@@ -98,18 +115,19 @@ export async function upsertConnectorConfig(
     .insert({ kind: CONNECTOR_KIND_EMAIL, ...values })
     .onConflict("kind")
     .merge(Object.keys(values))
-    .returning("*");
+    .returning<ConnectorConfigRow[]>("*");
 
-  return rows[0] as ConnectorConfigRow;
+  return requireRow(rows);
 }
 
 export async function markSyncResult(
-  input: { lastSyncAt: Date; lastError: string | null },
+  input: { lastSyncAt: Date; lastError: string | null; errorKind: ConnectorErrorKind | null },
   source: Db = db,
 ): Promise<void> {
   await source("connector_configs").where({ kind: CONNECTOR_KIND_EMAIL }).update({
     last_sync_at: input.lastSyncAt,
     last_error: input.lastError,
+    last_error_kind: input.errorKind,
     updated_at: source.fn.now(),
   });
 }
@@ -136,9 +154,9 @@ export async function insertOperation(
     })
     .onConflict("dedup_key")
     .ignore()
-    .returning("operation_id");
+    .returning<{ operation_id: string }[]>("operation_id");
 
-  return (rows[0] as { operation_id: string } | undefined)?.operation_id ?? null;
+  return rows.at(0)?.operation_id ?? null;
 }
 
 /** Pega operações vencidas com lock otimista; não faz I/O externo aqui. */
@@ -177,41 +195,42 @@ export async function claimDueOperations(
   });
 }
 
-export interface OperationOutcome {
-  readonly status: "sent" | "failed_transient" | "failed_permanent";
-  readonly error: string | null;
-  readonly providerMessageId: string | null;
+export interface NextOperationState {
+  readonly status: OperationStatus;
+  readonly attempts: number;
+  readonly nextAttemptAt: Date | null;
+  readonly completed: boolean;
 }
 
 export async function recordAttempt(
   operation: OperationRow,
   outcome: OperationOutcome,
-  nextState: {
-    readonly status: string;
-    readonly attempts: number;
-    readonly nextAttemptAt: Date | null;
-    readonly completed: boolean;
-  },
+  nextState: NextOperationState,
   source: Db = db,
 ): Promise<void> {
   await source.transaction(async (trx: Knex.Transaction) => {
-    await trx("delivery_attempts")
-      .insert({
-        operation_id: operation.operation_id,
-        attempt_number: operation.attempts + 1,
-        status: outcome.status,
-        error_sanitized: outcome.error,
-        provider_message_id: outcome.providerMessageId,
-      })
-      .onConflict(["operation_id", "attempt_number"])
-      .ignore();
+    // Monotônico entre ciclos: reprocessar zera `attempts`, mas não reescreve o
+    // histórico de entregas (a chave única é operation_id + attempt_number).
+    const current = await trx("delivery_attempts")
+      .where({ operation_id: operation.operation_id })
+      .max<{ max: string | number | null }[]>("attempt_number as max");
+    const attemptNumber = Number(requireRow(current).max ?? 0) + 1;
+    const deliveryStatus: DeliveryAttemptStatus = outcome.status;
+
+    await trx("delivery_attempts").insert({
+      operation_id: operation.operation_id,
+      attempt_number: attemptNumber,
+      status: deliveryStatus,
+      error_sanitized: outcome.error,
+      provider_message_id: outcome.providerMessageId,
+    });
 
     await trx("external_operations")
       .where({ operation_id: operation.operation_id })
       .update({
         status: nextState.status,
         attempts: nextState.attempts,
-        next_attempt_at: nextState.nextAttemptAt ?? new Date("1970-01-01T00:00:00.000Z"),
+        next_attempt_at: nextState.nextAttemptAt ?? NO_NEXT_ATTEMPT_AT,
         last_error: outcome.error,
         provider_message_id: outcome.providerMessageId ?? operation.provider_message_id,
         completed_at: nextState.completed ? trx.fn.now() : null,
@@ -220,21 +239,16 @@ export async function recordAttempt(
   });
 }
 
-export async function listOperations(
-  filter: { status?: string; limit: number },
+/** Pendências primeiro no SQL: o `limit` nunca esconde operações antigas. */
+export async function listPendingOperations(
+  limit: number,
   source: Db = db,
 ): Promise<OperationRow[]> {
-  let query = source("external_operations").orderBy("created_at", "desc").limit(filter.limit);
-  if (filter.status) query = query.where("status", filter.status);
-  return query.select<OperationRow[]>("*");
-}
-
-export async function countOperations(status: string, source: Db = db): Promise<number> {
-  const row = await source("external_operations")
-    .where("status", status)
-    .count("* as total")
-    .first();
-  return Number((row as { total?: string | number } | undefined)?.total ?? 0);
+  return source("external_operations")
+    .whereNot("status", "sent")
+    .orderBy("created_at", "desc")
+    .limit(limit)
+    .select<OperationRow[]>("*");
 }
 
 export async function findOperation(
@@ -253,9 +267,9 @@ export async function findConnectorPermissionHolderUserIds(source: Db = db): Pro
     .where("profile_permissions.custody", "global")
     .where("profiles.is_active", true)
     .where("users.is_active", true)
-    .distinct("users.user_id");
+    .distinct<{ user_id: number }[]>("users.user_id");
 
-  return rows.map((row) => Number((row as { user_id: number }).user_id));
+  return rows.map((row) => Number(row.user_id));
 }
 
 /**
@@ -286,7 +300,7 @@ export async function insertConnectorAlertNotifications(
     )
     .onConflict("dedup_key")
     .ignore()
-    .returning("notification_id");
+    .returning<{ notification_id: string }[]>("notification_id");
 
   return rows.length;
 }
@@ -302,7 +316,7 @@ export async function resetOperations(
     "failed_permanent",
   ]);
 
-  if (operationIds) query = query.whereIn("operation_id", operationIds as string[]);
+  if (operationIds) query = query.whereIn("operation_id", operationIds);
 
   return query.update({
     status: "pending",

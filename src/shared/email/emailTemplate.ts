@@ -134,7 +134,7 @@ export function renderNotificationEmail(
   };
 }
 
-/** E-mail de teste do administrador: não entra no outbox nem em retentativa. */
+/** E-mail de teste do administrador: não entra no registro operacional nem em retentativa. */
 export function renderTestEmail(presentation: EmailPresentation): RenderedEmail {
   return {
     subject: `${presentation.platformName} — teste do Conector de e-mail`,

@@ -1,4 +1,4 @@
-# Outbox durável e chamadas externas pós-commit
+# Operação durável e chamadas externas pós-commit
 
 **Status**: aceito
 
@@ -9,7 +9,7 @@ as Notificações in-app. A chamada ao provedor acontece **depois do commit**, e
 um executor no próprio processo que reivindica operações vencidas com lock.
 
 Isto retoma o adiamento registrado no ADR 0009: o canal de e-mail (RF31) passou
-a exigir garantia de entrega, então a opção "outbox durável desde já" deixa de
+a exigir garantia de entrega, então a opção "Operação durável desde já" deixa de
 estar adiada.
 
 ## Alternativas consideradas

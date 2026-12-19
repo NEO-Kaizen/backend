@@ -1,7 +1,7 @@
 import type { Knex } from "knex";
 import { ANONYMOUS_AUTHOR_ID } from "../access/publicIdentity.ts";
 import { emitNotification, type CommittedNotification } from "./emitNotification.ts";
-import { enqueueAnonymousRequesterEmail } from "./emailNotificationChannel.ts";
+import { anonymousEmailDedupKey, enqueueAnonymousRequesterEmail } from "./emailOperationPort.ts";
 import type {
   NotificationEvent,
   NotificationEventBase,
@@ -157,7 +157,7 @@ export async function emitConversationMessageNotification(
     await enqueueAnonymousRequesterEmail(trx, {
       eventType: event.type,
       eventKey,
-      dedupKey: `${eventKey}:anonymous`,
+      dedupKey: anonymousEmailDedupKey(eventKey),
       recipientEmail: input.anonymousRequesterEmail,
       requestId: input.requestId,
       payload: event.payload,

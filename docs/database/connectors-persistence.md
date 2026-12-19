@@ -19,24 +19,25 @@ erDiagram
 
 Instância única por finalidade (`kind = email`).
 
-| Campo                   | Tipo         | Obrigatório | Restrição / Default                      | Finalidade                          |
-| ----------------------- | ------------ | ----------- | ---------------------------------------- | ----------------------------------- |
-| `connector_id`          | uuid         | sim         | `gen_random_uuid()`                      | Identificador interno               |
-| `kind`                  | varchar(20)  | sim         | único; `ck_connector_configs_kind`       | Finalidade; hoje só `email`         |
-| `provider`              | varchar(40)  | sim         | `smtp`                                   | Transporte genérico                 |
-| `host`                  | varchar(255) | não         | —                                        | Servidor SMTP                       |
-| `port`                  | integer      | não         | `ck_connector_configs_port` (1–65535)    | Porta SMTP                          |
-| `sender_email`          | varchar(320) | não         | —                                        | Remetente e usuário de autenticação |
-| `sender_name`           | varchar(120) | não         | —                                        | Nome de exibição                    |
-| `credential_ciphertext` | text         | não         | —                                        | Segredo cifrado (AES-256-GCM)       |
-| `credential_iv`         | text         | não         | —                                        | IV da cifragem                      |
-| `credential_tag`        | text         | não         | —                                        | Tag de autenticidade                |
-| `is_active`             | boolean      | sim         | `false`                                  | Liga/desliga o Conector             |
-| `last_sync_at`          | timestamptz  | não         | —                                        | Último sucesso/falha de envio       |
-| `last_error`            | text         | não         | —                                        | Último erro sanitizado              |
-| `updated_by`            | integer      | não         | FK `users(user_id)` `ON DELETE SET NULL` | Autor da última alteração           |
-| `created_at`            | timestamptz  | sim         | `now()`                                  | Criação                             |
-| `updated_at`            | timestamptz  | sim         | `now()`                                  | Atualização                         |
+| Campo                   | Tipo         | Obrigatório | Restrição / Default                      | Finalidade                                         |
+| ----------------------- | ------------ | ----------- | ---------------------------------------- | -------------------------------------------------- |
+| `connector_id`          | uuid         | sim         | `gen_random_uuid()`                      | Identificador interno                              |
+| `kind`                  | varchar(20)  | sim         | único; `ck_connector_configs_kind`       | Finalidade; hoje só `email`                        |
+| `provider`              | varchar(40)  | sim         | `smtp`                                   | Transporte genérico                                |
+| `host`                  | varchar(255) | não         | —                                        | Servidor SMTP                                      |
+| `port`                  | integer      | não         | `ck_connector_configs_port` (1–65535)    | Porta SMTP                                         |
+| `sender_email`          | varchar(320) | não         | —                                        | Remetente e usuário de autenticação                |
+| `sender_name`           | varchar(120) | não         | —                                        | Nome de exibição                                   |
+| `credential_ciphertext` | text         | não         | —                                        | Segredo cifrado (AES-256-GCM)                      |
+| `credential_iv`         | text         | não         | —                                        | IV da cifragem                                     |
+| `credential_tag`        | text         | não         | —                                        | Tag de autenticidade                               |
+| `is_active`             | boolean      | sim         | `false`                                  | Liga/desliga o Conector                            |
+| `last_sync_at`          | timestamptz  | não         | —                                        | Último sucesso/falha de envio                      |
+| `last_error`            | text         | não         | —                                        | Último erro sanitizado                             |
+| `last_error_kind`       | varchar(24)  | não         | `ck_connector_configs_last_error_kind`   | `auth`, `configuration`, `provider` ou `transient` |
+| `updated_by`            | integer      | não         | FK `users(user_id)` `ON DELETE SET NULL` | Autor da última alteração                          |
+| `created_at`            | timestamptz  | sim         | `now()`                                  | Criação                                            |
+| `updated_at`            | timestamptz  | sim         | `now()`                                  | Atualização                                        |
 
 ## `external_operations`
 
@@ -92,6 +93,7 @@ mesma fatia). Tentativas ficam apenas em `delivery_attempts`. Toda rota exige
 - `migrations/20261219000000_create_email_connector_outbox.js`
 - `migrations/20261219000100_add_connector_audit_entity_type.js`
 - `migrations/20261219000200_backfill_connector_permission.js`
+- `migrations/20261219000300_add_connector_error_kind.js`
 
 Rollback das duas primeiras é reversível; a de auditoria recusa rollback quando
 já existem eventos `connector`, para não perder rastro.

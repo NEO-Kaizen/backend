@@ -41,7 +41,7 @@ outro). O de calendário vem depois, atrás da mesma ideia de operação duráve
   ciclo de 4 tentativas. O fluxo de domínio nunca bloqueia nem finge sucesso
   externo; a resposta HTTP confirma apenas o ato no MAAT.
 - Teste de e-mail envia de verdade ao destinatário escolhido pelo administrador,
-  é auditado e **não** entra no ciclo de retentativas nem no outbox.
+  é auditado e **não** entra no ciclo de retentativas nem no registro operacional de entregas.
 
 ## Audiência e conteúdo
 
@@ -51,6 +51,10 @@ outro). O de calendário vem depois, atrás da mesma ideia de operação duráve
   destinados ao Solicitante (`status_changed`, ciclo de Pendência,
   `mapping_scheduled` e mensagem do Responsável na Conversa).
 - O ator nunca recebe a própria ação.
+- `conversation_unlocked` e `conversation_locked` ficam fora do e-mail: o
+  Solicitante anônimo não tem estado persistente de Leitura da conversa nem
+  gate de resposta a ser liberado/bloqueado, então não há acontecimento público
+  correspondente no canal sem sessão.
 - O Payload continua sendo a allowlist. Nunca entram Status interno/restrito,
   nota interna, texto de Mensagem, score ou campo de triagem. No anônimo o
   recorte é o mesmo, sem sessão.

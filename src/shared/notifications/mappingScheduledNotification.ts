@@ -1,6 +1,6 @@
 import type { Knex } from "knex";
 import { emitNotification, type CommittedNotification } from "./emitNotification.ts";
-import { enqueueAnonymousRequesterEmail } from "./emailNotificationChannel.ts";
+import { anonymousEmailDedupKey, enqueueAnonymousRequesterEmail } from "./emailOperationPort.ts";
 import type { MappingScheduledNotificationPayload } from "./notificationEvents.ts";
 
 export interface MappingScheduledNotificationInput extends Omit<
@@ -52,7 +52,7 @@ export async function emitMappingScheduledNotification(
     await enqueueAnonymousRequesterEmail(trx, {
       eventType: "mapping_scheduled",
       eventKey,
-      dedupKey: `${eventKey}:anonymous`,
+      dedupKey: anonymousEmailDedupKey(eventKey),
       recipientEmail: input.requesterEmail,
       requestId: input.requestId,
       payload,

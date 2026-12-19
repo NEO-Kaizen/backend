@@ -1,21 +1,42 @@
 import { EmailDeliveryError } from "../../shared/email/smtpClient.ts";
+import type { ConnectorErrorKind } from "../DTOs/connectors/EmailConnector.dto.ts";
 
 /**
- * Classificação e sanitização de erro do provedor externo (RF31).
+ * Classificação estruturada de erro do provedor externo (RF31).
  *
- * Só falha transitória (timeout, conexão, 4xx, rate limit) reenvia. Falha
- * permanente (autenticação, destinatário inválido, configuração) não reenvia.
- * O texto guardado é sanitizado: sem e-mail, URL, IP ou segredo.
+ * Só falha transitória (timeout, conexão, 4xx, rate limit) reenvia. Falha de
+ * autenticação (SMTP 530/535) ou de decifragem é credencial inválida: não
+ * reenvia, muda o estado do Conector e dispara o alerta de invalidade.
  */
 
 export type DeliveryFailureKind = "transient" | "permanent";
 
+export interface FailureClassification {
+  readonly kind: ConnectorErrorKind;
+  readonly isTransient: boolean;
+  readonly isCredentialFailure: boolean;
+}
+
 export function classifyDeliveryError(error: unknown): DeliveryFailureKind {
+  return classifyFailure(error).isTransient ? "transient" : "permanent";
+}
+
+export function classifyFailure(error: unknown): FailureClassification {
   if (error instanceof EmailDeliveryError) {
-    return error.isTransient ? "transient" : "permanent";
+    if (error.smtpCode === 530 || error.smtpCode === 535) {
+      return { kind: "auth", isTransient: false, isCredentialFailure: true };
+    }
+    return {
+      kind: error.isTransient ? "transient" : "provider",
+      isTransient: error.isTransient,
+      isCredentialFailure: false,
+    };
   }
 
   if (error instanceof Error) {
+    if (error.message.includes("decifrar a credencial")) {
+      return { kind: "auth", isTransient: false, isCredentialFailure: true };
+    }
     const code = (error as NodeJS.ErrnoException).code ?? "";
     const transientCodes = new Set([
       "ETIMEDOUT",
@@ -26,10 +47,12 @@ export function classifyDeliveryError(error: unknown): DeliveryFailureKind {
       "ENETUNREACH",
       "ENETDOWN",
     ]);
-    if (transientCodes.has(code)) return "transient";
+    if (transientCodes.has(code)) {
+      return { kind: "transient", isTransient: true, isCredentialFailure: false };
+    }
   }
 
-  return "permanent";
+  return { kind: "provider", isTransient: false, isCredentialFailure: false };
 }
 
 export function sanitizeProviderError(error: unknown): string {

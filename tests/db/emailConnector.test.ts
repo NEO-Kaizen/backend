@@ -45,7 +45,7 @@ afterAll(async () => {
 });
 
 describe("persistência do Conector de e-mail (RF31)", () => {
-  it("cria as tabelas de configuração, outbox e registro de entregas", async () => {
+  it("cria as tabelas de configuração, Operações duráveis e registro de entregas", async () => {
     expect(await testDb.schema.hasTable("connector_configs")).toBe(true);
     expect(await testDb.schema.hasTable("external_operations")).toBe(true);
     expect(await testDb.schema.hasTable("delivery_attempts")).toBe(true);

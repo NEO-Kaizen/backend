@@ -4,11 +4,11 @@
 
 ## Resumo
 
-- Arquivos-fonte analisados: **335**.
-- Tipos nomeados: **701** — 493 interfaces, 203 aliases `type`, 5 classes e 0 enums.
-- Declarações sem anotação explícita: **5004** — 3481 variáveis, 778 parâmetros e 745 retornos de funções/métodos.
-- Declarações com tipo efetivo `any` detectado pelo checker: **70**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
-- Arquivos com pelo menos uma declaração sem anotação: **272**; arquivos sem ocorrências são omitidos das seções 2 e 3.
+- Arquivos-fonte analisados: **340**.
+- Tipos nomeados: **708** — 496 interfaces, 207 aliases `type`, 5 classes e 0 enums.
+- Declarações sem anotação explícita: **5011** — 3488 variáveis, 775 parâmetros e 748 retornos de funções/métodos.
+- Declarações com tipo efetivo `any` detectado pelo checker: **69**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
+- Arquivos com pelo menos uma declaração sem anotação: **275**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
 ## Como interpretar
@@ -34,7 +34,7 @@ export interface AppServer {
 
 ### [src/configs.ts](../src/configs.ts)
 
-#### L50 — interface SessionIdleConfig
+#### L54 — interface SessionIdleConfig
 
 ```ts
 export interface SessionIdleConfig {
@@ -432,13 +432,13 @@ type ConnectorAction = ComposedAuditAction<"connector">;
 
 ### [src/modules/connectors/connectors.repository.ts](../src/modules/connectors/connectors.repository.ts)
 
-#### L7 — alias Db
+#### L13 — alias Db
 
 ```ts
 type Db = Knex | Knex.Transaction;
 ```
 
-#### L11 — interface ConnectorConfigRow
+#### L20 — interface ConnectorConfigRow
 
 ```ts
 export interface ConnectorConfigRow {
@@ -455,11 +455,12 @@ export interface ConnectorConfigRow {
   readonly is_active: boolean;
   readonly last_sync_at: Date | string | null;
   readonly last_error: string | null;
+  readonly last_error_kind: ConnectorErrorKind | null;
   readonly updated_by: number | null;
 }
 ```
 
-#### L28 — interface OperationRow
+#### L38 — interface OperationRow
 
 ```ts
 export interface OperationRow {
@@ -467,12 +468,13 @@ export interface OperationRow {
   readonly connector_kind: string;
   readonly event_type: string;
   readonly event_key: string;
+  readonly dedup_key: string;
   readonly recipient_email: string;
   readonly recipient_user_id: number | null;
   readonly request_id: string | null;
   readonly protocol: string | null;
   readonly payload: unknown;
-  readonly status: string;
+  readonly status: OperationStatus;
   readonly attempts: number;
   readonly next_attempt_at: Date | string;
   readonly last_error: string | null;
@@ -482,7 +484,7 @@ export interface OperationRow {
 }
 ```
 
-#### L47 — interface InsertOperationInput
+#### L58 — interface InsertOperationInput
 
 ```ts
 export interface InsertOperationInput {
@@ -497,7 +499,7 @@ export interface InsertOperationInput {
 }
 ```
 
-#### L58 — interface UpsertConfigInput
+#### L69 — interface UpsertConfigInput
 
 ```ts
 export interface UpsertConfigInput {
@@ -512,13 +514,14 @@ export interface UpsertConfigInput {
 }
 ```
 
-#### L180 — interface OperationOutcome
+#### L198 — interface NextOperationState
 
 ```ts
-export interface OperationOutcome {
-  readonly status: "sent" | "failed_transient" | "failed_permanent";
-  readonly error: string | null;
-  readonly providerMessageId: string | null;
+export interface NextOperationState {
+  readonly status: OperationStatus;
+  readonly attempts: number;
+  readonly nextAttemptAt: Date | null;
+  readonly completed: boolean;
 }
 ```
 
@@ -550,70 +553,32 @@ export type ListPendingQuery = z.infer<typeof listPendingQuerySchema>;
 
 ### [src/modules/connectors/connectors.service.ts](../src/modules/connectors/connectors.service.ts)
 
-#### L34 — alias ConnectorState
+#### L174 — alias ConfiguredConnector
 
 ```ts
-export type ConnectorState = "inactive" | "active" | "error" | "invalid";
-```
-
-#### L36 — interface EmailConnectorConfigDto
-
-```ts
-export interface EmailConnectorConfigDto {
-  readonly connectorId: string;
-  readonly kind: "email";
-  readonly provider: string;
-  readonly host: string | null;
-  readonly port: number | null;
-  readonly senderEmail: string | null;
-  readonly senderName: string | null;
-  readonly hasCredential: boolean;
-  /** Sempre máscara ou nulo — o valor jamais sai da camada de domínio. */
-  readonly credentialMask: string | null;
-  readonly isActive: boolean;
-  readonly state: ConnectorState;
-  readonly lastSyncAt: string | null;
-  readonly lastError: string | null;
-}
-```
-
-#### L53 — interface UpdateEmailConfigInput
-
-```ts
-export interface UpdateEmailConfigInput {
-  readonly provider?: string;
-  readonly host?: string | null;
-  readonly port?: number | null;
-  readonly senderEmail?: string | null;
-  readonly senderName?: string | null;
-  readonly isActive?: boolean;
-  /** Escrita write-only: string vazia/ausente mantém a credencial atual. */
-  readonly credential?: string | null;
-}
-```
-
-#### L64 — interface PendingOperationDto
-
-```ts
-export interface PendingOperationDto {
-  readonly operationId: string;
-  readonly eventType: string;
-  readonly protocol: string | null;
-  readonly recipientEmail: string;
-  readonly status: string;
-  readonly attempts: number;
-  readonly nextAttemptAt: string | null;
-  readonly lastError: string | null;
-  readonly createdAt: string;
-}
+type ConfiguredConnector = ConnectorConfigRow & {
+  readonly host: string;
+  readonly port: number;
+  readonly sender_email: string;
+};
 ```
 
 ### [src/modules/connectors/emailErrors.ts](../src/modules/connectors/emailErrors.ts)
 
-#### L11 — alias DeliveryFailureKind
+#### L12 — alias DeliveryFailureKind
 
 ```ts
 export type DeliveryFailureKind = "transient" | "permanent";
+```
+
+#### L14 — interface FailureClassification
+
+```ts
+export interface FailureClassification {
+  readonly kind: ConnectorErrorKind;
+  readonly isTransient: boolean;
+  readonly isCredentialFailure: boolean;
+}
 ```
 
 ### [src/modules/conversations/conversations.events.ts](../src/modules/conversations/conversations.events.ts)
@@ -1083,6 +1048,96 @@ export interface SessionInfoDTO {
   warningBeforeSeconds: number;
   expiresAt: string;
   serverTime: string;
+}
+```
+
+### [src/modules/DTOs/connectors/EmailConnector.dto.ts](../src/modules/DTOs/connectors/EmailConnector.dto.ts)
+
+#### L3 — alias ConnectorState
+
+```ts
+export type ConnectorState = "inactive" | "active" | "error" | "invalid";
+```
+
+#### L6 — alias ConnectorErrorKind
+
+```ts
+export type ConnectorErrorKind = "auth" | "configuration" | "provider" | "transient";
+```
+
+#### L8 — interface EmailConnectorConfigDto
+
+```ts
+export interface EmailConnectorConfigDto {
+  readonly connectorId: string;
+  readonly kind: "email";
+  readonly provider: string;
+  readonly host: string | null;
+  readonly port: number | null;
+  readonly senderEmail: string | null;
+  readonly senderName: string | null;
+  readonly hasCredential: boolean;
+  /** Sempre máscara ou nulo — o valor jamais sai da camada de domínio. */
+  readonly credentialMask: string | null;
+  readonly isActive: boolean;
+  readonly state: ConnectorState;
+  readonly lastSyncAt: string | null;
+  readonly lastError: string | null;
+}
+```
+
+#### L25 — interface UpdateEmailConfigInput
+
+```ts
+export interface UpdateEmailConfigInput {
+  readonly provider?: string;
+  readonly host?: string | null;
+  readonly port?: number | null;
+  readonly senderEmail?: string | null;
+  readonly senderName?: string | null;
+  readonly isActive?: boolean;
+  /** Escrita write-only: string vazia/ausente mantém a credencial atual. */
+  readonly credential?: string | null;
+}
+```
+
+### [src/modules/DTOs/connectors/PendingEmailOperation.dto.ts](../src/modules/DTOs/connectors/PendingEmailOperation.dto.ts)
+
+#### L12 — alias OperationStatus
+
+```ts
+export type OperationStatus = (typeof OPERATION_STATUSES)[number];
+```
+
+#### L21 — alias DeliveryAttemptStatus
+
+```ts
+export type DeliveryAttemptStatus = (typeof DELIVERY_ATTEMPT_STATUSES)[number];
+```
+
+#### L23 — interface OperationOutcome
+
+```ts
+export interface OperationOutcome {
+  readonly status: DeliveryAttemptStatus;
+  readonly error: string | null;
+  readonly providerMessageId: string | null;
+}
+```
+
+#### L29 — interface PendingOperationDto
+
+```ts
+export interface PendingOperationDto {
+  readonly operationId: string;
+  readonly eventType: string;
+  readonly protocol: string | null;
+  readonly recipientEmail: string;
+  readonly status: OperationStatus;
+  readonly attempts: number;
+  readonly nextAttemptAt: string | null;
+  readonly lastError: string | null;
+  readonly createdAt: string;
 }
 ```
 
@@ -6402,9 +6457,9 @@ type MessageEventBuilder = (
 ) => NotificationEvent;
 ```
 
-### [src/shared/notifications/emailNotificationChannel.ts](../src/shared/notifications/emailNotificationChannel.ts)
+### [src/shared/notifications/emailOperationPort.ts](../src/shared/notifications/emailOperationPort.ts)
 
-#### L20 — interface EmailOperationInput
+#### L14 — interface EmailOperationInput
 
 ```ts
 export interface EmailOperationInput {
@@ -6415,6 +6470,16 @@ export interface EmailOperationInput {
   readonly recipientUserId: number | null;
   readonly requestId: string;
   readonly payload: NotificationPayload;
+}
+```
+
+#### L24 — interface EmailOperationSink
+
+```ts
+export interface EmailOperationSink {
+  readonly name: string;
+  enqueue(trx: Knex.Transaction, input: EmailOperationInput): Promise<string | null>;
+  resolveRecipientEmail(trx: Knex.Transaction, userId: number): Promise<string | null>;
 }
 ```
 
@@ -8313,20 +8378,20 @@ interface GroupedIssues {
 
 ### [src/configs.ts](../src/configs.ts)
 
-- L3 — variável: `NODE_ENV`
-- L4 — variável: `UPLOAD_DIR`
-- L7 — variável: `key`
-- L22 — variável: `key`
-- L37 — variável: `raw`
-- L41 — variável: `value`
-- L61 — variável: `idleTimeoutSeconds`
-- L62 — variável: `warningBeforeSeconds`
-- L73 — variável: `sessionIdle`
-- L75 — variável: `Config`
-- L80 — parâmetro: `s`
-- L80 — retorno da função: `<anônima>()`
-- L123 — variável: `num`
-- L124 — variável: `unit`
+- L4 — variável: `NODE_ENV`
+- L5 — variável: `UPLOAD_DIR`
+- L8 — variável: `key`
+- L24 — variável: `key`
+- L41 — variável: `raw`
+- L45 — variável: `value`
+- L65 — variável: `idleTimeoutSeconds`
+- L66 — variável: `warningBeforeSeconds`
+- L77 — variável: `sessionIdle`
+- L79 — variável: `Config`
+- L84 — parâmetro: `s`
+- L84 — retorno da função: `<anônima>()`
+- L127 — variável: `num`
+- L128 — variável: `unit`
 
 ### [src/database/conection.ts](../src/database/conection.ts)
 
@@ -9180,45 +9245,41 @@ interface GroupedIssues {
 
 ### [src/modules/connectors/connectors.controller.ts](../src/modules/connectors/connectors.controller.ts)
 
-- L28 — variável: `error`
-- L39 — variável: `parsed`
-- L42 — variável: `actor`
-- L44 — variável: `error`
-- L55 — variável: `parsed`
-- L58 — variável: `actor`
-- L60 — variável: `error`
-- L71 — variável: `parsed`
-- L74 — variável: `operations`
-- L76 — variável: `error`
-- L87 — variável: `parsed`
-- L90 — variável: `actor`
-- L92 — variável: `error`
+- L27 — variável: `parsed`
+- L30 — variável: `actor`
+- L35 — variável: `parsed`
+- L38 — variável: `actor`
+- L43 — variável: `parsed`
+- L50 — variável: `parsed`
+- L53 — variável: `actor`
 
 ### [src/modules/connectors/connectors.repository.ts](../src/modules/connectors/connectors.repository.ts)
 
-- L9 — variável: `CONNECTOR_KIND_EMAIL`
-- L79 — variável: `values`
-- L97 — variável: `rows`
-- L125 — variável: `rows`
-- L150 — retorno da função: `<anônima>()`
-- L151 — variável: `staleBefore`
-- L152 — variável: `rows`
-- L153 — parâmetro: `builder`
-- L153 — retorno da função: `<anônima>()`
-- L157 — parâmetro: `stale`
-- L157 — retorno da função: `<anônima>()`
-- L171 — parâmetro: `row`
+- L15 — variável: `CONNECTOR_KIND_EMAIL`
+- L18 — variável: `NO_NEXT_ATTEMPT_AT`
+- L81 — variável: `row`
+- L96 — variável: `values`
+- L114 — variável: `rows`
+- L143 — variável: `rows`
+- L168 — retorno da função: `<anônima>()`
+- L169 — variável: `staleBefore`
+- L170 — variável: `rows`
+- L171 — parâmetro: `builder`
 - L171 — retorno da função: `<anônima>()`
-- L197 — retorno da função: `<anônima>()`
-- L227 — variável: `query`
-- L233 — variável: `row`
-- L249 — variável: `rows`
-- L258 — parâmetro: `row`
-- L258 — retorno da função: `<anônima>()`
-- L277 — variável: `rows`
-- L279 — parâmetro: `userId`
-- L279 — retorno da função: `<anônima>()`
-- L299 — variável: `query`
+- L175 — parâmetro: `stale`
+- L175 — retorno da função: `<anônima>()`
+- L189 — parâmetro: `row`
+- L189 — retorno da função: `<anônima>()`
+- L211 — retorno da função: `<anônima>()`
+- L214 — variável: `current`
+- L217 — variável: `attemptNumber`
+- L263 — variável: `rows`
+- L272 — parâmetro: `row`
+- L272 — retorno da função: `<anônima>()`
+- L291 — variável: `rows`
+- L293 — parâmetro: `userId`
+- L293 — retorno da função: `<anônima>()`
+- L313 — variável: `query`
 
 ### [src/modules/connectors/connectors.router.ts](../src/modules/connectors/connectors.router.ts)
 
@@ -9233,75 +9294,78 @@ interface GroupedIssues {
 
 ### [src/modules/connectors/connectors.service.ts](../src/modules/connectors/connectors.service.ts)
 
-- L83 — variável: `error`
-- L99 — variável: `hasCredential`
-- L117 — retorno da função: `publicSnapshot()`
-- L131 — variável: `portal`
-- L140 — variável: `row`
-- L165 — parâmetro: `trx`
-- L165 — retorno da função: `<anônima>()`
-- L166 — variável: `current`
-- L167 — variável: `previous`
-- L168 — variável: `credentialValue`
-- L170 — variável: `next`
-- L181 — variável: `changedCredential`
-- L182 — variável: `credential`
-- L187 — variável: `incomplete`
-- L197 — variável: `row`
-- L244 — variável: `config`
-- L245 — variável: `sealed`
-- L255 — parâmetro: `trx`
-- L255 — retorno da função: `<anônima>()`
-- L263 — variável: `rendered`
-- L269 — variável: `error`
-- L276 — variável: `rows`
-- L278 — parâmetro: `row`
-- L278 — retorno da função: `<anônima>()`
-- L279 — parâmetro: `row`
-- L279 — retorno da função: `<anônima>()`
-- L303 — parâmetro: `trx`
-- L303 — retorno da função: `<anônima>()`
-- L305 — variável: `operation`
-- L318 — variável: `reprocessed`
-- L337 — variável: `parsed`
+- L48 — variável: `hasCredential`
+- L66 — retorno da função: `publicSnapshot()`
+- L80 — variável: `portal`
+- L89 — variável: `row`
+- L114 — parâmetro: `trx`
+- L114 — retorno da função: `<anônima>()`
+- L115 — variável: `current`
+- L116 — variável: `previous`
+- L117 — variável: `credentialValue`
+- L119 — variável: `next`
+- L130 — variável: `hasChangedCredential`
+- L131 — variável: `credential`
+- L135 — variável: `isIncomplete`
+- L144 — variável: `row`
+- L205 — variável: `config`
+- L206 — variável: `sealed`
+- L216 — parâmetro: `trx`
+- L216 — retorno da função: `<anônima>()`
+- L224 — variável: `rendered`
+- L230 — variável: `error`
+- L231 — variável: `classification`
+- L243 — variável: `rows`
+- L244 — parâmetro: `row`
+- L244 — retorno da função: `<anônima>()`
+- L264 — parâmetro: `trx`
+- L264 — retorno da função: `<anônima>()`
+- L266 — variável: `operation`
+- L279 — variável: `reprocessed`
+- L298 — variável: `parsed`
 
 ### [src/modules/connectors/emailErrors.ts](../src/modules/connectors/emailErrors.ts)
 
-- L19 — variável: `code`
-- L20 — variável: `transientCodes`
-- L36 — variável: `raw`
-- L48 — variável: `RETRY_DELAYS_MS`
-- L49 — variável: `MAX_ATTEMPTS`
+- L40 — variável: `code`
+- L41 — variável: `transientCodes`
+- L59 — variável: `raw`
+- L71 — variável: `RETRY_DELAYS_MS`
+- L72 — variável: `MAX_ATTEMPTS`
 
-### [src/modules/connectors/emailOutbox.ts](../src/modules/connectors/emailOutbox.ts)
+### [src/modules/connectors/emailOperationExecutor.ts](../src/modules/connectors/emailOperationExecutor.ts)
 
-- L34 — variável: `STALE_IN_FLIGHT_MS`
-- L35 — variável: `CLAIM_LIMIT`
-- L36 — variável: `ALERT_REASON_EXHAUSTED`
-- L37 — variável: `ALERT_REASON_INVALID`
-- L51 — variável: `payload`
-- L58 — parâmetro: `trx`
-- L58 — retorno da função: `<anônima>()`
-- L59 — variável: `userIds`
-- L77 — variável: `attempts`
-- L80 — variável: `rendered`
-- L85 — variável: `result`
-- L101 — variável: `error`
-- L102 — variável: `failureKind`
-- L103 — variável: `isCredentialFailure`
-- L105 — variável: `errorText`
-- L109 — variável: `exhausted`
-- L110 — variável: `status`
-- L115 — variável: `delay`
-- L143 — parâmetro: `limit`
-- L144 — variável: `config`
-- L147 — variável: `sealed`
-- L150 — variável: `operations`
-- L152 — variável: `operation`
-- L167 — retorno da função: `<anônima>()`
-- L167 — variável: `tick`
-- L168 — retorno da função: `<anônima>()`
-- L175 — variável: `timer`
+- L38 — variável: `STALE_IN_FLIGHT_MS`
+- L39 — variável: `CLAIM_LIMIT`
+- L40 — variável: `ALERT_REASON_EXHAUSTED`
+- L41 — variável: `ALERT_REASON_INVALID`
+- L44 — variável: `requestId`
+- L47 — variável: `payload`
+- L54 — parâmetro: `trx`
+- L54 — retorno da função: `<anônima>()`
+- L55 — variável: `userIds`
+- L69 — variável: `attempts`
+- L70 — variável: `sealed`
+- L73 — variável: `error`
+- L84 — variável: `rendered`
+- L87 — variável: `result`
+- L99 — variável: `error`
+- L100 — variável: `classification`
+- L101 — variável: `errorText`
+- L104 — variável: `isExhausted`
+- L113 — variável: `delay`
+- L141 — parâmetro: `limit`
+- L142 — variável: `config`
+- L145 — variável: `operations`
+- L147 — variável: `operation`
+- L162 — retorno da função: `<anônima>()`
+- L162 — variável: `tick`
+- L163 — retorno da função: `<anônima>()`
+- L168 — variável: `timer`
+
+### [src/modules/connectors/emailOperationSink.ts](../src/modules/connectors/emailOperationSink.ts)
+
+- L23 — variável: `row`
+- L30 — variável: `config`
 
 ### [src/modules/conversations/conversations.controller.ts](../src/modules/conversations/conversations.controller.ts)
 
@@ -9657,6 +9721,11 @@ interface GroupedIssues {
 - L411 — parâmetro: `resolve`
 - L411 — retorno da função: `<anônima>()`
 - L412 — retorno da função: `<anônima>()`
+
+### [src/modules/DTOs/connectors/PendingEmailOperation.dto.ts](../src/modules/DTOs/connectors/PendingEmailOperation.dto.ts)
+
+- L3 — variável: `OPERATION_STATUSES`
+- L15 — variável: `DELIVERY_ATTEMPT_STATUSES`
 
 ### [src/modules/DTOs/users/UpdateProfileRequest.dto.ts](../src/modules/DTOs/users/UpdateProfileRequest.dto.ts)
 
@@ -13345,25 +13414,35 @@ interface GroupedIssues {
 - L156 — retorno da função: `<anônima>()`
 - L157 — variável: `socket`
 - L165 — variável: `readyEvent`
-- L167 — parâmetro: `error`
+- L166 — retorno da função: `<anônima>()`
+- L166 — variável: `onError`
 - L167 — retorno da função: `<anônima>()`
-- L168 — retorno da função: `<anônima>()`
-- L177 — parâmetro: `reject`
-- L177 — parâmetro: `resolve`
-- L177 — retorno da função: `<anônima>()`
-- L178 — variável: `secure`
-- L179 — parâmetro: `error`
-- L179 — retorno da função: `<anônima>()`
-- L180 — retorno da função: `<anônima>()`
-- L193 — variável: `provider`
-- L208 — variável: `domain`
-- L210 — variável: `ehlo`
-- L211 — variável: `advertised`
-- L243 — variável: `subject`
-- L244 — variável: `from`
-- L245 — variável: `body`
-- L256 — variável: `accepted`
-- L266 — variável: `error`
+- L167 — variável: `onTimeout`
+- L169 — retorno da função: `<anônima>()`
+- L169 — variável: `fail`
+- L176 — retorno da função: `<anônima>()`
+- L176 — variável: `onReady`
+- L191 — parâmetro: `reject`
+- L191 — parâmetro: `resolve`
+- L191 — retorno da função: `<anônima>()`
+- L192 — variável: `secure`
+- L193 — retorno da função: `<anônima>()`
+- L193 — variável: `onError`
+- L194 — retorno da função: `<anônima>()`
+- L194 — variável: `onTimeout`
+- L196 — retorno da função: `<anônima>()`
+- L196 — variável: `fail`
+- L203 — retorno da função: `<anônima>()`
+- L203 — variável: `onReady`
+- L223 — variável: `provider`
+- L238 — variável: `domain`
+- L240 — variável: `ehlo`
+- L241 — variável: `advertised`
+- L273 — variável: `subject`
+- L274 — variável: `from`
+- L275 — variável: `body`
+- L286 — variável: `accepted`
+- L296 — variável: `error`
 
 ### [src/shared/errors/AppError.ts](../src/shared/errors/AppError.ts)
 
@@ -13620,11 +13699,13 @@ interface GroupedIssues {
 
 ### [src/shared/notifications/emailNotificationChannel.ts](../src/shared/notifications/emailNotificationChannel.ts)
 
-- L34 — variável: `config`
-- L53 — variável: `row`
-- L61 — variável: `separator`
-- L72 — variável: `parsed`
-- L77 — variável: `email`
+- L22 — variável: `separator`
+- L33 — variável: `payload`
+- L34 — variável: `email`
+
+### [src/shared/notifications/emailOperationPort.ts](../src/shared/notifications/emailOperationPort.ts)
+
+- L79 — variável: `parsed`
 
 ### [src/shared/notifications/emitNotification.ts](../src/shared/notifications/emitNotification.ts)
 
@@ -14114,10 +14195,6 @@ interface GroupedIssues {
 ### [src/modules/auth/auth.repository.ts](../src/modules/auth/auth.repository.ts)
 
 - L126 — variável: `passwordChangedAt`
-
-### [src/modules/connectors/connectors.repository.ts](../src/modules/connectors/connectors.repository.ts)
-
-- L258 — parâmetro: `row`
 
 ### [src/modules/conversations/conversations.repository.ts](../src/modules/conversations/conversations.repository.ts)
 

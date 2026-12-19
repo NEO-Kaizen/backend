@@ -163,28 +163,58 @@ async function connect(settings: SmtpSettings): Promise<net.Socket> {
       : net.connect({ host: settings.host, port: settings.port });
 
     const readyEvent = isImplicitTls ? "secureConnect" : "connect";
-    socket.setTimeout(COMMAND_TIMEOUT_MS);
-    socket.once("error", (error) => reject(classifySocketError(error)));
-    socket.once(readyEvent, () => {
-      socket.off("error", reject);
+    const onError = (error: Error) => fail(classifySocketError(error));
+    const onTimeout = () =>
+      fail(new EmailDeliveryError("Tempo limite ao conectar ao provedor.", true));
+    const fail = (error: EmailDeliveryError) => {
+      socket.off("error", onError);
+      socket.off("timeout", onTimeout);
+      socket.off(readyEvent, onReady);
+      socket.destroy();
+      reject(error);
+    };
+    const onReady = () => {
+      socket.off("error", onError);
+      socket.off("timeout", onTimeout);
       socket.setTimeout(0);
       resolve(socket);
-    });
+    };
+
+    socket.setTimeout(COMMAND_TIMEOUT_MS);
+    socket.once("error", onError);
+    socket.once("timeout", onTimeout);
+    socket.once(readyEvent, onReady);
   });
 }
 
 async function upgradeToTls(socket: net.Socket, host: string): Promise<net.Socket> {
   return new Promise((resolve, reject) => {
     const secure = tls.connect({ socket, servername: host, rejectUnauthorized: true });
-    secure.once("error", (error) => reject(classifySocketError(error)));
-    secure.once("secureConnect", () => {
-      secure.off("error", reject);
+    const onError = (error: Error) => fail(classifySocketError(error));
+    const onTimeout = () =>
+      fail(new EmailDeliveryError("Tempo limite no STARTTLS com o provedor.", true));
+    const fail = (error: EmailDeliveryError) => {
+      secure.off("error", onError);
+      secure.off("timeout", onTimeout);
+      secure.off("secureConnect", onReady);
+      secure.destroy();
+      reject(error);
+    };
+    const onReady = () => {
+      secure.off("error", onError);
+      secure.off("timeout", onTimeout);
+      secure.setTimeout(0);
       resolve(secure);
-    });
+    };
+
+    secure.setTimeout(COMMAND_TIMEOUT_MS);
+    secure.once("error", onError);
+    secure.once("timeout", onTimeout);
+    secure.once("secureConnect", onReady);
   });
 }
 
-/** Envia o e-mail. O chamador decide se a operação entra no outbox ou é teste. */
+/** Envia o e-mail. O chamador decide se a operação é durável ou apenas teste. */
 export async function sendEmail(
   settings: SmtpSettings,
   message: OutgoingEmail,

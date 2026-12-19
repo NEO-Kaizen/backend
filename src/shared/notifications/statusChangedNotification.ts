@@ -1,6 +1,6 @@
 import type { Knex } from "knex";
 import { emitNotification, type CommittedNotification } from "./emitNotification.ts";
-import { enqueueAnonymousRequesterEmail } from "./emailNotificationChannel.ts";
+import { anonymousEmailDedupKey, enqueueAnonymousRequesterEmail } from "./emailOperationPort.ts";
 import type { StatusChangedNotificationPayload } from "./notificationEvents.ts";
 
 /** Origem da mudança de Status — define o prefixo da `eventKey`. */
@@ -59,7 +59,7 @@ export async function emitStatusChangedNotification(
     await enqueueAnonymousRequesterEmail(trx, {
       eventType: "status_changed",
       eventKey,
-      dedupKey: `${eventKey}:anonymous`,
+      dedupKey: anonymousEmailDedupKey(eventKey),
       recipientEmail: input.requesterEmail,
       requestId: input.requestId,
       payload: {

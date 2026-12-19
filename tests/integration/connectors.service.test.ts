@@ -41,6 +41,7 @@ function row(overrides: Partial<ConnectorConfigRow> = {}): ConnectorConfigRow {
     is_active: false,
     last_sync_at: null,
     last_error: null,
+    last_error_kind: null,
     updated_by: 1,
     ...overrides,
   };

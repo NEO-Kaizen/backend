@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { EmailDeliveryError } from "../../src/shared/email/smtpClient.ts";
 import {
   classifyDeliveryError,
+  classifyFailure,
   MAX_ATTEMPTS,
   nextRetryDelayMs,
   RETRY_DELAYS_MS,
@@ -12,6 +13,11 @@ describe("política de erro do Conector de e-mail", () => {
   it("classifica erro SMTP transitório e permanente", () => {
     expect(classifyDeliveryError(new EmailDeliveryError("timeout", true, 451))).toBe("transient");
     expect(classifyDeliveryError(new EmailDeliveryError("auth", false, 535))).toBe("permanent");
+  });
+
+  it("trata autenticação SMTP 535 como credencial inválida e não transitória", () => {
+    const failure = classifyFailure(new EmailDeliveryError("auth 535", false, 535));
+    expect(failure).toEqual({ kind: "auth", isTransient: false, isCredentialFailure: true });
   });
 
   it("classifica erros de conexão conhecidos", () => {

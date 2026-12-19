@@ -5,7 +5,7 @@
  * A credencial é guardada cifrada (AES-256-GCM, ADR 0020); a chave-mestra só
  * existe no ambiente. Nenhuma coluna guarda o valor em claro.
  *
- * `external_operations`: outbox durável. A operação nasce na MESMA transação
+ * `external_operations`: Operação durável. A operação nasce na MESMA transação
  * do ato de domínio (seam `emitNotification`); a chamada ao provedor acontece
  * depois do commit, no executor em processo (ADR 0019).
  *
