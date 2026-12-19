@@ -24,8 +24,11 @@ export async function up(knex) {
  * @param {import("knex").Knex} knex
  */
 export async function down(knex) {
+  // Knex 3 não expõe `dropCheck` no TableBuilder: use DDL explícito.
+  await knex.raw(
+    'ALTER TABLE "connector_configs" DROP CONSTRAINT "ck_connector_configs_last_error_kind"',
+  );
   await knex.schema.alterTable("connector_configs", (table) => {
-    table.dropCheck("ck_connector_configs_last_error_kind");
     table.dropColumn("last_error_kind");
   });
 }
