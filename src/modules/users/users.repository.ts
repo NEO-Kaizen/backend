@@ -14,6 +14,7 @@ import type {
 } from "../DTOs/users/UserRequests.dto.ts";
 import type { AssignableProfessional, UserSummary } from "../DTOs/users/UserResponse.dto.ts";
 import { toProfileReference } from "../../shared/types/profile.ts";
+import { escapeLike } from "../../shared/utils/likePattern.ts";
 import { normalizeEmail } from "../../shared/utils/normalizeIdentity.ts";
 
 interface UserSummaryRow {
@@ -461,7 +462,7 @@ function baseQuery(query: ListUsersQuery) {
         builder.where("p.profile_id", Number(query.profileId));
       }
       if (query.search) {
-        const escapedSearch = query.search.replace(/[\\%_]/g, "\\$&");
+        const escapedSearch = escapeLike(query.search);
         builder.where((inner) => {
           inner
             .whereILike("u.full_name", `%${escapedSearch}%`, "\\")

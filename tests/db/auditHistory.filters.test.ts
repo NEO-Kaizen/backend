@@ -52,34 +52,65 @@ afterAll(async () => {
   await closeTestDb();
 });
 
-async function ids(filters: Parameters<typeof listAuditHistory>[0]): Promise<string[]> {
+async function actionTypes(filters: Parameters<typeof listAuditHistory>[0]): Promise<string[]> {
   const { items } = await listAuditHistory(filters, ALL);
   return items.map((item) => item.action_type);
 }
 
 describe("filtros do histórico de auditoria (Postgres real)", () => {
   it("filtra por actionType exato e por tipo de log", async () => {
-    expect(await ids({ actionType: "user.create" })).toEqual(["user.create"]);
-    expect(await ids({ entityType: "request" })).toHaveLength(2);
+    expect(await actionTypes({ actionType: "user.create" })).toEqual(["user.create"]);
+    expect(await actionTypes({ entityType: "request" })).toHaveLength(2);
   });
 
   it("filtra por nome do usuário sem diferenciar maiúsculas", async () => {
     const { full_name: name } = (await testDb("users").where({ user_id: adminId }).first()) as {
       full_name: string;
     };
-    expect(await ids({ user: name.toUpperCase().slice(0, 3) })).toEqual(["user.create"]);
+    expect(await actionTypes({ user: name.toUpperCase().slice(0, 3) })).toEqual(["user.create"]);
   });
 
   it("aplica o intervalo de datas no fuso de Brasília", async () => {
-    expect(await ids({ from: "2026-12-14", to: "2026-12-14" })).toEqual(["request.status_change"]);
-    expect(await ids({ from: "2026-12-15", to: "2026-12-15" })).toEqual([]);
-    expect(await ids({ to: "2026-12-05" })).toEqual(["user.create"]);
+    expect(await actionTypes({ from: "2026-12-14", to: "2026-12-14" })).toEqual([
+      "request.status_change",
+    ]);
+    expect(await actionTypes({ from: "2026-12-15", to: "2026-12-15" })).toEqual([]);
+    expect(await actionTypes({ to: "2026-12-05" })).toEqual(["user.create"]);
   });
 
   it("busca em protocolo e nota tratando % como texto literal", async () => {
-    expect(await ids({ search: "PROTO-2" })).toEqual(["request.status_change"]);
-    expect(await ids({ search: "100%" })).toEqual(["user.create"]);
-    expect(await ids({ search: "%" })).toEqual(["user.create"]);
+    expect(await actionTypes({ search: "PROTO-2" })).toEqual(["request.status_change"]);
+    expect(await actionTypes({ search: "100%" })).toEqual(["user.create"]);
+    expect(await actionTypes({ search: "%" })).toEqual(["user.create"]);
+  });
+
+  it("trata _ como texto literal e não como curinga", async () => {
+    await testDb.raw(`ALTER TABLE audit_history DISABLE TRIGGER USER`);
+    await testDb("audit_history").insert({
+      entity_type: "user",
+      entity_id: "11",
+      action_type: "user.update",
+      user_id: adminId,
+      note: "ref_A1",
+      occurred_at: "2026-12-02T15:00:00Z",
+    });
+    await testDb.raw(`ALTER TABLE audit_history ENABLE TRIGGER USER`);
+
+    expect(await actionTypes({ search: "ref_A1" })).toEqual(["user.update"]);
+    expect(await actionTypes({ search: "ref_" })).toEqual(["user.update"]);
+    expect(await actionTypes({ search: "refXA1" })).toEqual([]);
+  });
+
+  it("o total reflete os filtros e não a página", async () => {
+    const filtered = await listAuditHistory({ entityType: "request", limit: 1, page: 1 }, ALL);
+    expect(filtered.total).toBe(2);
+    expect(filtered.items).toHaveLength(1);
+
+    const byDate = await listAuditHistory({ from: "2026-12-14", to: "2026-12-14" }, ALL);
+    expect(byDate.total).toBe(1);
+
+    const none = await listAuditHistory({ search: "inexistente-xyz" }, ALL);
+    expect(none.total).toBe(0);
   });
 
   it("ordena por data e mantém o total independente da página", async () => {

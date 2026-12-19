@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { auditCatalog, type AuditEntityType } from "../../shared/audit/auditCatalog.ts";
+import { isOrderedDateRange } from "../../shared/datetime/businessDay.ts";
 import type { AuditHistoryQuery } from "../DTOs/auditHistory/AuditHistory.dto.ts";
 
 const optionalPositiveInt = z.coerce.number().int().positive().optional();
@@ -8,11 +9,17 @@ const optionalPositiveInt = z.coerce.number().int().positive().optional();
 // auditáveis passam a ser aceitas aqui automaticamente.
 const auditEntityNames = Object.keys(auditCatalog) as [AuditEntityType, ...AuditEntityType[]];
 
+/** Rejeita datas que o `Date` normalizaria por rollover (ex.: 2026-02-30). */
+function isRealCalendarDate(value: string): boolean {
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
 const isoDate = z
   .string()
   .trim()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida. Use o formato AAAA-MM-DD.")
-  .refine((value) => !Number.isNaN(Date.parse(`${value}T00:00:00Z`)), "Data inválida.");
+  .refine(isRealCalendarDate, "Data inválida.");
 
 const optionalText = z.string().trim().max(200).optional();
 
@@ -36,7 +43,7 @@ function rejectInvertedRange(
   query: { from?: string; to?: string },
   context: z.RefinementCtx,
 ): void {
-  if (query.from && query.to && query.from > query.to) {
+  if (!isOrderedDateRange({ from: query.from, to: query.to })) {
     context.addIssue({
       code: "custom",
       path: ["to"],
@@ -91,7 +98,8 @@ export const auditExportQuerySchema = z
     fields: z.union([z.string(), z.array(z.string())]).optional(),
     presetId: z.coerce.number().int().positive().optional(),
   })
-  .strict();
+  .strict()
+  .superRefine(rejectInvertedRange);
 
 export const auditProtocolParamsSchema = z
   .object({

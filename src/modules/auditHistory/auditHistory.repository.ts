@@ -1,4 +1,5 @@
 import type { Knex } from "knex";
+import { escapeLike } from "../../shared/utils/likePattern.ts";
 import db from "../../database/conection.ts";
 import { CURRENT_MAPPING_ASSIGNEE_JOIN } from "../../shared/access/currentMapping.ts";
 import type {
@@ -187,7 +188,7 @@ function applyProtocolFilter(builder: Knex.QueryBuilder, protocol: string): void
 
 /** Escapa curingas do LIKE para que a busca do usuário seja literal. */
 function likePattern(term: string): string {
-  return `%${term.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+  return `%${escapeLike(term)}%`;
 }
 
 /**

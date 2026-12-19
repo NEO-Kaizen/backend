@@ -14,7 +14,9 @@ documento registra apenas as decisões de domínio.
 - Os filtros da exportação da Fila são os mesmos da Fila (`search`, `status`,
   `priority`, `assigneeId`, `unassigned`, `createdFrom`, `createdTo`,
   `department`, `sortBy`, `sortOrder`). Na exportação do Histórico de Logs
-  valem `entityType` e `actorId`.
+  valem os mesmos filtros da listagem administrativa: `entityType`, `actorId`,
+  `from`, `to` (inclusivos, dia em `America/Sao_Paulo`), `user`, `actionType`,
+  `search` e `order`. Os filtros explícitos da query prevalecem sobre os do preset.
 - Presets são isolados por usuário + recurso (`queue` | `audit_logs`) e exigem
   a chave do recurso (`queue:export` ou `audit:read`). A listagem administrativa
   de auditoria devolve os atores distintos visíveis para o recorte atual, para
