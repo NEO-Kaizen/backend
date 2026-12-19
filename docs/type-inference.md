@@ -6393,7 +6393,7 @@ export type DuplicateConfidence = "high" | "none";
 #### L5 — alias DuplicateSignalingStatus
 
 ```ts
-export type DuplicateSignalingStatus = "pending" | "resolved";
+export type DuplicateSignalingStatus = "pending";
 ```
 
 #### L8 — alias PublicationStatus

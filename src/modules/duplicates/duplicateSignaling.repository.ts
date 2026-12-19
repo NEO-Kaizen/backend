@@ -7,8 +7,7 @@ import { describeFailure } from "../../shared/utils/describeFailure.ts";
  *
  * Uma Sinalização pertence à Solicitação mais nova (fonte) e aponta para até
  * três Solicitações candidatas anteriores. O Status `pending` fica enquanto
- * houver revisão em aberto; `resolved` encerra a Sinalização (Marcação RF25 ou
- * rejeição total das candidatas).
+ * houver revisão em aberto; a resolução pertence às issues #361–#363.
  *
  * Todas as leituras/escritas de banco ficam concentradas aqui. O service não
  * acessa `db` diretamente.
@@ -138,15 +137,6 @@ export async function findSourceRecencyByProtocol(
     requestId: String(row.request_id),
     createdAt: row.created_at,
   };
-}
-
-/** Mantido para compatibilidade: resolve apenas os request_ids, preservando ordem. */
-export async function findCandidateRequestIdsByPublicIds(
-  trx: Knex.Transaction,
-  publicIds: readonly string[],
-): Promise<string[]> {
-  const refs = await findCandidateRefsByPublicIds(trx, publicIds);
-  return refs.map((ref) => ref.requestId);
 }
 
 /** Busca a Sinalização vigente de uma Solicitação-fonte. */

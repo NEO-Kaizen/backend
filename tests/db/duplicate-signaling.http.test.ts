@@ -10,6 +10,7 @@ import {
   closeTestDb,
   failAuditWrites,
   insertAdmin,
+  insertProfessional,
   insertUser,
   restoreAuditWrites,
   resetTestDb,
@@ -37,6 +38,17 @@ const DEMAND_HIGH = {
   expectedResult:
     "Conferência automática das notas fiscais, com validação de impostos e vínculo ao pedido de compra.",
   justification: "Reduzir o trabalho manual e evitar lançamentos divergentes no fechamento.",
+};
+
+// Repetição de termos mantém o score BM25 acima do piso de confiança quando
+// quatro candidatas idênticas entram no corpus (o IDF cai com documentos
+// repetidos). Usado no teste do limite de candidatas.
+const DEMAND_HIGH_DENSE = {
+  ...DEMAND_HIGH,
+  description:
+    DEMAND_HIGH.description +
+    " notas fiscais fornecedores automacao automatizar conferencia notas fiscais fornecedores time fiscal",
+  problem: DEMAND_HIGH.problem + " notas fiscais fornecedores",
 };
 
 const DEMAND_NONE = {
@@ -83,13 +95,15 @@ async function loginAdmin(client: TestClient): Promise<void> {
   expect(login.status).toBe(200);
 }
 
-async function loginAnalista(client: TestClient): Promise<void> {
-  await insertUser({ email: "analista@neo.com", profileName: "analista" });
+async function loginAnalista(client: TestClient): Promise<string> {
+  const analyst = await insertUser({ email: "analista@neo.com", profileName: "analista" });
+  await insertProfessional(analyst.user_id);
   const login = await client.post("/auth/login", {
     email: "analista@neo.com",
     password: "SenhaTeste@123",
   });
   expect(login.status).toBe(200);
+  return String(analyst.user_id);
 }
 
 async function loginVisualizador(client: TestClient): Promise<void> {
@@ -205,23 +219,30 @@ describe("DB — Sinalização de duplicidade na criação (RF33, issue #360)", 
   });
 
   it("falha na detecção não bloqueia a criação nem gera Sinalização", async () => {
+    // Corpus populado: sem a falha simulada, a detecção retornaria `high`.
+    await createRequest(payloadWithDemand(DEMAND_HIGH));
+    await rebuildDuplicateIndex();
+
     // Simula falha na detecção (ex.: índice corrompido ou serviço indisponível).
     const spy = vi.spyOn(duplicatesService, "checkDuplicates");
     spy.mockRejectedValueOnce(new Error("índice indisponível"));
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    await rebuildDuplicateIndex();
+    try {
+      const created = await createRequest(payloadWithDemand(DEMAND_HIGH));
 
-    const created = await createRequest(payloadWithDemand(DEMAND_HIGH));
+      // A criação continua bem-sucedida apesar da falha na detecção.
+      expect(created.protocol).toBeDefined();
+      expect(created.status).toBe("Solicitação enviada");
+      expect(errorSpy).toHaveBeenCalled();
 
-    // A criação continua bem-sucedida apesar da falha na detecção.
-    expect(created.protocol).toBeDefined();
-    expect(created.status).toBe("Solicitação enviada");
-
-    const request = await requestRow(created.protocol);
-    const signaling = await signalingRow(request.request_id);
-    expect(signaling).toBeUndefined();
-
-    spy.mockRestore();
+      const request = await requestRow(created.protocol);
+      const signaling = await signalingRow(request.request_id);
+      expect(signaling).toBeUndefined();
+    } finally {
+      spy.mockRestore();
+      errorSpy.mockRestore();
+    }
   });
 
   it("expõe hasDuplicateSignaling na Fila para solicitação com Sinalização pendente", async () => {
@@ -332,6 +353,36 @@ describe("DB — Sinalização de duplicidade na criação (RF33, issue #360)", 
     expect(response.status).toBe(404);
   });
 
+  it("detalhe da candidata continua sujeito à autorização própria", async () => {
+    const candidate = await createRequest(payloadWithDemand(DEMAND_HIGH));
+    await rebuildDuplicateIndex();
+
+    const created = await createRequest(payloadWithDemand(DEMAND_HIGH));
+
+    const admin = new TestClient(server.baseUrl);
+    await loginAdmin(admin);
+
+    const analyst = new TestClient(server.baseUrl);
+    const analystId = await loginAnalista(analyst);
+
+    // Analista recebe Custódia apenas da fonte, não da candidata.
+    const assign = await admin.patch(`/requests/${created.protocol}/internal/assignee`, {
+      assigneeId: analystId,
+    });
+    expect(assign.status).toBe(200);
+
+    const sourceDetail = await analyst.get(`/requests/${created.protocol}/internal`);
+    expect(sourceDetail.status).toBe(200);
+    const sourceBody = sourceDetail.body as RequestInternalDetailDTO;
+    expect(sourceBody.duplicateSignaling).not.toBeNull();
+    expect(sourceBody.duplicateSignaling!.candidates.map((c) => c.protocol)).toEqual([
+      candidate.protocol,
+    ]);
+
+    const candidateDetail = await analyst.get(`/requests/${candidate.protocol}/internal`);
+    expect(candidateDetail.status).toBe(404);
+  });
+
   it("visualizador com leitura de todas as linhas vê duplicateSignaling na fila e no detalhe", async () => {
     await createRequest(payloadWithDemand(DEMAND_HIGH));
     await rebuildDuplicateIndex();
@@ -369,7 +420,7 @@ describe("DB — Sinalização de duplicidade na criação (RF33, issue #360)", 
   it("limita a três candidatas anteriores", async () => {
     // Quatro solicitações similares entram no corpus antes da fonte.
     for (let i = 0; i < 4; i++) {
-      await createRequest(payloadWithDemand(DEMAND_HIGH));
+      await createRequest(payloadWithDemand(DEMAND_HIGH_DENSE));
     }
     await rebuildDuplicateIndex();
 
