@@ -22,6 +22,7 @@ import { resolvePrivateAttachmentPath } from "../../shared/storage/fileStorage.t
 import { z } from "zod";
 import type {
   AuditActor,
+  AuditHistoryFilters,
   AuditHistoryQuery,
   AuditHistorySummary,
   AuditHistoryDetail,
@@ -521,7 +522,7 @@ const filenameDateFormatter = new Intl.DateTimeFormat("en-CA", {
 });
 
 export async function exportAuditLogsXlsx(
-  filters: Pick<AuditHistoryQuery, "entityType" | "actorId">,
+  filters: AuditHistoryFilters,
   requestedFields: unknown,
   actor: PermissionActor,
   ipAddress: string | null,

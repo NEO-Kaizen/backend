@@ -7,6 +7,7 @@ import { assertExportFieldsKnown, auditLogExportFields } from "../../shared/expo
 import { resolvePresetForUser } from "../exportPresets/exportPresets.service.ts";
 import {
   auditAttachmentParamsSchema,
+  auditExportFilterKeys,
   auditExportFilterSchema,
   auditExportQuerySchema,
   auditHistoryQuerySchema,
@@ -45,11 +46,10 @@ export async function exportAuditLogsXlsxController(
   }
 
   const explicitFilters: Record<string, unknown> = {};
-  if (parsed.data.entityType !== undefined) {
-    explicitFilters.entityType = parsed.data.entityType;
-  }
-  if (parsed.data.actorId !== undefined) {
-    explicitFilters.actorId = parsed.data.actorId;
+  for (const key of auditExportFilterKeys) {
+    if (parsed.data[key] !== undefined) {
+      explicitFilters[key] = parsed.data[key];
+    }
   }
   let filtersSource: Record<string, unknown> = explicitFilters;
   let requestedFields: unknown = parsed.data.fields;

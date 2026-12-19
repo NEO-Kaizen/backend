@@ -4,13 +4,69 @@ import { error, json } from "../components/responses.ts";
 
 const auditEntityTypes = Object.keys(auditCatalog);
 
+// Filtros aceitos na listagem e na exportação (mesma semântica nas duas rotas).
+interface QueryParam {
+  name: string;
+  in: string;
+  required: boolean;
+  description: string;
+  schema: Record<string, unknown>;
+}
+
+const auditExtraFilterParams: QueryParam[] = [
+  {
+    name: "from",
+    in: "query",
+    required: false,
+    description: "Data inicial inclusiva (`AAAA-MM-DD`) no fuso `America/Sao_Paulo`.",
+    schema: { type: "string", format: "date", example: "2026-12-01" },
+  },
+  {
+    name: "to",
+    in: "query",
+    required: false,
+    description:
+      "Data final inclusiva (`AAAA-MM-DD`) no fuso `America/Sao_Paulo`. Não pode ser anterior a `from`.",
+    schema: { type: "string", format: "date", example: "2026-12-18" },
+  },
+  {
+    name: "user",
+    in: "query",
+    required: false,
+    description: "Busca parcial, sem diferenciar maiúsculas, pelo nome do ator.",
+    schema: { type: "string", maxLength: 200, example: "Ana" },
+  },
+  {
+    name: "actionType",
+    in: "query",
+    required: false,
+    description: "Ação composta exata — ex.: `request.status_change`.",
+    schema: { type: "string", maxLength: 200, example: "request.status_change" },
+  },
+  {
+    name: "search",
+    in: "query",
+    required: false,
+    description:
+      "Busca textual (ILIKE, curingas escapados) em nome do ator, ação, entidade, id da entidade, protocolo e nota.",
+    schema: { type: "string", maxLength: 200, example: "MAAT-8K3P" },
+  },
+  {
+    name: "order",
+    in: "query",
+    required: false,
+    description: "Ordenação por data do evento (padrão: `desc`).",
+    schema: { type: "string", enum: ["asc", "desc"], default: "desc" },
+  },
+];
+
 export default {
   "/audit-history": {
     get: {
       tags: ["Auditoria"],
       summary: "Listar trilha de auditoria",
       description:
-        "Lista paginada dos eventos de auditoria, ordenada por `occurred_at DESC`. Query é estrita (parâmetro desconhecido → `400`). `total` é a contagem antes da paginação; `page`/`limit` ecoam os valores aplicados. Exige `audit:read`. Respostas com `Cache-Control: private, no-store`.",
+        "Lista paginada dos eventos de auditoria, ordenada por `occurred_at` (padrão `DESC`; use `order=asc` para inverter). Query é estrita (parâmetro desconhecido → `400`). `total` é a contagem antes da paginação; `page`/`limit` ecoam os valores aplicados. Exige `audit:read`. Respostas com `Cache-Control: private, no-store`.",
       operationId: "listAuditHistory",
       security: [{ cookieAuth: [] }],
       parameters: [
@@ -52,6 +108,7 @@ export default {
           description: "Filtra pelos eventos em que o usuário informado foi o ator.",
           schema: { type: "integer", minimum: 1, example: 102 },
         },
+        ...auditExtraFilterParams,
       ],
       responses: {
         "200": { description: "Página de eventos.", ...json("AuditHistoryListResponse") },
@@ -96,6 +153,7 @@ export default {
           description: "Filtra pelos eventos em que o usuário informado foi o ator.",
           schema: { type: "integer", minimum: 1, example: 102 },
         },
+        ...auditExtraFilterParams,
         exportFieldsParam,
         exportPresetIdParam,
       ],

@@ -102,7 +102,11 @@ persistido. As regras de domínio estão em
   do Designado do mapeamento corrente.
 - A listagem administrativa filtra por entidade e por solicitação; a trilha por
   protocolo inclui os eventos da Conversa.
-- A listagem é ordenada do evento mais recente para o mais antigo.
+- A listagem é ordenada do evento mais recente para o mais antigo por padrão;
+  `order=asc` inverte a ordem. Em ambos os casos o desempate é por `audit_id`.
+- A listagem aceita ainda os filtros `from`/`to` (dias inclusivos em
+  `America/Sao_Paulo`), `user`, `actionType` e `search`, aplicados também ao
+  total e à exportação.
 - Respostas administrativas não devem ser armazenadas por navegador ou
   intermediários.
 
