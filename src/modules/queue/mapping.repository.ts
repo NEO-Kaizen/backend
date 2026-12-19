@@ -82,6 +82,8 @@ export interface MappingRequestContext {
   mapping_assignee_user_id: number | null;
   /** Conta que criou a solicitação; `null` nas linhas anônimas e legadas. */
   requester_user_id: number | null;
+  /** E-mail declarado, para o canal de e-mail do RF31 em eventos públicos. */
+  requester_email?: string | null;
   /** Motor de Status v4 (issue #124): flags do status vigente. */
   status_id: number | null;
   is_terminal: boolean;
@@ -121,6 +123,7 @@ export const findMappingRequestContext = async (
   const row = await queryable("requests")
     .join("statuses as s", "s.status_id", "requests.status_id")
     .leftJoin("details_professional as dp", "dp.professional_id", "requests.professional_id")
+    .leftJoin("requesters", "requesters.requester_id", "requests.requester_id")
     // A atribuição do Mapeamento vigente vem da linha aberta mais recente;
     // sem linha aberta (inclusive depois da conclusão), vale a designação de
     // requests.mapping_professional_id. Agendar mantém essa designação para
@@ -137,6 +140,7 @@ export const findMappingRequestContext = async (
       assignee_user_id: "dp.user_id",
       mapping_assignee_user_id: "mapping_user.user_id",
       requester_user_id: "requests.requester_user_id",
+      requester_email: "requesters.corporate_email",
       status_id: "requests.status_id",
       is_terminal: "s.is_terminal",
       is_restricted: "s.is_restricted",

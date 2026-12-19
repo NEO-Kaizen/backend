@@ -7,7 +7,7 @@ As notificações in-app (RF20) são gravadas como projeções por destinatário
 ## Alternativas consideradas
 
 - **Derivar da trilha de auditoria**: descartada pelos motivos acima.
-- **Outbox durável desde já**: adiada; entra quando o canal de e-mail (RF31) exigir garantia de entrega. O EventEmitter (`node:events`, tipado) transporta apenas o aviso pós-commit (`notifications:committed` com ids) — o banco é a fonte de verdade.
+- **Operação durável desde já**: adiada; entra quando o canal de e-mail (RF31) exigir garantia de entrega. O EventEmitter (`node:events`, tipado) transporta apenas o aviso pós-commit (`notifications:committed` com ids) — o banco é a fonte de verdade.
 
 ## Consequências
 

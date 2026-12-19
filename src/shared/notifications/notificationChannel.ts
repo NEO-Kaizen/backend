@@ -4,6 +4,8 @@ import type { NotificationEventType, NotificationPayload } from "./notificationE
 export interface NotificationToDeliver {
   recipientUserId: number;
   eventType: NotificationEventType;
+  /** Chave do evento de negócio — viajada no contrato, não extraída da dedup key. */
+  eventKey: string;
   requestId: string;
   payload: NotificationPayload;
   dedupKey: string;

@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { AppError } from "../../src/shared/errors/AppError.ts";
+import { EmailDeliveryError } from "../../src/shared/email/smtpClient.ts";
+import {
+  classifyFailure,
+  MAX_ATTEMPTS,
+  MAX_SANITIZED_ERROR_LENGTH,
+  nextRetryDelayMs,
+  RETRY_DELAYS_MS,
+  sanitizeProviderError,
+} from "../../src/modules/connectors/emailErrors.ts";
+
+describe("política de erro do Conector de e-mail", () => {
+  it("classifica erro SMTP transitório e permanente", () => {
+    expect(classifyFailure(new EmailDeliveryError("timeout", true, 451))).toMatchObject({
+      kind: "transient",
+      isTransient: true,
+    });
+    expect(classifyFailure(new EmailDeliveryError("auth", false, 535))).toMatchObject({
+      kind: "auth",
+      isCredentialFailure: true,
+    });
+  });
+
+  it("usa o código estável de credencial indecifrável", () => {
+    const error = new AppError(
+      "Não foi possível decifrar.",
+      500,
+      "connector_credential_undecryptable",
+    );
+    expect(classifyFailure(error)).toEqual({
+      kind: "auth",
+      isTransient: false,
+      isCredentialFailure: true,
+    });
+  });
+
+  it("classifica erros de conexão conhecidos", () => {
+    const timeout = Object.assign(new Error("timeout"), { code: "ETIMEDOUT" });
+    const notFound = Object.assign(new Error("dns"), { code: "ENOTFOUND" });
+    expect(classifyFailure(timeout).isTransient).toBe(true);
+    expect(classifyFailure(notFound).isTransient).toBe(false);
+  });
+
+  it("sanitiza e-mail, URL, IP e limita o tamanho", () => {
+    const message =
+      "Falha para usuario@example.com em https://smtp.example.com/x desde 10.0.0.5: " +
+      "x".repeat(500);
+    const sanitized = sanitizeProviderError(new Error(message));
+
+    expect(sanitized).not.toContain("usuario@example.com");
+    expect(sanitized).not.toContain("https://smtp.example.com/x");
+    expect(sanitized).not.toContain("10.0.0.5");
+    expect(sanitized).toHaveLength(MAX_SANITIZED_ERROR_LENGTH);
+  });
+
+  it("usa 1 envio + 3 reenvios em 1/5/15 min", () => {
+    expect(MAX_ATTEMPTS).toBe(4);
+    expect(RETRY_DELAYS_MS).toEqual([60_000, 300_000, 900_000]);
+    expect(nextRetryDelayMs(1)).toBe(60_000);
+    expect(nextRetryDelayMs(3)).toBe(900_000);
+    expect(nextRetryDelayMs(4)).toBeNull();
+  });
+});

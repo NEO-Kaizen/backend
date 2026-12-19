@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { resolveAttachmentDir, resolveUploadDir } from "./shared/storage/storagePaths.ts";
 
 const NODE_ENV = process.env.NODE_ENV ?? "development";
@@ -12,6 +13,25 @@ function resolveProtocolFpeKey(): string {
   }
 
   return "neo-kaizen-dev-protocol-key";
+}
+
+/**
+ * Chave-mestra de cifragem das credenciais dos Conectores (RF31). Base64 de 32
+ * bytes. Só vive no ambiente — nunca no banco, na tela ou no repositório.
+ * Em produção é obrigatória; fora dela a chave é efêmera por processo, gerada
+ * fora do Git, para que o boot local continue funcionando.
+ */
+function resolveConnectorEncryptionKey(): string {
+  const key = process.env.CONNECTOR_ENCRYPTION_KEY?.trim();
+  if (key) return key;
+
+  if (NODE_ENV === "production") {
+    throw new Error(
+      "A variável de ambiente CONNECTOR_ENCRYPTION_KEY é obrigatória em produção. Gere 32 bytes aleatórios em base64.",
+    );
+  }
+
+  return randomBytes(32).toString("base64");
 }
 
 function positiveIntegerEnv(
@@ -95,6 +115,13 @@ const Config = {
   SESSION_IDLE_TIMEOUT_MS: sessionIdle.idleTimeoutSeconds * 1000,
   /** Antecedência do aviso exibido pelo frontend antes de expirar. */
   SESSION_WARNING_BEFORE_SECONDS: sessionIdle.warningBeforeSeconds,
+  /** Chave-mestra (base64, 32 bytes) usada apenas para cifrar credenciais. */
+  CONNECTOR_ENCRYPTION_KEY: resolveConnectorEncryptionKey(),
+  /** Transporte do Conector de e-mail; `fake` é a costura para testes locais. */
+  EMAIL_PROVIDER: process.env.EMAIL_PROVIDER === "fake" ? "fake" : "smtp",
+  /** Executor de Operações duráveis em processo (RF31). */
+  EMAIL_OPERATIONS_ENABLED: process.env.EMAIL_OPERATIONS_ENABLED !== "false",
+  EMAIL_OPERATIONS_POLL_MS: positiveIntegerEnv("EMAIL_OPERATIONS_POLL_MS", 15_000),
 };
 
 function jwtExpiryToMs(value: string): number {

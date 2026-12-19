@@ -1,5 +1,6 @@
 import type { Knex } from "knex";
 import { emitNotification, type CommittedNotification } from "./emitNotification.ts";
+import { anonymousEmailDedupKey, enqueueAnonymousRequesterEmail } from "./emailOperationPort.ts";
 import type { MappingScheduledNotificationPayload } from "./notificationEvents.ts";
 
 export interface MappingScheduledNotificationInput extends Omit<
@@ -12,6 +13,8 @@ export interface MappingScheduledNotificationInput extends Omit<
   actorUserId: number;
   /** Solicitante autenticado (`requests.requester_user_id`). */
   requesterUserId: number | null;
+  /** E-mail declarado, quando o Solicitante não tem conta (RF31). */
+  requesterEmail?: string | null;
   /**
    * Designado de custódia da solicitação (`requests.mapping_professional_id`)
    * — a audiência declarada na matriz #156.
@@ -35,6 +38,27 @@ export async function emitMappingScheduledNotification(
   trx: Knex.Transaction,
   input: MappingScheduledNotificationInput,
 ): Promise<CommittedNotification[]> {
+  const eventKey = `mapping.complete:${input.auditId}`;
+  const payload = {
+    type: "mapping_scheduled" as const,
+    protocol: input.protocol,
+    title: input.title,
+    scheduledAt: input.scheduledAt,
+  };
+
+  // RF31: o Agendamento é um evento público destinado ao Solicitante; alcance
+  // também o Solicitante anônimo no e-mail declarado.
+  if (input.requesterUserId === null) {
+    await enqueueAnonymousRequesterEmail(trx, {
+      eventType: "mapping_scheduled",
+      eventKey,
+      dedupKey: anonymousEmailDedupKey(eventKey),
+      recipientEmail: input.requesterEmail,
+      requestId: input.requestId,
+      payload,
+    });
+  }
+
   const recipientUserIds = [input.requesterUserId, input.requestMappingAssigneeUserId].filter(
     (userId): userId is number => userId !== null,
   );
@@ -43,15 +67,10 @@ export async function emitMappingScheduledNotification(
 
   return emitNotification(trx, {
     type: "mapping_scheduled",
-    eventKey: `mapping.complete:${input.auditId}`,
+    eventKey,
     requestId: input.requestId,
     actorUserId: input.actorUserId,
     recipientUserIds,
-    payload: {
-      type: "mapping_scheduled",
-      protocol: input.protocol,
-      title: input.title,
-      scheduledAt: input.scheduledAt,
-    },
+    payload,
   });
 }

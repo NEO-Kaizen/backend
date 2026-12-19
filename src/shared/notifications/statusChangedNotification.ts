@@ -1,5 +1,6 @@
 import type { Knex } from "knex";
 import { emitNotification, type CommittedNotification } from "./emitNotification.ts";
+import { anonymousEmailDedupKey, enqueueAnonymousRequesterEmail } from "./emailOperationPort.ts";
 import type { StatusChangedNotificationPayload } from "./notificationEvents.ts";
 
 /** Origem da mudança de Status — define o prefixo da `eventKey`. */
@@ -27,6 +28,8 @@ export interface StatusChangedNotificationInput extends Omit<
   requestId: string;
   actorUserId: number;
   requesterUserId: number | null;
+  /** E-mail declarado, quando o Solicitante não tem conta (RF31). */
+  requesterEmail?: string | null;
   /** Status anterior; igual ao destino significa que não houve mudança. */
   previousStatusId: number | null;
   /** Status de destino; a visibilidade decide a audiência. */
@@ -45,13 +48,33 @@ export async function emitStatusChangedNotification(
   trx: Knex.Transaction,
   input: StatusChangedNotificationInput,
 ): Promise<CommittedNotification[]> {
-  if (input.requesterUserId === null) return [];
   if (input.previousStatusId === input.targetStatus.statusId) return [];
   if (!input.targetStatus.isPublic || input.targetStatus.isRestricted) return [];
 
+  const eventKey = `${EVENT_KEY_PREFIXES[input.source]}:${input.auditId}`;
+
+  // Extensão RF31: o Solicitante anônimo não tem Notificação in-app, mas recebe
+  // no e-mail declarado os eventos públicos destinados ao Solicitante.
+  if (input.requesterUserId === null) {
+    await enqueueAnonymousRequesterEmail(trx, {
+      eventType: "status_changed",
+      eventKey,
+      dedupKey: anonymousEmailDedupKey(eventKey),
+      recipientEmail: input.requesterEmail,
+      requestId: input.requestId,
+      payload: {
+        type: "status_changed",
+        protocol: input.protocol,
+        title: input.title,
+        newStatus: input.newStatus,
+      },
+    });
+    return [];
+  }
+
   return emitNotification(trx, {
     type: "status_changed",
-    eventKey: `${EVENT_KEY_PREFIXES[input.source]}:${input.auditId}`,
+    eventKey,
     requestId: input.requestId,
     actorUserId: input.actorUserId,
     recipientUserIds: [input.requesterUserId],

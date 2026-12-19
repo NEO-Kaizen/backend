@@ -98,7 +98,23 @@ export const conversationMessageFromRequesterPayloadSchema = conversationPayload
   "conversation_message_from_requester",
 );
 
+/**
+ * Alerta operacional do Conector (RF31): esgotamento de retentativas ou
+ * credencial inválida. Não carrega e-mail, segredo nem dado da Solicitação.
+ */
+export const connectorFailedPayloadSchema = z
+  .object({
+    type: z.literal("connector_failed"),
+    connector: z.literal("email"),
+    reason: z.string().trim().min(1).max(150),
+    operationId: z.string().uuid(),
+  })
+  .strict();
+
+export type ConnectorFailedNotificationPayload = z.infer<typeof connectorFailedPayloadSchema>;
+
 export const notificationPayloadSchema = z.discriminatedUnion("type", [
+  connectorFailedPayloadSchema,
   statusChangedPayloadSchema,
   mappingScheduledPayloadSchema,
   responsibleAssignedPayloadSchema,
@@ -273,7 +289,20 @@ export const conversationMessageFromRequesterEventSchema = conversationMessageEv
   conversationMessageFromRequesterPayloadSchema,
 );
 
+/** Evento operacional: gravado diretamente, sem passar pelo canal de e-mail. */
+export const connectorFailedEventSchema = z
+  .object({
+    eventKey: z.string().trim().min(1).max(120),
+    requestId: z.string().trim().min(1).max(32),
+    actorUserId: z.number().int().positive().nullable(),
+    recipientUserIds: z.array(z.number().int().positive()).min(1),
+    type: z.literal("connector_failed"),
+    payload: connectorFailedPayloadSchema,
+  })
+  .strict();
+
 export const notificationEventSchema = z.discriminatedUnion("type", [
+  connectorFailedEventSchema,
   statusChangedEventSchema,
   mappingScheduledEventSchema,
   responsibleAssignedEventSchema,
@@ -288,6 +317,7 @@ export const notificationEventSchema = z.discriminatedUnion("type", [
   conversationMessageFromRequesterEventSchema,
 ]);
 
+export type ConnectorFailedNotificationEvent = z.infer<typeof connectorFailedEventSchema>;
 export type StatusChangedNotificationEvent = z.infer<typeof statusChangedEventSchema>;
 export type MappingScheduledNotificationEvent = z.infer<typeof mappingScheduledEventSchema>;
 export type PendingItemRespondedNotificationEvent = z.infer<typeof pendingItemRespondedEventSchema>;
@@ -325,6 +355,7 @@ export type ConversationNotificationEventType =
 
 /** Fonte única dos tipos para o OpenAPI, `satisfies` mantém a união em sincronia. */
 export const NOTIFICATION_EVENT_TYPES = [
+  "connector_failed",
   "status_changed",
   "mapping_scheduled",
   "pending_item_responded",

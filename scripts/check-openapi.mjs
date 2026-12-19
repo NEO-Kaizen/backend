@@ -16,6 +16,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { randomBytes } from "node:crypto";
 import express from "express";
 import * as prettier from "prettier";
 
@@ -30,6 +31,8 @@ const writeMode = process.argv.includes("--write") || !checkMode;
 // segredos), sem conectar ao banco.
 process.env.PROTOCOL_FPE_KEY ??= "docs-check-only-not-a-secret";
 process.env.JWT_SECRET ??= "docs-check-only-not-a-secret";
+// Chave efêmera de docs-check: nunca é gravada nem reaproveitada.
+process.env.CONNECTOR_ENCRYPTION_KEY ??= randomBytes(32).toString("base64");
 process.env.NODE_ENV ??= "development";
 process.env.SWAGGER_ENABLED = "false";
 

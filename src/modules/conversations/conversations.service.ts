@@ -1017,6 +1017,10 @@ async function persistConversationMessage(
             kind: author.authorKind,
           },
           recipientUserIds,
+          anonymousRequesterEmail:
+            author.authorKind === "responsible" && reloaded.requester_user_id === null
+              ? reloaded.requester_email
+              : null,
         });
 
         return { message, notifications };

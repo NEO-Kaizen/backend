@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import db from "../src/database/conection.ts";
 import { emitNotification } from "../src/shared/notifications/emitNotification.ts";
+import { bootstrapConnectors } from "../src/modules/connectors/bootstrap.ts";
+
+// O script roda fora do app: registre explicitamente a porta do canal de e-mail.
+bootstrapConnectors();
 
 /**
  * Verifica a atomicidade da seam de Notificação: a linha é gravada dentro da

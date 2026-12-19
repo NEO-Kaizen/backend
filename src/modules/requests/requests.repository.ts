@@ -1045,6 +1045,8 @@ export interface RequestStatusContext {
   created_at: Date | string;
   title: string;
   requester_user_id: number | null;
+  /** E-mail declarado no cadastro — usado pelo canal de e-mail do RF31. */
+  requester_email?: string | null;
   current_status_id: number | null;
   closure_ref: string | null;
   reopen_ref: string | null;
@@ -1083,6 +1085,7 @@ export async function findRequestStatusContext(
     created_at: "requests.created_at",
     title: "requests.title",
     requester_user_id: "requests.requester_user_id",
+    requester_email: "requesters.corporate_email",
     current_status_id: "requests.status_id",
     closure_ref: "requests.closure_ref",
     current_status_name: "statuses.name",
@@ -1097,7 +1100,8 @@ export async function findRequestStatusContext(
   const query = source("requests")
     .join("statuses", "statuses.status_id", "requests.status_id")
     .join("categories", "categories.category_id", "requests.category_id")
-    .leftJoin("details_professional as dp", "dp.professional_id", "requests.professional_id");
+    .leftJoin("details_professional as dp", "dp.professional_id", "requests.professional_id")
+    .leftJoin("requesters", "requesters.requester_id", "requests.requester_id");
   if (hasMappingColumn) {
     query.leftJoin(
       "details_professional as dpm",
