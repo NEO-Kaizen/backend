@@ -8701,6 +8701,18 @@
                     "isRestricted": false,
                     "tone": "error",
                     "isActive": true
+                  },
+                  {
+                    "id": 19,
+                    "name": "Duplicada",
+                    "isCore": false,
+                    "isPublic": false,
+                    "isTerminal": true,
+                    "triageMode": "conclusion_only",
+                    "mappingMode": "none",
+                    "isRestricted": false,
+                    "tone": "neutral",
+                    "isActive": true
                   }
                 ]
               }
