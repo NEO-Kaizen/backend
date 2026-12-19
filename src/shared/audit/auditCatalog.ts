@@ -49,6 +49,10 @@ export const auditCatalog = {
       // RF33 (issue #360): criação automática da Sinalização de duplicidade
       // durante o registro de uma Solicitação. Ator é o sistema (`userId: null`).
       "duplicate_signaling_created",
+      // RF33.2 (issue #361): rejeição individual de candidata e descarte total
+      // da Sinalização. Ator é o Responsável com `request:status_change`.
+      "duplicate_signaling_candidate_rejected",
+      "duplicate_signaling_discarded",
     ],
   },
   sla_pause: {

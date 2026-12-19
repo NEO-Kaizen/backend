@@ -12,3 +12,17 @@ export const duplicateCheckPayloadSchema = z
     demand: demandSchema.strict(),
   })
   .strict();
+
+/**
+ * Corpo de rejeição individual de candidata e descarte de Sinalização
+ * (RF33.2 — issue #361). A justificativa é obrigatória e não há chaves
+ * desconhecidas.
+ */
+const duplicateSignalingActionBody = z
+  .object({
+    justification: z.string().min(1, "Justificativa é obrigatória."),
+  })
+  .strict();
+
+export const rejectDuplicateSignalingCandidateSchema = duplicateSignalingActionBody;
+export const discardDuplicateSignalingSchema = duplicateSignalingActionBody;

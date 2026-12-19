@@ -18,6 +18,14 @@ import {
 import * as service from "./requests.service.ts";
 import type { TrackingCaller } from "./requests.service.ts";
 import { reopenRequest } from "./requests-reopen.service.ts";
+import {
+  discardDuplicateSignaling,
+  rejectDuplicateSignalingCandidate,
+} from "./duplicateSignalingReview.service.ts";
+import {
+  discardDuplicateSignalingSchema,
+  rejectDuplicateSignalingCandidateSchema,
+} from "../duplicates/duplicates.schema.ts";
 
 /**
  * `req.user` só existe quando o `requireAccessMode`/`authMiddleware` autenticou
@@ -304,3 +312,77 @@ export const postCancelRequest = async (req: Request, res: Response): Promise<Re
   );
   return res.status(200).json(response);
 };
+
+/**
+ * RF33.2 (issue #361) — rejeita individualmente uma candidata da Sinalização
+ * da Solicitação-fonte. `candidateProtocol` vem da URL; o body exige
+ * justificativa. A rota já aplica `request:status_change`; o service aplica a
+ * Custódia da linha-fonte (404 anti-enumeração) e grava Auditoria na mesma
+ * transação.
+ */
+export const postRejectDuplicateSignalingCandidate = async (
+  req: Request,
+  res: Response,
+): Promise<Response> => {
+  const protocol = assertProtocolParam(req);
+  const candidateProtocol = assertProtocolParamCandidate(req);
+
+  const parsed = rejectDuplicateSignalingCandidateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    const { fields, message } = buildZodFieldErrors(parsed.error);
+    throw new ValidationError(fields, message);
+  }
+
+  const response = await rejectDuplicateSignalingCandidate(
+    protocol,
+    candidateProtocol,
+    actorFromRequest(req),
+    parsed.data.justification,
+    req.ip,
+  );
+
+  return res.status(200).json(response);
+};
+
+/**
+ * RF33.2 (issue #361) — descarta permanentemente a Sinalização da
+ * Solicitação-fonte (rejeitar todas). O body exige justificativa. A rota já
+ * aplica `request:status_change`; o service aplica a Custódia da linha-fonte
+ * (404 anti-enumeração) e grava Auditoria na mesma transação.
+ */
+export const postDiscardDuplicateSignaling = async (
+  req: Request,
+  res: Response,
+): Promise<Response> => {
+  const protocol = assertProtocolParam(req);
+
+  const parsed = discardDuplicateSignalingSchema.safeParse(req.body);
+  if (!parsed.success) {
+    const { fields, message } = buildZodFieldErrors(parsed.error);
+    throw new ValidationError(fields, message);
+  }
+
+  const response = await discardDuplicateSignaling(
+    protocol,
+    actorFromRequest(req),
+    parsed.data.justification,
+    req.ip,
+  );
+
+  return res.status(200).json(response);
+};
+
+/** Valida e devolve `req.params.candidateProtocol` (protocolo da candidata). */
+function assertProtocolParamCandidate(req: Request): string {
+  const candidateProtocol = req.params.candidateProtocol;
+
+  if (
+    !candidateProtocol ||
+    typeof candidateProtocol !== "string" ||
+    candidateProtocol.trim() === ""
+  ) {
+    throw new AppError("Protocolo da candidata é obrigatório", 400);
+  }
+
+  return candidateProtocol.trim();
+}

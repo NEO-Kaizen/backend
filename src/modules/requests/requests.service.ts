@@ -117,7 +117,7 @@ interface RequestMutationAcknowledgement {
   readonly updated: true;
 }
 
-async function requireRequestCustody<T>(
+export async function requireRequestCustody<T>(
   request: T | null | undefined,
   actor: RequestActor,
   protocol: string,
@@ -249,6 +249,14 @@ async function createDuplicateSignalingAfterCreation(
       const source = await findSourceRecencyByProtocol(trx, protocol);
 
       if (!source) {
+        return;
+      }
+
+      // RF33.2 (issue #361): se a fonte já teve a Sinalização descartada
+      // (rejeitar todas), nunca recria — o descarte é permanente, mesmo após
+      // edição ou mudança material.
+      const existing = await findDuplicateSignalingByRequestId(source.requestId);
+      if (existing?.discarded_at !== null) {
         return;
       }
 
@@ -414,20 +422,25 @@ export async function findInternalByProtocol(
 
   // Sinalização de duplicidade: nunca bloqueia a leitura do detalhe. Se a
   // tabela não estiver disponível (ex.: repositories mockados em testes), a
-  // Sinalização simplesmente não é exposta.
+  // Sinalização simplesmente não é exposta. Sinalizações descartadas e
+  // candidatas rejeitadas não aparecem (RF33.2 — issue #361).
   let duplicateSignaling: DuplicateSignaling | null = null;
   try {
     const signaling = await findDuplicateSignalingByRequestId(requestId);
-    if (signaling && signaling.status === "pending") {
-      const candidates = await findDuplicateSignalingCandidates(signaling.signaling_id);
-      duplicateSignaling = {
-        status: signaling.status,
-        candidates: candidates.map((c) => ({
-          protocol: c.protocol,
-          title: c.title,
-          status: c.status,
-        })),
-      };
+    if (signaling && signaling.status === "pending" && signaling.discarded_at === null) {
+      const candidates = (await findDuplicateSignalingCandidates(signaling.signaling_id)).filter(
+        (c) => c.rejected_at === null,
+      );
+      if (candidates.length > 0) {
+        duplicateSignaling = {
+          status: signaling.status,
+          candidates: candidates.map((c) => ({
+            protocol: c.protocol,
+            title: c.title,
+            status: c.status,
+          })),
+        };
+      }
     }
   } catch (err) {
     console.error(

@@ -1514,8 +1514,8 @@
         "properties": {
           "status": {
             "type": "string",
-            "enum": ["pending"],
-            "description": "`pending` enquanto a revisão está aberta.",
+            "enum": ["pending", "resolved"],
+            "description": "`pending` enquanto a revisão está aberta; `resolved` quando encerrada (rejeição de todas as candidatas ou descarte).",
             "example": "pending"
           },
           "candidates": {
@@ -1547,6 +1547,66 @@
             "maxLength": 100,
             "description": "Status público atual da candidata.",
             "example": "Em andamento"
+          }
+        }
+      },
+      "DuplicateSignalingJustificationBody": {
+        "type": "object",
+        "required": ["justification"],
+        "additionalProperties": false,
+        "properties": {
+          "justification": {
+            "type": "string",
+            "description": "Justificativa do Responsável para a rejeição ou descarte.",
+            "example": "A candidata atende a uma necessidade diferente da Solicitação-fonte."
+          }
+        }
+      },
+      "RejectDuplicateSignalingCandidateResponse": {
+        "type": "object",
+        "required": ["protocol", "candidateProtocol", "status", "remainingCandidates"],
+        "additionalProperties": false,
+        "properties": {
+          "protocol": {
+            "type": "string",
+            "example": "MAAT-9Z2P-8X4M",
+            "description": "Protocolo da Solicitação-fonte da Sinalização."
+          },
+          "candidateProtocol": {
+            "type": "string",
+            "example": "MAAT-8K3P-9X2M",
+            "description": "Protocolo da candidata rejeitada."
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "resolved"],
+            "description": "`pending` quando ainda há candidatas não rejeitadas; `resolved` quando a última candidata foi rejeitada.",
+            "example": "pending"
+          },
+          "remainingCandidates": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3,
+            "description": "Candidatas ainda não rejeitadas nesta Sinalização.",
+            "example": 2
+          }
+        }
+      },
+      "DiscardDuplicateSignalingResponse": {
+        "type": "object",
+        "required": ["protocol", "status"],
+        "additionalProperties": false,
+        "properties": {
+          "protocol": {
+            "type": "string",
+            "example": "MAAT-9Z2P-8X4M",
+            "description": "Protocolo da Solicitação-fonte cuja Sinalização foi descartada."
+          },
+          "status": {
+            "type": "string",
+            "enum": ["discarded"],
+            "description": "`discarded` indica que a Sinalização foi encerrada permanentemente.",
+            "example": "discarded"
           }
         }
       },
@@ -2916,6 +2976,8 @@
               "request.download_attachment",
               "request.download_attachments",
               "request.duplicate_signaling_created",
+              "request.duplicate_signaling_candidate_rejected",
+              "request.duplicate_signaling_discarded",
               "sla_pause.pause",
               "sla_pause.resume",
               "queue.access_denied",
@@ -3020,6 +3082,8 @@
               "request.download_attachment",
               "request.download_attachments",
               "request.duplicate_signaling_created",
+              "request.duplicate_signaling_candidate_rejected",
+              "request.duplicate_signaling_discarded",
               "sla_pause.pause",
               "sla_pause.resume",
               "queue.access_denied",
@@ -6237,6 +6301,147 @@
           },
           "404": {
             "description": "Protocolo não encontrado ou de terceiro.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/duplicates/signaling/candidates/{candidateProtocol}/reject": {
+      "post": {
+        "tags": ["Solicitações"],
+        "summary": "Rejeitar candidata da Sinalização de duplicidade",
+        "description": "RF33.2 (issue #361). Rejeita individualmente uma candidata da Sinalização da Solicitação-fonte. Remove apenas a candidata daquele par, mantém as demais e persiste a rejeição para o par fonte–candidata. Quando é a última candidata, a Sinalização sai da Fila/detalhe (status `resolved`) sem impedir futura Sinalização por candidata diferente. Não cria vínculo nem altera Status. Exige `request:status_change`, Custódia da linha-fonte e justificativa obrigatória; registra Auditoria na mesma transação. Protocolo inexistente ou fora da Custódia → 404 (anti-enumeração).",
+        "operationId": "postRejectDuplicateSignalingCandidate",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          },
+          {
+            "name": "candidateProtocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo da Solicitação candidata.",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/DuplicateSignalingJustificationBody" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Candidata rejeitada com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectDuplicateSignalingCandidateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Justificativa ausente ou parâmetros inválidos.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou ausente.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sessão sem `request:status_change`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Solicitação-fonte ou candidata não encontrada, ou fora da Custódia.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "A Sinalização já foi encerrada.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{protocol}/duplicates/signaling/discard": {
+      "post": {
+        "tags": ["Solicitações"],
+        "summary": "Descartar Sinalização de duplicidade (rejeitar todas)",
+        "description": "RF33.2 (issue #361). Encerra permanentemente a Sinalização da Solicitação-fonte, rejeitando candidatas atuais e futuras. Impede qualquer nova Sinalização para a fonte mesmo após edição ou mudança material. Não cria vínculo nem altera Status. Exige `request:status_change`, Custódia da linha-fonte e justificativa obrigatória; registra Auditoria na mesma transação. Protocolo inexistente ou fora da Custódia → 404 (anti-enumeração).",
+        "operationId": "postDiscardDuplicateSignaling",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/DuplicateSignalingJustificationBody" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sinalização descartada permanentemente.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DiscardDuplicateSignalingResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Justificativa ausente ou parâmetro inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sessão inválida ou ausente.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sessão sem `request:status_change`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Solicitação-fonte não encontrada ou fora da Custódia.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "A Sinalização já foi encerrada.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

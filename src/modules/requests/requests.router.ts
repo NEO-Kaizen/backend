@@ -20,6 +20,8 @@ import {
   getTracking,
   patchInternalAssignee,
   patchRequestStatus,
+  postDiscardDuplicateSignaling,
+  postRejectDuplicateSignalingCandidate,
   postReopenRequest,
   postRequest,
   postCancelRequest,
@@ -107,6 +109,24 @@ requestsRoutes.get(
   requesterDualAuth,
   requirePermissionIfSession("request:track"),
   getRequestDuplicates,
+);
+
+// RF33.2 (issue #361): rejeição individual de candidata e descarte total da
+// Sinalização. Exigem `request:status_change`; a Custódia da linha-fonte e a
+// justificativa obrigatória são resolvidas no service (404 anti-enumeração).
+// Declaradas antes de `/:protocol` para não serem capturadas por rotas
+// parametrizadas genéricas.
+requestsRoutes.post(
+  "/:protocol/duplicates/signaling/candidates/:candidateProtocol/reject",
+  authMiddleware,
+  requirePermission("request:status_change"),
+  postRejectDuplicateSignalingCandidate,
+);
+requestsRoutes.post(
+  "/:protocol/duplicates/signaling/discard",
+  authMiddleware,
+  requirePermission("request:status_change"),
+  postDiscardDuplicateSignaling,
 );
 
 // Motor de Status v4 (issue #124 — ver `docs/rules/requests-lifecycle.md`,
