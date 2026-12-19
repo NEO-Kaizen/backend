@@ -41,6 +41,8 @@ import { removeFiles } from "../../shared/storage/fileStorage.ts";
 import type {
   CreateRequestPayload,
   ListRequestsInput,
+  RequestDraftPayload,
+  RequestDraftResponse,
   UpdateInternalRequestPayload,
 } from "../DTOs/requests/RequestRequests.dto.ts";
 import { isRequesterUpdateEligible } from "./requests-requester-update.service.ts";
@@ -1767,4 +1769,63 @@ export async function updateRequestStatus(
     next: target.name,
     lastUpdate,
   };
+}
+
+// ---- Rascunho retomável (RF19) ---------------------------------------------
+
+const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function isExpiredDraft(updatedAt: Date, now: Date): boolean {
+  return now.getTime() - updatedAt.getTime() > DRAFT_TTL_MS;
+}
+
+function withAccountIdentity(
+  draft: RequestDraftPayload,
+  identity: AuthenticatedIdentity,
+): RequestDraftPayload {
+  return {
+    ...draft,
+    identification: {
+      ...draft.identification,
+      fullName: identity.fullName,
+      corporateEmail: identity.email,
+    },
+  };
+}
+
+export async function getRequestDraft(
+  userId: number,
+  now: Date = new Date(),
+): Promise<RequestDraftResponse> {
+  const record = await repository.getRequestDraftByUserId(userId);
+  if (!record) return { draft: null, updatedAt: null };
+
+  if (isExpiredDraft(record.updatedAt, now)) {
+    await repository.deleteRequestDraftByUserId(userId);
+    return { draft: null, updatedAt: null };
+  }
+
+  const identity = await resolveAuthenticatedIdentity(userId);
+  return {
+    draft: withAccountIdentity(record.draft, identity),
+    updatedAt: record.updatedAt.toISOString(),
+  };
+}
+
+export async function saveRequestDraft(
+  userId: number,
+  draft: RequestDraftPayload,
+  now: Date = new Date(),
+): Promise<RequestDraftResponse> {
+  const identity = await resolveAuthenticatedIdentity(userId);
+  const record = await repository.upsertRequestDraft(
+    userId,
+    withAccountIdentity(draft, identity),
+    now,
+  );
+  return { draft: record.draft, updatedAt: record.updatedAt.toISOString() };
+}
+
+export async function discardRequestDraft(userId: number): Promise<void> {
+  await repository.deleteRequestDraftByUserId(userId);
 }

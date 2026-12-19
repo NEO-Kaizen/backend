@@ -13,7 +13,9 @@ import {
   duplicateTrackingRateLimit,
 } from "../duplicates/duplicates.rateLimit.ts";
 import {
+  deleteRequestDraft,
   getInternalRequestByProtocol,
+  getRequestDraft,
   getRequestsByEmail,
   getRequestsByProtocol,
   getRequestDuplicates,
@@ -24,6 +26,7 @@ import {
   postReopenRequest,
   postRequest,
   postCancelRequest,
+  putRequestDraft,
   getAssignees,
   patchAssignee,
   patchInternalRequestByProtocol,
@@ -78,6 +81,16 @@ requestsRoutes.patch(
   authMiddleware,
   requirePermission("request:assign"),
   patchAssignee,
+);
+
+// Rascunho retomável (RF19): um rascunho por usuário autenticado.
+requestsRoutes.get("/draft", authMiddleware, requirePermission("request:create"), getRequestDraft);
+requestsRoutes.put("/draft", authMiddleware, requirePermission("request:create"), putRequestDraft);
+requestsRoutes.delete(
+  "/draft",
+  authMiddleware,
+  requirePermission("request:create"),
+  deleteRequestDraft,
 );
 
 // Acompanhamento do solicitante (regras em `docs/rules/pending-items.md`):

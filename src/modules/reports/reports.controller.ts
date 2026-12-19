@@ -6,8 +6,18 @@ import { buildZodFieldErrors, formatZodIssues } from "../../shared/validation/zo
 import { queueFilterQuerySchema } from "../queue/queue.schemas.ts";
 import { assertExportFieldsKnown, queueExportFields } from "../../shared/export/exportPolicy.ts";
 import { resolvePresetForUser } from "../exportPresets/exportPresets.service.ts";
-import { dashboardQuerySchema, queueExportOptionsSchema } from "./reports.schema.ts";
-import { exportQueueCsv, exportQueueXlsx, getDashboard } from "./reports.service.ts";
+import {
+  dashboardQuerySchema,
+  queueExportOptionsSchema,
+  requestPdfExportSchema,
+} from "./reports.schema.ts";
+import {
+  exportQueueCsv,
+  exportQueueXlsx,
+  getDashboard,
+  getGenerateRequestPDF,
+  getRequesterRequestPDF,
+} from "./reports.service.ts";
 import { slaReportQuerySchema } from "./slaReport.schema.ts";
 import { exportSlaReportCsv, getSlaReport } from "./slaReport.service.ts";
 
@@ -18,6 +28,59 @@ function parseSlaReportQuery(query: Request["query"]) {
     throw new ValidationError(fields, message);
   }
   return parsed.data;
+}
+
+export async function getReportPdfController(req: Request, res: Response): Promise<Response> {
+  const parsed = requestPdfExportSchema.safeParse(req.params);
+
+  if (!parsed.success) {
+    throw new AppError(formatZodIssues(parsed.error, "params"), 400);
+  }
+
+  const pdfBuffer = await getGenerateRequestPDF(
+    { protocol: parsed.data.protocol },
+    permissionActorFromRequest(req),
+    req.ip,
+  );
+
+  return res
+    .status(200)
+    .set({
+      "Cache-Control": "private, no-store",
+      "Content-Disposition": `attachment; filename="relatorio-solicitacao-${parsed.data.protocol}.pdf"`,
+      "Content-Type": "application/pdf",
+      "Content-Length": pdfBuffer.length.toString(),
+      "X-Content-Type-Options": "nosniff",
+    })
+    .send(pdfBuffer);
+}
+
+export async function getRequesterRequestPdfController(
+  req: Request,
+  res: Response,
+): Promise<Response> {
+  const rawProtocol = req.params.protocol;
+  const protocol = typeof rawProtocol === "string" ? rawProtocol.trim() : "";
+
+  if (!protocol) {
+    throw new AppError("Protocolo é obrigatório", 400);
+  }
+
+  const pdfBuffer = await getRequesterRequestPDF(protocol, {
+    user: req.user,
+    requesterIdentity: req.requesterIdentity ?? null,
+  });
+
+  return res
+    .status(200)
+    .set({
+      "Cache-Control": "private, no-store",
+      "Content-Disposition": `attachment; filename="solicitacao-${protocol}.pdf"`,
+      "Content-Type": "application/pdf",
+      "Content-Length": pdfBuffer.length.toString(),
+      "X-Content-Type-Options": "nosniff",
+    })
+    .send(pdfBuffer);
 }
 
 export async function getDashboardController(req: Request, res: Response): Promise<Response> {

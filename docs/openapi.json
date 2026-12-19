@@ -1428,6 +1428,194 @@
           "primaryProtocol": { "type": "string", "example": "MAAT-8K3P-9X2M" }
         }
       },
+      "RequestDraftFile": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "fileName", "mimeType", "sizeBytes"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "fileName": { "type": "string", "minLength": 1, "maxLength": 255 },
+          "mimeType": { "type": "string", "maxLength": 255 },
+          "sizeBytes": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "RequestDraftIdentification": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "fullName",
+          "corporateEmail",
+          "area",
+          "department",
+          "manager",
+          "additionalContact"
+        ],
+        "properties": {
+          "fullName": { "type": "string", "maxLength": 150 },
+          "corporateEmail": { "type": "string", "maxLength": 254 },
+          "area": { "type": "string", "maxLength": 100 },
+          "department": { "type": "string", "maxLength": 100 },
+          "manager": { "type": "string", "maxLength": 150 },
+          "additionalContact": { "type": "string", "maxLength": 100 }
+        }
+      },
+      "RequestDraftDemand": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "category",
+          "processName",
+          "requestType",
+          "description",
+          "problem",
+          "justification",
+          "expectedResult"
+        ],
+        "properties": {
+          "title": { "type": "string", "maxLength": 150 },
+          "category": { "type": "string", "maxLength": 80 },
+          "processName": { "type": "string", "maxLength": 150 },
+          "requestType": { "type": "string", "maxLength": 80 },
+          "description": { "type": "string", "maxLength": 4000 },
+          "problem": { "type": "string", "maxLength": 4000 },
+          "justification": { "type": "string", "maxLength": 4000 },
+          "expectedResult": { "type": "string", "maxLength": 4000 }
+        }
+      },
+      "RequestDraftOperational": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "processDescription",
+          "processSteps",
+          "systemsUsed",
+          "executionFrequency",
+          "volumetry",
+          "peopleInvolved",
+          "averageExecutionTime",
+          "monthlyEffortHours",
+          "hasManualControls",
+          "hasManualControlsDetail",
+          "mainRisks",
+          "clientImpact",
+          "operationalImpact",
+          "desiredDeadline",
+          "perceivedCriticality"
+        ],
+        "properties": {
+          "processDescription": { "type": "string", "maxLength": 4000 },
+          "processSteps": { "type": "string", "maxLength": 4000 },
+          "systemsUsed": { "type": "string", "maxLength": 255 },
+          "executionFrequency": { "type": "string", "maxLength": 50 },
+          "volumetry": { "type": "string", "maxLength": 100 },
+          "peopleInvolved": { "type": "string", "maxLength": 500 },
+          "averageExecutionTime": { "type": "string", "maxLength": 60 },
+          "monthlyEffortHours": { "type": "string", "maxLength": 100 },
+          "hasManualControls": { "type": "string", "enum": ["Sim", "Não", ""] },
+          "hasManualControlsDetail": { "type": "string", "maxLength": 1000 },
+          "mainRisks": { "type": "string", "maxLength": 2000 },
+          "clientImpact": { "type": "string", "maxLength": 2000 },
+          "operationalImpact": {
+            "type": "string",
+            "enum": ["Baixo", "Médio", "Alto", "Crítico", ""]
+          },
+          "desiredDeadline": { "type": "string", "maxLength": 50 },
+          "perceivedCriticality": {
+            "type": "string",
+            "enum": ["Baixa", "Média", "Alta", "Crítica", ""]
+          }
+        }
+      },
+      "RequestDraftComplementary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "hasProcessDocumentation",
+          "hasProcessDocumentationDetail",
+          "hasSimilarSolution",
+          "hasSimilarSolutionDetail",
+          "dependsOnOtherAreas",
+          "dependsOnOtherAreasDetail",
+          "handlesRestrictedInfo",
+          "handlesRestrictedInfoDetail",
+          "additionalNotes",
+          "files",
+          "preferredSchedule"
+        ],
+        "properties": {
+          "hasProcessDocumentation": { "type": "string", "enum": ["Sim", "Não", ""] },
+          "hasProcessDocumentationDetail": { "type": "string", "maxLength": 1000 },
+          "hasSimilarSolution": { "type": "string", "enum": ["Sim", "Não", ""] },
+          "hasSimilarSolutionDetail": { "type": "string", "maxLength": 1000 },
+          "dependsOnOtherAreas": { "type": "string", "enum": ["Sim", "Não", ""] },
+          "dependsOnOtherAreasDetail": { "type": "string", "maxLength": 1000 },
+          "handlesRestrictedInfo": { "type": "string", "enum": ["Sim", "Não", ""] },
+          "handlesRestrictedInfoDetail": { "type": "string", "maxLength": 1000 },
+          "additionalNotes": { "type": "string", "maxLength": 2000 },
+          "files": {
+            "type": "array",
+            "maxItems": 20,
+            "items": { "$ref": "#/components/schemas/RequestDraftFile" }
+          },
+          "preferredSchedule": {
+            "type": "array",
+            "maxItems": 3,
+            "items": { "type": "string", "maxLength": 50 }
+          }
+        }
+      },
+      "RequestDraftPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "identification",
+          "demand",
+          "operational",
+          "complementary",
+          "currentStep",
+          "completedSteps",
+          "visitedSteps"
+        ],
+        "properties": {
+          "version": { "type": "integer", "enum": [1] },
+          "identification": { "$ref": "#/components/schemas/RequestDraftIdentification" },
+          "demand": { "$ref": "#/components/schemas/RequestDraftDemand" },
+          "operational": { "$ref": "#/components/schemas/RequestDraftOperational" },
+          "complementary": { "$ref": "#/components/schemas/RequestDraftComplementary" },
+          "currentStep": { "type": "integer", "minimum": 1, "maximum": 4 },
+          "completedSteps": {
+            "type": "array",
+            "maxItems": 4,
+            "items": { "type": "integer", "minimum": 1, "maximum": 4 }
+          },
+          "visitedSteps": {
+            "type": "array",
+            "maxItems": 4,
+            "items": { "type": "integer", "minimum": 1, "maximum": 4 }
+          }
+        }
+      },
+      "SaveRequestDraftPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["draft"],
+        "properties": { "draft": { "$ref": "#/components/schemas/RequestDraftPayload" } }
+      },
+      "RequestDraftResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["draft", "updatedAt"],
+        "properties": {
+          "draft": {
+            "type": "object",
+            "nullable": true,
+            "allOf": [{ "$ref": "#/components/schemas/RequestDraftPayload" }]
+          },
+          "updatedAt": { "type": "string", "format": "date-time", "nullable": true }
+        }
+      },
       "DuplicateCheckRequest": {
         "type": "object",
         "required": ["demand"],
@@ -5743,6 +5931,110 @@
         }
       }
     },
+    "/requests/draft": {
+      "get": {
+        "tags": ["Solicitações"],
+        "summary": "Carregar rascunho da solicitação",
+        "description": "Retorna o rascunho retomável da solicitação do usuário autenticado (RF19). Quando não existe rascunho (ou expirou após 7 dias), retorna `draft: null`. A identidade da conta autenticada é a chave de retomada; um rascunho expirado é removido na leitura e `fullName`/`corporateEmail` são reescritos a partir da conta.",
+        "operationId": "getRequestDraft",
+        "security": [{ "cookieAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Rascunho atual (ou nulo).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RequestDraftResponse" }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `request:create`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["Solicitações"],
+        "summary": "Salvar rascunho da solicitação",
+        "description": "Cria ou atualiza o rascunho retomável da solicitação do usuário autenticado (RF19). Um único rascunho por usuário; o payload é validado estruturalmente e `identification.fullName`/`corporateEmail` são reescritos a partir da conta autenticada.",
+        "operationId": "putRequestDraft",
+        "security": [{ "cookieAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SaveRequestDraftPayload" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rascunho salvo.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RequestDraftResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `request:create`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Payload inválido.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ValidationErrorResponse" }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["Solicitações"],
+        "summary": "Descartar rascunho da solicitação",
+        "description": "Remove o rascunho retomável da solicitação do usuário autenticado (RF19). Operação idempotente.",
+        "operationId": "deleteRequestDraft",
+        "security": [{ "cookieAuth": [] }],
+        "responses": {
+          "204": { "description": "Rascunho descartado (ou inexistente)." },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem `request:create`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
     "/requests/assignees": {
       "get": {
         "tags": ["Solicitações"],
@@ -9794,6 +10086,104 @@
           },
           "500": {
             "description": "Falha inesperada ao exportar o relatório.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/reports/request/internal/{protocol}/pdf": {
+      "get": {
+        "tags": ["Relatórios"],
+        "summary": "Exportar solicitação em PDF (interno)",
+        "description": "Exporta os dados completos de uma solicitação em PDF. Exige autenticação, a permissão `queue:export` e a Custódia da Fila (Responsável da solicitação). O PDF inclui identificação, solicitante, demanda, operação, complementar, responsáveis, anexos e observações internas. A triagem não é incluída.",
+        "operationId": "getReportPdf",
+        "parameters": [
+          { "name": "protocol", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "security": [{ "cookieAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "PDF gerado com os dados da solicitação.",
+            "content": { "application/pdf": { "schema": { "type": "string", "format": "binary" } } }
+          },
+          "400": {
+            "description": "Protocolo inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Token não fornecido ou expirado.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão `queue:export` ou sem Custódia da Fila.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Solicitação não encontrada.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/reports/request/protocol/{protocol}/pdf": {
+      "get": {
+        "tags": ["Relatórios"],
+        "summary": "Exportar solicitação em PDF (solicitante)",
+        "description": "Exporta os dados da solicitação em PDF para o solicitante. Dois fluxos estão disponíveis: (1) com cookie de sessão do solicitante dono, que retorna o PDF no modo `authenticated` com dados completos; (2) com header `X-Requester-Identity`, que retorna o PDF no modo `public` com apenas os dados que o solicitante já vê na tela (identificação, solicitante, demanda e impactos). A triagem nunca é incluída.",
+        "operationId": "getRequesterRequestPdf",
+        "security": [{ "cookieAuth": [] }, { "requesterIdentity": [] }],
+        "parameters": [
+          {
+            "name": "protocol",
+            "in": "path",
+            "required": true,
+            "description": "Protocolo de rastreio (ex.: MAAT-8K3P-9X2M).",
+            "schema": { "type": "string", "example": "MAAT-8K3P-9X2M" }
+          },
+          {
+            "name": "X-Requester-Identity",
+            "in": "header",
+            "required": false,
+            "description": "JSON `{\"name\":\"...\",\"email\":\"...\"}` verificado previamente em `POST .../public/verify`.",
+            "schema": { "type": "string" },
+            "example": "{\"name\":\"Maria Silva\",\"email\":\"maria.silva@empresa.com\"}"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF gerado com os dados da solicitação.",
+            "content": { "application/pdf": { "schema": { "type": "string", "format": "binary" } } }
+          },
+          "400": {
+            "description": "Protocolo é obrigatório.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Valide seus dados para acompanhar esta solicitação.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfis internos devem acompanhar pela consulta interna.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Protocolo não encontrado.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

@@ -83,6 +83,7 @@ auditoria "coringa".
 | `pending_items`                     | `pending_item_id`            | `uuid`               | `gen_random_uuid()`    | 1                       |
 | `attachments`                       | `attachment_id`              | `uuid`               | `gen_random_uuid()`    | 1                       |
 | `request_time_preferences`          | `request_time_preference_id` | `serial` (int)       | `increments()`         | 2                       |
+| `request_drafts`                    | `request_draft_id`           | `serial` (int)       | `increments()`         | 2                       |
 | `criteria`                          | `criterion_id`               | `varchar(50)`        | slug                   | 3 (exceção de seed)     |
 | `mappings`                          | `mapping_id`                 | `uuid`               | `gen_random_uuid()`    | 1                       |
 | `mapping_participants`              | `participant_id`             | `uuid`               | `gen_random_uuid()`    | 1                       |
