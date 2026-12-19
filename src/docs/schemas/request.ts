@@ -366,6 +366,7 @@ export const InternalRequestDetail = {
     "correctionAlert",
     "pendingSummary",
     "unread",
+    "duplicateSignaling",
     "requester",
     "demand",
     "operational",
@@ -424,6 +425,10 @@ export const InternalRequestDetail = {
     },
     openedAt: dateTime,
     lastUpdate: dateTime,
+    duplicateSignaling: {
+      allOf: [{ $ref: "#/components/schemas/DuplicateSignaling" }],
+      nullable: true,
+    },
     internalObservations: { ...nullableString, description: "Campo legado de texto livre." },
   },
 };

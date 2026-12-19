@@ -102,6 +102,8 @@ import {
   DuplicateCheckResponse,
   DuplicateDetectionSettings,
   DuplicateDetectionPatchBody,
+  DuplicateSignaling,
+  DuplicateSignalingCandidate,
 } from "./duplicates.ts";
 
 import { TriageAssignee, TriagemResponse, CreateTriagePayload } from "./triage.ts";
@@ -353,6 +355,8 @@ export const schemas = {
   DuplicateCheckResponse,
   DuplicateDetectionSettings,
   DuplicateDetectionPatchBody,
+  DuplicateSignaling,
+  DuplicateSignalingCandidate,
 
   // Queue + mapping
   QueueMetrics,

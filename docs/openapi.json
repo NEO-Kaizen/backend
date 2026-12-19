@@ -866,6 +866,7 @@
           "correctionAlert",
           "pendingSummary",
           "unread",
+          "duplicateSignaling",
           "requester",
           "demand",
           "operational",
@@ -924,6 +925,10 @@
           },
           "openedAt": { "type": "string", "format": "date-time" },
           "lastUpdate": { "type": "string", "format": "date-time" },
+          "duplicateSignaling": {
+            "allOf": [{ "$ref": "#/components/schemas/DuplicateSignaling" }],
+            "nullable": true
+          },
           "internalObservations": {
             "type": "string",
             "nullable": true,
@@ -1502,6 +1507,49 @@
           }
         }
       },
+      "DuplicateSignaling": {
+        "type": "object",
+        "required": ["status", "candidates"],
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["pending"],
+            "description": "`pending` enquanto a revisão está aberta.",
+            "example": "pending"
+          },
+          "candidates": {
+            "type": "array",
+            "maxItems": 3,
+            "items": { "$ref": "#/components/schemas/DuplicateSignalingCandidate" },
+            "description": "Até três Solicitações candidatas anteriores."
+          }
+        }
+      },
+      "DuplicateSignalingCandidate": {
+        "type": "object",
+        "required": ["protocol", "title", "status"],
+        "additionalProperties": false,
+        "properties": {
+          "protocol": {
+            "type": "string",
+            "example": "MAAT-8K3P-9X2M",
+            "description": "Protocolo da Solicitação candidata anterior."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Título público da candidata (tarjado conforme o corpus do RF16).",
+            "example": "Automatizar a conferência de notas fiscais de fornecedores"
+          },
+          "status": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Status público atual da candidata.",
+            "example": "Em andamento"
+          }
+        }
+      },
       "QueueMetrics": {
         "type": "object",
         "required": [
@@ -1538,7 +1586,8 @@
           "mappingAssignee",
           "requesterName",
           "requesterAvatarUrl",
-          "requesterEmail"
+          "requesterEmail",
+          "hasDuplicateSignaling"
         ],
         "properties": {
           "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
@@ -1575,6 +1624,11 @@
             "type": "string",
             "format": "email",
             "example": "fabio.solicitante@email.com"
+          },
+          "hasDuplicateSignaling": {
+            "type": "boolean",
+            "description": "Indica se a Solicitação tem Sinalização de duplicidade pendente (RF33).",
+            "example": true
           }
         }
       },
@@ -2861,6 +2915,7 @@
               "request.view_attachment",
               "request.download_attachment",
               "request.download_attachments",
+              "request.duplicate_signaling_created",
               "sla_pause.pause",
               "sla_pause.resume",
               "queue.access_denied",
@@ -2964,6 +3019,7 @@
               "request.view_attachment",
               "request.download_attachment",
               "request.download_attachments",
+              "request.duplicate_signaling_created",
               "sla_pause.pause",
               "sla_pause.resume",
               "queue.access_denied",
@@ -5614,7 +5670,7 @@
       "get": {
         "tags": ["Solicitações"],
         "summary": "Consulta administrativa de solicitação",
-        "description": "Retorna os blocos completos, status, priorização, responsáveis, anexos, pendências e estado de leitura. Exige `request:read` + Custódia do Responsável da triagem ou do Designado do mapeamento corrente. Sem `internal_note:read` na linha, `internalObservations` vem `null`; sem `pending_item:read`, `pendingSummary`/`unread` vêm zerados e `correctionAlert` vem `null`.",
+        "description": "Retorna os blocos completos, status, priorização, responsáveis, anexos, pendências e estado de leitura. Inclui `duplicateSignaling` com a Sinalização de duplicidade pendente e até três candidatas (Protocolo, título tarjado e Status público atual) quando houver (RF33, issue #360). Exige `request:read` + Custódia do Responsável da triagem ou do Designado do mapeamento corrente. Sem `internal_note:read` na linha, `internalObservations` vem `null`; sem `pending_item:read`, `pendingSummary`/`unread` vêm zerados e `correctionAlert` vem `null`.",
         "operationId": "getInternalRequestByProtocol",
         "security": [{ "cookieAuth": [] }],
         "parameters": [
@@ -7343,7 +7399,7 @@
       "get": {
         "tags": ["Fila de atendimento"],
         "summary": "Listar fila de atendimento",
-        "description": "Listagem paginada da fila com busca por conteúdo, filtros por data/departamento e ordenação. As datas comparam `created_at` em UTC e são inclusivas nas duas pontas. Os filtros são combináveis entre si e com `search`. `queue:read` em `assigned` vê apenas as solicitações sob sua responsabilidade; `all` vê todas. A busca por notas internas usa a custódia de `internal_note:read`.",
+        "description": "Listagem paginada da fila com busca por conteúdo, filtros por data/departamento e ordenação. As datas comparam `created_at` em UTC e são inclusivas nas duas pontas. Os filtros são combináveis entre si e com `search`. `queue:read` em `assigned` vê apenas as solicitações sob sua responsabilidade; `all` vê todas. A busca por notas internas usa a custódia de `internal_note:read`. Cada item expõe `hasDuplicateSignaling` quando há Sinalização de duplicidade pendente (RF33, issue #360).",
         "operationId": "getQueue",
         "security": [{ "cookieAuth": [] }],
         "parameters": [

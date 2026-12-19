@@ -101,6 +101,7 @@ export const listQueueService = async (
     requesterAvatarUrl: item.requesterAvatarUrl ?? null,
     requesterEmail: item.requesterEmail,
     assigneeId: item.assigneeId ?? null,
+    hasDuplicateSignaling: item.hasDuplicateSignaling === true,
   }));
 
   return {

@@ -31,10 +31,19 @@ import type {
   TrackingDetailsResponse,
   TrackingMode,
 } from "../DTOs/requests/RequestTracking.dto.ts";
-import { findDuplicatesForRequest } from "../duplicates/duplicates.service.ts";
+import { checkDuplicates, findDuplicatesForRequest } from "../duplicates/duplicates.service.ts";
 import type { DuplicateCheckResponse } from "../../shared/types/duplicates.ts";
+import {
+  createDuplicateSignaling,
+  findCandidateRefsByPublicIds,
+  findDuplicateSignalingByRequestId,
+  findDuplicateSignalingCandidates,
+  findSourceRecencyByProtocol,
+  MAX_SIGNALING_CANDIDATES,
+} from "../duplicates/duplicateSignaling.repository.ts";
 import { getCachedSolicitationMode } from "../portalConfig/portalConfig.cache.ts";
 import { attachmentDownloadUrl } from "../../shared/utils/attachmentUrl.ts";
+import { describeFailure } from "../../shared/utils/describeFailure.ts";
 import { assertPublicIdentity, PUBLIC_IDENTITY_ERROR } from "../../shared/access/publicIdentity.ts";
 import type { SavedAttachment } from "../../shared/storage/fileStorage.ts";
 import { removeFiles } from "../../shared/storage/fileStorage.ts";
@@ -53,6 +62,7 @@ import type {
 } from "../DTOs/requests/RequestResponse.dto.ts";
 import type {
   ComplementaryBlock,
+  DuplicateSignaling,
   RequestInternalDetailDTO,
   YesNoDetail,
 } from "../DTOs/requests/RequestInternalDetail.dto.ts";
@@ -191,10 +201,104 @@ export async function registerRequest(
         ? request
         : await withAuthenticatedIdentity(request, authenticatedUserId);
 
-    return await repository.createRequest(payload, attachments, authenticatedUserId);
+    const result = await repository.createRequest(payload, attachments, authenticatedUserId);
+
+    // RF33 (issue #360): recalcula a detecção do RF16 após a criação. A Sinalização
+    // só é criada quando a confiança é `high`. Falha, ausência de `high` ou flag
+    // desligada não bloqueiam a criação nem geram Sinalização. Aguarda a conclusão
+    // para que a Sinalização esteja pronta quando o 201 responder, mas nunca
+    // propaga erro para o fluxo de criação.
+    await createDuplicateSignalingAfterCreation(result.protocol, payload.demand);
+
+    return result;
   } catch (err) {
     await removeFiles(attachments);
     throw err;
+  }
+}
+
+/**
+ * Após o commit da criação, recalcula a detecção do RF16 contra o corpus
+ * vigente. Se `high`, persiste uma Sinalização pendente na Solicitação mais
+ * nova com até três candidatas anteriores e grava Auditoria com ator de
+ * sistema. Nunca bloqueia a criação da Solicitação: qualquer falha é registrada
+ * e engolida aqui.
+ */
+async function createDuplicateSignalingAfterCreation(
+  protocol: string,
+  demand: DemandBlock,
+): Promise<void> {
+  try {
+    const duplicateResult = await checkDuplicates(demand);
+
+    if (duplicateResult.confidence !== "high" || duplicateResult.items.length === 0) {
+      return;
+    }
+
+    await db.transaction(async (trx) => {
+      // Resolve as candidatas preservando a ordem de ranking do RF16.
+      const candidateRefs = await findCandidateRefsByPublicIds(
+        trx,
+        duplicateResult.items.map((item) => item.publicId),
+      );
+
+      if (candidateRefs.length === 0) {
+        return;
+      }
+
+      // Busca a recência da Solicitação-fonte.
+      const source = await findSourceRecencyByProtocol(trx, protocol);
+
+      if (!source) {
+        return;
+      }
+
+      // Filtra apenas candidatas anteriores à fonte:
+      // created_at estritamente menor, ou empate de created_at com request_id
+      // menor (desempate numérico, não lexicográfico — request_id é BIGINT).
+      // Nunca inclui a própria Solicitação-fonte.
+      const previousCandidates: string[] = [];
+      for (const ref of candidateRefs) {
+        if (ref.requestId === source.requestId) {
+          continue;
+        }
+
+        const isEarlier =
+          ref.createdAt < source.createdAt ||
+          (ref.createdAt.getTime() === source.createdAt.getTime() &&
+            Number(ref.requestId) < Number(source.requestId));
+
+        if (isEarlier) {
+          previousCandidates.push(ref.requestId);
+        }
+
+        if (previousCandidates.length >= MAX_SIGNALING_CANDIDATES) {
+          break;
+        }
+      }
+
+      if (previousCandidates.length === 0) {
+        return;
+      }
+
+      await createDuplicateSignaling(trx, source.requestId, previousCandidates);
+
+      await recordAudit(trx, {
+        entityType: "request",
+        entityId: protocol,
+        actionType: "request.duplicate_signaling_created",
+        userId: null,
+        changeOrigin: "system",
+        requestProtocol: protocol,
+      });
+    });
+  } catch (err) {
+    // Falha na detecção, consulta ou persistência: não bloqueia a criação da
+    // Solicitação, mas a causa é registrada uma vez aqui (a exceção não sobe).
+    console.error(
+      "[duplicates] falha ao registrar Sinalização de duplicidade",
+      describeFailure(err),
+    );
   }
 }
 
@@ -311,6 +415,20 @@ export async function findInternalByProtocol(
     repository.findSchedulePreferencesByRequestId(requestId),
     repository.findEvaluationByProtocol(protocol),
   ]);
+
+  let duplicateSignaling: DuplicateSignaling | null = null;
+  const signaling = await findDuplicateSignalingByRequestId(requestId);
+  if (signaling) {
+    const candidates = await findDuplicateSignalingCandidates(signaling.signaling_id);
+    duplicateSignaling = {
+      status: signaling.status,
+      candidates: candidates.map((c) => ({
+        protocol: c.protocol,
+        title: c.title,
+        status: c.status,
+      })),
+    };
+  }
 
   const meetingScheduledFor: string | null = request["meeting_scheduled_for"]
     ? new Date(request["meeting_scheduled_for"] as string).toISOString()
@@ -464,6 +582,7 @@ export async function findInternalByProtocol(
     ),
     openedAt,
     lastUpdate,
+    duplicateSignaling,
     internalObservations: canReadInternalNotes
       ? extractInternalObservations(request["internal_notes"] as string | null)
       : null,

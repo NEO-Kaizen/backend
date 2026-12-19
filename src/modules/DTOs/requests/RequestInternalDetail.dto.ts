@@ -13,6 +13,7 @@ import type {
   RequesterBlock,
   YesNoDetail,
 } from "../../../shared/types/requests.ts";
+import type { DuplicateSignalingStatus } from "../../../shared/types/duplicates.ts";
 import type {
   CorrectionAlert,
   InternalAttachment,
@@ -23,6 +24,18 @@ import type {
 // Re-export para quem consome este arquivo como "contrato interno".
 export type { ComplementaryBlock, DemandBlock, OperationalBlock, RequesterBlock, YesNoDetail };
 export type { CorrectionAlert, InternalAttachment, PendingSummary, UnreadState };
+
+/** Sinalização de duplicidade exposta no detalhe interno (issue #360). */
+export interface DuplicateSignalingCandidate {
+  protocol: string;
+  title: string;
+  status: string;
+}
+
+export interface DuplicateSignaling {
+  status: DuplicateSignalingStatus;
+  candidates: DuplicateSignalingCandidate[];
+}
 
 export interface Assignee {
   /** `details_professional.user_id` serializado, ou `null` quando ausente. */
@@ -52,6 +65,7 @@ export interface RequestInternalDetailDTO {
   correctionAlert: CorrectionAlert | null;
   pendingSummary: PendingSummary;
   unread: UnreadState;
+  duplicateSignaling: DuplicateSignaling | null;
 
   requester: RequesterBlock;
   demand: DemandBlock;

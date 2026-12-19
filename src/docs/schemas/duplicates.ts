@@ -109,3 +109,56 @@ export const DuplicateDetectionPatchBody = {
   additionalProperties: false,
   properties: duplicateDetectionSettingsProperties,
 };
+
+/**
+ * Sinalização de duplicidade (RF33, issue #360).
+ *
+ * Persiste na Solicitação mais nova de um par suspeito, com até três
+ * candidatas anteriores. Não cria vínculo nem altera Status. Os dados das
+ * candidatas são limitados a Protocolo, título tarjado e Status público —
+ * nunca Similaridade, texto bruto ou dados do Solicitante.
+ */
+export const DuplicateSignalingCandidate = {
+  type: "object",
+  required: ["protocol", "title", "status"],
+  additionalProperties: false,
+  properties: {
+    protocol: {
+      type: "string",
+      example: "MAAT-8K3P-9X2M",
+      description: "Protocolo da Solicitação candidata anterior.",
+    },
+    title: {
+      type: "string",
+      maxLength: 200,
+      description: "Título público da candidata (tarjado conforme o corpus do RF16).",
+      example: "Automatizar a conferência de notas fiscais de fornecedores",
+    },
+    status: {
+      type: "string",
+      maxLength: 100,
+      description: "Status público atual da candidata.",
+      example: "Em andamento",
+    },
+  },
+};
+
+export const DuplicateSignaling = {
+  type: "object",
+  required: ["status", "candidates"],
+  additionalProperties: false,
+  properties: {
+    status: {
+      type: "string",
+      enum: ["pending"],
+      description: "`pending` enquanto a revisão está aberta.",
+      example: "pending",
+    },
+    candidates: {
+      type: "array",
+      maxItems: 3,
+      items: { $ref: "#/components/schemas/DuplicateSignalingCandidate" },
+      description: "Até três Solicitações candidatas anteriores.",
+    },
+  },
+};

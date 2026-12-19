@@ -109,6 +109,15 @@ export const findQueueRequests = async (
     "requester.full_name as requesterName",
     "requester_user.avatar_url as requesterAvatarUrl",
     "requester.corporate_email as requesterEmail",
+    // Indicador de Sinalização de duplicidade pendente (RF33, issue #360).
+    // EXISTS para que solicitações sem Sinalização ainda apareçam com false.
+    db.raw(
+      `EXISTS (
+        SELECT 1 FROM duplicate_signaling ds
+        WHERE ds.request_id = requests.request_id
+          AND ds.status = 'pending'
+      ) as "hasDuplicateSignaling"`,
+    ),
   );
 
   applyQueueSort(itemsQuery, params.sortBy, params.sortOrder);
