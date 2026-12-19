@@ -1066,6 +1066,7 @@ export const upsertMappingService = async (
             scheduledAt,
             actorUserId: actor.id,
             requesterUserId: context.requester_user_id,
+            requesterEmail: context.requester_email,
             requestMappingAssigneeUserId: context.mapping_assignee_user_id,
           })
         : [];
@@ -1545,6 +1546,7 @@ export const rescheduleMappingAppointmentService = async (
             scheduledAt,
             actorUserId: actor.id,
             requesterUserId: context.requester_user_id,
+            requesterEmail: context.requester_email,
             requestMappingAssigneeUserId: context.mapping_assignee_user_id,
           });
 

@@ -1739,6 +1739,7 @@ export async function updateRequestStatus(
       newStatus: target.name,
       actorUserId: actor.id,
       requesterUserId: request.requester_user_id,
+      requesterEmail: request.requester_email,
       previousStatusId: request.current_status_id,
       targetStatus: statusTarget,
     });

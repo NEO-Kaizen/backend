@@ -114,7 +114,7 @@ export default {
       tags: ["Perfis"],
       summary: "Catálogo de chaves do editor de perfis",
       description:
-        "Devolve as 43 chaves na ordem de referência (tipo, vínculos permitidos, dependências) e os predicados de Atribuibilidade das flags.",
+        "Devolve as 44 chaves na ordem de referência (tipo, vínculos permitidos, dependências) e os predicados de Atribuibilidade das flags.",
       operationId: "getProfileKeyCatalog",
       security: [{ cookieAuth: [] }],
       responses: {

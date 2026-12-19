@@ -3,8 +3,14 @@ import { AppError } from "../errors/AppError.ts";
 import { notificationEventSchema, type NotificationEvent } from "./notificationEvents.ts";
 import type { NotificationChannel } from "./notificationChannel.ts";
 import { inAppNotificationChannel } from "./inAppNotificationChannel.ts";
+import { emailNotificationChannel } from "./emailNotificationChannel.ts";
 
-const channels: readonly NotificationChannel[] = [inAppNotificationChannel];
+// O canal de e-mail (RF31) consome os mesmos Eventos e audiências. A gravação
+// da operação durável acontece dentro desta transação; o envio é pós-commit.
+const channels: readonly NotificationChannel[] = [
+  inAppNotificationChannel,
+  emailNotificationChannel,
+];
 
 export interface CommittedNotification {
   notificationId: string;

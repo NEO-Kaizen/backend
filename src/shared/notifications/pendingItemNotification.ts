@@ -1,5 +1,6 @@
 import type { Knex } from "knex";
 import { emitNotification, type CommittedNotification } from "./emitNotification.ts";
+import { enqueueAnonymousRequesterEmail } from "./emailNotificationChannel.ts";
 import type { NotificationEvent } from "./notificationEvents.ts";
 import type {
   NotificationEventBase,
@@ -14,6 +15,8 @@ export type PendingItemNotificationAction = "create" | "reopen" | "validate";
 export interface PendingItemNotificationRequest {
   readonly requestId: string;
   readonly requesterUserId: number | null;
+  /** E-mail declarado, quando o Solicitante não tem conta (RF31). */
+  readonly requesterEmail?: string | null;
   readonly pointer: RequestPointer;
 }
 
@@ -75,14 +78,33 @@ async function emitPendingItemNotification(
   eventInput: PendingItemNotificationEventInput,
 ): Promise<CommittedNotification[]> {
   const { request, actorUserId } = input;
-  if (request.requesterUserId === null) return [];
-
   const eventBuilder = PENDING_ITEM_EVENT_BY_ACTION[eventInput.action];
+  const eventKey = `${eventBuilder.eventKeyPrefix}:${eventInput.auditId}`;
+
+  // RF31: anônimo não tem canal in-app, mas recebe no e-mail declarado os
+  // eventos públicos do ciclo de Pendência destinados ao Solicitante.
+  if (request.requesterUserId === null) {
+    const event = eventBuilder.build(
+      { eventKey, requestId: request.requestId, actorUserId, recipientUserIds: [] },
+      request.pointer,
+    ) as NotificationEvent;
+
+    await enqueueAnonymousRequesterEmail(trx, {
+      eventType: event.type,
+      eventKey,
+      dedupKey: `${eventKey}:anonymous`,
+      recipientEmail: request.requesterEmail,
+      requestId: request.requestId,
+      payload: event.payload,
+    });
+    return [];
+  }
+
   return emitNotification(
     trx,
     eventBuilder.build(
       {
-        eventKey: `${eventBuilder.eventKeyPrefix}:${eventInput.auditId}`,
+        eventKey,
         requestId: request.requestId,
         actorUserId,
         recipientUserIds: [request.requesterUserId],

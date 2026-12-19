@@ -2,6 +2,7 @@ import Config from "./configs.ts";
 import { listenAppServer } from "./bootstrap.ts";
 import { bootstrapDuplicateIndex } from "./modules/duplicates/bootstrap.ts";
 import { ensureDefaultAssets } from "./shared/utils/ensureDefaultAssets.ts";
+import { startEmailOutboxWorker } from "./modules/connectors/emailOutbox.ts";
 
 const PORT = Number(Config.PORT);
 
@@ -15,3 +16,7 @@ console.log(`Server running on http://localhost:${PORT}`);
 // Índice de duplicidade: build fora do caminho da requisição, depois do
 // listen. Falha de build não derruba o servidor (issue #209).
 void bootstrapDuplicateIndex();
+
+// Executor durável do Conector de e-mail: recupera operações pendentes sem
+// broker externo (RF31 / ADR 0019).
+startEmailOutboxWorker();

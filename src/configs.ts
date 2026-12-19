@@ -14,6 +14,21 @@ function resolveProtocolFpeKey(): string {
   return "neo-kaizen-dev-protocol-key";
 }
 
+/**
+ * Chave-mestra de cifragem das credenciais dos Conectores (RF31). Base64 de 32
+ * bytes. Só vive no ambiente — nunca no banco, na tela ou no repositório.
+ */
+function resolveConnectorEncryptionKey(): string {
+  const key = process.env.CONNECTOR_ENCRYPTION_KEY?.trim();
+  if (key) return key;
+
+  if (NODE_ENV === "production") {
+    throw new Error("A variável de ambiente CONNECTOR_ENCRYPTION_KEY é obrigatória em produção.");
+  }
+
+  return "bmVvLWthaXplbi1jb25uZWN0b3ItZGV2LWtleS0zMmI=";
+}
+
 function positiveIntegerEnv(
   name: string,
   fallback: number,
@@ -95,6 +110,13 @@ const Config = {
   SESSION_IDLE_TIMEOUT_MS: sessionIdle.idleTimeoutSeconds * 1000,
   /** Antecedência do aviso exibido pelo frontend antes de expirar. */
   SESSION_WARNING_BEFORE_SECONDS: sessionIdle.warningBeforeSeconds,
+  /** Chave-mestra (base64, 32 bytes) usada apenas para cifrar credenciais. */
+  CONNECTOR_ENCRYPTION_KEY: resolveConnectorEncryptionKey(),
+  /** Transporte do Conector de e-mail; `fake` é a costura para testes locais. */
+  EMAIL_PROVIDER: process.env.EMAIL_PROVIDER === "fake" ? "fake" : "smtp",
+  /** Executor durável em processo (RF31). */
+  EMAIL_OUTBOX_ENABLED: process.env.EMAIL_OUTBOX_ENABLED !== "false",
+  EMAIL_OUTBOX_POLL_MS: positiveIntegerEnv("EMAIL_OUTBOX_POLL_MS", 15_000),
 };
 
 function jwtExpiryToMs(value: string): number {

@@ -205,7 +205,8 @@ export async function resetTestDb(): Promise<void> {
     await trx.raw("SET LOCAL session_replication_role = replica");
     await trx.raw(`
       TRUNCATE TABLE audit_history, request_public_projections, requests, requesters,
-        details_professional, users, profile_permissions
+        details_professional, users, profile_permissions, connector_configs,
+        external_operations, delivery_attempts
       RESTART IDENTITY CASCADE
     `);
   });
