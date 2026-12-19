@@ -1,10 +1,10 @@
 # Contrato de Exportação em PDF — Issue #149
 
-O endpoint disponibiliza a exportação de solicitações em formato PDF, com dois perfis de acesso distintos: interno (Gestor/Administrador) e solicitante. A triagem **não** é incluída nos PDFs (decisão de produto).
+O endpoint disponibiliza a exportação de solicitações em formato PDF, com dois perfis de acesso distintos: interno (`queue:export` + Custódia da Fila) e solicitante. A triagem **não** é incluída nos PDFs (decisão de produto).
 
 ---
 
-## 1. Rota — PDF Interno (Gestor/Administrador)
+## 1. Rota — PDF Interno (`queue:export`)
 
 ### Requisição
 
@@ -15,8 +15,8 @@ Cookie: session_id=<jwt>  (perfil Interno)
 
 ### Autorização
 
-- `authMiddleware` + `requireRole("Gestor", "Administrador")`
-- Perfis internos acessam dados completos incluindo anexos e observações.
+- `authMiddleware` + `requirePermission("queue:export")` + Custódia da Fila (Responsável da solicitação).
+- Perfis internos com a chave acessam dados completos incluindo anexos e observações.
 
 ### Resposta de Sucesso
 
@@ -38,12 +38,12 @@ Cookie: session_id=<jwt>  (perfil Interno)
 
 ### Respostas de Erro
 
-| Código | Mensagem                                              | Quando                        |
-| ------ | ----------------------------------------------------- | ----------------------------- |
-| `400`  | `Campos inválidos: protocol — Protocolo inválido.`    | Formato de protocolo inválido |
-| `401`  | `Token não fornecido` ou `Token inválido ou expirado` | Sem cookie/sessão expirada    |
-| `403`  | `Acesso restrito ao perfil Gestor ou Administrador.`  | Usuário não é Gestor/Admin    |
-| `404`  | `Solicitação não encontrada`                          | Protocolo inexistente         |
+| Código | Mensagem                                                | Quando                              |
+| ------ | ------------------------------------------------------- | ----------------------------------- |
+| `400`  | `Campos inválidos: protocol — Protocolo inválido.`      | Formato de protocolo inválido       |
+| `401`  | `Token não fornecido` ou `Token inválido ou expirado`   | Sem cookie/sessão expirada          |
+| `403`  | `Sem a permissão queue:export ou sem Custódia da Fila.` | Usuário sem a chave ou sem custódia |
+| `404`  | `Solicitação não encontrada`                            | Protocolo inexistente               |
 
 ---
 
@@ -52,7 +52,7 @@ Cookie: session_id=<jwt>  (perfil Interno)
 ### Requisição
 
 ```http
-GET /requests/:protocol/pdf
+GET /reports/request/protocol/:protocol/pdf
 # Ou via header público:
 X-Requester-Identity: {"name":"...","email":"..."}
 ```
@@ -100,7 +100,7 @@ O `requesterDualAuth` middleware resolve qual fluxo usar.
 ### Request (parâmetros da URL/headers)
 
 ```http
-GET /requests/MAAT-8K3P-9X2M/pdf
+GET /reports/request/protocol/MAAT-8K3P-9X2M/pdf
 X-Requester-Identity: {"name":"Fabio Solicitante","email":"fabio.solicitante@email.com"}
 ```
 
@@ -139,7 +139,7 @@ Ou para o fluxo do solicitante:
 // O frontend deve enviar o cookie session_id automaticamente (credentials: "include")
 // ou usar o token gerado via login
 
-const res = await fetch("/requests/MAAT-8K3P-9X2M/pdf", {
+const res = await fetch("/reports/request/protocol/MAAT-8K3P-9X2M/pdf", {
   credentials: "include", // ou "include" no fetch
 });
 
@@ -159,7 +159,7 @@ if (res.ok) {
 const name = "Fabio Solicitante"; // obter da tela do usuário
 const email = "fabio.solicitante@email.com";
 
-const res = await fetch("/requests/MAAT-8K3P-9X2M/pdf", {
+const res = await fetch("/reports/request/protocol/MAAT-8K3P-9X2M/pdf", {
   headers: {
     "X-Requester-Identity": JSON.stringify({ name, email }),
   },
@@ -176,7 +176,7 @@ if (res.ok) {
 
 ```ts
 try {
-  const res = await fetch("/requests/MAAT-8K3P-9X2M/pdf", {
+  const res = await fetch("/reports/request/protocol/MAAT-8K3P-9X2M/pdf", {
     credentials: "include",
   });
 

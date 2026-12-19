@@ -23,10 +23,12 @@ reportsRoutes.get(
   getRequesterRequestPdfController,
 );
 
+// PDF interno segue a mesma chave da fila (`queue:export`), com Custódia da
+// Fila (Responsável da solicitação), para alinhar ao botão do frontend.
 reportsRoutes.get(
   "/request/internal/:protocol/pdf",
   authMiddleware,
-  requirePermission("reports:read"),
+  requirePermission("queue:export"),
   getReportPdfController,
 );
 

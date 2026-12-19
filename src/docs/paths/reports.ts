@@ -2,6 +2,8 @@ import {
   createdFromParam,
   createdToParam,
   departmentParam,
+  protocolParam,
+  requesterIdentityHeaderParam,
   searchParam,
   sortByParam,
   sortOrderParam,
@@ -288,7 +290,7 @@ export default {
       tags: ["Relatórios"],
       summary: "Exportar solicitação em PDF (interno)",
       description:
-        "Exporta os dados completos de uma solicitação em PDF. Exige autenticação e perfil Gestor ou Administrador. O PDF inclui identificação, solicitante, demanda, operação, complementar, responsáveis, anexos e observações internas. A triagem não é incluída.",
+        "Exporta os dados completos de uma solicitação em PDF. Exige autenticação, a permissão `queue:export` e a Custódia da Fila (Responsável da solicitação). O PDF inclui identificação, solicitante, demanda, operação, complementar, responsáveis, anexos e observações internas. A triagem não é incluída.",
       operationId: "getReportPdf",
       parameters: [{ name: "protocol", in: "path", required: true, schema: { type: "string" } }],
       security: [{ cookieAuth: [] }],
@@ -318,7 +320,7 @@ export default {
           },
         },
         "403": {
-          description: "Acesso restrito ao perfil Gestor ou Administrador.",
+          description: "Sem a permissão `queue:export` ou sem Custódia da Fila.",
           content: {
             "application/json": {
               schema: { $ref: "#/components/schemas/ErrorResponse" },
@@ -336,14 +338,15 @@ export default {
       },
     },
   },
-  "/requests/:protocol/pdf": {
+  "/reports/request/protocol/{protocol}/pdf": {
     get: {
       tags: ["Relatórios"],
       summary: "Exportar solicitação em PDF (solicitante)",
       description:
         "Exporta os dados da solicitação em PDF para o solicitante. Dois fluxos estão disponíveis: (1) com cookie de sessão do solicitante dono, que retorna o PDF no modo `authenticated` com dados completos; (2) com header `X-Requester-Identity`, que retorna o PDF no modo `public` com apenas os dados que o solicitante já vê na tela (identificação, solicitante, demanda e impactos). A triagem nunca é incluída.",
       operationId: "getRequesterRequestPdf",
-      security: [{ cookieAuth: [], headerAuth: [] }],
+      security: [{ cookieAuth: [] }, { requesterIdentity: [] }],
+      parameters: [protocolParam, requesterIdentityHeaderParam],
       responses: {
         "200": {
           description: "PDF gerado com os dados da solicitação.",
