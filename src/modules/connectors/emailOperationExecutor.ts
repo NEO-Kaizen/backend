@@ -1,16 +1,14 @@
 import Config from "../../configs.ts";
-import db from "../../database/conection.ts";
 import { sendEmail } from "../../shared/email/smtpClient.ts";
 import { connectorFailedPayloadSchema } from "../../shared/notifications/notificationEvents.ts";
 import { publishCommittedNotifications } from "../../shared/notifications/notificationEmitter.ts";
 import type { OperationRow } from "./connectors.repository.ts";
 import {
   claimDueOperations,
-  findConnectorPermissionHolderUserIds,
   getConnectorConfig,
-  insertConnectorAlertNotifications,
   markSyncResult,
   recordAttempt,
+  recordTerminalAttemptWithAlert,
   type ConnectorConfigRow,
 } from "./connectors.repository.ts";
 import type {
@@ -42,38 +40,19 @@ const ALERT_REASON_INVALID = "Credencial do Conector inválida";
 const ALERT_REASON_CONFIGURATION = "Configuração do Conector incompleta";
 
 /** Registro sem segredo/PII de falha que não pode ser classificada nem gravada. */
-function logUnexpectedFailure(operationId: string, error: unknown): void {
+function logUnexpectedFailure(scope: string, error: unknown): void {
   console.error(
-    `[operações duráveis] falha inesperada na operação ${operationId}: ${sanitizeProviderError(error)}`,
+    `[operações duráveis] falha inesperada em ${scope}: ${sanitizeProviderError(error)}`,
   );
 }
 
-async function alertHolders(operation: OperationRow, reason: string): Promise<void> {
-  // Toda operação durável nasce de um Evento de Solicitação: o vínculo é obrigatório.
-  const requestId = operation.request_id;
-
-  const payload = connectorFailedPayloadSchema.parse({
+function alertPayload(operation: OperationRow, reason: string) {
+  return connectorFailedPayloadSchema.parse({
     type: "connector_failed",
     connector: "email",
     reason,
     operationId: operation.operation_id,
   });
-
-  const deliveries = await db.transaction(async (trx) => {
-    const userIds = await findConnectorPermissionHolderUserIds(trx);
-    return insertConnectorAlertNotifications(
-      {
-        operationId: operation.operation_id,
-        requestId,
-        userIds,
-        payload,
-      },
-      trx,
-    );
-  });
-
-  // Publicação pós-commit: o alerta também chega ao stream SSE dos detentores.
-  publishCommittedNotifications(deliveries);
 }
 
 async function processOne(operation: OperationRow, config: ConnectorConfigRow): Promise<void> {
@@ -82,71 +61,88 @@ async function processOne(operation: OperationRow, config: ConnectorConfigRow): 
 
   if (!isConfiguredConnector(config) || !sealed) {
     const error = "Configuração incompleta: host, porta, remetente ou credencial ausentes";
-    await recordAttempt(
+    const deliveries = await recordTerminalAttemptWithAlert(
       operation,
       { status: "permanent_failure", error, providerMessageId: null },
       { status: "failed_permanent", attempts, nextAttemptAt: null, isCompleted: false },
+      {
+        reason: ALERT_REASON_CONFIGURATION,
+        requestId: operation.request_id,
+        payload: alertPayload(operation, ALERT_REASON_CONFIGURATION),
+      },
     );
     await markSyncResult({ lastSyncAt: new Date(), lastError: error, errorKind: "configuration" });
-    await alertHolders(operation, ALERT_REASON_CONFIGURATION);
+    publishCommittedNotifications(deliveries);
     return;
   }
 
+  // Apenas render/envio dentro do try: falha de persistência não pode ser
+  // reclassificada como falha do provedor depois de um envio bem-sucedido.
+  let providerMessageId: string | undefined;
+  let sendError: unknown;
   try {
     const rendered = await renderOperationEmail(operation.payload);
     if (!rendered) throw new Error("Payload de operação fora da allowlist");
-
-    const result = await sendEmail(settingsOf(config, sealed), {
+    const result = await sendEmail(await settingsOf(config, sealed), {
       to: operation.recipient_email,
       ...rendered,
     });
+    providerMessageId = result.providerMessageId;
+  } catch (error) {
+    sendError = error;
+  }
 
+  if (sendError === undefined && providerMessageId !== undefined) {
     await recordAttempt(
       operation,
-      { status: "sent", error: null, providerMessageId: result.providerMessageId },
+      { status: "sent", error: null, providerMessageId },
       { status: "sent", attempts, nextAttemptAt: null, isCompleted: true },
     );
     await markSyncResult({ lastSyncAt: new Date(), lastError: null, errorKind: null });
     return;
-  } catch (error) {
-    const classification = classifyFailure(error);
-    const errorText = classification.isCredentialFailure
-      ? ALERT_REASON_INVALID
-      : sanitizeProviderError(error);
-    const isExhausted = !classification.isTransient || attempts >= MAX_ATTEMPTS;
-    const status: OperationStatus = classification.isTransient
-      ? isExhausted
-        ? "exhausted"
-        : "failed_transient"
-      : "failed_permanent";
-    const deliveryStatus: DeliveryAttemptStatus = classification.isTransient
-      ? "transient_failure"
-      : "permanent_failure";
-    const delay = isExhausted ? null : nextRetryDelayMs(attempts);
-
-    await recordAttempt(
-      operation,
-      { status: deliveryStatus, error: errorText, providerMessageId: null },
-      {
-        status,
-        attempts,
-        nextAttemptAt: delay === null ? null : new Date(Date.now() + delay),
-        isCompleted: false,
-      },
-    );
-
-    await markSyncResult({
-      lastSyncAt: new Date(),
-      lastError: errorText,
-      errorKind: classification.kind,
-    });
-    if (isExhausted) {
-      await alertHolders(
-        operation,
-        classification.isCredentialFailure ? ALERT_REASON_INVALID : ALERT_REASON_EXHAUSTED,
-      );
-    }
   }
+
+  const classification = classifyFailure(sendError);
+  const errorText = classification.isCredentialFailure
+    ? ALERT_REASON_INVALID
+    : sanitizeProviderError(sendError);
+  const isExhausted = !classification.isTransient || attempts >= MAX_ATTEMPTS;
+  const status: OperationStatus = classification.isTransient
+    ? isExhausted
+      ? "exhausted"
+      : "failed_transient"
+    : "failed_permanent";
+  const deliveryStatus: DeliveryAttemptStatus = classification.isTransient
+    ? "transient_failure"
+    : "permanent_failure";
+  const delay = isExhausted ? null : nextRetryDelayMs(attempts);
+  const nextState = {
+    status,
+    attempts,
+    nextAttemptAt: delay === null ? null : new Date(Date.now() + delay),
+    isCompleted: false,
+  };
+  const outcome = { status: deliveryStatus, error: errorText, providerMessageId: null };
+
+  if (isExhausted) {
+    const reason = classification.isCredentialFailure
+      ? ALERT_REASON_INVALID
+      : ALERT_REASON_EXHAUSTED;
+    const deliveries = await recordTerminalAttemptWithAlert(operation, outcome, nextState, {
+      reason,
+      requestId: operation.request_id,
+      payload: alertPayload(operation, reason),
+    });
+    publishCommittedNotifications(deliveries);
+  } else {
+    await recordAttempt(operation, outcome, nextState);
+  }
+
+  await markSyncResult({
+    lastSyncAt: new Date(),
+    lastError: errorText,
+    errorKind: classification.kind,
+  });
 }
 
 /** Uma varredura: devolve quantas operações foram processadas. */
@@ -161,9 +157,7 @@ export async function processDueOperations(limit = CLAIM_LIMIT): Promise<number>
       await processOne(operation, config);
     } catch (error) {
       // `processOne` já classifica e grava as falhas de envio esperadas. Aqui
-      // só chega erro inesperado de infraestrutura (ex.: falha ao gravar a
-      // própria tentativa). Não gravamos uma segunda tentativa — isso
-      // sobrescreveria o status correto — e deixamos o lock expirado recuperar.
+      // só chega erro inesperado de infraestrutura; não gravamos outra tentativa.
       logUnexpectedFailure(operation.operation_id, error);
     }
   }
@@ -175,9 +169,7 @@ export function startOperationExecutor(): void {
   if (!Config.EMAIL_OPERATIONS_ENABLED || Config.NODE_ENV === "test") return;
 
   const tick = () => {
-    void processDueOperations().catch(() => {
-      console.error("[operações duráveis] falha na varredura de entregas de e-mail");
-    });
+    void processDueOperations().catch((error) => logUnexpectedFailure("varredura", error));
   };
 
   const timer = setInterval(tick, Config.EMAIL_OPERATIONS_POLL_MS);

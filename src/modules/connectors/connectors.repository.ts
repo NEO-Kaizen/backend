@@ -2,10 +2,13 @@ import type { Knex } from "knex";
 import db from "../../database/conection.ts";
 import type { SealedCredential } from "../../shared/crypto/credentialCipher.ts";
 import type { ConnectorErrorKind } from "../DTOs/connectors/EmailConnector.dto.ts";
-import type {
-  DeliveryAttemptStatus,
-  OperationOutcome,
-  OperationStatus,
+import {
+  CLOSED_OPERATION_STATUS,
+  DUE_OPERATION_STATUSES,
+  REPROCESSABLE_OPERATION_STATUSES,
+  type DeliveryAttemptStatus,
+  type OperationOutcome,
+  type OperationStatus,
 } from "../DTOs/connectors/PendingEmailOperation.dto.ts";
 
 /** Fronteira de persistência do Conector de e-mail e da Operação durável. */
@@ -170,7 +173,7 @@ export async function claimDueOperations(
     const rows = await trx("external_operations")
       .where((builder) => {
         builder
-          .whereIn("status", ["pending", "failed_transient"])
+          .whereIn("status", [...DUE_OPERATION_STATUSES])
           .where("next_attempt_at", "<=", trx.fn.now())
           .orWhere((stale) =>
             stale.where("status", "in_flight").where("updated_at", "<", staleBefore),
@@ -202,6 +205,41 @@ export interface NextOperationState {
   readonly isCompleted: boolean;
 }
 
+async function writeAttempt(
+  trx: Knex.Transaction,
+  operation: OperationRow,
+  outcome: OperationOutcome,
+  nextState: NextOperationState,
+): Promise<void> {
+  // Monotônico entre ciclos: reprocessar zera `attempts`, mas não reescreve o
+  // histórico de entregas (a chave única é operation_id + attempt_number).
+  const current = await trx("delivery_attempts")
+    .where({ operation_id: operation.operation_id })
+    .max<{ max: string | number | null }[]>("attempt_number as max");
+  const attemptNumber = Number(requireRow(current).max ?? 0) + 1;
+  const deliveryStatus: DeliveryAttemptStatus = outcome.status;
+
+  await trx("delivery_attempts").insert({
+    operation_id: operation.operation_id,
+    attempt_number: attemptNumber,
+    status: deliveryStatus,
+    error_sanitized: outcome.error,
+    provider_message_id: outcome.providerMessageId,
+  });
+
+  await trx("external_operations")
+    .where({ operation_id: operation.operation_id })
+    .update({
+      status: nextState.status,
+      attempts: nextState.attempts,
+      next_attempt_at: nextState.nextAttemptAt ?? NO_NEXT_ATTEMPT_AT,
+      last_error: outcome.error,
+      provider_message_id: outcome.providerMessageId ?? operation.provider_message_id,
+      completed_at: nextState.isCompleted ? trx.fn.now() : null,
+      updated_at: trx.fn.now(),
+    });
+}
+
 export async function recordAttempt(
   operation: OperationRow,
   outcome: OperationOutcome,
@@ -209,33 +247,33 @@ export async function recordAttempt(
   source: Db = db,
 ): Promise<void> {
   await source.transaction(async (trx: Knex.Transaction) => {
-    // Monotônico entre ciclos: reprocessar zera `attempts`, mas não reescreve o
-    // histórico de entregas (a chave única é operation_id + attempt_number).
-    const current = await trx("delivery_attempts")
-      .where({ operation_id: operation.operation_id })
-      .max<{ max: string | number | null }[]>("attempt_number as max");
-    const attemptNumber = Number(requireRow(current).max ?? 0) + 1;
-    const deliveryStatus: DeliveryAttemptStatus = outcome.status;
+    await writeAttempt(trx, operation, outcome, nextState);
+  });
+}
 
-    await trx("delivery_attempts").insert({
-      operation_id: operation.operation_id,
-      attempt_number: attemptNumber,
-      status: deliveryStatus,
-      error_sanitized: outcome.error,
-      provider_message_id: outcome.providerMessageId,
-    });
-
-    await trx("external_operations")
-      .where({ operation_id: operation.operation_id })
-      .update({
-        status: nextState.status,
-        attempts: nextState.attempts,
-        next_attempt_at: nextState.nextAttemptAt ?? NO_NEXT_ATTEMPT_AT,
-        last_error: outcome.error,
-        provider_message_id: outcome.providerMessageId ?? operation.provider_message_id,
-        completed_at: nextState.isCompleted ? trx.fn.now() : null,
-        updated_at: trx.fn.now(),
-      });
+/**
+ * Estado terminal e alerta nascem na mesma transação: se o alerta falhar, o
+ * status não é gravado e a operação volta a ser reivindicada na varredura.
+ */
+export async function recordTerminalAttemptWithAlert(
+  operation: OperationRow,
+  outcome: OperationOutcome,
+  nextState: NextOperationState,
+  alert: { readonly reason: string; readonly requestId: string; readonly payload: unknown },
+  source: Db = db,
+): Promise<AlertDelivery[]> {
+  return source.transaction(async (trx: Knex.Transaction) => {
+    await writeAttempt(trx, operation, outcome, nextState);
+    const userIds = await findConnectorPermissionHolderUserIds(trx);
+    return insertConnectorAlertNotifications(
+      {
+        operationId: operation.operation_id,
+        requestId: alert.requestId,
+        userIds,
+        payload: alert.payload,
+      },
+      trx,
+    );
   });
 }
 
@@ -245,7 +283,7 @@ export async function listPendingOperations(
   source: Db = db,
 ): Promise<OperationRow[]> {
   return source("external_operations")
-    .whereNot("status", "sent")
+    .whereNot("status", CLOSED_OPERATION_STATUS)
     .orderBy("created_at", "desc")
     .limit(limit)
     .select<OperationRow[]>("*");
@@ -324,9 +362,7 @@ export async function resetOperations(
   source: Db = db,
 ): Promise<number> {
   let query = source("external_operations").whereIn("status", [
-    "failed_transient",
-    "exhausted",
-    "failed_permanent",
+    ...REPROCESSABLE_OPERATION_STATUSES,
   ]);
 
   if (operationIds) query = query.whereIn("operation_id", operationIds);

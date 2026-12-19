@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeTestDb, insertAdmin, resetTestDb, testDb } from "../helpers/testDb.ts";
+import { makeConnectorConfig, makeEmailOperation } from "../helpers/factories.ts";
 
 vi.mock("../../src/database/conection.ts", async () => {
   const { testDb } = await import("../helpers/testDb.ts");
@@ -9,32 +10,14 @@ vi.mock("../../src/database/conection.ts", async () => {
 const repository = await import("../../src/modules/connectors/connectors.repository.ts");
 const { recordAudit } = await import("../../src/shared/audit/auditLogger.ts");
 
-const CONFIG = {
-  provider: "smtp",
-  host: "smtp.example.com",
-  port: 587,
-  senderEmail: "maat@example.com",
-  senderName: "MAAT",
+const CONFIG = makeConnectorConfig({
   credential: { ciphertext: "cipher", iv: "iv", tag: "tag" },
-  isActive: true,
-  updatedBy: null,
-};
+});
 
-const OPERATION = {
-  eventType: "status_changed",
+const OPERATION = makeEmailOperation({
   eventKey: "request.status_change:123",
   dedupKey: "email:request.status_change:123:7",
-  recipientEmail: "solicitante@example.com",
-  recipientUserId: null,
-  requestId: "1",
-  protocol: "MAAT-8K3P-9X2M",
-  payload: {
-    type: "status_changed",
-    protocol: "MAAT-8K3P-9X2M",
-    title: "Título",
-    newStatus: "Status",
-  },
-};
+});
 
 beforeEach(async () => {
   await resetTestDb();

@@ -7,32 +7,32 @@ import {
 } from "../../src/shared/crypto/credentialCipher.ts";
 
 describe("custódia de credencial do Conector", () => {
-  const key = randomBytes(32);
+  const key = new Uint8Array(randomBytes(32));
 
-  it("cifra e decifra de ida e volta sem perder o valor", () => {
+  it("cifra e decifra de ida e volta sem perder o valor", async () => {
     const secret = "senha-de-app-com-caracteres-especiais!@#$";
-    const sealed = encryptCredential(secret, { key });
+    const sealed = await encryptCredential(secret, { key });
 
     expect(sealed.ciphertext).not.toContain(secret);
     expect(Buffer.from(sealed.iv, "base64")).toHaveLength(12);
-    expect(decryptCredential(sealed, { key })).toBe(secret);
+    expect(await decryptCredential(sealed, { key })).toBe(secret);
   });
 
-  it("produz ciphertext diferente a cada cifragem", () => {
-    const first = encryptCredential("mesma-senha", { key });
-    const second = encryptCredential("mesma-senha", { key });
+  it("produz ciphertext diferente a cada cifragem", async () => {
+    const first = await encryptCredential("mesma-senha", { key });
+    const second = await encryptCredential("mesma-senha", { key });
     expect(first.ciphertext).not.toBe(second.ciphertext);
   });
 
-  it("rejeita ciphertext adulterado", () => {
-    const sealed = encryptCredential("segredo", { key });
+  it("rejeita ciphertext adulterado", async () => {
+    const sealed = await encryptCredential("segredo", { key });
     const tampered = { ...sealed, tag: randomBytes(16).toString("base64") };
-    expect(() => decryptCredential(tampered, { key })).toThrow(/decifrar/);
+    await expect(decryptCredential(tampered, { key })).rejects.toThrow(/decifrar/);
   });
 
-  it("o propósito é AAD: não permite reaproveitar ciphertext de outro Conector", () => {
-    const sealed = encryptCredential("segredo", { key, purpose: "connector:email" });
-    expect(() => decryptCredential(sealed, { key, purpose: "connector:calendar" })).toThrow(
+  it("o propósito é AAD: não permite reaproveitar ciphertext de outro Conector", async () => {
+    const sealed = await encryptCredential("segredo", { key, purpose: "connector:email" });
+    await expect(decryptCredential(sealed, { key, purpose: "connector:calendar" })).rejects.toThrow(
       /decifrar/,
     );
   });

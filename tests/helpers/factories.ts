@@ -26,6 +26,10 @@ import type {
 } from "../../src/shared/types/portalConfig.ts";
 import type { StatusTone } from "../../src/shared/types/systemTheme.ts";
 import Config from "../../src/configs.ts";
+import type {
+  InsertOperationInput,
+  UpsertConfigInput,
+} from "../../src/modules/connectors/connectors.repository.ts";
 
 /** Ids das seeds de referência (`seeds/requester_request/004_users.js`). */
 export const PROFILE_IDS: Record<BaseProfileName, number> = {
@@ -571,6 +575,42 @@ export function makeRequestDraftPayload(
     currentStep: 1,
     completedSteps: [],
     visitedSteps: [1],
+    ...overrides,
+  };
+}
+
+/** Fábricas do Conector de e-mail — evitam duplicar o formato das linhas. */
+export function makeConnectorConfig(overrides: Partial<UpsertConfigInput> = {}): UpsertConfigInput {
+  return {
+    provider: "smtp",
+    host: "smtp.example.com",
+    port: 587,
+    senderEmail: "maat@example.com",
+    senderName: "MAAT",
+    credential: null,
+    isActive: true,
+    updatedBy: null,
+    ...overrides,
+  };
+}
+
+export function makeEmailOperation(
+  overrides: Partial<InsertOperationInput> = {},
+): InsertOperationInput {
+  return {
+    eventType: "status_changed",
+    eventKey: "request.status_change:1",
+    dedupKey: "email:request.status_change:1:7",
+    recipientEmail: "solicitante@example.com",
+    recipientUserId: null,
+    requestId: "1",
+    protocol: "MAAT-8K3P-9X2M",
+    payload: {
+      type: "status_changed",
+      protocol: "MAAT-8K3P-9X2M",
+      title: "Automatizar conciliação",
+      newStatus: "Em mapeamento",
+    },
     ...overrides,
   };
 }

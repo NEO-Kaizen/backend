@@ -136,16 +136,30 @@ function readReply(socket: net.Socket, expectCode: number): Promise<SmtpReply> {
   });
 }
 
+const PERMANENT_SOCKET_CODES = new Set([
+  "ENOTFOUND",
+  "ERR_TLS_CERT_ALTNAME_INVALID",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "CERT_HAS_EXPIRED",
+]);
+
+const TRANSIENT_SOCKET_CODES = new Set([
+  "EAI_AGAIN",
+  "ETIMEDOUT",
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "EPIPE",
+]);
+
 function classifySocketError(error: Error): EmailDeliveryError {
   const code = "code" in error && typeof error.code === "string" ? error.code : "";
-  const permanentCodes = new Set([
-    "ENOTFOUND",
-    "EAI_AGAIN",
-    "ERR_TLS_CERT_ALTNAME_INVALID",
-    "CERT_HAS_EXPIRED",
-  ]);
-  if (permanentCodes.has(code) || error instanceof tls.TLSSocket) {
+  if (PERMANENT_SOCKET_CODES.has(code)) {
     return new EmailDeliveryError("Falha permanente na conexão com o provedor.", false);
+  }
+  if (TRANSIENT_SOCKET_CODES.has(code)) {
+    return new EmailDeliveryError("Falha transitória na conexão com o provedor.", true);
   }
   return new EmailDeliveryError("Falha transitória na conexão com o provedor.", true);
 }
@@ -163,9 +177,24 @@ function dotStuff(lines: readonly string[]): string {
 
 async function write(socket: net.Socket, command: string): Promise<void> {
   await new Promise<void>((resolve, reject) => {
-    socket.write(`${command}\r\n`, (error) =>
-      error ? reject(classifySocketError(error)) : resolve(),
-    );
+    const cleanup = () => {
+      socket.off("timeout", onTimeout);
+      socket.setTimeout(0);
+    };
+    const onTimeout = () => {
+      cleanup();
+      reject(new EmailDeliveryError("Tempo limite ao escrever para o provedor.", true));
+    };
+
+    // A escrita também é chamada externa: arma o timeout antes de enviar e só
+    // o desarma quando a resposta de escrita é recebida.
+    socket.setTimeout(COMMAND_TIMEOUT_MS);
+    socket.once("timeout", onTimeout);
+    socket.write(`${command}\r\n`, (error) => {
+      cleanup();
+      if (error) reject(classifySocketError(error));
+      else resolve();
+    });
   });
 }
 

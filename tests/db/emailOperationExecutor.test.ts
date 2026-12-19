@@ -1,6 +1,10 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeTestDb, insertAdmin, insertUser, resetTestDb, testDb } from "../helpers/testDb.ts";
-import { makeRequestPayload } from "../helpers/factories.ts";
+import {
+  makeConnectorConfig,
+  makeEmailOperation,
+  makeRequestPayload,
+} from "../helpers/factories.ts";
 import { withFakeDate } from "../helpers/clock.ts";
 import { EmailDeliveryError } from "../../src/shared/email/smtpClient.ts";
 import { encryptCredential } from "../../src/shared/crypto/credentialCipher.ts";
@@ -24,24 +28,12 @@ const executor = await import("../../src/modules/connectors/emailOperationExecut
 const { bootstrapConnectors } = await import("../../src/modules/connectors/bootstrap.ts");
 const { registerRequest } = await import("../../src/modules/requests/requests.service.ts");
 
-const CONFIG = {
-  provider: "smtp",
-  host: "smtp.example.com",
-  port: 587,
-  senderEmail: "maat@example.com",
-  senderName: "MAAT",
-  credential: encryptCredential("app-password"),
-  isActive: true,
-  updatedBy: null,
-};
+const CONFIG = makeConnectorConfig({ credential: await encryptCredential("app-password") });
 
 function operationInput(protocol: string, dedupKey: string, requestId = "1") {
-  return {
-    eventType: "status_changed",
+  return makeEmailOperation({
     eventKey: `request.status_change:${dedupKey}`,
     dedupKey,
-    recipientEmail: "solicitante@example.com",
-    recipientUserId: null,
     requestId,
     protocol,
     payload: {
@@ -50,7 +42,7 @@ function operationInput(protocol: string, dedupKey: string, requestId = "1") {
       title: "Automatizar conciliação",
       newStatus: "Em mapeamento",
     },
-  };
+  });
 }
 
 async function createScenario(dedupKey: string) {

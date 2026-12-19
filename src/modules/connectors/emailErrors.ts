@@ -5,6 +5,9 @@ import type { ConnectorErrorKind } from "../DTOs/connectors/EmailConnector.dto.t
 /** Códigos SMTP de autenticação inválida. */
 export const AUTH_REJECTION_CODES = [530, 535] as const;
 
+/** Teto do erro sanitizado gravado no registro de entregas. */
+export const MAX_SANITIZED_ERROR_LENGTH = 300;
+
 /**
  * Classificação estruturada de erro do provedor externo (RF31).
  *
@@ -63,7 +66,7 @@ export function sanitizeProviderError(error: unknown): string {
     .replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, "[ip]")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, 300);
+    .slice(0, MAX_SANITIZED_ERROR_LENGTH);
 }
 
 /** 1 envio inicial + 3 reenvios: 1, 5 e 15 minutos entre tentativas. */

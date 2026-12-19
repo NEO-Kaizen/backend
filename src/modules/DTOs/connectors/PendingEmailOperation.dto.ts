@@ -11,6 +11,19 @@ export const OPERATION_STATUSES = [
 
 export type OperationStatus = (typeof OPERATION_STATUSES)[number];
 
+/** Statuses com entrega pendente e elegíveis para uma nova varredura. */
+export const DUE_OPERATION_STATUSES = ["pending", "failed_transient"] as const;
+
+/** Statuses que podem entrar em um novo ciclo de retentativas. */
+export const REPROCESSABLE_OPERATION_STATUSES = [
+  "failed_transient",
+  "exhausted",
+  "failed_permanent",
+] as const;
+
+/** Único status terminal que não aparece na listagem de pendências. */
+export const CLOSED_OPERATION_STATUS = "sent";
+
 /** Valores aceitos por `delivery_attempts.status` — mesmos do CHECK e da spec. */
 export const DELIVERY_ATTEMPT_STATUSES = [
   "sent",

@@ -18,19 +18,20 @@ function resolveProtocolFpeKey(): string {
 /**
  * Chave-mestra de cifragem das credenciais dos Conectores (RF31). Base64 de 32
  * bytes. Só vive no ambiente — nunca no banco, na tela ou no repositório.
- * Em testes a chave é efêmera por processo, gerada fora do Git.
+ * Em produção é obrigatória; fora dela a chave é efêmera por processo, gerada
+ * fora do Git, para que o boot local continue funcionando.
  */
 function resolveConnectorEncryptionKey(): string {
   const key = process.env.CONNECTOR_ENCRYPTION_KEY?.trim();
   if (key) return key;
 
-  if (NODE_ENV === "test") {
-    return randomBytes(32).toString("base64");
+  if (NODE_ENV === "production") {
+    throw new Error(
+      "A variável de ambiente CONNECTOR_ENCRYPTION_KEY é obrigatória em produção. Gere 32 bytes aleatórios em base64.",
+    );
   }
 
-  throw new Error(
-    "A variável de ambiente CONNECTOR_ENCRYPTION_KEY é obrigatória. Gere 32 bytes aleatórios em base64.",
-  );
+  return randomBytes(32).toString("base64");
 }
 
 function positiveIntegerEnv(

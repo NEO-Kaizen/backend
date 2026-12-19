@@ -33,20 +33,30 @@ export function registerEmailOperationSink(implementation: EmailOperationSink): 
   sink = implementation;
 }
 
+/** Falha explicitamente: entrega silenciosa é pior que erro de configuração. */
+function requireSink(): EmailOperationSink {
+  if (!sink) {
+    throw new AppError(
+      "Porta do canal de e-mail não registrada. Chame bootstrapConnectors().",
+      500,
+      "email_sink_not_registered",
+    );
+  }
+  return sink;
+}
+
 export async function enqueueEmailOperation(
   trx: Knex.Transaction,
   input: EmailOperationInput,
 ): Promise<string | null> {
-  if (!sink) return null;
-  return sink.enqueue(trx, input);
+  return requireSink().enqueue(trx, input);
 }
 
 export async function resolveRecipientEmail(
   trx: Knex.Transaction,
   userId: number,
 ): Promise<string | null> {
-  if (!sink) return null;
-  return sink.resolveRecipientEmail(trx, userId);
+  return requireSink().resolveRecipientEmail(trx, userId);
 }
 
 /** Chave estável do destinatário anônimo, sem conta nem id de usuário. */

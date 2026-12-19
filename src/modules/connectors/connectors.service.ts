@@ -12,7 +12,10 @@ import type {
   EmailConnectorConfigDto,
   UpdateEmailConfigInput,
 } from "../DTOs/connectors/EmailConnector.dto.ts";
-import type { PendingOperationDto } from "../DTOs/connectors/PendingEmailOperation.dto.ts";
+import {
+  DUE_OPERATION_STATUSES,
+  type PendingOperationDto,
+} from "../DTOs/connectors/PendingEmailOperation.dto.ts";
 import {
   renderNotificationEmail,
   renderTestEmail,
@@ -48,26 +51,8 @@ function stateOf(row: ConnectorConfigRow): EmailConnectorConfigDto["state"] {
   return "active";
 }
 
-function toDto(row: ConnectorConfigRow): EmailConnectorConfigDto {
-  const hasCredential = sealedCredentialOf(row) !== null;
-  return {
-    connectorId: row.connector_id,
-    kind: "email",
-    provider: row.provider,
-    host: row.host,
-    port: row.port,
-    senderEmail: row.sender_email,
-    senderName: row.sender_name,
-    hasCredential,
-    credentialMask: maskCredential(hasCredential),
-    isActive: row.is_active,
-    state: stateOf(row),
-    lastSyncAt: toIso(row.last_sync_at),
-    lastError: row.last_error,
-  };
-}
-
-function publicSnapshot(row: ConnectorConfigRow) {
+/** Campos comuns entre a resposta pública e o snapshot de auditoria. */
+function configFields(row: ConnectorConfigRow) {
   return {
     provider: row.provider,
     host: row.host,
@@ -77,6 +62,23 @@ function publicSnapshot(row: ConnectorConfigRow) {
     isActive: row.is_active,
     hasCredential: sealedCredentialOf(row) !== null,
   };
+}
+
+function toDto(row: ConnectorConfigRow): EmailConnectorConfigDto {
+  const fields = configFields(row);
+  return {
+    connectorId: row.connector_id,
+    kind: "email",
+    ...fields,
+    credentialMask: maskCredential(fields.hasCredential),
+    state: stateOf(row),
+    lastSyncAt: toIso(row.last_sync_at),
+    lastError: row.last_error,
+  };
+}
+
+function publicSnapshot(row: ConnectorConfigRow) {
+  return configFields(row);
 }
 
 /** Cor primária da Aparência clara e logo absoluto — identidade do template. */
@@ -133,7 +135,7 @@ export async function updateEmailConfig(
 
     const hasChangedCredential = typeof credentialValue === "string" && credentialValue.length > 0;
     const credential = hasChangedCredential
-      ? encryptCredential(credentialValue)
+      ? await encryptCredential(credentialValue)
       : sealedCredentialOf(current);
 
     const isIncomplete = !next.host || !next.port || !next.senderEmail || credential === null;
@@ -188,15 +190,15 @@ export function isConfiguredConnector(config: ConnectorConfigRow): config is Con
 }
 
 /** Credencial decifrada somente no instante do envio, nunca persistida em claro. */
-export function settingsOf(
+export async function settingsOf(
   config: ConfiguredConnector,
   sealed: NonNullable<ReturnType<typeof sealedCredentialOf>>,
-): SmtpSettings {
+): Promise<SmtpSettings> {
   return {
     host: config.host,
     port: config.port,
     user: config.sender_email,
-    password: decryptCredential(sealed),
+    password: await decryptCredential(sealed),
     senderEmail: config.sender_email,
     senderName: config.sender_name ?? config.sender_email,
   };
@@ -229,7 +231,7 @@ export async function testEmailConnection(
   const rendered = renderTestEmail(await buildEmailPresentation());
 
   try {
-    await sendEmail(settingsOf(config, sealed), { to, ...rendered });
+    await sendEmail(await settingsOf(config, sealed), { to, ...rendered });
     await markSyncResult({ lastSyncAt: new Date(), lastError: null, errorKind: null });
     return { sent: true, provider: config.provider };
   } catch (error) {
@@ -253,10 +255,9 @@ export async function listPendingOperations(limit: number): Promise<PendingOpera
     recipientEmail: row.recipient_email,
     status: row.status,
     attempts: row.attempts,
-    nextAttemptAt:
-      row.status === "pending" || row.status === "failed_transient"
-        ? toIso(row.next_attempt_at)
-        : null,
+    nextAttemptAt: DUE_OPERATION_STATUSES.some((status) => status === row.status)
+      ? toIso(row.next_attempt_at)
+      : null,
     lastError: row.last_error,
     createdAt: toIso(row.created_at) ?? "",
   }));

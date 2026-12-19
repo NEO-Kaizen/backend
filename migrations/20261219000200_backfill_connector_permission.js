@@ -38,5 +38,17 @@ export async function up(knex) {
  * @param {import("knex").Knex} knex
  */
 export async function down(knex) {
-  await knex("profile_permissions").where("permission_key", PERMISSION_KEY).del();
+  // Reverte apenas as concessões dos perfis alvo do `up`: perfis customizados
+  // criados depois não são apagados por um rollback deste backfill.
+  const targetIds = await knex("profiles")
+    .where("is_root", true)
+    .orWhereIn(knex.raw("lower(name)"), ["administrador"])
+    .pluck("profile_id");
+
+  if (targetIds.length === 0) return;
+
+  await knex("profile_permissions")
+    .where("permission_key", PERMISSION_KEY)
+    .whereIn("profile_id", targetIds)
+    .del();
 }
