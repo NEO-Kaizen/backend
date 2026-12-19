@@ -77,6 +77,14 @@ import {
   UpdateStatusResponse,
   MarkDuplicatePayload,
   MarkDuplicateResponse,
+  RequestDraftFile,
+  RequestDraftIdentification,
+  RequestDraftDemand,
+  RequestDraftOperational,
+  RequestDraftComplementary,
+  RequestDraftPayload,
+  SaveRequestDraftPayload,
+  RequestDraftResponse,
 } from "./request.ts";
 
 import {
@@ -357,6 +365,14 @@ export const schemas = {
   UpdateStatusResponse,
   MarkDuplicatePayload,
   MarkDuplicateResponse,
+  RequestDraftFile,
+  RequestDraftIdentification,
+  RequestDraftDemand,
+  RequestDraftOperational,
+  RequestDraftComplementary,
+  RequestDraftPayload,
+  SaveRequestDraftPayload,
+  RequestDraftResponse,
 
   // Duplicate alert (RF16)
   DuplicateCheckRequest,

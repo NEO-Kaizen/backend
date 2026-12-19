@@ -23,6 +23,7 @@ OpenAPI deve ser corrigida se descrever o comportamento errado.
 | Documento                                                | Cobre                                                                 |
 | -------------------------------------------------------- | --------------------------------------------------------------------- |
 | [`requests-lifecycle.md`](requests-lifecycle.md)         | Ciclo de vida da solicitação, catálogo de Status e transições         |
+| [`request-draft.md`](request-draft.md)                   | Rascunho retomável por conta, validação, identidade e TTL             |
 | [`triage.md`](triage.md)                                 | Triagem sequencial, campos condicionais e status de saída             |
 | [`prioritization.md`](prioritization.md)                 | Calculadora de Priorização e Sugestão de prioridade (RF30)            |
 | [`assignment.md`](assignment.md)                         | Responsável de triagem, designado de mapeamento e RN-010              |

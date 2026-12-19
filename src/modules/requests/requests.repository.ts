@@ -26,6 +26,7 @@ import type { StatusMode } from "../../shared/types/portalConfig.ts";
 import type {
   CreateRequestPayload,
   ListRequestsQuery,
+  RequestDraftPayload,
 } from "../DTOs/requests/RequestRequests.dto.ts";
 import type {
   UpdateInternalRequestPayload,
@@ -40,6 +41,7 @@ import type {
 import type { PaginatedResponse } from "../../shared/types/pagination.ts";
 import { publishRequestProjection } from "../duplicates/projection.ts";
 import { buildConcludedAtUpdate } from "./concludedAt.ts";
+import { requestDraftPayloadSchema } from "./requests.schema.ts";
 
 export const INITIAL_REQUEST_STATUS = "Solicitação enviada";
 import { applyStatusTransition } from "./statusTransition.ts";
@@ -1282,4 +1284,70 @@ export async function updateRequesterEditable(
       manager_name: requester.manager,
       additional_contact: requester.additionalContact ?? null,
     });
+}
+
+// ---- Rascunho retomável (RF19) ---------------------------------------------
+
+export interface RequestDraftRecord {
+  draft: RequestDraftPayload;
+  updatedAt: Date;
+}
+
+interface RequestDraftRow {
+  draft: unknown;
+  updated_at: Date | string;
+}
+
+function parseRequestDraftPayload(draft: unknown): RequestDraftPayload | null {
+  const parsed = requestDraftPayloadSchema.safeParse(draft);
+  return parsed.success ? parsed.data : null;
+}
+
+function parseRequestDraftUpdatedAt(value: Date | string): Date | null {
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function toRequestDraftRecord(row: RequestDraftRow, invalidMessage: string): RequestDraftRecord {
+  const draft = parseRequestDraftPayload(row.draft);
+  const updatedAt = parseRequestDraftUpdatedAt(row.updated_at);
+  if (!draft || !updatedAt) {
+    throw new AppError(invalidMessage, 500);
+  }
+
+  return { draft, updatedAt };
+}
+
+export async function getRequestDraftByUserId(userId: number): Promise<RequestDraftRecord | null> {
+  const row = await db("request_drafts").where({ user_id: userId }).first<RequestDraftRow>();
+  if (!row) return null;
+
+  return toRequestDraftRecord(row, "Não foi possível carregar o rascunho.");
+}
+
+export async function upsertRequestDraft(
+  userId: number,
+  draft: RequestDraftPayload,
+  now: Date = new Date(),
+): Promise<RequestDraftRecord> {
+  const [row] = await db("request_drafts")
+    .insert({
+      user_id: userId,
+      draft,
+      created_at: now,
+      updated_at: now,
+    })
+    .onConflict("user_id")
+    .merge({ draft, updated_at: now })
+    .returning<RequestDraftRow[]>(["draft", "updated_at"]);
+
+  if (!row) {
+    throw new AppError("Não foi possível salvar o rascunho.", 500);
+  }
+
+  return toRequestDraftRecord(row, "Não foi possível salvar o rascunho.");
+}
+
+export async function deleteRequestDraftByUserId(userId: number): Promise<void> {
+  await db("request_drafts").where({ user_id: userId }).del();
 }
