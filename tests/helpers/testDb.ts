@@ -193,6 +193,11 @@ export async function resetTestDb(): Promise<void> {
   // de falha de auditoria ativo para os testes seguintes.
   await restoreAuditWrites();
 
+  // Resultados correntes referenciam versões de política e não são alcançados
+  // pelo truncate de `requests` executado depois da limpeza de versões.
+  await testDb("sla_current_results").del();
+  await testDb("sla_current_producer_progress").del();
+
   // A versão de fábrica da Política de SLA é recriada do zero antes do
   // truncate: o reset apaga as versões (filhos em cascata) e reexecuta a
   // migration de dados idempotente. Ela audita a criação/ativação de bootstrap;

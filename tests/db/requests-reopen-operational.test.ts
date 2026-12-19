@@ -672,20 +672,24 @@ it.each([false, true])(
 
 it("D01: bloqueia a saída direta e o desvio por terminal configurável, mantendo o fluxo legítimo", async () => {
   const f = await fixture();
-  const terminalId = 18;
+  const terminalId = 999;
+  const maiorOrdem = Number(
+    (await testDb("statuses").max({ ordem: "order_number" }).first())?.ordem ?? 0,
+  );
+  const ordem = maiorOrdem + 1;
   await testDb("statuses")
     .insert({
       status_id: terminalId,
-      name: "Terminal de teste",
-      order_number: 18,
+      name: "Terminal de certificação F05",
+      order_number: ordem,
       is_terminal: true,
       is_public: false,
       is_active: true,
     })
     .onConflict("status_id")
     .merge({
-      name: "Terminal de teste",
-      order_number: 18,
+      name: "Terminal de certificação F05",
+      order_number: ordem,
       is_terminal: true,
       is_public: false,
       is_active: true,
