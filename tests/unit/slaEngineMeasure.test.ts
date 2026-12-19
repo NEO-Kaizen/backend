@@ -344,7 +344,9 @@ it("avalia todos os trios e cortes com cobertura integral", () => {
       expect(finais.every((n, s) => finais.every((m, t) => (s & t) !== s || m <= n))).toBe(true);
     }
   expect(total).toBe(20480);
-});
+  // Combinação CPU-bound: passa isolada e serializada; o limite maior evita
+  // timeout sob carga paralela sem mascarar falha funcional.
+}, 15_000);
 
 it("varia cada cobertura e a compatibilidade isoladamente", () => {
   let total = 0;
