@@ -5,7 +5,10 @@ import type { AuthState } from "../../src/modules/auth/auth.repository.ts";
 import { generateToken, type TokenPayload } from "../../src/shared/utils/jwtUtil.ts";
 import type { CriterionRow } from "../../src/shared/types/prioritization.ts";
 import type { LoginResponseDTO } from "../../src/modules/DTOs/auth/LoginResponse.dto.ts";
-import type { CreateRequestPayload } from "../../src/modules/DTOs/requests/RequestRequests.dto.ts";
+import type {
+  CreateRequestPayload,
+  RequestDraftPayload,
+} from "../../src/modules/DTOs/requests/RequestRequests.dto.ts";
 import type { CreateSlaPolicyVersionInput } from "../../src/modules/sla/sla.schema.ts";
 import type { CreateRequestResponse } from "../../src/modules/DTOs/requests/RequestResponse.dto.ts";
 import type { TrackingDetailsResponse } from "../../src/modules/DTOs/requests/RequestTracking.dto.ts";
@@ -508,5 +511,66 @@ export function makeSlaPolicyPayload(): CreateSlaPolicyVersionInput {
     development: { defaultHours: 40, minHours: 4, maxHours: 160 },
     calendar: { timezone: "America/Sao_Paulo", intervals, holidays: [] },
     consumptionTriggers,
+  };
+}
+
+/** Rascunho do formulário de solicitação no formato trafegado pelo frontend (RF19). */
+export function makeRequestDraftPayload(
+  overrides: Partial<RequestDraftPayload> = {},
+): RequestDraftPayload {
+  return {
+    version: 1,
+    identification: {
+      fullName: "",
+      corporateEmail: "",
+      area: "",
+      department: "",
+      manager: "",
+      additionalContact: "",
+    },
+    demand: {
+      title: "",
+      category: "",
+      processName: "",
+      requestType: "",
+      description: "",
+      problem: "",
+      justification: "",
+      expectedResult: "",
+    },
+    operational: {
+      processDescription: "",
+      processSteps: "",
+      systemsUsed: "",
+      executionFrequency: "",
+      volumetry: "",
+      peopleInvolved: "",
+      averageExecutionTime: "",
+      monthlyEffortHours: "",
+      hasManualControls: "",
+      hasManualControlsDetail: "",
+      mainRisks: "",
+      clientImpact: "",
+      operationalImpact: "",
+      desiredDeadline: "",
+      perceivedCriticality: "",
+    },
+    complementary: {
+      hasProcessDocumentation: "",
+      hasProcessDocumentationDetail: "",
+      hasSimilarSolution: "",
+      hasSimilarSolutionDetail: "",
+      dependsOnOtherAreas: "",
+      dependsOnOtherAreasDetail: "",
+      handlesRestrictedInfo: "",
+      handlesRestrictedInfoDetail: "",
+      additionalNotes: "",
+      files: [],
+      preferredSchedule: [],
+    },
+    currentStep: 1,
+    completedSteps: [],
+    visitedSteps: [1],
+    ...overrides,
   };
 }

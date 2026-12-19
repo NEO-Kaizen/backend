@@ -129,6 +129,62 @@ export default {
     },
   },
 
+  "/requests/draft": {
+    get: {
+      tags: ["Solicitações"],
+      summary: "Carregar rascunho da solicitação",
+      description:
+        "Retorna o rascunho retomável da solicitação do usuário autenticado (RF19). " +
+        "Quando não existe rascunho (ou expirou após 7 dias), retorna `draft: null`. " +
+        "A identidade da conta autenticada é a chave de retomada; um rascunho expirado é removido na leitura e `fullName`/`corporateEmail` são reescritos a partir da conta.",
+      operationId: "getRequestDraft",
+      security: [{ cookieAuth: [] }],
+      responses: {
+        "200": { description: "Rascunho atual (ou nulo).", ...json("RequestDraftResponse") },
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Sem `request:create`."),
+      },
+    },
+    put: {
+      tags: ["Solicitações"],
+      summary: "Salvar rascunho da solicitação",
+      description:
+        "Cria ou atualiza o rascunho retomável da solicitação do usuário autenticado (RF19). " +
+        "Um único rascunho por usuário; o payload é validado estruturalmente e " +
+        "`identification.fullName`/`corporateEmail` são reescritos a partir da conta autenticada.",
+      operationId: "putRequestDraft",
+      security: [{ cookieAuth: [] }],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/SaveRequestDraftPayload" },
+          },
+        },
+      },
+      responses: {
+        "200": { description: "Rascunho salvo.", ...json("RequestDraftResponse") },
+        "400": error("JSON inválido."),
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Sem `request:create`."),
+        "422": error("Payload inválido.", "ValidationErrorResponse"),
+      },
+    },
+    delete: {
+      tags: ["Solicitações"],
+      summary: "Descartar rascunho da solicitação",
+      description:
+        "Remove o rascunho retomável da solicitação do usuário autenticado (RF19). Operação idempotente.",
+      operationId: "deleteRequestDraft",
+      security: [{ cookieAuth: [] }],
+      responses: {
+        "204": { description: "Rascunho descartado (ou inexistente)." },
+        "401": error("Sem sessão ou token inválido."),
+        "403": error("Sem `request:create`."),
+      },
+    },
+  },
+
   "/requests/assignees": {
     get: {
       tags: ["Solicitações"],

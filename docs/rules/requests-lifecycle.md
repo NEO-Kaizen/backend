@@ -38,6 +38,9 @@ posição do array na configuração, não um campo `order`. O Status 19
 Toda solicitação nasce em `Solicitação enviada` (id 1), que também é o primeiro
 retrato público. O protocolo é gerado na criação e não é reutilizado.
 
+Antes do envio, o preenchimento pode ser salvo como _Rascunho retomável_ da
+conta (ver [`request-draft.md`](request-draft.md)).
+
 ## Cancelamento pelo titular
 
 O solicitante autenticado pode cancelar enquanto o status atual for

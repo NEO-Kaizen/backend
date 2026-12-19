@@ -10,6 +10,10 @@ Vocabulário do domínio do portal MAAT, que registra e acompanha demandas opera
 O registro submetido por um solicitante para atender uma necessidade operacional, com protocolo próprio e ciclo de vida definido por status.
 _Evitar_: pedido, demanda, requisição, ticket, chamado.
 
+**Rascunho retomável**:
+Estado intermediário do formulário de uma Solicitação salvo por conta autenticada antes do envio, sem Protocolo nem Status. Vinculado à identidade da conta, pode ser retomado em outra sessão ou dispositivo e expira em 7 dias; não é uma Solicitação enquanto não for enviado.
+_Evitar_: minuta, draft, rascunho de pedido.
+
 **Protocolo**:
 Identificador público e curto que permite acompanhar uma solicitação sem expor a identidade interna; é opaco e não é credencial.
 _Evitar_: código, referência, número do pedido, id público.

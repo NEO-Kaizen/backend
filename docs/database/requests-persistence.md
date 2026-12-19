@@ -31,6 +31,7 @@ O domínio de solicitações é composto por estas tabelas:
 - `priorities`: faixas de priorização (referência);
 - `details_professional`: responsáveis técnicos (1:1 com `users`);
 - `requests`: a solicitação e seus blocos de formulário e fluxo;
+- `request_drafts`: rascunho retomável do formulário por conta (RF19);
 - `pending_items`: pendências por campo abertas por analistas;
 - `attachments`: anexos do pedido e, opcionalmente, de uma pendência;
 - `request_time_preferences`: até três horários de preferência para mapeamento;
@@ -58,6 +59,7 @@ Tabelas fora deste domínio: `profiles`, `users`, `audit_history`,
 erDiagram
     REQUESTERS ||--o{ REQUESTS : registers
     USERS ||--o{ REQUESTS : "authenticated owner (optional)"
+    USERS ||--o| REQUEST_DRAFTS : "retomável (RF19)"
     USERS ||--o| REQUESTERS : "account extension (optional)"
     CATEGORIES ||--o{ REQUESTS : classifies
     STATUSES ||--o{ REQUESTS : "current / last public status"
@@ -869,6 +871,28 @@ conforme as regras em [`docs/rules/requests-lifecycle.md`](../rules/requests-lif
 - **Ambiente:** o banco de desenvolvimento usa PostgreSQL 18 em Docker
   (`postgres:18-alpine`, conforme o `README.md`). O schema utiliza `gen_random_uuid()`
   e enums nativos, disponíveis na versão.
+
+## Tabela `request_drafts`
+
+Rascunho retomável do formulário de Solicitação por conta autenticada (RF19).
+Criada pela migration `20261219180000_create_request_drafts.js`. Regras de
+domínio em [`docs/rules/request-draft.md`](../rules/request-draft.md).
+
+| Campo              | Tipo        | Obrigatório | Restrição / Default                                          | Finalidade                                      |
+| ------------------ | ----------- | ----------- | ------------------------------------------------------------ | ----------------------------------------------- |
+| `request_draft_id` | INTEGER     | Sim         | PK, auto increment                                           | Identificador interno do rascunho               |
+| `user_id`          | INTEGER     | Sim         | UK `uk_request_drafts_user_id`; FK `users.user_id` (CASCADE) | Conta dona do rascunho (1 rascunho por usuário) |
+| `draft`            | JSONB       | Sim         | NOT NULL; estrutura validada na aplicação                    | Estado do formulário (`RequestDraftPayload`)    |
+| `created_at`       | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`                                  | Criação do registro                             |
+| `updated_at`       | TIMESTAMPTZ | Sim         | DEFAULT `CURRENT_TIMESTAMP`                                  | Última gravação; base do TTL de 7 dias          |
+
+- `user_id` é único (`uk_request_drafts_user_id`): um rascunho por usuário,
+  atualizado por upsert (`ON CONFLICT (user_id)`).
+- A FK usa `ON DELETE CASCADE`: excluir a conta remove o rascunho.
+- A identidade (`fullName`, `corporateEmail`) é reescrita no JSONB a partir da
+  conta na leitura e na gravação (`GET`/`PUT`); não há coluna própria para ela.
+- Rascunho com mais de 7 dias sem renovação de `updated_at` é removido na
+  leitura (`GET /requests/draft`).
 
 ## Fora do escopo
 
