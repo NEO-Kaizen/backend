@@ -334,6 +334,62 @@ describe("DB - Exportação XLSX", () => {
     });
   });
 
+  it("valida filtros do histórico de logs na listagem e na exportação com 400", async () => {
+    const admin = await login("admin@export.test");
+
+    for (const path of ["/audit-history", "/audit-history/export.xlsx"]) {
+      for (const query of [
+        "from=2026-02-30",
+        "to=2026-04-31",
+        "from=2026-12-10&to=2026-12-01",
+        "order=sideways",
+        "from=12/10/2026",
+      ]) {
+        const response = await admin.get(`${path}?${query}`);
+        expect(response.status, `${path}?${query}`).toBe(400);
+      }
+    }
+
+    // O 400 do intervalo invertido vem antes de resolver o preset.
+    const withMissingPreset = await admin.get(
+      "/audit-history/export.xlsx?presetId=999999&from=2026-12-10&to=2026-12-01",
+    );
+    expect(withMissingPreset.status).toBe(400);
+  });
+
+  it("aplica ao preset de logs os novos filtros, com a query explícita prevalecendo", async () => {
+    const adminUser = await testDb("users")
+      .where({ email: "admin@export.test" })
+      .first<{ user_id: number }>();
+    if (!adminUser) throw new Error("Admin de teste não encontrado.");
+    await createUserAuditEvent(Number(adminUser.user_id), "user-export-preset");
+
+    const admin = await login("admin@export.test");
+    const created = await admin.post<{ id: number }>("/export-presets", {
+      resource: "audit_logs",
+      name: "Logs de usuário",
+      config: {
+        filters: { entityType: "user", search: "user-export-preset", order: "asc" },
+        fields: ["audit_id", "entity_id"],
+      },
+    });
+    expect(created.status).toBe(201);
+
+    const fromPreset = await readXlsx(
+      (await admin.getBinary(`/audit-history/export.xlsx?presetId=${created.body.id}`)).buffer,
+    );
+    expect(fromPreset.rows).toHaveLength(1);
+
+    const overridden = await readXlsx(
+      (
+        await admin.getBinary(
+          `/audit-history/export.xlsx?presetId=${created.body.id}&search=nao-existe-mesmo`,
+        )
+      ).buffer,
+    );
+    expect(overridden.rows).toHaveLength(0);
+  });
+
   it("nega exportações e presets para Analista", async () => {
     const analyst = await login("analyst@export.test");
 

@@ -7,11 +7,25 @@ it("GET /audit-history documents its pagination filters and response envelope", 
   const operation = auditHistoryPaths["/audit-history"].get;
   assert.deepEqual(
     operation.parameters?.map((parameter) => parameter.name),
-    ["page", "limit", "entityType", "protocol", "actorId"],
+    [
+      "page",
+      "limit",
+      "entityType",
+      "protocol",
+      "actorId",
+      "from",
+      "to",
+      "user",
+      "actionType",
+      "search",
+      "order",
+    ],
   );
   assert.equal(operation.parameters?.[0]?.schema.minimum, 1);
   assert.equal(operation.parameters?.[1]?.schema.maximum, 100);
-  assert.ok(operation.parameters?.[2]?.schema.enum?.includes("prioritization"));
+  assert.ok(
+    (operation.parameters?.[2]?.schema.enum as string[] | undefined)?.includes("prioritization"),
+  );
   assert.equal(
     operation.responses["200"].content["application/json"].schema.$ref,
     "#/components/schemas/AuditHistoryListResponse",
@@ -66,4 +80,30 @@ it("audit history action type enum includes request transition actions", () => {
       "request.access_denied",
     ].every((actionType) => actionTypes.includes(actionType)),
   );
+});
+
+it("GET /audit-history/export.xlsx documents the same filters as the list", () => {
+  const listNames = new Set(
+    auditHistoryPaths["/audit-history"].get.parameters?.map((parameter) => parameter.name),
+  );
+  const exportNames = new Set(
+    auditHistoryPaths["/audit-history/export.xlsx"].get.parameters?.map(
+      (parameter) => parameter.name,
+    ),
+  );
+  for (const name of [
+    "entityType",
+    "actorId",
+    "from",
+    "to",
+    "user",
+    "actionType",
+    "search",
+    "order",
+  ]) {
+    assert.ok(listNames.has(name), `lista sem ${name}`);
+    assert.ok(exportNames.has(name), `exportação sem ${name}`);
+  }
+  for (const name of ["fields", "presetId"]) assert.ok(exportNames.has(name));
+  assert.ok(!exportNames.has("page"));
 });
