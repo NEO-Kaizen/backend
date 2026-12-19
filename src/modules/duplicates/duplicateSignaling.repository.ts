@@ -56,6 +56,14 @@ function assertString(value: unknown, field: string): asserts value is string {
   }
 }
 
+/** Valida que o status vindo do banco pertence ao domínio da Sinalização. */
+function assertSignalingStatus(value: unknown): asserts value is DuplicateSignalingStatus {
+  assertString(value, "status");
+  if (value !== SIGNALING_STATUS_PENDING && value !== SIGNALING_STATUS_RESOLVED) {
+    throw new Error(`Status de Sinalização inválido: ${describeFailure(value)}`);
+  }
+}
+
 /** Insere a Sinalização e suas candidatas na mesma transação. */
 export async function createDuplicateSignaling(
   trx: Knex.Transaction,
@@ -166,7 +174,7 @@ function findDuplicateSignalingByRequestIdSource(
     .then((row) => {
       if (!row) return null;
 
-      assertString(row.status, "status");
+      assertSignalingStatus(row.status);
 
       return {
         signaling_id: String(row.signaling_id),
@@ -177,6 +185,28 @@ function findDuplicateSignalingByRequestIdSource(
         updated_at: row.updated_at,
       };
     });
+}
+
+/** Remove a Sinalização da fonte (usado quando a última candidata é rejeitada individualmente, permitindo futura Sinalização). */
+export async function removeSignaling(trx: Knex.Transaction, signalingId: string): Promise<void> {
+  await trx("duplicate_signaling").where({ signaling_id: signalingId }).delete();
+}
+
+/** Bloqueia a linha de Sinalização para leitura/gravação dentro de uma transação. */
+export async function lockSignaling(trx: Knex.Transaction, signalingId: string): Promise<void> {
+  await trx("duplicate_signaling").where({ signaling_id: signalingId }).forUpdate();
+}
+
+/** Rejeita todas as candidatas ainda não rejeitadas de uma Sinalização (descarte total). */
+export async function rejectAllCandidates(
+  trx: Knex.Transaction,
+  signalingId: string,
+  rejectedAt: Date,
+): Promise<void> {
+  await trx("duplicate_signaling_candidates")
+    .where({ signaling_id: signalingId })
+    .whereNull("rejected_at")
+    .update({ rejected_at: rejectedAt });
 }
 
 /**

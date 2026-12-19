@@ -11,11 +11,11 @@
  */
 export async function up(knex) {
   await knex.schema.alterTable("duplicate_signaling", (table) => {
-    table.timestamp("discarded_at").nullable();
+    table.timestamp("discarded_at", { useTz: true }).nullable();
   });
 
   await knex.schema.alterTable("duplicate_signaling_candidates", (table) => {
-    table.timestamp("rejected_at").nullable();
+    table.timestamp("rejected_at", { useTz: true }).nullable();
   });
 }
 

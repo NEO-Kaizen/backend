@@ -14,7 +14,10 @@ import {
   resetTestDb,
   testDb,
 } from "../helpers/testDb.ts";
-import { resetDuplicateIndex } from "../../src/modules/duplicates/indexLifecycle.ts";
+import {
+  resetDuplicateIndex,
+  rebuildDuplicateIndex,
+} from "../../src/modules/duplicates/indexLifecycle.ts";
 import type { CreateRequestPayload } from "../../src/modules/DTOs/requests/RequestRequests.dto.ts";
 import type { CreateRequestResponse } from "../../src/modules/DTOs/requests/RequestResponse.dto.ts";
 import type { RequestInternalDetailDTO } from "../../src/modules/DTOs/requests/RequestInternalDetail.dto.ts";
@@ -120,6 +123,8 @@ async function setupSignalingInDb(): Promise<{
   const primeiroRow = await requestRow(primeiro.protocol);
   const sourceRow = await requestRow(source.protocol);
 
+  await rebuildDuplicateIndex();
+
   const signalingInserted = (
     await testDb("duplicate_signaling")
       .insert({
@@ -169,8 +174,8 @@ afterAll(async () => {
 });
 
 describe("DB — Rejeição e descarte da Sinalização (RF33.2, issue #361)", () => {
-  it("rejeita individualmente a candidata e persiste a rejeição (última → resolved)", async () => {
-    const { sourceProtocol, candidateProtocol, signalingId } = await setupSignalingInDb();
+  it("rejeita individualmente a candidata e persiste a rejeição (última → Sinalização removida)", async () => {
+    const { sourceProtocol, candidateProtocol, sourceRequestId } = await setupSignalingInDb();
 
     const client = new TestClient(server.baseUrl);
     await loginAdmin(client);
@@ -183,22 +188,19 @@ describe("DB — Rejeição e descarte da Sinalização (RF33.2, issue #361)", (
     const body = rejectResponse.body as {
       protocol: string;
       candidateProtocol: string;
-      status: string;
+      status: string | null;
       remainingCandidates: number;
     };
     expect(body.protocol).toBe(sourceProtocol);
     expect(body.candidateProtocol).toBe(candidateProtocol);
-    expect(body.status).toBe("resolved"); // última candidata → resolved
+    expect(body.status).toBeNull(); // última candidata → Sinalização removida
     expect(body.remainingCandidates).toBe(0);
 
-    // A rejeição persiste no banco (somente uma candidata, agora rejeitada).
-    const updatedCandidates = await testDb("duplicate_signaling_candidates")
-      .where({ signaling_id: signalingId })
-      .orderBy("position", "asc")
-      .orderBy("created_at", "asc");
-    expect(updatedCandidates.length).toBe(1);
-    expect(updatedCandidates[0].rejected_at).not.toBeNull();
-    expect(updatedCandidates.filter((c) => c.rejected_at === null).length).toBe(0);
+    // A Sinalização foi removida do banco (não bloqueia futura Sinalização).
+    const signalingAfter = await testDb("duplicate_signaling")
+      .where({ request_id: sourceRequestId })
+      .first();
+    expect(signalingAfter).toBeUndefined();
 
     // A Sinalização sai do detalhe interno (sem candidatas pendentes).
     const detail = await client.get(`/requests/${sourceProtocol}/internal`);
@@ -403,30 +405,91 @@ describe("DB — Rejeição e descarte da Sinalização (RF33.2, issue #361)", (
     expect(response.status).toBe(404);
   });
 
-  it("Sinalização já encerrada retorna 409", async () => {
+  it("Sinalização já removida rejeita nova operação com 404", async () => {
     const { sourceProtocol, candidateProtocol } = await setupSignalingInDb();
 
     const client = new TestClient(server.baseUrl);
     await loginAdmin(client);
 
-    // Primeira rejeição encerra (última candidata → resolved).
+    // Primeira rejeição encerra (última candidata → Sinalização removida).
     await client.post(
       `/requests/${sourceProtocol}/duplicates/signaling/candidates/${candidateProtocol}/reject`,
       { justification: "Última candidata não é duplicada." },
     );
 
-    // Segunda rejeição na mesma Sinalização já encerrada → 409.
+    // Segunda rejeição na mesma Sinalização já removida → 404.
     const response = await client.post(
       `/requests/${sourceProtocol}/duplicates/signaling/candidates/${candidateProtocol}/reject`,
-      { justification: "Tentativa após encerramento." },
+      { justification: "Tentativa após remoção." },
     );
-    expect(response.status).toBe(409);
+    expect(response.status).toBe(404);
 
-    // Descarte em Sinalização já encerrada → 409.
+    // Descarte em Sinalização já removida → 404.
     const discardResponse = await client.post(
       `/requests/${sourceProtocol}/duplicates/signaling/discard`,
-      { justification: "Tentativa após encerramento." },
+      { justification: "Tentativa após remoção." },
     );
-    expect(discardResponse.status).toBe(409);
+    expect(discardResponse.status).toBe(404);
+  });
+
+  it("descartar Sinalização já descartada retorna 409", async () => {
+    const { sourceProtocol } = await setupSignalingInDb();
+
+    const client = new TestClient(server.baseUrl);
+    await loginAdmin(client);
+
+    // Primeiro descarte encerra.
+    await client.post(`/requests/${sourceProtocol}/duplicates/signaling/discard`, {
+      justification: "Primeiro descarte.",
+    });
+
+    // Segundo descarte na mesma Sinalização já descartada → 409.
+    const response = await client.post(`/requests/${sourceProtocol}/duplicates/signaling/discard`, {
+      justification: "Segundo descarte.",
+    });
+    expect(response.status).toBe(409);
+  });
+
+  it("permite nova Sinalização para a mesma fonte após rejeição individual da última", async () => {
+    const { sourceProtocol, candidateProtocol } = await setupSignalingInDb();
+
+    const client = new TestClient(server.baseUrl);
+    await loginAdmin(client);
+
+    // Rejeita a única candidata → Sinalização removida.
+    await client.post(
+      `/requests/${sourceProtocol}/duplicates/signaling/candidates/${candidateProtocol}/reject`,
+      { justification: "Última candidata não é duplicada." },
+    );
+
+    // Uma nova Solicitação similar deve gerar nova Sinalização para a mesma fonte.
+    const novo = await createRequest(payloadWithDemand(DEMAND_HIGH));
+    await rebuildDuplicateIndex();
+    const novoRow = await requestRow(novo.protocol);
+
+    const signalingAfter = await testDb("duplicate_signaling")
+      .where({ request_id: novoRow.request_id })
+      .first();
+    expect(signalingAfter).toBeDefined();
+    expect(signalingAfter.status).toBe("pending");
+  });
+
+  it("justificativa só com espaços retorna 422 (mesmo tratamento de inválida)", async () => {
+    const { sourceProtocol, candidateProtocol } = await setupSignalingInDb();
+
+    const client = new TestClient(server.baseUrl);
+    await loginAdmin(client);
+
+    const response = await client.post(
+      `/requests/${sourceProtocol}/duplicates/signaling/candidates/${candidateProtocol}/reject`,
+      { justification: "   " },
+    );
+    expect(response.status).toBe(422);
+
+    const discardResponse = await client.post(
+      `/requests/${sourceProtocol}/duplicates/signaling/discard`,
+      { justification: "   " },
+    );
+    expect(discardResponse.status).toBe(422);
   });
 });

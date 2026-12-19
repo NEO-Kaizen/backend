@@ -4,8 +4,7 @@ Documenta as tabelas de Sinalização de duplicidade interna, a rejeição de
 candidatas e o descarte total da Sinalização, alvo da issue #361 (RF33.2) e
 criadas pelas issues #360 (criação automática) e #361 (rejeição/descarte). As
 regras de negócio estão em [`docs/rules/duplicate-detection.md`](../rules/duplicate-detection.md)
-e [`docs/rules/duplicate-signaling.md`](../rules/duplicate-signaling.md); a
-decisão de modelagem no [ADR 0019](../adr/0019-vinculo-de-duplicidade-sem-cadeia.md).
+e [`docs/rules/duplicate-signaling.md`](../rules/duplicate-signaling.md).
 
 ## Tabela `duplicate_signaling`
 

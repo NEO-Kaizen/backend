@@ -6,7 +6,7 @@
 
 - Arquivos-fonte analisados: **308**.
 - Tipos nomeados: **661** — 468 interfaces, 189 aliases `type`, 4 classes e 0 enums.
-- Declarações sem anotação explícita: **4598** — 3221 variáveis, 707 parâmetros e 670 retornos de funções/métodos.
+- Declarações sem anotação explícita: **4597** — 3218 variáveis, 708 parâmetros e 671 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **70**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **250**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -4378,30 +4378,29 @@ export interface SlaReportAuditRow {
 
 ### [src/modules/requests/duplicateSignalingReview.service.ts](../src/modules/requests/duplicateSignalingReview.service.ts)
 
-#### L55 — interface PreTxValidation
+#### L45 — interface PreTxValidation
 
 ```ts
 interface PreTxValidation {
   source: string;
   requestId: string;
-  observedSource: RequestStatusContext;
   signaling: { signaling_id: string; discarded_at: Date | null };
   candidateRequestId: string | undefined;
 }
 ```
 
-#### L141 — interface RejectSignalingCandidateResponse
+#### L123 — interface RejectSignalingCandidateResponse
 
 ```ts
 export interface RejectSignalingCandidateResponse {
   protocol: string;
   candidateProtocol: string;
-  status: typeof SIGNALING_STATUS_PENDING | typeof SIGNALING_STATUS_RESOLVED;
+  status: "pending" | null;
   remainingCandidates: number;
 }
 ```
 
-#### L149 — interface DiscardSignalingResponse
+#### L131 — interface DiscardSignalingResponse
 
 ```ts
 export interface DiscardSignalingResponse {
@@ -9222,8 +9221,10 @@ interface GroupedIssues {
 
 - L10 — variável: `duplicateCheckPayloadSchema`
 - L21 — variável: `duplicateSignalingActionBody`
-- L27 — variável: `rejectDuplicateSignalingCandidateSchema`
-- L28 — variável: `discardDuplicateSignalingSchema`
+- L26 — parâmetro: `value`
+- L26 — retorno da função: `<anônima>()`
+- L32 — variável: `rejectDuplicateSignalingCandidateSchema`
+- L33 — variável: `discardDuplicateSignalingSchema`
 
 ### [src/modules/duplicates/duplicates.service.ts](../src/modules/duplicates/duplicates.service.ts)
 
@@ -9242,29 +9243,29 @@ interface GroupedIssues {
 - L18 — variável: `MAX_SIGNALING_CANDIDATES`
 - L21 — variável: `SIGNALING_STATUS_PENDING`
 - L24 — variável: `SIGNALING_STATUS_RESOLVED`
-- L67 — variável: `signalingRows`
-- L74 — variável: `signalingId`
-- L81 — parâmetro: `candidateRequestId`
-- L81 — parâmetro: `position`
-- L81 — retorno da função: `<anônima>()`
-- L103 — variável: `rows`
-- L108 — variável: `byPublicId`
-- L109 — parâmetro: `row`
-- L109 — retorno da função: `<anônima>()`
-- L116 — parâmetro: `publicId`
-- L116 — retorno da função: `<anônima>()`
-- L117 — parâmetro: `ref`
-- L125 — variável: `row`
-- L140 — variável: `refs`
-- L141 — parâmetro: `ref`
-- L141 — retorno da função: `<anônima>()`
-- L166 — parâmetro: `row`
-- L166 — retorno da função: `<anônima>()`
-- L193 — variável: `rows`
-- L209 — parâmetro: `row`
-- L209 — retorno da função: `<anônima>()`
-- L230 — variável: `row`
-- L250 — variável: `row`
+- L75 — variável: `signalingRows`
+- L82 — variável: `signalingId`
+- L89 — parâmetro: `candidateRequestId`
+- L89 — parâmetro: `position`
+- L89 — retorno da função: `<anônima>()`
+- L111 — variável: `rows`
+- L116 — variável: `byPublicId`
+- L117 — parâmetro: `row`
+- L117 — retorno da função: `<anônima>()`
+- L124 — parâmetro: `publicId`
+- L124 — retorno da função: `<anônima>()`
+- L125 — parâmetro: `ref`
+- L133 — variável: `row`
+- L148 — variável: `refs`
+- L149 — parâmetro: `ref`
+- L149 — retorno da função: `<anônima>()`
+- L174 — parâmetro: `row`
+- L174 — retorno da função: `<anônima>()`
+- L223 — variável: `rows`
+- L239 — parâmetro: `row`
+- L239 — retorno da função: `<anônima>()`
+- L260 — variável: `row`
+- L280 — variável: `row`
 
 ### [src/modules/duplicates/indexLifecycle.ts](../src/modules/duplicates/indexLifecycle.ts)
 
@@ -11252,28 +11253,24 @@ interface GroupedIssues {
 
 ### [src/modules/requests/duplicateSignalingReview.service.ts](../src/modules/requests/duplicateSignalingReview.service.ts)
 
-- L25 — variável: `STATUS_CHANGE_PERMISSION`
-- L35 — variável: `value`
-- L47 — variável: `protocol`
-- L73 — variável: `source`
-- L75 — variável: `observedSource`
-- L81 — retorno da função: `<anônima>()`
-- L87 — variável: `observedCandidate`
-- L95 — variável: `signaling`
-- L127 — variável: `current`
-- L169 — variável: `candidate`
-- L170 — variável: `note`
-- L171 — variável: `{ source, requestId, signaling, candidateRequestId }`
-- L177 — parâmetro: `trx`
-- L177 — retorno da função: `<anônima>()`
-- L180 — variável: `now`
-- L186 — variável: `candidateRow`
-- L206 — variável: `remaining`
-- L256 — variável: `note`
-- L257 — variável: `{ source, requestId, signaling }`
-- L263 — variável: `discardedAt`
-- L265 — parâmetro: `trx`
-- L265 — retorno da função: `<anônima>()`
+- L27 — variável: `STATUS_CHANGE_PERMISSION`
+- L37 — variável: `protocol`
+- L62 — variável: `source`
+- L64 — variável: `observedSource`
+- L70 — retorno da função: `<anônima>()`
+- L76 — variável: `observedCandidate`
+- L84 — variável: `signaling`
+- L109 — variável: `current`
+- L151 — variável: `candidate`
+- L152 — variável: `{ source, requestId, signaling, candidateRequestId }`
+- L158 — parâmetro: `trx`
+- L158 — retorno da função: `<anônima>()`
+- L165 — variável: `candidateRow`
+- L185 — variável: `remaining`
+- L231 — variável: `{ source, requestId, signaling }`
+- L237 — variável: `discardedAt`
+- L239 — parâmetro: `trx`
+- L239 — retorno da função: `<anônima>()`
 
 ### [src/modules/requests/requests-reopen.service.ts](../src/modules/requests/requests-reopen.service.ts)
 
@@ -11378,52 +11375,53 @@ interface GroupedIssues {
 - L112 — variável: `request`
 - L118 — parâmetro: `name`
 - L119 — variável: `value`
-- L137 — variável: `id`
-- L150 — variável: `patchInternalRequestByProtocol`
-- L154 — variável: `protocol`
-- L156 — variável: `parsed`
-- L158 — variável: `{ message, fields }`
-- L162 — variável: `updated`
-- L172 — variável: `postRequest`
-- L186 — variável: `parsed`
-- L190 — variável: `multerFiles`
-- L191 — variável: `attachments`
-- L193 — variável: `savedAttachments`
-- L195 — variável: `response`
-- L204 — variável: `getRequestsByEmail`
-- L212 — variável: `parsed`
-- L218 — variável: `requests`
-- L230 — variável: `parsed`
-- L236 — variável: `requests`
-- L241 — variável: `getAssignees`
-- L245 — variável: `patchAssignee`
-- L246 — variável: `protocol`
-- L248 — variável: `parsed`
-- L253 — variável: `response`
-- L263 — variável: `patchInternalAssignee`
-- L264 — variável: `protocol`
-- L266 — variável: `parsed`
-- L271 — variável: `response`
-- L281 — variável: `patchRequestStatus`
-- L282 — variável: `protocol`
-- L284 — variável: `parsed`
-- L289 — variável: `response`
-- L299 — variável: `postCancelRequest`
-- L300 — variável: `protocol`
-- L301 — variável: `parsed`
-- L303 — variável: `{ fields, message }`
-- L307 — variável: `response`
-- L323 — variável: `postRejectDuplicateSignalingCandidate`
-- L327 — variável: `protocol`
-- L328 — variável: `candidateProtocol`
-- L330 — variável: `parsed`
-- L332 — variável: `{ fields, message }`
-- L336 — variável: `response`
-- L353 — variável: `postDiscardDuplicateSignaling`
-- L357 — variável: `protocol`
-- L359 — variável: `parsed`
-- L361 — variável: `{ fields, message }`
-- L365 — variável: `response`
+- L120 — variável: `label`
+- L138 — variável: `id`
+- L151 — variável: `patchInternalRequestByProtocol`
+- L155 — variável: `protocol`
+- L157 — variável: `parsed`
+- L159 — variável: `{ message, fields }`
+- L163 — variável: `updated`
+- L173 — variável: `postRequest`
+- L187 — variável: `parsed`
+- L191 — variável: `multerFiles`
+- L192 — variável: `attachments`
+- L194 — variável: `savedAttachments`
+- L196 — variável: `response`
+- L205 — variável: `getRequestsByEmail`
+- L213 — variável: `parsed`
+- L219 — variável: `requests`
+- L231 — variável: `parsed`
+- L237 — variável: `requests`
+- L242 — variável: `getAssignees`
+- L246 — variável: `patchAssignee`
+- L247 — variável: `protocol`
+- L249 — variável: `parsed`
+- L254 — variável: `response`
+- L264 — variável: `patchInternalAssignee`
+- L265 — variável: `protocol`
+- L267 — variável: `parsed`
+- L272 — variável: `response`
+- L282 — variável: `patchRequestStatus`
+- L283 — variável: `protocol`
+- L285 — variável: `parsed`
+- L290 — variável: `response`
+- L300 — variável: `postCancelRequest`
+- L301 — variável: `protocol`
+- L302 — variável: `parsed`
+- L304 — variável: `{ fields, message }`
+- L308 — variável: `response`
+- L324 — variável: `postRejectDuplicateSignalingCandidate`
+- L328 — variável: `protocol`
+- L329 — variável: `candidateProtocol`
+- L331 — variável: `parsed`
+- L333 — variável: `{ fields, message }`
+- L337 — variável: `response`
+- L354 — variável: `postDiscardDuplicateSignaling`
+- L358 — variável: `protocol`
+- L360 — variável: `parsed`
+- L362 — variável: `{ fields, message }`
+- L366 — variável: `response`
 
 ### [src/modules/requests/requests.repository.ts](../src/modules/requests/requests.repository.ts)
 
@@ -13144,12 +13142,12 @@ interface GroupedIssues {
 
 ### [src/modules/duplicates/duplicateSignaling.repository.ts](../src/modules/duplicates/duplicateSignaling.repository.ts)
 
-- L74 — variável: `signalingId`
-- L109 — parâmetro: `row`
-- L125 — variável: `row`
-- L166 — parâmetro: `row`
-- L209 — parâmetro: `row`
-- L250 — variável: `row`
+- L82 — variável: `signalingId`
+- L117 — parâmetro: `row`
+- L133 — variável: `row`
+- L174 — parâmetro: `row`
+- L239 — parâmetro: `row`
+- L280 — variável: `row`
 
 ### [src/modules/pendingItems/pendingItems.repository.ts](../src/modules/pendingItems/pendingItems.repository.ts)
 

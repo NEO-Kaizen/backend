@@ -20,7 +20,12 @@ export const duplicateCheckPayloadSchema = z
  */
 const duplicateSignalingActionBody = z
   .object({
-    justification: z.string().min(1, "Justificativa é obrigatória."),
+    justification: z
+      .string()
+      .min(1, "Justificativa é obrigatória.")
+      .refine((value) => value.trim().length > 0, {
+        message: "Justificativa é obrigatória.",
+      }),
   })
   .strict();
 

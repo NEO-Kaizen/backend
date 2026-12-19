@@ -40,8 +40,9 @@ Status:
 
 - Remove apenas a candidata daquele par fonte–candidata, mantém as demais e
   persiste a rejeição para o par.
-- Quando é a última candidata não rejeitada, o `status` da Sinalização passa a
-  `resolved`: a Sinalização sai da Fila/detalhe.
+- Quando é a última candidata não rejeitada, a Sinalização é removida (sai da
+  Fila/detalhe) sem descartar a fonte, permitindo futura Sinalização por
+  candidata diferente.
 - Não impede futura Sinalização por candidata diferente.
 - A rejeição não reaparece em backfill, recálculo ou reativação da flag; a
   candidata rejeitada não é reaberta.

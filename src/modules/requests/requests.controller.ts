@@ -115,11 +115,12 @@ export const getInternalRequestByProtocol = async (
 };
 
 /** Valida e devolve o protocolo de `req.params[name]` (padrão "protocol"). */
-function assertProtocolParam(req: Request, name = "protocol"): string {
+function assertProtocolParam(req: Request, name = "protocol", friendlyName?: string): string {
   const value = req.params[name];
+  const label = friendlyName ?? name;
 
   if (!value || typeof value !== "string" || value.trim() === "") {
-    throw new AppError(`${name} é obrigatório`, 400);
+    throw new AppError(`${label} é obrigatório`, 400);
   }
 
   return value.trim();
@@ -325,7 +326,7 @@ export const postRejectDuplicateSignalingCandidate = async (
   res: Response,
 ): Promise<Response> => {
   const protocol = assertProtocolParam(req);
-  const candidateProtocol = assertProtocolParam(req, "candidateProtocol");
+  const candidateProtocol = assertProtocolParam(req, "candidateProtocol", "Protocolo da candidata");
 
   const parsed = rejectDuplicateSignalingCandidateSchema.safeParse(req.body);
   if (!parsed.success) {

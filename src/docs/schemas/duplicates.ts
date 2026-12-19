@@ -202,10 +202,10 @@ export const RejectDuplicateSignalingCandidateResponse = {
       description: "Protocolo da candidata rejeitada.",
     },
     status: {
-      type: "string",
-      enum: ["pending", "resolved"],
+      type: ["string", "null"],
+      enum: ["pending", null],
       description:
-        "`pending` quando ainda há candidatas não rejeitadas; `resolved` quando a última candidata foi rejeitada.",
+        "`pending` quando ainda há candidatas não rejeitadas; `null` quando a última candidata foi rejeitada e a Sinalização foi removida (não descarta a fonte, permite nova Sinalização depois).",
       example: "pending",
     },
     remainingCandidates: {

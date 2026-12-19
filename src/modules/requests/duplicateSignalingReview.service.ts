@@ -12,13 +12,15 @@ import type { RequestStatusContext } from "./requests.repository.ts";
 import { requireRequestCustody } from "./requests.service.ts";
 import {
   SIGNALING_STATUS_PENDING,
-  SIGNALING_STATUS_RESOLVED,
   countNonRejectedCandidates,
   findDuplicateSignalingByRequestId,
   findDuplicateSignalingByRequestIdInTransaction,
   findNonRejectedCandidateByRequestId,
+  lockSignaling,
   markCandidateRejected,
   markSignalingDiscarded,
+  rejectAllCandidates,
+  removeSignaling,
 } from "../duplicates/duplicateSignaling.repository.ts";
 
 /** Chave de Permissão exigida para rejeitar candidata e descartar Sinalização. */
@@ -31,18 +33,6 @@ function hasStatusChangeCustody(actor: PermissionActor, request: RequestStatusCo
   ]);
 }
 
-function justificationObrigatoria(justification: string): string {
-  const value = justification.trim();
-  if (value === "") {
-    throw new AppError(
-      "Justificativa é obrigatória.",
-      400,
-      "duplicate_signaling_justification_required",
-    );
-  }
-  return value;
-}
-
 function assertProtocol(value: string, field: string): string {
   const protocol = value.trim();
   if (protocol === "") {
@@ -51,11 +41,10 @@ function assertProtocol(value: string, field: string): string {
   return protocol;
 }
 
-/** Resultado da validação pré-transação: fonte observada e Sinalização vigente. */
+/** Resultado da validação pré-transação: fonte e Sinalização vigente. */
 interface PreTxValidation {
   source: string;
   requestId: string;
-  observedSource: RequestStatusContext;
   signaling: { signaling_id: string; discarded_at: Date | null };
   candidateRequestId: string | undefined;
 }
@@ -104,27 +93,20 @@ async function validateSignalingReview(
     );
   }
 
-  return {
-    source,
-    requestId: observedSource.request_id,
-    observedSource,
-    signaling,
-    candidateRequestId,
-  };
+  return { source, requestId: observedSource.request_id, signaling, candidateRequestId };
 }
 
 /**
- * Bloqueia a Sinalização e revalida dentro da transação. Retorna o estado
- * atual para que o chamador siga com a gravação.
+ * Bloqueia a Sinalização e revalida dentro da transação.
  */
 async function lockAndRecheck(
   trx: Knex.Transaction,
   signalingId: string,
-  source: string,
+  requestId: string,
 ): Promise<void> {
-  await trx("duplicate_signaling").where({ signaling_id: signalingId }).forUpdate();
+  await lockSignaling(trx, signalingId);
 
-  const current = await findDuplicateSignalingByRequestIdInTransaction(trx, source);
+  const current = await findDuplicateSignalingByRequestIdInTransaction(trx, requestId);
   if (!current || current.signaling_id !== signalingId) {
     throw new AppError("Solicitação não encontrada", 404, "request_not_found");
   }
@@ -141,7 +123,7 @@ async function lockAndRecheck(
 export interface RejectSignalingCandidateResponse {
   protocol: string;
   candidateProtocol: string;
-  status: typeof SIGNALING_STATUS_PENDING | typeof SIGNALING_STATUS_RESOLVED;
+  status: "pending" | null;
   remainingCandidates: number;
 }
 
@@ -155,7 +137,7 @@ export interface DiscardSignalingResponse {
  * RF33.2 (issue #361) — rejeita individualmente uma candidata da Sinalização da
  * Solicitação-fonte. Remove apenas a candidata daquele par, mantém as demais e
  * persiste a rejeição para o par fonte–candidata. Quando é a última candidata,
- * a Sinalização sai da Fila/detalhe (status `resolved`) sem impedir futura
+ * a Sinalização é removida (sai da Fila/detalhe) sem impedir futura
  * Sinalização por candidata diferente. Exige `request:status_change`, Custódia
  * e justificativa; grava Auditoria na mesma transação.
  */
@@ -167,7 +149,6 @@ export async function rejectDuplicateSignalingCandidate(
   ipAddress?: string,
 ): Promise<RejectSignalingCandidateResponse> {
   const candidate = assertProtocol(candidateProtocol, "Protocolo da candidata");
-  const note = justificationObrigatoria(justification);
   const { source, requestId, signaling, candidateRequestId } = await validateSignalingReview(
     sourceProtocol,
     candidateProtocol,
@@ -176,8 +157,6 @@ export async function rejectDuplicateSignalingCandidate(
 
   return db.transaction(async (trx) => {
     await lockAndRecheck(trx, signaling.signaling_id, requestId);
-
-    const now = new Date();
 
     if (!candidateRequestId) {
       throw new AppError("Solicitação não encontrada", 404, "request_not_found");
@@ -200,19 +179,15 @@ export async function rejectDuplicateSignalingCandidate(
       trx,
       signaling.signaling_id,
       candidateRow.candidate_request_id,
-      now,
+      new Date(),
     );
 
     const remaining = await countNonRejectedCandidates(trx, signaling.signaling_id);
 
-    let status: typeof SIGNALING_STATUS_PENDING | typeof SIGNALING_STATUS_RESOLVED =
-      SIGNALING_STATUS_PENDING;
+    // Última candidata rejeita: remove a Sinalização (não descarta a fonte),
+    // permitindo futura Sinalização por candidata diferente.
     if (remaining === 0) {
-      // Última candidata rejeita: encerra a revisão, mas não descarta a fonte.
-      await trx("duplicate_signaling")
-        .where({ signaling_id: signaling.signaling_id })
-        .update({ status: SIGNALING_STATUS_RESOLVED });
-      status = SIGNALING_STATUS_RESOLVED;
+      await removeSignaling(trx, signaling.signaling_id);
     }
 
     await recordAudit(trx, {
@@ -224,9 +199,9 @@ export async function rejectDuplicateSignalingCandidate(
       previousValue: null,
       newValue: JSON.stringify({
         candidate_protocol: candidate,
-        rejected_at: now.toISOString(),
+        rejected_at: new Date().toISOString(),
       }),
-      note,
+      note: justification.trim(),
       ipAddress,
       changeOrigin: hasAdministrativeAuditOrigin(actor.permissions) ? "admin" : "internal",
     });
@@ -234,7 +209,7 @@ export async function rejectDuplicateSignalingCandidate(
     return {
       protocol: source,
       candidateProtocol: candidate,
-      status,
+      status: remaining === 0 ? null : "pending",
       remainingCandidates: remaining,
     };
   });
@@ -253,7 +228,6 @@ export async function discardDuplicateSignaling(
   justification: string,
   ipAddress?: string,
 ): Promise<DiscardSignalingResponse> {
-  const note = justificationObrigatoria(justification);
   const { source, requestId, signaling } = await validateSignalingReview(
     sourceProtocol,
     undefined,
@@ -265,12 +239,7 @@ export async function discardDuplicateSignaling(
   return db.transaction(async (trx) => {
     await lockAndRecheck(trx, signaling.signaling_id, requestId);
 
-    // Rejeita todas as candidatas ainda não rejeitadas.
-    await trx("duplicate_signaling_candidates")
-      .where({ signaling_id: signaling.signaling_id })
-      .whereNull("rejected_at")
-      .update({ rejected_at: discardedAt });
-
+    await rejectAllCandidates(trx, signaling.signaling_id, discardedAt);
     await markSignalingDiscarded(trx, signaling.signaling_id, discardedAt);
 
     await recordAudit(trx, {
@@ -283,7 +252,7 @@ export async function discardDuplicateSignaling(
       newValue: JSON.stringify({
         discarded_at: discardedAt.toISOString(),
       }),
-      note,
+      note: justification.trim(),
       ipAddress,
       changeOrigin: hasAdministrativeAuditOrigin(actor.permissions) ? "admin" : "internal",
     });
