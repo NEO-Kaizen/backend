@@ -47,7 +47,7 @@ Repo name, date, and a compact legend in Portuguese: solid box = module, dashed 
 
 ## Candidate card
 
-The diagrams carry the weight. Prose is sparse, plain, and uses the glossary terms (from the `/codebase-design` skill) without ceremony.
+The diagrams carry the weight. Prose is sparse, plain, and uses the glossary terms (from the `codebase-design` skill) without ceremony.
 
 Each candidate is one `<article>`:
 
@@ -113,7 +113,7 @@ One larger card. Candidate name, one sentence on why, anchor link to its card. T
 
 ## Tone
 
-Write in clear, concise Portuguese, but the architectural nouns and verbs come straight from the `/codebase-design` skill. Concision is not an excuse to drift.
+Write in clear, concise Portuguese, but the architectural nouns and verbs come straight from the `codebase-design` skill. Concision is not an excuse to drift.
 
 **Use exactly:** module, interface, implementation, depth, deep, shallow, seam, adapter, leverage, locality.
 
@@ -128,4 +128,4 @@ Write in clear, concise Portuguese, but the architectural nouns and verbs come s
 
 **Wins bullets** name the gain in glossary terms: _"locality: bugs se concentram em um module"_, _"leverage: uma interface, N call sites"_, _"interface encolhe; implementation absorve os wrappers"_. Don't write _"mais fácil de manter"_ or _"código mais limpo"_, because those terms aren't in the glossary and don't earn their place.
 
-No hedging, no throat-clearing, no "it's worth noting that…". If a sentence could be a bullet, make it a bullet. If a bullet could be cut, cut it. If a term isn't in the `/codebase-design` glossary, reach for one that is before inventing a new one.
+No hedging, no throat-clearing, no "it's worth noting that…". If a sentence could be a bullet, make it a bullet. If a bullet could be cut, cut it. If a term isn't in the `codebase-design` glossary, reach for one that is before inventing a new one.
