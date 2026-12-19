@@ -3,12 +3,18 @@ import { permissionActorFromRequest } from "../../shared/access/requestAccess.ts
 import { AppError } from "../../shared/errors/AppError.ts";
 import { formatZodIssues } from "../../shared/validation/zodErrors.ts";
 import { streamAttachmentDownload } from "../attachments/attachments.controller.ts";
+import { assertExportFieldsKnown, auditLogExportFields } from "../../shared/export/exportPolicy.ts";
+import { resolvePresetForUser } from "../exportPresets/exportPresets.service.ts";
 import {
   auditAttachmentParamsSchema,
+  auditExportFilterKeys,
+  auditExportFilterSchema,
+  auditExportQuerySchema,
   auditHistoryQuerySchema,
   auditProtocolParamsSchema,
 } from "./auditHistory.schema.ts";
 import {
+  exportAuditLogsXlsx,
   listAuditHistoryLogs,
   getAuditHistoryDetail,
   getAuditAttachmentDownload,
@@ -26,6 +32,69 @@ export async function listAuditHistoryController(req: Request, res: Response): P
   return res
     .status(200)
     .json(await listAuditHistoryLogs(parsed.data, permissionActorFromRequest(req)));
+}
+
+export async function exportAuditLogsXlsxController(
+  req: Request,
+  res: Response,
+): Promise<Response> {
+  const actor = permissionActorFromRequest(req);
+
+  const parsed = auditExportQuerySchema.safeParse(req.query);
+  if (!parsed.success) {
+    throw new AppError(formatZodIssues(parsed.error, "query"), 400);
+  }
+
+  const explicitFilters: Record<string, unknown> = {};
+  for (const key of auditExportFilterKeys) {
+    if (parsed.data[key] !== undefined) {
+      explicitFilters[key] = parsed.data[key];
+    }
+  }
+  let filtersSource: Record<string, unknown> = explicitFilters;
+  let requestedFields: unknown = parsed.data.fields;
+  const presetId: number | null = parsed.data.presetId ?? null;
+
+  if (presetId !== null) {
+    const preset = await resolvePresetForUser(presetId, actor.id, "audit_logs");
+    const presetFilters: Record<string, unknown> = {
+      ...(preset.config.filters ?? {}),
+    };
+    delete presetFilters.fields;
+    delete presetFilters.presetId;
+
+    // Precedência: preset como base; parâmetro explícito da query sobrescreve.
+    filtersSource = { ...presetFilters, ...explicitFilters };
+
+    if (requestedFields === undefined && preset.config.fields) {
+      requestedFields = preset.config.fields;
+    }
+  }
+
+  const parsedFilters = auditExportFilterSchema.safeParse(filtersSource);
+  if (!parsedFilters.success) {
+    throw new AppError(formatZodIssues(parsedFilters.error, "query"), 400);
+  }
+
+  assertExportFieldsKnown(requestedFields, auditLogExportFields);
+
+  const file = await exportAuditLogsXlsx(
+    parsedFilters.data,
+    requestedFields,
+    actor,
+    req.ip ?? null,
+    presetId,
+  );
+
+  return res
+    .status(200)
+    .set({
+      "Cache-Control": "private, no-store",
+      "Content-Disposition": `attachment; filename="${file.filename}"`,
+      "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "X-Content-Type-Options": "nosniff",
+    })
+    .send(file.buffer);
 }
 
 export async function getAuditHistoryDetailController(

@@ -34,6 +34,7 @@ OpenAPI deve ser corrigida se descrever o comportamento errado.
 | [`portal-config.md`](portal-config.md)                   | Configuração do portal, categorias, status e assets                        |
 | [`users-and-profiles.md`](users-and-profiles.md)         | Extensões de solicitante/profissional e autoatendimento                    |
 | [`reports.md`](reports.md)                               | Dashboard, métricas e exportação CSV                                       |
+| [`export.md`](export.md)                                 | Exportação XLSX da fila e do histórico: presets, campos e auditoria        |
 | [`notifications.md`](notifications.md)                   | Eventos, audiência, allowlist e entrega SSE                                |
 | [`public-tracking.md`](public-tracking.md)               | Modo de acesso, identidade do solicitante e anti-enumeração                |
 | [`session-idle.md`](session-idle.md)                     | Janela de inatividade, renovação e expiração da sessão                     |

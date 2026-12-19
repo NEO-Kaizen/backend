@@ -3,6 +3,7 @@ import { authMiddleware } from "../../shared/middleware/auth.ts";
 import { requirePermission } from "../../shared/middleware/requirePermission.ts";
 import {
   exportQueueCsvController,
+  exportQueueXlsxController,
   exportSlaReportCsvController,
   getDashboardController,
   getSlaReportController,
@@ -46,6 +47,13 @@ reportsRoutes.get(
   authMiddleware,
   requirePermission("queue:export"),
   exportQueueCsvController,
+);
+
+reportsRoutes.get(
+  "/requests.xlsx",
+  authMiddleware,
+  requirePermission("queue:export"),
+  exportQueueXlsxController,
 );
 
 export default reportsRoutes;

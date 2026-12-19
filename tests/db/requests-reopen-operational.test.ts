@@ -672,7 +672,7 @@ it.each([false, true])(
 
 it("D01: bloqueia a saída direta e o desvio por terminal configurável, mantendo o fluxo legítimo", async () => {
   const f = await fixture();
-  const terminalId = 999;
+  const terminalId = 50;
   const maiorOrdem = Number(
     (await testDb("statuses").max({ ordem: "order_number" }).first())?.ordem ?? 0,
   );

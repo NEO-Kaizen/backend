@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import db from "../../database/conection.ts";
 import type { PermissionActor } from "../../shared/access/requestAccess.ts";
 import {
   custodyFor,
@@ -6,15 +7,27 @@ import {
   hasAnyResponsibleCustody,
   recordAccessDeniedAttempt,
 } from "../../shared/access/requestAccess.ts";
+import { recordReportExportAudit } from "../../shared/export/exportAudit.ts";
+import { BUSINESS_TIME_ZONE } from "../../shared/datetime/businessDay.ts";
+import { resolveExportLogo } from "../../modules/portalConfig/exportLogo.ts";
+import {
+  auditLogExportFields,
+  canViewSensitiveExportFields,
+  parseFieldsParam,
+  resolveFields,
+} from "../../shared/export/exportPolicy.ts";
+import { buildXlsx, pruneEmptyColumns } from "../../shared/utils/xlsx.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
 import { resolvePrivateAttachmentPath } from "../../shared/storage/fileStorage.ts";
 import { z } from "zod";
 import type {
   AuditActor,
+  AuditHistoryFilters,
   AuditHistoryQuery,
   AuditHistorySummary,
   AuditHistoryDetail,
   AuditHistoryListResponse,
+  AuditLogExportRow,
   StatusTimeResponse,
 } from "../DTOs/auditHistory/AuditHistory.dto.ts";
 import * as repository from "./auditHistory.repository.ts";
@@ -69,7 +82,11 @@ export async function listAuditHistoryLogs(
   filters: AuditHistoryQuery,
   actor: PermissionActor,
 ): Promise<AuditHistoryListResponse> {
-  const { items, total } = await repository.listAuditHistory(filters, auditScopeFor(actor));
+  const scope = auditScopeFor(actor);
+  const [{ items, total }, actorRows] = await Promise.all([
+    repository.listAuditHistory(filters, scope),
+    repository.listAuditActors(filters, scope),
+  ]);
 
   const formatted: AuditHistorySummary[] = items.map((row) => ({
     audit_id: Number(row.audit_id),
@@ -92,6 +109,10 @@ export async function listAuditHistoryLogs(
     total,
     page: filters.page ?? 1,
     limit: filters.limit ?? 20,
+    actors: actorRows.map((row) => ({
+      userId: Number(row.user_id),
+      displayName: row.full_name,
+    })),
   };
 }
 
@@ -486,4 +507,75 @@ export async function listAuditLogsByProtocol(
 
   const rows = await repository.listAuditHistoryByProtocol(request.protocol);
   return rows.map((row) => toDetail(row));
+}
+
+export interface AuditLogXlsxExport {
+  buffer: Buffer;
+  filename: string;
+}
+
+const filenameDateFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: BUSINESS_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+export async function exportAuditLogsXlsx(
+  filters: AuditHistoryFilters,
+  requestedFields: unknown,
+  actor: PermissionActor,
+  ipAddress: string | null,
+  presetId: number | null,
+): Promise<AuditLogXlsxExport> {
+  const scope = auditScopeFor(actor);
+  const columns = resolveFields(
+    auditLogExportFields,
+    canViewSensitiveExportFields(actor.permissions),
+    parseFieldsParam(requestedFields),
+  );
+
+  const rows = (await repository.listAuditHistoryForExport(filters, scope)).map(
+    (row): AuditLogExportRow => ({
+      audit_id: Number(row.audit_id),
+      occurred_at:
+        row.occurred_at instanceof Date ? row.occurred_at.toISOString() : String(row.occurred_at),
+      entity_type: row.entity_type,
+      action_type: row.action_type,
+      actor_name: row.actor_name,
+      entity_id: row.entity_id,
+      previous_value: row.previous_value,
+      new_value: row.new_value,
+      note: row.note,
+      last_technical_message: row.last_technical_message ?? null,
+      ip_address: row.ip_address ?? null,
+      change_origin: row.change_origin,
+    }),
+  );
+
+  // Remove colunas sem nenhum valor para evitar planilhas "brancas".
+  const effectiveColumns = pruneEmptyColumns(columns, rows);
+  const logo = await resolveExportLogo();
+  const buffer = await buildXlsx("Histórico de Logs", effectiveColumns, rows, {
+    title: "Histórico de Logs",
+    logo,
+  });
+
+  await db.transaction(async (trx) => {
+    await recordReportExportAudit(trx, {
+      actionType: "report.export_audit_logs",
+      entityId: presetId ? `preset:${presetId}` : "audit_logs",
+      actor,
+      ipAddress,
+      rowCount: rows.length,
+      fields: effectiveColumns.map((column) => column.key),
+      filters,
+      presetId,
+    });
+  });
+
+  return {
+    buffer,
+    filename: `audit-logs-${filenameDateFormatter.format(new Date())}.xlsx`,
+  };
 }

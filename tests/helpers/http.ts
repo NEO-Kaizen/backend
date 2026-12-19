@@ -201,6 +201,30 @@ export class TestClient {
     return this.request<T>("GET", path, { headers });
   }
 
+  /** GET binário (ex.: XLSX), preservando o cookie jar sem tentar parsear JSON. */
+  async getBinary(
+    path: string,
+    headers: Record<string, string> = {},
+  ): Promise<{ status: number; headers: Headers; buffer: Buffer }> {
+    const requestHeaders: Record<string, string> = { ...headers };
+    if (this.cookies.size > 0 && requestHeaders.cookie === undefined) {
+      requestHeaders.cookie = this.cookieHeader;
+    }
+
+    const response = await fetch(`${this.baseUrl}${path}`, {
+      method: "GET",
+      headers: requestHeaders,
+      redirect: "manual",
+      signal: AbortSignal.timeout(10_000),
+    });
+
+    return {
+      status: response.status,
+      headers: response.headers,
+      buffer: Buffer.from(await response.arrayBuffer()),
+    };
+  }
+
   post<T = unknown>(path: string, body?: unknown, headers?: Record<string, string>) {
     return this.request<T>("POST", path, { body, headers });
   }

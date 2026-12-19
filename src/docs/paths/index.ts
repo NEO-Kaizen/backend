@@ -6,6 +6,7 @@ import queuePaths from "./queue.ts";
 import portalConfigPaths from "./portalConfig.ts";
 import prioritizationPaths from "./prioritization.ts";
 import reportsPaths from "./reports.ts";
+import exportPresetsPaths from "./exportPresets.ts";
 import auditHistoryPaths from "./auditHistory.ts";
 import internalNotesPaths from "./internalNotes.ts";
 import pendingItemsPaths from "./pendingItems.ts";
@@ -24,6 +25,7 @@ export const paths = {
   ...portalConfigPaths,
   ...prioritizationPaths,
   ...reportsPaths,
+  ...exportPresetsPaths,
   ...auditHistoryPaths,
   ...internalNotesPaths,
   ...pendingItemsPaths,
