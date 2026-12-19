@@ -42,7 +42,12 @@ no mesmo PR.
   transação. Uma tentativa negada não altera o Status.
 - Uma constraint trigger exige, no commit, exatamente um evento de auditoria
   correspondente a cada mudança real de `requests.status_id` na mesma
-  transação.
+  transação. Ao entrar no Status 19 (`Duplicada`), o evento precisa ser
+  `request.mark_duplicate` (Marcação RF25) ou `request.triage` (conclusão da
+  Triagem).
+- A Marcação de duplicidade (RF25) usa a ação dedicada
+  `request.mark_duplicate`, com `previous_value` do Status anterior e
+  `new_value` JSON `{"status":"<nome vigente do 19>","primaryProtocol":"<protocolo>"}`.
 - Transições automáticas usam origem de sistema; ações humanas usam o ator da
   sessão.
 

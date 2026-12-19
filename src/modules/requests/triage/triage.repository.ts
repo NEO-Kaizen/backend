@@ -150,8 +150,10 @@ export async function findLatestTriage(protocol: string): Promise<TriageAssessme
 
 /**
  * Resolve a saída da triagem contra `statuses`. Motor de Status v4 (delta
- * §3.1): elegível = `isActive && isRestricted===false && triageMode` em
- * `free`/`conclusion_only` — substitui o antigo filtro `isTriageExit`.
+ * §3.1): elegível = `isActive && isRestricted===false && triage_mode =
+ * conclusion_only` — substitui o antigo filtro `isTriageExit`. O modo
+ * `free` não é modo de conclusão e, portanto, não é aceito como saída da
+ * triagem (saídas sem modo de conclusão são recusadas — critério 3).
  * Contrato puro: só id numérico — literais antigos (nomes) são rejeitados
  * com 422 (`contract-triage_04.md` §Observações).
  *

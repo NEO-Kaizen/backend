@@ -22,6 +22,7 @@ import { toSaoPauloQuarter } from "../../src/modules/duplicates/template.ts";
 import type { DemandBlock } from "../../src/shared/types/requests.ts";
 import type { CreateRequestPayload } from "../../src/modules/DTOs/requests/RequestRequests.dto.ts";
 import type { CreateRequestResponse } from "../../src/modules/DTOs/requests/RequestResponse.dto.ts";
+import { restoreDuplicateStatusBaseline } from "../helpers/duplicateStatus.ts";
 
 vi.mock("../../src/database/conection.ts", async () => {
   const { testDb } = await import("../helpers/testDb.ts");
@@ -133,6 +134,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await resetTestDb();
+  await restoreDuplicateStatusBaseline();
   resetDuplicateIndex();
   await testDb("system_settings")
     .where({ settings_id: 1 })
@@ -544,25 +546,52 @@ describe("DB — projeção pública e Alerta de duplicidade", () => {
     });
   });
 
-  it("status 19 (Duplicada) fica fora do corpus pela allowlist", async () => {
-    let requestId: string | null = null;
-
+  it("status 19 (Duplicada) fica fora do corpus como terminal e inelegível", async () => {
+    const previous = await testDb("statuses").where({ status_id: 19 }).first();
     try {
+      await testDb("statuses").where({ status_id: 19 }).update({
+        name: "Duplicada",
+        is_active: true,
+        is_terminal: true,
+        is_restricted: false,
+        is_public: false,
+        is_paused: false,
+        triage_mode: "none",
+        mapping_mode: "none",
+        is_duplicate_corpus_eligible: false,
+      });
+
       const created = await createRequest(makeRequestPayload());
-      const request = await requestRow(created.protocol);
-      requestId = request.request_id;
-      await setStatusAndPublish(created.protocol, 19);
+      const primary = await createRequest(payloadForDemand(ARCHIVE_DEMAND));
+      const client = new TestClient(server.baseUrl);
+      await loginAdmin(client);
+      const marked = await client.post(`/requests/${created.protocol}/mark-duplicate`, {
+        primaryProtocol: primary.protocol,
+      });
+      expect(marked.status).toBe(200);
 
       const body = await checkDuplicates(DEMAND);
 
       expect(body).toEqual({ confidence: "none", items: [] });
       await expect(projectionRow(created.protocol)).resolves.toMatchObject({
         publication_status: "suppressed",
-        suppression_reason: "ineligible_status",
+        suppression_reason: "terminal_status",
       });
     } finally {
-      if (requestId) {
-        await testDb("requests").where({ request_id: requestId }).del();
+      if (previous) {
+        await testDb("statuses").where({ status_id: 19 }).update({
+          name: previous.name,
+          description: previous.description,
+          tone: previous.tone,
+          is_active: previous.is_active,
+          is_terminal: previous.is_terminal,
+          is_restricted: previous.is_restricted,
+          is_public: previous.is_public,
+          is_paused: previous.is_paused,
+          triage_mode: previous.triage_mode,
+          mapping_mode: previous.mapping_mode,
+          is_duplicate_corpus_eligible: previous.is_duplicate_corpus_eligible,
+        });
       }
     }
   });

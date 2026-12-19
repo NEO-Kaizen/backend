@@ -224,6 +224,7 @@ export function makeTrackingResponse(
     details: {
       protocol: "MAAT-ABCD-EFGH",
       status: "Em triagem",
+      duplicateOfProtocol: null,
       openedAt: "2026-01-01T00:00:00.000Z",
       lastUpdate: "2026-01-02T00:00:00.000Z",
       lastTechnicalMessage: null,

@@ -26,6 +26,7 @@ import type {
   TriageHistoryEntry,
 } from "../DTOs/internalNotes/InternalNotes.dto.ts";
 import { toActorProfileSnapshot, toProfileSnapshot } from "../../shared/types/profile.ts";
+import { parseAuditedStatusName } from "../../shared/audit/statusTransition.ts";
 import * as repository from "./internalNotes.repository.ts";
 import type { ListTimelineQuery, TimelineCursorPayload } from "./internalNotes.schema.ts";
 
@@ -156,7 +157,8 @@ function isStatusChangeAction(action: AuditTimelineAction): boolean {
     action === "request.status_change" ||
     action === "request.override_status_admin" ||
     action === "request.reopen" ||
-    action === "request.status_override"
+    action === "request.status_override" ||
+    action === "request.mark_duplicate"
   );
 }
 
@@ -169,6 +171,12 @@ function composeEventText(
   switch (row.action_type) {
     case "request.reopen":
       return "Solicitação reaberta";
+    case "request.mark_duplicate": {
+      const statusName = parseAuditedStatusName(row.new_value);
+      return statusName
+        ? `Solicitação marcada como duplicada: ${statusName}`
+        : "Solicitação marcada como duplicada";
+    }
     case "request.status_change":
     case "request.override_status_admin":
     case "request.status_override": {

@@ -27,7 +27,7 @@ O domínio de solicitações é composto por estas tabelas:
 
 - `requesters`: dados do solicitante do pedido;
 - `categories`: categorias da demanda (referência);
-- `statuses`: matriz de status (referência; 17 status canônicos desde o motor v4);
+- `statuses`: matriz de status (referência; 18 status canônicos desde o RF25 — ids 1–17 e 19, com o 18 ausente);
 - `priorities`: faixas de priorização (referência);
 - `details_professional`: responsáveis técnicos (1:1 com `users`);
 - `requests`: a solicitação e seus blocos de formulário e fluxo;
@@ -39,6 +39,9 @@ O domínio de solicitações é composto por estas tabelas:
 - `triages`: histórico versionado de triagens;
 - `request_internal_notes`: observações internas imutáveis;
 - `request_internal_note_read_states`: checkpoint de leitura por usuário;
+- `request_duplicates`: vínculo um-para-muitos entre Solicitação duplicada e
+  principal (RF25 — issue #304; ver
+  [`duplicate-marking-persistence.md`](duplicate-marking-persistence.md));
 - `request_conversations`: cabeçalho 1:1 da Conversa (estado da resposta);
 - `conversation_messages`: Mensagens da Conversa;
 - `conversation_message_receipts`: entrega/leitura por Mensagem e destinatário;
@@ -80,6 +83,8 @@ erDiagram
     REQUEST_CONVERSATIONS ||--o{ CONVERSATION_MESSAGES : contains
     USERS ||--o{ CONVERSATION_MESSAGES : authors
     CONVERSATION_MESSAGES ||--o{ CONVERSATION_MESSAGE_REFERENCES : references
+    REQUESTS ||--o| REQUEST_DUPLICATES : "duplicada (1:1)"
+    REQUESTS ||--o{ REQUEST_DUPLICATES : "principal (1:N)"
 ```
 
 `PK` = Primary Key; `FK` = Foreign Key; `UK` = Unique Key.
@@ -129,8 +134,9 @@ Tabela de referência administrável pelo módulo de configurações.
 ## Tabela `statuses`
 
 Armazena o catálogo de Status do Motor v4. Apenas parte dos Status é pública
-(`is_public = true`); os 17 valores semeados são a referência base, não uma
-lista fechada. A semântica das flags e modos (`is_core`, `is_public`,
+(`is_public = true`); os 18 valores semeados (ids 1–17 e 19, com o id 18
+ausente) são a referência base, não uma lista fechada. A semântica das flags e
+modos (`is_core`, `is_public`,
 `is_terminal`, `is_restricted`, `is_paused`, `triage_mode`, `mapping_mode`)
 está em [`Pausa de Status`](../rules/requests-lifecycle.md#pausa-de-status) e
 nas regras de [ciclo de vida](../rules/requests-lifecycle.md);
@@ -189,6 +195,17 @@ Valores semeados (referência, não invariante):
 | 15  | Em homologação              | não  | não     | não      | free            | none            | não      |
 | 16  | Concluído                   | sim  | sim     | sim      | conclusion_only | conclusion_only | não      |
 | 17  | Cancelado                   | sim  | sim     | sim      | conclusion_only | conclusion_only | não      |
+| 19  | Duplicada                   | não  | não     | sim      | conclusion_only | none            | não      |
+
+O id 19 (`Duplicada`) é criado pela migration do RF25
+(`20261215120000_create_duplicate_status`) e restaurado como saída de Triagem
+pela migration `20261218120000_restore_duplicate_triage_exit`: terminal,
+interno, não restrito, inelegível ao corpus
+(`is_duplicate_corpus_eligible = false`), com `triage_mode = conclusion_only` e
+`mapping_mode = none`. O nome pode ser alterado pelo Administrador; a Triagem e
+a Marcação resolvem o id e usam o nome vigente, sem depender do literal. A
+tabela `request_duplicates` guarda o vínculo da Marcação; ver
+[`duplicate-marking-persistence.md`](duplicate-marking-persistence.md).
 
 As regras de transição estão em
 [`docs/rules/requests-lifecycle.md`](../rules/requests-lifecycle.md).
@@ -902,6 +919,14 @@ Marcos relevantes do domínio:
 13. `20261203120000`: ciclo de vida do agendamento de reunião (RF06/#263) —
     colunas e CHECKs em `mappings`, tabela `mapping_appointment_events` e
     backfill dos mapeamentos legados concluídos para o Status 6.
+14. `20261215120000`–`20261215122000`: Marcação de duplicidade (RF25/#304) —
+    Status 19 `Duplicada` com flags do RF25, tabela `request_duplicates` com
+    triggers de cadeia/imutabilidade e `enforce_request_status_audit` exigindo
+    `request.mark_duplicate` no Status 19.
+15. `20261218120000`: restauração do Status 19 como saída de Triagem (#351) —
+    `triage_mode = conclusion_only`, ajuste do trigger para aceitar
+    `request.triage` ou `request.mark_duplicate` ao entrar no 19 e `down`
+    reversível às flags do RF25 sem apagar o Status.
 
 ### Execução
 

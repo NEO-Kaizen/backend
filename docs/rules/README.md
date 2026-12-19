@@ -42,6 +42,7 @@ OpenAPI deve ser corrigida se descrever o comportamento errado.
 | [`duplicate-detection.md`](duplicate-detection.md)       | Alerta de duplicidade, corpus, texto tarjado, janela e confiança          |
 | [`sla.md`](sla.md)                                       | Política de SLA parametrizável, versões, metas, calendário e gatilhos     |
 | [`sla-pause-resume.md`](sla-pause-resume.md)             | Pausa e retomada do SLA: motivos, invariantes e fronteira                 |
+| [`duplicate-marking.md`](duplicate-marking.md)           | Marcação de duplicidade (RF25), vínculo, Status 19 e leituras             |
 | [`connectors.md`](connectors.md)                         | Conectores, outbox, retentativas, credenciais e template de e-mail (RF31) |
 
 ## Decisões pendentes

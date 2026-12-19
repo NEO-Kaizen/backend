@@ -47,6 +47,7 @@ export const TimelineEvent = {
         "request.unassign",
         "request.status_change",
         "request.reopen",
+        "request.mark_duplicate",
         "mapping.assign",
       ],
       example: "request.status_change",

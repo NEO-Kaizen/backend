@@ -77,6 +77,7 @@ it("audit history action type enum includes request transition actions", () => {
       "request.status_change",
       "request.override_status_admin",
       "request.triage",
+      "request.mark_duplicate",
       "request.access_denied",
     ].every((actionType) => actionTypes.includes(actionType)),
   );

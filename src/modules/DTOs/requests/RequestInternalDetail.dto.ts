@@ -45,6 +45,8 @@ export interface Meeting {
 export interface RequestInternalDetailDTO {
   protocol: string;
   status: string; // nome configurável — contrato define string
+  duplicateOfProtocol: string | null;
+  duplicateProtocols: string[];
   priority: RequestPriority | null; // domínio fechado (REQUEST_PRIORITIES)
   prioritization: Prioritization;
   assignee: Assignee | null;
