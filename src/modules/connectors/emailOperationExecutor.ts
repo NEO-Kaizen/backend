@@ -11,9 +11,10 @@ import {
   recordTerminalAttemptWithAlert,
   type ConnectorConfigRow,
 } from "./connectors.repository.ts";
-import type {
-  DeliveryAttemptStatus,
-  OperationStatus,
+import {
+  CLOSED_OPERATION_STATUS,
+  type DeliveryAttemptStatus,
+  type OperationStatus,
 } from "../DTOs/connectors/PendingEmailOperation.dto.ts";
 import { sealedCredentialOf } from "./credential.ts";
 import { isConfiguredConnector, renderOperationEmail, settingsOf } from "./connectors.service.ts";
@@ -95,8 +96,8 @@ async function processOne(operation: OperationRow, config: ConnectorConfigRow): 
   if (sendError === undefined && providerMessageId !== undefined) {
     await recordAttempt(
       operation,
-      { status: "sent", error: null, providerMessageId },
-      { status: "sent", attempts, nextAttemptAt: null, isCompleted: true },
+      { status: CLOSED_OPERATION_STATUS, error: null, providerMessageId },
+      { status: CLOSED_OPERATION_STATUS, attempts, nextAttemptAt: null, isCompleted: true },
     );
     await markSyncResult({ lastSyncAt: new Date(), lastError: null, errorKind: null });
     return;

@@ -142,15 +142,12 @@ const PERMANENT_SOCKET_CODES = new Set([
   "DEPTH_ZERO_SELF_SIGNED_CERT",
   "SELF_SIGNED_CERT_IN_CHAIN",
   "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "UNABLE_TO_GET_ISSUER_CERT",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
   "CERT_HAS_EXPIRED",
-]);
-
-const TRANSIENT_SOCKET_CODES = new Set([
-  "EAI_AGAIN",
-  "ETIMEDOUT",
-  "ECONNRESET",
-  "ECONNREFUSED",
-  "EPIPE",
+  "CERT_NOT_YET_VALID",
+  "CERT_REVOKED",
+  "CERT_UNTRUSTED",
 ]);
 
 function classifySocketError(error: Error): EmailDeliveryError {
@@ -158,9 +155,8 @@ function classifySocketError(error: Error): EmailDeliveryError {
   if (PERMANENT_SOCKET_CODES.has(code)) {
     return new EmailDeliveryError("Falha permanente na conexão com o provedor.", false);
   }
-  if (TRANSIENT_SOCKET_CODES.has(code)) {
-    return new EmailDeliveryError("Falha transitória na conexão com o provedor.", true);
-  }
+  // DNS temporário, timeout, conexão resetada e demais falhas de rede são
+  // transitórias e entram no ciclo de 1/5/15 min (critério 8).
   return new EmailDeliveryError("Falha transitória na conexão com o provedor.", true);
 }
 

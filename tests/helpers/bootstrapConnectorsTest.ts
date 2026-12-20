@@ -7,10 +7,10 @@ import { registerEmailOperationSink } from "../../src/shared/notifications/email
  */
 registerEmailOperationSink({
   name: "email-test-noop",
-  async enqueue() {
-    return null;
+  async resolveRecipientEmails() {
+    return new Map();
   },
-  async resolveRecipientEmail() {
-    return null;
+  async enqueueBatch() {
+    return [];
   },
 });

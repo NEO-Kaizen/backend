@@ -18,28 +18,29 @@ interface InsertedNotificationRow {
 export const inAppNotificationChannel: NotificationChannel = {
   name: "in_app",
 
-  async deliver(
+  async deliverBatch(
     trx: Knex.Transaction,
-    notification: NotificationToDeliver,
-  ): Promise<NotificationDelivery | null> {
-    const rows = (await trx("notifications")
-      .insert({
-        recipient_user_id: notification.recipientUserId,
-        event_type: notification.eventType,
-        request_id: notification.requestId,
-        payload: notification.payload,
-        dedup_key: notification.dedupKey,
-      })
+    notifications: readonly NotificationToDeliver[],
+  ): Promise<NotificationDelivery[]> {
+    if (notifications.length === 0) return [];
+
+    const rows = await trx("notifications")
+      .insert(
+        notifications.map((notification) => ({
+          recipient_user_id: notification.recipientUserId,
+          event_type: notification.eventType,
+          request_id: notification.requestId,
+          payload: notification.payload,
+          dedup_key: notification.dedupKey,
+        })),
+      )
       .onConflict("dedup_key")
       .ignore()
-      .returning(["notification_id", "recipient_user_id"])) as InsertedNotificationRow[];
+      .returning<InsertedNotificationRow[]>(["notification_id", "recipient_user_id"]);
 
-    const row = rows[0];
-    if (!row) return null;
-
-    return {
+    return rows.map((row) => ({
       notificationId: row.notification_id,
       recipientUserId: Number(row.recipient_user_id),
-    };
+    }));
   },
 };

@@ -86,6 +86,22 @@ function requireRow<T>(rows: readonly T[]): T {
   return row;
 }
 
+/** E-mails dos destinatários em uma única consulta (evita N+1 no canal). */
+export async function findRecipientEmails(
+  userIds: readonly number[],
+  source: Db = db,
+): Promise<Map<number, string>> {
+  if (userIds.length === 0) return new Map();
+
+  const rows = await source("users")
+    .whereIn("user_id", userIds)
+    .select<{ user_id: number; email: string | null }[]>(["user_id", "email"]);
+
+  return new Map(
+    rows.flatMap((row) => (row.email ? [[Number(row.user_id), row.email] as const] : [])),
+  );
+}
+
 export async function getConnectorConfig(source: Db = db): Promise<ConnectorConfigRow | undefined> {
   return source("connector_configs")
     .where({ kind: CONNECTOR_KIND_EMAIL })
@@ -160,6 +176,34 @@ export async function insertOperation(
     .returning<{ operation_id: string }[]>("operation_id");
 
   return rows.at(0)?.operation_id ?? null;
+}
+
+/** Insere várias operações em lote, idempotente por `dedup_key`. */
+export async function insertOperations(
+  trx: Knex.Transaction,
+  inputs: readonly InsertOperationInput[],
+): Promise<string[]> {
+  if (inputs.length === 0) return [];
+
+  const rows = await trx("external_operations")
+    .insert(
+      inputs.map((input) => ({
+        connector_kind: CONNECTOR_KIND_EMAIL,
+        event_type: input.eventType,
+        event_key: input.eventKey,
+        dedup_key: input.dedupKey,
+        recipient_email: input.recipientEmail,
+        recipient_user_id: input.recipientUserId,
+        request_id: input.requestId,
+        protocol: input.protocol,
+        payload: input.payload,
+      })),
+    )
+    .onConflict("dedup_key")
+    .ignore()
+    .returning<{ operation_id: string }[]>("operation_id");
+
+  return rows.map((row) => row.operation_id);
 }
 
 /** Pega operações vencidas com lock otimista; não faz I/O externo aqui. */

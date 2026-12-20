@@ -1,6 +1,6 @@
 import type { Knex } from "knex";
 import { emitNotification, type CommittedNotification } from "./emitNotification.ts";
-import { anonymousEmailDedupKey, enqueueAnonymousRequesterEmail } from "./emailOperationPort.ts";
+import { enqueueAnonymousRequesterEmail } from "./emailOperationPort.ts";
 import type {
   NotificationEventBase,
   PendingItemNotificationEvent,
@@ -91,7 +91,6 @@ async function emitPendingItemNotification(
     await enqueueAnonymousRequesterEmail(trx, {
       eventType: event.type,
       eventKey,
-      dedupKey: anonymousEmailDedupKey(eventKey),
       recipientEmail: request.requesterEmail,
       requestId: request.requestId,
       payload: event.payload,

@@ -1,7 +1,7 @@
 import type { Knex } from "knex";
 import { AppError } from "../errors/AppError.ts";
 import { notificationEventSchema, type NotificationEvent } from "./notificationEvents.ts";
-import type { NotificationChannel } from "./notificationChannel.ts";
+import type { NotificationChannel, NotificationToDeliver } from "./notificationChannel.ts";
 import { inAppNotificationChannel } from "./inAppNotificationChannel.ts";
 import { emailNotificationChannel } from "./emailNotificationChannel.ts";
 
@@ -29,7 +29,8 @@ export interface CommittedNotification {
  * - o ator nunca recebe Notificação da própria ação;
  * - cada destinatário recebe no máximo uma Notificação por Evento
  *   (`dedup_key` = evento + destinatário);
- * - o Evento é validado pelo schema antes de qualquer gravação.
+ * - o Evento é validado pelo schema antes de qualquer gravação;
+ * - canais entregam em lote, evitando N+1 de consultas/inserts.
  */
 export async function emitNotification(
   trx: Knex.Transaction,
@@ -46,23 +47,18 @@ export async function emitNotification(
     (userId) => userId !== data.actorUserId,
   );
 
+  const notifications: NotificationToDeliver[] = recipients.map((recipientUserId) => ({
+    recipientUserId,
+    eventType: data.type,
+    eventKey: data.eventKey,
+    requestId: data.requestId,
+    payload: data.payload,
+    dedupKey: `${data.eventKey}:${recipientUserId}`,
+  }));
+
   const committed: CommittedNotification[] = [];
-
-  for (const recipientUserId of recipients) {
-    for (const channel of channels) {
-      const delivery = await channel.deliver(trx, {
-        recipientUserId,
-        eventType: data.type,
-        eventKey: data.eventKey,
-        requestId: data.requestId,
-        payload: data.payload,
-        dedupKey: `${data.eventKey}:${recipientUserId}`,
-      });
-
-      if (delivery) {
-        committed.push(delivery);
-      }
-    }
+  for (const channel of channels) {
+    committed.push(...(await channel.deliverBatch(trx, notifications)));
   }
 
   return committed;

@@ -6,7 +6,7 @@
 
 - Arquivos-fonte analisados: **342**.
 - Tipos nomeados: **722** — 510 interfaces, 207 aliases `type`, 5 classes e 0 enums.
-- Declarações sem anotação explícita: **5131** — 3585 variáveis, 783 parâmetros e 763 retornos de funções/métodos.
+- Declarações sem anotação explícita: **5151** — 3584 variáveis, 793 parâmetros e 774 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **70**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **276**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -514,7 +514,7 @@ export interface UpsertConfigInput {
 }
 ```
 
-#### L201 — interface NextOperationState
+#### L245 — interface NextOperationState
 
 ```ts
 export interface NextOperationState {
@@ -525,7 +525,7 @@ export interface NextOperationState {
 }
 ```
 
-#### L318 — interface AlertDelivery
+#### L362 — interface AlertDelivery
 
 ```ts
 export interface AlertDelivery {
@@ -562,7 +562,7 @@ export type ListPendingQuery = z.infer<typeof listPendingQuerySchema>;
 
 ### [src/modules/connectors/connectors.service.ts](../src/modules/connectors/connectors.service.ts)
 
-#### L181 — alias ConfiguredConnector
+#### L182 — alias ConfiguredConnector
 
 ```ts
 type ConfiguredConnector = ConnectorConfigRow & {
@@ -6624,7 +6624,7 @@ type MessageEventBuilder = (
 
 ### [src/shared/notifications/emailOperationPort.ts](../src/shared/notifications/emailOperationPort.ts)
 
-#### L14 — interface EmailOperationInput
+#### L13 — interface EmailOperationInput
 
 ```ts
 export interface EmailOperationInput {
@@ -6638,13 +6638,16 @@ export interface EmailOperationInput {
 }
 ```
 
-#### L24 — interface EmailOperationSink
+#### L23 — interface EmailOperationSink
 
 ```ts
 export interface EmailOperationSink {
   readonly name: string;
-  enqueue(trx: Knex.Transaction, input: EmailOperationInput): Promise<string | null>;
-  resolveRecipientEmail(trx: Knex.Transaction, userId: number): Promise<string | null>;
+  resolveRecipientEmails(
+    trx: Knex.Transaction,
+    userIds: readonly number[],
+  ): Promise<Map<number, string>>;
+  enqueueBatch(trx: Knex.Transaction, inputs: readonly EmailOperationInput[]): Promise<string[]>;
 }
 ```
 
@@ -6720,15 +6723,15 @@ export interface NotificationDelivery {
 }
 ```
 
-#### L25 — interface NotificationChannel
+#### L23 — interface NotificationChannel
 
 ```ts
 export interface NotificationChannel {
   readonly name: string;
-  deliver(
+  deliverBatch(
     trx: Knex.Transaction,
-    notification: NotificationToDeliver,
-  ): Promise<NotificationDelivery | null>;
+    notifications: readonly NotificationToDeliver[],
+  ): Promise<NotificationDelivery[]>;
 }
 ```
 
@@ -9439,32 +9442,40 @@ interface GroupedIssues {
 - L18 — variável: `CONNECTOR_KIND_EMAIL`
 - L21 — variável: `NO_NEXT_ATTEMPT_AT`
 - L84 — variável: `row`
-- L99 — variável: `values`
-- L117 — variável: `rows`
-- L146 — variável: `rows`
-- L171 — retorno da função: `<anônima>()`
-- L172 — variável: `staleBefore`
-- L173 — variável: `rows`
-- L174 — parâmetro: `builder`
-- L174 — retorno da função: `<anônima>()`
-- L178 — parâmetro: `stale`
-- L178 — retorno da função: `<anônima>()`
-- L192 — parâmetro: `row`
-- L192 — retorno da função: `<anônima>()`
-- L216 — variável: `current`
-- L219 — variável: `attemptNumber`
-- L249 — retorno da função: `<anônima>()`
-- L265 — retorno da função: `<anônima>()`
-- L267 — variável: `userIds`
-- L301 — variável: `rows`
-- L310 — parâmetro: `row`
-- L310 — retorno da função: `<anônima>()`
-- L334 — variável: `rows`
-- L336 — parâmetro: `userId`
-- L336 — retorno da função: `<anônima>()`
-- L353 — parâmetro: `row`
-- L353 — retorno da função: `<anônima>()`
-- L364 — variável: `query`
+- L96 — variável: `rows`
+- L101 — parâmetro: `row`
+- L101 — retorno da função: `<anônima>()`
+- L115 — variável: `values`
+- L133 — variável: `rows`
+- L162 — variável: `rows`
+- L188 — variável: `rows`
+- L190 — parâmetro: `input`
+- L190 — retorno da função: `<anônima>()`
+- L206 — parâmetro: `row`
+- L206 — retorno da função: `<anônima>()`
+- L215 — retorno da função: `<anônima>()`
+- L216 — variável: `staleBefore`
+- L217 — variável: `rows`
+- L218 — parâmetro: `builder`
+- L218 — retorno da função: `<anônima>()`
+- L222 — parâmetro: `stale`
+- L222 — retorno da função: `<anônima>()`
+- L236 — parâmetro: `row`
+- L236 — retorno da função: `<anônima>()`
+- L260 — variável: `current`
+- L263 — variável: `attemptNumber`
+- L293 — retorno da função: `<anônima>()`
+- L309 — retorno da função: `<anônima>()`
+- L311 — variável: `userIds`
+- L345 — variável: `rows`
+- L354 — parâmetro: `row`
+- L354 — retorno da função: `<anônima>()`
+- L378 — variável: `rows`
+- L380 — parâmetro: `userId`
+- L380 — retorno da função: `<anônima>()`
+- L397 — parâmetro: `row`
+- L397 — retorno da função: `<anônima>()`
+- L408 — variável: `query`
 
 ### [src/modules/connectors/connectors.router.ts](../src/modules/connectors/connectors.router.ts)
 
@@ -9479,39 +9490,39 @@ interface GroupedIssues {
 
 ### [src/modules/connectors/connectors.service.ts](../src/modules/connectors/connectors.service.ts)
 
-- L55 — retorno da função: `configFields()`
-- L68 — variável: `fields`
-- L80 — retorno da função: `publicSnapshot()`
-- L86 — variável: `portal`
-- L95 — variável: `row`
-- L120 — parâmetro: `trx`
-- L120 — retorno da função: `<anônima>()`
-- L121 — variável: `current`
-- L122 — variável: `previous`
-- L123 — variável: `credentialValue`
-- L125 — variável: `next`
-- L136 — variável: `hasChangedCredential`
-- L137 — variável: `credential`
-- L141 — variável: `isIncomplete`
-- L150 — variável: `row`
-- L168 — variável: `wasActive`
-- L212 — variável: `config`
-- L213 — variável: `sealed`
-- L223 — parâmetro: `trx`
-- L223 — retorno da função: `<anônima>()`
-- L231 — variável: `rendered`
+- L56 — retorno da função: `configFields()`
+- L69 — variável: `fields`
+- L81 — retorno da função: `publicSnapshot()`
+- L87 — variável: `portal`
+- L96 — variável: `row`
+- L121 — parâmetro: `trx`
+- L121 — retorno da função: `<anônima>()`
+- L122 — variável: `current`
+- L123 — variável: `previous`
+- L124 — variável: `credentialValue`
+- L126 — variável: `next`
+- L137 — variável: `hasChangedCredential`
+- L138 — variável: `credential`
+- L142 — variável: `isIncomplete`
+- L151 — variável: `row`
+- L169 — variável: `wasActive`
+- L213 — variável: `config`
+- L214 — variável: `sealed`
+- L224 — parâmetro: `trx`
+- L224 — retorno da função: `<anônima>()`
+- L232 — variável: `rendered`
 - L237 — variável: `error`
-- L238 — variável: `classification`
-- L250 — variável: `rows`
-- L251 — parâmetro: `row`
-- L251 — retorno da função: `<anônima>()`
-- L258 — parâmetro: `status`
-- L258 — retorno da função: `<anônima>()`
-- L270 — parâmetro: `trx`
-- L270 — retorno da função: `<anônima>()`
-- L272 — variável: `operation`
-- L285 — variável: `reprocessed`
-- L304 — variável: `parsed`
+- L247 — variável: `classification`
+- L258 — variável: `rows`
+- L259 — parâmetro: `row`
+- L259 — retorno da função: `<anônima>()`
+- L266 — parâmetro: `status`
+- L266 — retorno da função: `<anônima>()`
+- L278 — parâmetro: `trx`
+- L278 — retorno da função: `<anônima>()`
+- L280 — variável: `operation`
+- L293 — variável: `reprocessed`
+- L312 — variável: `parsed`
 
 ### [src/modules/connectors/emailErrors.ts](../src/modules/connectors/emailErrors.ts)
 
@@ -9527,42 +9538,44 @@ interface GroupedIssues {
 
 ### [src/modules/connectors/emailOperationExecutor.ts](../src/modules/connectors/emailOperationExecutor.ts)
 
-- L36 — variável: `STALE_IN_FLIGHT_MS`
-- L37 — variável: `CLAIM_LIMIT`
-- L38 — variável: `ALERT_REASON_EXHAUSTED`
-- L39 — variável: `ALERT_REASON_INVALID`
-- L40 — variável: `ALERT_REASON_CONFIGURATION`
-- L49 — retorno da função: `alertPayload()`
-- L59 — variável: `attempts`
-- L60 — variável: `sealed`
-- L63 — variável: `error`
-- L64 — variável: `deliveries`
-- L84 — variável: `rendered`
-- L86 — variável: `result`
-- L91 — variável: `error`
-- L105 — variável: `classification`
-- L106 — variável: `errorText`
-- L109 — variável: `isExhausted`
-- L118 — variável: `delay`
-- L119 — variável: `nextState`
-- L125 — variável: `outcome`
-- L128 — variável: `reason`
-- L131 — variável: `deliveries`
-- L149 — parâmetro: `limit`
-- L150 — variável: `config`
-- L153 — variável: `operations`
-- L155 — variável: `operation`
-- L158 — variável: `error`
-- L171 — retorno da função: `<anônima>()`
-- L171 — variável: `tick`
-- L172 — parâmetro: `error`
+- L37 — variável: `STALE_IN_FLIGHT_MS`
+- L38 — variável: `CLAIM_LIMIT`
+- L39 — variável: `ALERT_REASON_EXHAUSTED`
+- L40 — variável: `ALERT_REASON_INVALID`
+- L41 — variável: `ALERT_REASON_CONFIGURATION`
+- L50 — retorno da função: `alertPayload()`
+- L60 — variável: `attempts`
+- L61 — variável: `sealed`
+- L64 — variável: `error`
+- L65 — variável: `deliveries`
+- L85 — variável: `rendered`
+- L87 — variável: `result`
+- L92 — variável: `error`
+- L106 — variável: `classification`
+- L107 — variável: `errorText`
+- L110 — variável: `isExhausted`
+- L119 — variável: `delay`
+- L120 — variável: `nextState`
+- L126 — variável: `outcome`
+- L129 — variável: `reason`
+- L132 — variável: `deliveries`
+- L150 — parâmetro: `limit`
+- L151 — variável: `config`
+- L154 — variável: `operations`
+- L156 — variável: `operation`
+- L159 — variável: `error`
 - L172 — retorno da função: `<anônima>()`
-- L175 — variável: `timer`
+- L172 — variável: `tick`
+- L173 — parâmetro: `error`
+- L173 — retorno da função: `<anônima>()`
+- L176 — variável: `timer`
 
 ### [src/modules/connectors/emailOperationSink.ts](../src/modules/connectors/emailOperationSink.ts)
 
-- L21 — variável: `row`
-- L28 — variável: `config`
+- L25 — retorno da função: `resolveRecipientEmails()`
+- L33 — variável: `config`
+- L43 — parâmetro: `input`
+- L43 — retorno da função: `<anônima>()`
 
 ### [src/modules/conversations/conversations.controller.ts](../src/modules/conversations/conversations.controller.ts)
 
@@ -13624,11 +13637,11 @@ interface GroupedIssues {
 - L51 — variável: `purpose`
 - L52 — variável: `iv`
 - L54 — variável: `encrypted`
-- L79 — variável: `iv`
-- L80 — variável: `tag`
-- L85 — variável: `combined`
-- L89 — variável: `cryptoKey`
-- L90 — variável: `plain`
+- L86 — variável: `iv`
+- L87 — variável: `tag`
+- L91 — variável: `cryptoKey`
+- L94 — variável: `combined`
+- L100 — variável: `plain`
 
 ### [src/shared/datetime/businessDay.ts](../src/shared/datetime/businessDay.ts)
 
@@ -13685,54 +13698,53 @@ interface GroupedIssues {
 - L127 — variável: `onClose`
 - L133 — retorno da função: `<anônima>()`
 - L139 — variável: `PERMANENT_SOCKET_CODES`
-- L148 — variável: `TRANSIENT_SOCKET_CODES`
-- L157 — variável: `code`
-- L175 — parâmetro: `line`
+- L154 — variável: `code`
+- L171 — parâmetro: `line`
+- L171 — retorno da função: `<anônima>()`
+- L175 — parâmetro: `reject`
+- L175 — parâmetro: `resolve`
 - L175 — retorno da função: `<anônima>()`
-- L179 — parâmetro: `reject`
-- L179 — parâmetro: `resolve`
-- L179 — retorno da função: `<anônima>()`
+- L176 — retorno da função: `<anônima>()`
+- L176 — variável: `cleanup`
 - L180 — retorno da função: `<anônima>()`
-- L180 — variável: `cleanup`
-- L184 — retorno da função: `<anônima>()`
-- L184 — variável: `onTimeout`
-- L193 — parâmetro: `error`
-- L193 — retorno da função: `<anônima>()`
-- L202 — variável: `isImplicitTls`
-- L204 — parâmetro: `reject`
-- L204 — parâmetro: `resolve`
-- L204 — retorno da função: `<anônima>()`
-- L205 — variável: `socket`
-- L213 — variável: `readyEvent`
-- L214 — retorno da função: `<anônima>()`
-- L214 — variável: `onError`
-- L215 — retorno da função: `<anônima>()`
-- L215 — variável: `onTimeout`
-- L217 — retorno da função: `<anônima>()`
-- L217 — variável: `fail`
-- L224 — retorno da função: `<anônima>()`
-- L224 — variável: `onReady`
-- L239 — parâmetro: `reject`
-- L239 — parâmetro: `resolve`
-- L239 — retorno da função: `<anônima>()`
-- L240 — variável: `secure`
-- L241 — retorno da função: `<anônima>()`
-- L241 — variável: `onError`
-- L242 — retorno da função: `<anônima>()`
-- L242 — variável: `onTimeout`
-- L244 — retorno da função: `<anônima>()`
-- L244 — variável: `fail`
-- L251 — retorno da função: `<anônima>()`
-- L251 — variável: `onReady`
-- L271 — variável: `provider`
-- L286 — variável: `domain`
-- L288 — variável: `ehlo`
-- L289 — variável: `advertised`
-- L321 — variável: `subject`
-- L322 — variável: `from`
-- L323 — variável: `body`
-- L334 — variável: `accepted`
-- L344 — variável: `error`
+- L180 — variável: `onTimeout`
+- L189 — parâmetro: `error`
+- L189 — retorno da função: `<anônima>()`
+- L198 — variável: `isImplicitTls`
+- L200 — parâmetro: `reject`
+- L200 — parâmetro: `resolve`
+- L200 — retorno da função: `<anônima>()`
+- L201 — variável: `socket`
+- L209 — variável: `readyEvent`
+- L210 — retorno da função: `<anônima>()`
+- L210 — variável: `onError`
+- L211 — retorno da função: `<anônima>()`
+- L211 — variável: `onTimeout`
+- L213 — retorno da função: `<anônima>()`
+- L213 — variável: `fail`
+- L220 — retorno da função: `<anônima>()`
+- L220 — variável: `onReady`
+- L235 — parâmetro: `reject`
+- L235 — parâmetro: `resolve`
+- L235 — retorno da função: `<anônima>()`
+- L236 — variável: `secure`
+- L237 — retorno da função: `<anônima>()`
+- L237 — variável: `onError`
+- L238 — retorno da função: `<anônima>()`
+- L238 — variável: `onTimeout`
+- L240 — retorno da função: `<anônima>()`
+- L240 — variável: `fail`
+- L247 — retorno da função: `<anônima>()`
+- L247 — variável: `onReady`
+- L267 — variável: `provider`
+- L282 — variável: `domain`
+- L284 — variável: `ehlo`
+- L285 — variável: `advertised`
+- L317 — variável: `subject`
+- L318 — variável: `from`
+- L319 — variável: `body`
+- L330 — variável: `accepted`
+- L340 — variável: `error`
 
 ### [src/shared/errors/AppError.ts](../src/shared/errors/AppError.ts)
 
@@ -13984,40 +13996,51 @@ interface GroupedIssues {
 - L142 — variável: `eventKey`
 - L143 — variável: `base`
 - L152 — variável: `event`
-- L180 — variável: `action`
-- L181 — variável: `base`
+- L179 — variável: `action`
+- L180 — variável: `base`
 
 ### [src/shared/notifications/emailNotificationChannel.ts](../src/shared/notifications/emailNotificationChannel.ts)
 
-- L26 — variável: `payload`
-- L27 — variável: `email`
+- L27 — parâmetro: `notification`
+- L27 — retorno da função: `<anônima>()`
+- L27 — variável: `payloads`
+- L32 — variável: `emails`
+- L34 — parâmetro: `item`
+- L34 — retorno da função: `<anônima>()`
+- L39 — parâmetro: `{ notification, payload }`
+- L39 — retorno da função: `<anônima>()`
+- L40 — variável: `recipientEmail`
 
 ### [src/shared/notifications/emailOperationPort.ts](../src/shared/notifications/emailOperationPort.ts)
 
-- L89 — variável: `parsed`
+- L83 — variável: `ids`
+- L99 — variável: `parsed`
 
 ### [src/shared/notifications/emitNotification.ts](../src/shared/notifications/emitNotification.ts)
 
-- L38 — variável: `parsed`
-- L44 — variável: `data`
-- L45 — variável: `recipients`
-- L46 — parâmetro: `userId`
-- L46 — retorno da função: `<anônima>()`
-- L51 — variável: `recipientUserId`
-- L52 — variável: `channel`
-- L53 — variável: `delivery`
+- L39 — variável: `parsed`
+- L45 — variável: `data`
+- L46 — variável: `recipients`
+- L47 — parâmetro: `userId`
+- L47 — retorno da função: `<anônima>()`
+- L50 — parâmetro: `recipientUserId`
+- L50 — retorno da função: `<anônima>()`
+- L60 — variável: `channel`
 
 ### [src/shared/notifications/inAppNotificationChannel.ts](../src/shared/notifications/inAppNotificationChannel.ts)
 
-- L25 — variável: `rows`
-- L37 — variável: `row`
+- L27 — variável: `rows`
+- L29 — parâmetro: `notification`
+- L29 — retorno da função: `<anônima>()`
+- L41 — parâmetro: `row`
+- L41 — retorno da função: `<anônima>()`
 
 ### [src/shared/notifications/mappingScheduledNotification.ts](../src/shared/notifications/mappingScheduledNotification.ts)
 
 - L41 — variável: `eventKey`
 - L42 — variável: `payload`
-- L62 — variável: `recipientUserIds`
-- L63 — parâmetro: `userId`
+- L61 — variável: `recipientUserIds`
+- L62 — parâmetro: `userId`
 
 ### [src/shared/notifications/notificationEmitter.ts](../src/shared/notifications/notificationEmitter.ts)
 
@@ -14089,7 +14112,7 @@ interface GroupedIssues {
 - L80 — variável: `eventBuilder`
 - L81 — variável: `eventKey`
 - L86 — variável: `event`
-- L129 — variável: `eventInput`
+- L128 — variável: `eventInput`
 
 ### [src/shared/notifications/pendingItemRespondedNotification.ts](../src/shared/notifications/pendingItemRespondedNotification.ts)
 
@@ -14488,7 +14511,7 @@ interface GroupedIssues {
 
 ### [src/modules/connectors/emailOperationExecutor.ts](../src/modules/connectors/emailOperationExecutor.ts)
 
-- L172 — parâmetro: `error`
+- L173 — parâmetro: `error`
 
 ### [src/modules/conversations/conversations.repository.ts](../src/modules/conversations/conversations.repository.ts)
 

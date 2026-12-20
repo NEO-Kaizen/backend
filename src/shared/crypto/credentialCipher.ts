@@ -71,22 +71,32 @@ export async function encryptCredential(
   };
 }
 
+function undecryptable(): AppError {
+  return new AppError(
+    "Não foi possível decifrar a credencial do Conector.",
+    500,
+    "connector_credential_undecryptable",
+  );
+}
+
 export async function decryptCredential(
   sealed: SealedCredential,
   options: { key?: Uint8Array; purpose?: string } = {},
 ): Promise<string> {
-  try {
-    const iv = new Uint8Array(Buffer.from(sealed.iv, "base64"));
-    const tag = new Uint8Array(Buffer.from(sealed.tag, "base64"));
-    if (iv.length !== IV_BYTES || tag.length !== TAG_BYTES) {
-      throw new Error("iv ou tag inválidos");
-    }
+  const iv = new Uint8Array(Buffer.from(sealed.iv, "base64"));
+  const tag = new Uint8Array(Buffer.from(sealed.tag, "base64"));
 
-    const combined = new Uint8Array([
-      ...new Uint8Array(Buffer.from(sealed.ciphertext, "base64")),
-      ...tag,
-    ]);
-    const cryptoKey = await importKey(options.key ?? resolveKey());
+  // AppError de chave inválida/ausente não é erro de decifragem: sobe à borda
+  // com seu próprio código, sem ser engolido pelo catch da operação.
+  const cryptoKey = await importKey(options.key ?? resolveKey());
+  if (iv.length !== IV_BYTES || tag.length !== TAG_BYTES) throw undecryptable();
+
+  const combined = new Uint8Array([
+    ...new Uint8Array(Buffer.from(sealed.ciphertext, "base64")),
+    ...tag,
+  ]);
+
+  try {
     const plain = await subtle.decrypt(
       {
         name: "AES-GCM",
@@ -97,14 +107,9 @@ export async function decryptCredential(
       cryptoKey,
       asBuffer(combined),
     );
-
     return new TextDecoder().decode(plain);
   } catch {
-    throw new AppError(
-      "Não foi possível decifrar a credencial do Conector.",
-      500,
-      "connector_credential_undecryptable",
-    );
+    throw undecryptable();
   }
 }
 

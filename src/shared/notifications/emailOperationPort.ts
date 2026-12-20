@@ -6,9 +6,8 @@ import { notificationPayloadSchema, type NotificationPayload } from "./notificat
  * Porta do canal de e-mail (RF31).
  *
  * O domínio das notificações não conhece o módulo de Conectores: a implementação
- * da porta é registrada pelo módulo na inicialização. Sem implementação, a
- * emissão segue apenas com o canal in-app — nenhum I/O e nenhuma dependência
- * transversal de módulo de domínio.
+ * é registrada explicitamente pela composição da aplicação (`app.ts`). Sem
+ * registro, a emissão falha de forma clara — nunca entrega silenciosamente.
  */
 
 export interface EmailOperationInput {
@@ -23,8 +22,11 @@ export interface EmailOperationInput {
 
 export interface EmailOperationSink {
   readonly name: string;
-  enqueue(trx: Knex.Transaction, input: EmailOperationInput): Promise<string | null>;
-  resolveRecipientEmail(trx: Knex.Transaction, userId: number): Promise<string | null>;
+  resolveRecipientEmails(
+    trx: Knex.Transaction,
+    userIds: readonly number[],
+  ): Promise<Map<number, string>>;
+  enqueueBatch(trx: Knex.Transaction, inputs: readonly EmailOperationInput[]): Promise<string[]>;
 }
 
 let sink: EmailOperationSink | undefined;
@@ -45,18 +47,20 @@ function requireSink(): EmailOperationSink {
   return sink;
 }
 
-export async function enqueueEmailOperation(
+export async function enqueueEmailOperations(
   trx: Knex.Transaction,
-  input: EmailOperationInput,
-): Promise<string | null> {
-  return requireSink().enqueue(trx, input);
+  inputs: readonly EmailOperationInput[],
+): Promise<string[]> {
+  if (inputs.length === 0) return [];
+  return requireSink().enqueueBatch(trx, inputs);
 }
 
-export async function resolveRecipientEmail(
+export async function resolveRecipientEmails(
   trx: Knex.Transaction,
-  userId: number,
-): Promise<string | null> {
-  return requireSink().resolveRecipientEmail(trx, userId);
+  userIds: readonly number[],
+): Promise<Map<number, string>> {
+  if (userIds.length === 0) return new Map();
+  return requireSink().resolveRecipientEmails(trx, userIds);
 }
 
 /** Chave estável do destinatário anônimo, sem conta nem id de usuário. */
@@ -64,25 +68,31 @@ export function anonymousEmailDedupKey(eventKey: string): string {
   return `${eventKey}:anonymous`;
 }
 
+/**
+ * Enfileiramento anônimo: um único ponto monta a chave dedup e o destinatário,
+ * evitando divergência entre os emissores de Eventos públicos.
+ */
 export async function enqueueAnonymousRequesterEmail(
   trx: Knex.Transaction,
-  input: Omit<EmailOperationInput, "recipientEmail" | "recipientUserId"> & {
+  input: Omit<EmailOperationInput, "recipientEmail" | "recipientUserId" | "dedupKey"> & {
     readonly recipientEmail: string | null | undefined;
   },
 ): Promise<string | null> {
-  // O e-mail declarado já vem no contexto da Solicitação: nenhuma consulta
-  // extra dentro da transação e nenhum dado cru vem do cliente.
   if (!input.recipientEmail) return null;
 
-  return enqueueEmailOperation(trx, {
-    eventType: input.eventType,
-    eventKey: input.eventKey,
-    dedupKey: input.dedupKey,
-    requestId: input.requestId,
-    payload: input.payload,
-    recipientEmail: input.recipientEmail,
-    recipientUserId: null,
-  });
+  const ids = await enqueueEmailOperations(trx, [
+    {
+      eventType: input.eventType,
+      eventKey: input.eventKey,
+      dedupKey: anonymousEmailDedupKey(input.eventKey),
+      requestId: input.requestId,
+      payload: input.payload,
+      recipientEmail: input.recipientEmail,
+      recipientUserId: null,
+    },
+  ]);
+
+  return ids.at(0) ?? null;
 }
 
 export function assertAllowlistedPayload(payload: NotificationPayload): NotificationPayload {

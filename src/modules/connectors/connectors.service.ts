@@ -13,6 +13,7 @@ import type {
   UpdateEmailConfigInput,
 } from "../DTOs/connectors/EmailConnector.dto.ts";
 import {
+  CLOSED_OPERATION_STATUS,
   DUE_OPERATION_STATUSES,
   type PendingOperationDto,
 } from "../DTOs/connectors/PendingEmailOperation.dto.ts";
@@ -230,20 +231,27 @@ export async function testEmailConnection(
 
   const rendered = renderTestEmail(await buildEmailPresentation());
 
+  let sendError: unknown;
   try {
     await sendEmail(await settingsOf(config, sealed), { to, ...rendered });
+  } catch (error) {
+    sendError = error;
+  }
+
+  if (sendError === undefined) {
+    // Falha de banco aqui NÃO é erro do provedor: o envio já aconteceu.
     await markSyncResult({ lastSyncAt: new Date(), lastError: null, errorKind: null });
     return { sent: true, provider: config.provider };
-  } catch (error) {
-    const classification = classifyFailure(error);
-    const errorKind: ConnectorErrorKind = classification.kind;
-    await markSyncResult({
-      lastSyncAt: new Date(),
-      lastError: sanitizeProviderError(error),
-      errorKind,
-    });
-    throw new AppError("Não foi possível enviar o e-mail de teste.", 502, "connector_send_failed");
   }
+
+  const classification = classifyFailure(sendError);
+  const errorKind: ConnectorErrorKind = classification.kind;
+  await markSyncResult({
+    lastSyncAt: new Date(),
+    lastError: sanitizeProviderError(sendError),
+    errorKind,
+  });
+  throw new AppError("Não foi possível enviar o e-mail de teste.", 502, "connector_send_failed");
 }
 
 export async function listPendingOperations(limit: number): Promise<PendingOperationDto[]> {
@@ -273,7 +281,7 @@ export async function reprocessOperations(
       if (!operation) {
         throw new AppError("Operação não encontrada.", 404, "connector_operation_not_found");
       }
-      if (operation.status === "sent") {
+      if (operation.status === CLOSED_OPERATION_STATUS) {
         throw new AppError(
           "Não é possível reprocessar uma operação já concluída.",
           409,
