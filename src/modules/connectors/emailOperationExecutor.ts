@@ -6,6 +6,7 @@ import type { OperationRow } from "./connectors.repository.ts";
 import {
   claimDueOperations,
   getConnectorConfig,
+  markCredentialFailure,
   recordAttempt,
   recordTerminalAttemptWithAlert,
   type ConnectorConfigRow,
@@ -165,6 +166,7 @@ async function processOne(operation: OperationRow, config: ConnectorConfigRow): 
       requestId: operation.request_id,
       payload: alertPayload(operation, reason),
     });
+    if (classification.isCredentialFailure) await markCredentialFailure(errorText);
     publishCommittedNotifications(deliveries);
     return;
   }

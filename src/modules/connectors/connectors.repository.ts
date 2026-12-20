@@ -179,6 +179,22 @@ function toOperationRow(input: InsertOperationInput) {
 }
 
 /**
+ * Saúde do Conector: só falhas de credencial mudam o estado global. Updates
+ * condicionais evitam que sucesso de outra operação apague um erro de auth real.
+ */
+export async function markCredentialFailure(reason: string, source: Db = db): Promise<void> {
+  await source("connector_configs")
+    .where({ kind: CONNECTOR_KIND_EMAIL })
+    .where((builder) => builder.whereNull("last_error_kind").orWhere("last_error_kind", "auth"))
+    .update({
+      last_sync_at: source.fn.now(),
+      last_error: reason,
+      last_error_kind: "auth",
+      updated_at: source.fn.now(),
+    });
+}
+
+/**
  * Grava a operação na transação do ato de domínio. `onConflict().ignore()`
  * garante uma única entrega por evento×destinatário mesmo sob retentativa.
  */

@@ -6,7 +6,7 @@
 
 - Arquivos-fonte analisados: **343**.
 - Tipos nomeados: **722** — 510 interfaces, 207 aliases `type`, 5 classes e 0 enums.
-- Declarações sem anotação explícita: **5174** — 3600 variáveis, 793 parâmetros e 781 retornos de funções/métodos.
+- Declarações sem anotação explícita: **5176** — 3600 variáveis, 794 parâmetros e 782 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **71**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **277**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -516,7 +516,7 @@ export interface UpsertConfigInput {
 }
 ```
 
-#### L259 — interface NextOperationState
+#### L275 — interface NextOperationState
 
 ```ts
 export interface NextOperationState {
@@ -9454,35 +9454,37 @@ interface GroupedIssues {
 - L127 — variável: `values`
 - L145 — variável: `rows`
 - L167 — retorno da função: `toOperationRow()`
-- L189 — variável: `ids`
-- L200 — variável: `rows`
-- L206 — parâmetro: `row`
-- L206 — retorno da função: `<anônima>()`
-- L215 — retorno da função: `<anônima>()`
+- L188 — parâmetro: `builder`
+- L188 — retorno da função: `<anônima>()`
+- L205 — variável: `ids`
 - L216 — variável: `rows`
-- L218 — parâmetro: `builder`
-- L218 — retorno da função: `<anônima>()`
-- L220 — parâmetro: `due`
-- L220 — retorno da função: `<anônima>()`
-- L225 — parâmetro: `stale`
-- L225 — retorno da função: `<anônima>()`
-- L226 — parâmetro: `lease`
-- L226 — retorno da função: `<anônima>()`
-- L240 — variável: `row`
-- L241 — variável: `claimToken`
-- L242 — variável: `updated`
-- L273 — variável: `locked`
-- L287 — variável: `current`
-- L290 — variável: `attemptNumber`
-- L326 — retorno da função: `<anônima>()`
+- L222 — parâmetro: `row`
+- L222 — retorno da função: `<anônima>()`
+- L231 — retorno da função: `<anônima>()`
+- L232 — variável: `rows`
+- L234 — parâmetro: `builder`
+- L234 — retorno da função: `<anônima>()`
+- L236 — parâmetro: `due`
+- L236 — retorno da função: `<anônima>()`
+- L241 — parâmetro: `stale`
+- L241 — retorno da função: `<anônima>()`
+- L242 — parâmetro: `lease`
+- L242 — retorno da função: `<anônima>()`
+- L256 — variável: `row`
+- L257 — variável: `claimToken`
+- L258 — variável: `updated`
+- L289 — variável: `locked`
+- L303 — variável: `current`
+- L306 — variável: `attemptNumber`
 - L342 — retorno da função: `<anônima>()`
-- L344 — variável: `userIds`
-- L381 — variável: `rows`
-- L390 — parâmetro: `row`
-- L390 — retorno da função: `<anônima>()`
-- L413 — parâmetro: `userId`
-- L413 — retorno da função: `<anônima>()`
-- L428 — variável: `query`
+- L358 — retorno da função: `<anônima>()`
+- L360 — variável: `userIds`
+- L397 — variável: `rows`
+- L406 — parâmetro: `row`
+- L406 — retorno da função: `<anônima>()`
+- L429 — parâmetro: `userId`
+- L429 — retorno da função: `<anônima>()`
+- L444 — variável: `query`
 
 ### [src/modules/connectors/connectors.router.ts](../src/modules/connectors/connectors.router.ts)
 
@@ -9545,43 +9547,43 @@ interface GroupedIssues {
 
 ### [src/modules/connectors/emailOperationExecutor.ts](../src/modules/connectors/emailOperationExecutor.ts)
 
-- L40 — variável: `SEND_DEADLINE_MS`
-- L41 — variável: `LEASE_MS`
-- L42 — variável: `CLAIM_LIMIT`
-- L43 — variável: `ALERT_REASON_EXHAUSTED`
-- L44 — variável: `ALERT_REASON_INVALID`
-- L45 — variável: `ALERT_REASON_CONFIGURATION`
-- L48 — variável: `isStopped`
-- L56 — retorno da função: `alertPayload()`
-- L65 — retorno da função: `sendOnce()`
-- L70 — variável: `rendered`
-- L81 — retorno da função: `failureState()`
-- L87 — variável: `isExhausted`
-- L96 — variável: `delay`
-- L111 — variável: `attempts`
-- L112 — variável: `sealed`
-- L115 — variável: `error`
-- L116 — variável: `deliveries`
-- L135 — variável: `error`
-- L148 — variável: `classification`
-- L149 — variável: `errorText`
-- L152 — variável: `{ isExhausted, outcome, nextState }`
-- L160 — variável: `reason`
-- L163 — variável: `deliveries`
-- L176 — variável: `config`
-- L179 — variável: `operations`
-- L180 — variável: `operation`
-- L183 — variável: `error`
-- L193 — parâmetro: `limit`
-- L197 — retorno da função: `<anônima>()`
-- L197 — variável: `sweep`
-- L206 — retorno da função: `<anônima>()`
-- L209 — retorno da função: `<anônima>()`
-- L209 — variável: `tick`
-- L210 — parâmetro: `error`
-- L210 — retorno da função: `<anônima>()`
-- L213 — variável: `timer`
-- L217 — retorno da função: `<anônima>()`
+- L41 — variável: `SEND_DEADLINE_MS`
+- L42 — variável: `LEASE_MS`
+- L43 — variável: `CLAIM_LIMIT`
+- L44 — variável: `ALERT_REASON_EXHAUSTED`
+- L45 — variável: `ALERT_REASON_INVALID`
+- L46 — variável: `ALERT_REASON_CONFIGURATION`
+- L49 — variável: `isStopped`
+- L57 — retorno da função: `alertPayload()`
+- L66 — retorno da função: `sendOnce()`
+- L71 — variável: `rendered`
+- L82 — retorno da função: `failureState()`
+- L88 — variável: `isExhausted`
+- L97 — variável: `delay`
+- L112 — variável: `attempts`
+- L113 — variável: `sealed`
+- L116 — variável: `error`
+- L117 — variável: `deliveries`
+- L136 — variável: `error`
+- L149 — variável: `classification`
+- L150 — variável: `errorText`
+- L153 — variável: `{ isExhausted, outcome, nextState }`
+- L161 — variável: `reason`
+- L164 — variável: `deliveries`
+- L178 — variável: `config`
+- L181 — variável: `operations`
+- L182 — variável: `operation`
+- L185 — variável: `error`
+- L195 — parâmetro: `limit`
+- L199 — retorno da função: `<anônima>()`
+- L199 — variável: `sweep`
+- L208 — retorno da função: `<anônima>()`
+- L211 — retorno da função: `<anônima>()`
+- L211 — variável: `tick`
+- L212 — parâmetro: `error`
+- L212 — retorno da função: `<anônima>()`
+- L215 — variável: `timer`
+- L219 — retorno da função: `<anônima>()`
 
 ### [src/modules/connectors/emailOperationSink.ts](../src/modules/connectors/emailOperationSink.ts)
 
@@ -14540,11 +14542,11 @@ interface GroupedIssues {
 
 ### [src/modules/connectors/connectors.repository.ts](../src/modules/connectors/connectors.repository.ts)
 
-- L273 — variável: `locked`
+- L289 — variável: `locked`
 
 ### [src/modules/connectors/emailOperationExecutor.ts](../src/modules/connectors/emailOperationExecutor.ts)
 
-- L210 — parâmetro: `error`
+- L212 — parâmetro: `error`
 
 ### [src/modules/conversations/conversations.repository.ts](../src/modules/conversations/conversations.repository.ts)
 
