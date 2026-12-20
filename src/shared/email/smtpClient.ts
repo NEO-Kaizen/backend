@@ -28,7 +28,6 @@ const SMTP_REPLY = {
 } as const;
 const TRANSIENT_CODE_MIN = 400;
 const TRANSIENT_CODE_MAX = 500;
-const MIN_REPLY_LINE_LENGTH = 4;
 const DATA_TERMINATOR = ".";
 
 export interface SmtpSettings {
@@ -69,16 +68,24 @@ interface SmtpReply {
 }
 
 /** Leitor de respostas SMTP multi-linha com timeout e limite de tamanho. */
-function readReply(socket: net.Socket, expectCode: number): Promise<SmtpReply> {
+function readReply(
+  socket: net.Socket,
+  expectCode: number,
+  options: { allowForward?: boolean } = {},
+): Promise<SmtpReply> {
   return new Promise((resolve, reject) => {
     let pending = "";
     const lines: string[] = [];
     let isSettled = false;
 
+    const onSocketTimeout = () =>
+      fail(new EmailDeliveryError("Tempo limite ao aguardar o provedor.", true));
+
     const cleanup = () => {
       socket.off("data", onData);
       socket.off("error", onError);
       socket.off("close", onClose);
+      socket.off("timeout", onSocketTimeout);
       socket.setTimeout(0);
     };
 
@@ -103,17 +110,14 @@ function readReply(socket: net.Socket, expectCode: number): Promise<SmtpReply> {
         pending = pending.slice(end + 2);
         lines.push(line);
 
-        if (line.length < MIN_REPLY_LINE_LENGTH || !/^\d{3}[ -]/.test(line)) continue;
+        if (!/^\d{3}([ -]|$)/.test(line)) continue;
         const code = Number(line.slice(0, 3));
         if (line[3] === "-") continue;
 
         if (isSettled) return;
         isSettled = true;
         cleanup();
-        if (
-          code === expectCode ||
-          (expectCode === SMTP_REPLY.OK && code === SMTP_REPLY.FORWARD_OK)
-        ) {
+        if (code === expectCode || (options.allowForward && code === SMTP_REPLY.FORWARD_OK)) {
           resolve({ code, lines });
         } else {
           const isTransient = code >= TRANSIENT_CODE_MIN && code < TRANSIENT_CODE_MAX;
@@ -130,34 +134,30 @@ function readReply(socket: net.Socket, expectCode: number): Promise<SmtpReply> {
     socket.on("data", onData);
     socket.once("error", onError);
     socket.once("close", onClose);
-    socket.setTimeout(COMMAND_TIMEOUT_MS, () =>
-      fail(new EmailDeliveryError("Tempo limite ao aguardar o provedor.", true)),
-    );
+    socket.once("timeout", onSocketTimeout);
+    socket.setTimeout(COMMAND_TIMEOUT_MS);
   });
 }
 
-const PERMANENT_SOCKET_CODES = new Set([
-  "ENOTFOUND",
-  "ERR_TLS_CERT_ALTNAME_INVALID",
-  "DEPTH_ZERO_SELF_SIGNED_CERT",
-  "SELF_SIGNED_CERT_IN_CHAIN",
-  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
-  "UNABLE_TO_GET_ISSUER_CERT",
-  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
-  "CERT_HAS_EXPIRED",
-  "CERT_NOT_YET_VALID",
-  "CERT_REVOKED",
-  "CERT_UNTRUSTED",
+const TRANSIENT_SOCKET_CODES = new Set([
+  "EAI_AGAIN",
+  "ETIMEDOUT",
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "EPIPE",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "ENETDOWN",
 ]);
 
-function classifySocketError(error: Error): EmailDeliveryError {
+export function classifySocketError(error: Error): EmailDeliveryError {
   const code = "code" in error && typeof error.code === "string" ? error.code : "";
-  if (PERMANENT_SOCKET_CODES.has(code)) {
-    return new EmailDeliveryError("Falha permanente na conexão com o provedor.", false);
+  if (TRANSIENT_SOCKET_CODES.has(code)) {
+    return new EmailDeliveryError("Falha transitória na conexão com o provedor.", true);
   }
-  // DNS temporário, timeout, conexão resetada e demais falhas de rede são
-  // transitórias e entram no ciclo de 1/5/15 min (critério 8).
-  return new EmailDeliveryError("Falha transitória na conexão com o provedor.", true);
+  // TLS, handshake, certificado e códigos desconhecidos são permanentes:
+  // retentativa não resolve configuração inválida (critério 8).
+  return new EmailDeliveryError("Falha permanente na conexão com o provedor.", false);
 }
 
 function encodeHeader(value: string): string {
@@ -167,7 +167,7 @@ function encodeHeader(value: string): string {
     : `=?UTF-8?B?${Buffer.from(value, "utf8").toString("base64")}?=`;
 }
 
-function dotStuff(lines: readonly string[]): string {
+export function dotStuff(lines: readonly string[]): string {
   return lines.map((line) => (line.startsWith(".") ? `.${line}` : line)).join("\r\n");
 }
 
@@ -262,7 +262,7 @@ async function upgradeToTls(socket: net.Socket, host: string): Promise<net.Socke
 export async function sendEmail(
   settings: SmtpSettings,
   message: OutgoingEmail,
-  options: { provider?: "smtp" | "fake" } = {},
+  options: { provider?: "smtp" | "fake"; signal?: AbortSignal } = {},
 ): Promise<DeliveryResult> {
   const provider = options.provider ?? Config.EMAIL_PROVIDER;
 
@@ -274,7 +274,15 @@ export async function sendEmail(
     throw new EmailDeliveryError("Conector de e-mail sem host, porta ou credencial.", false);
   }
 
+  const signal = options.signal;
+  if (signal?.aborted) {
+    throw new EmailDeliveryError("Tempo limite total do envio.", true);
+  }
+
   let socket: net.Socket | undefined;
+  const onAbort = () => socket?.destroy();
+  signal?.addEventListener("abort", onAbort, { once: true });
+
   try {
     socket = await connect(settings);
     await readReply(socket, SMTP_REPLY.SERVICE_READY);
@@ -310,7 +318,7 @@ export async function sendEmail(
     await write(socket, `MAIL FROM:<${settings.senderEmail}>`);
     await readReply(socket, SMTP_REPLY.OK);
     await write(socket, `RCPT TO:<${message.to}>`);
-    await readReply(socket, SMTP_REPLY.OK);
+    await readReply(socket, SMTP_REPLY.OK, { allowForward: true });
     await write(socket, "DATA");
     await readReply(socket, SMTP_REPLY.START_DATA);
 
@@ -338,9 +346,13 @@ export async function sendEmail(
 
     return { providerMessageId: accepted.lines[0] ?? `smtp-${randomUUID()}` };
   } catch (error) {
+    if (signal?.aborted) {
+      throw new EmailDeliveryError("Tempo limite total do envio.", true);
+    }
     if (error instanceof EmailDeliveryError) throw error;
     throw classifySocketError(error instanceof Error ? error : new Error("Falha SMTP"));
   } finally {
+    signal?.removeEventListener("abort", onAbort);
     socket?.destroy();
   }
 }

@@ -5,9 +5,10 @@
 A credencial de um Conector é cifrada com AES-256-GCM antes de ser gravada. A
 chave-mestra (base64 de 32 bytes) existe **somente** na variável de ambiente
 `CONNECTOR_ENCRYPTION_KEY` do deploy — nunca no banco, na tela, no log, na
-Auditoria, na resposta da API nem no repositório. Em produção, o boot falha se a
-variável estiver ausente; em desenvolvimento/teste a chave é efêmera por
-processo, gerada fora do Git.
+Auditoria, na resposta da API nem no repositório. Fora de `development`/`test`
+(o boot falha se a variável estiver ausente ou não for base64 de 32 bytes); nesses
+dois ambientes a chave é efêmera por processo, gerada fora do Git, e não sobrevive
+a restart — por isso não deve ser usada em `homolog`/`staging`.
 
 A API aceita escrita de segredo e nunca o devolve: a leitura entrega máscara e
 `hasCredential`. Enviar credencial vazia na edição mantém a atual, permitindo

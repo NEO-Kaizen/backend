@@ -13,10 +13,20 @@
 const PERMISSION_KEY = "connector:manage";
 
 export async function up(knex) {
+  // Espelha a seed 014: root por `is_root`; Administrador base por nome, com
+  // `is_root = false` e perfil ativo. Perfis customizados homônimos não entram.
   const profiles = await knex("profiles")
     .select("profile_id", "name", "is_root")
-    .where("is_root", true)
-    .orWhereIn(knex.raw("lower(name)"), ["administrador"]);
+    .where((builder) =>
+      builder
+        .where("is_root", true)
+        .orWhere((base) =>
+          base
+            .where("is_root", false)
+            .whereRaw("lower(name) = 'administrador'")
+            .where("is_active", true),
+        ),
+    );
 
   if (profiles.length === 0) return;
 
@@ -41,8 +51,16 @@ export async function down(knex) {
   // Reverte apenas as concessões dos perfis alvo do `up`: perfis customizados
   // criados depois não são apagados por um rollback deste backfill.
   const targetIds = await knex("profiles")
-    .where("is_root", true)
-    .orWhereIn(knex.raw("lower(name)"), ["administrador"])
+    .where((builder) =>
+      builder
+        .where("is_root", true)
+        .orWhere((base) =>
+          base
+            .where("is_root", false)
+            .whereRaw("lower(name) = 'administrador'")
+            .where("is_active", true),
+        ),
+    )
     .pluck("profile_id");
 
   if (targetIds.length === 0) return;

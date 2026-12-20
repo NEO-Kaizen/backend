@@ -14,7 +14,8 @@ outro). O de calendário vem depois, atrás da mesma ideia de operação duráve
 - Ativar exige host, porta, remetente e credencial. Configuração incompleta
   responde `422`; nenhuma operação é criada quando o Conector está inativo ou não configurado.
 - Desativar pausa as pendências existentes sem apagá-las; reativar retoma o
-  processamento. Não dispara e-mails antigos no dia da ativação.
+  processamento. **Nenhuma operação nova** é criada enquanto inativo/não
+  configurado; pendências já enfileiradas voltam a ser processadas ao reativar.
 
 ## Custódia de credencial
 
@@ -29,10 +30,14 @@ outro). O de calendário vem depois, atrás da mesma ideia de operação duráve
 ## Operação durável e entrega
 
 - O ato de domínio e a operação de e-mail nascem na **mesma transação**, pela
-  seam `emitNotification(trx, evento)` com o canal de e-mail registrado. Rollback
-  de um rollback o outro; não há operação órfã.
+  seam `emitNotification(trx, evento)` com o canal de e-mail registrado. Se o ato
+  sofre rollback, a operação também; se a emissão falha, o ato não é gravado.
 - A chamada SMTP acontece **fora** da transação, no executor em processo. A
-  operação é reivindicada com lock e stale de 5 min para recuperação após queda.
+  operação é reivindicada com lock, token de lease e deadline total por envio;
+  o lease expirado permite recuperação sem sobrescrever um resultado concorrente.
+- Uma varredura roda por vez (single-flight). O alerta gravado usa um `EventEmitter`
+  em processo: a premissa é instância única do executor; em múltiplas réplicas o
+  SSE depende de reconexão/catch-up para ver alertas de outras réplicas.
 - Uma entrega por evento×destinatário (`dedup_key`), inclusive sob retentativa.
 - Falha transitória (timeout, conexão, 4xx): 1 envio + 3 reenvios em 1/5/15 min;
   pode concluir na retentativa. Falha permanente (autenticação, destinatário
@@ -86,5 +91,6 @@ outro). O de calendário vem depois, atrás da mesma ideia de operação duráve
 ## Persistência e contrato
 
 Ver [`../database/connectors-persistence.md`](../database/connectors-persistence.md).
-O contrato HTTP é a especificação OpenAPI em `src/docs/`; a leitura é pública
-no código, mas toda rota deste módulo exige `connector:manage`.
+O contrato HTTP é a especificação OpenAPI em `src/docs/`. Todas as rotas deste
+módulo exigem sessão e `connector:manage` — inclusive a leitura, que devolve a
+credencial mascarada.

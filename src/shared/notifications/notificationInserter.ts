@@ -1,10 +1,11 @@
 import type { Knex } from "knex";
+import type { NotificationEventType } from "./notificationEvents.ts";
 
 /** Inserção idempotente de Notificações — única fonte do formato da linha. */
 export interface NotificationInsert {
   readonly recipientUserId: number;
-  readonly eventType: string;
-  readonly requestId: number | string;
+  readonly eventType: NotificationEventType;
+  readonly requestId: string;
   readonly payload: unknown;
   readonly dedupKey: string;
 }

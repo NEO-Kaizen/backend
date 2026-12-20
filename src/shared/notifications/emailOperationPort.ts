@@ -1,6 +1,10 @@
 import type { Knex } from "knex";
 import { AppError } from "../errors/AppError.ts";
-import { notificationPayloadSchema, type NotificationPayload } from "./notificationEvents.ts";
+import {
+  notificationPayloadSchema,
+  type NotificationEventType,
+  type NotificationPayload,
+} from "./notificationEvents.ts";
 
 /**
  * Porta do canal de e-mail (RF31).
@@ -11,7 +15,7 @@ import { notificationPayloadSchema, type NotificationPayload } from "./notificat
  */
 
 export interface EmailOperationInput {
-  readonly eventType: string;
+  readonly eventType: NotificationEventType;
   readonly eventKey: string;
   readonly dedupKey: string;
   readonly recipientEmail: string;

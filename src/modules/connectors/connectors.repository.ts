@@ -1,7 +1,11 @@
+import { randomUUID } from "node:crypto";
 import type { Knex } from "knex";
 import db from "../../database/conection.ts";
 import type { SealedCredential } from "../../shared/crypto/credentialCipher.ts";
-import { insertNotifications } from "../../shared/notifications/notificationInserter.ts";
+import {
+  insertNotifications,
+  type InsertedNotification,
+} from "../../shared/notifications/notificationInserter.ts";
 import type { ConnectorErrorKind } from "../DTOs/connectors/EmailConnector.dto.ts";
 import {
   CLOSED_OPERATION_STATUS,
@@ -52,7 +56,9 @@ export interface OperationRow {
   readonly request_id: string;
   readonly protocol: string | null;
   readonly payload: unknown;
-  readonly status: OperationStatus;
+  status: OperationStatus;
+  claim_token: string | null;
+  readonly leased_until: Date | string | null;
   readonly attempts: number;
   readonly next_attempt_at: Date | string;
   readonly last_error: string | null;
@@ -97,8 +103,11 @@ export async function findRecipientEmails(
   if (userIds.length === 0) return new Map();
 
   const rows = await source("users")
-    .whereIn("user_id", userIds)
-    .select<{ user_id: number; email: string | null }[]>(["user_id", "email"]);
+    .join("profiles", "profiles.profile_id", "users.profile_id")
+    .whereIn("users.user_id", userIds)
+    .where("users.is_active", true)
+    .where("profiles.is_active", true)
+    .select<{ user_id: number; email: string | null }[]>(["users.user_id", "users.email"]);
 
   return new Map(
     rows.flatMap((row) => (row.email ? [[Number(row.user_id), row.email] as const] : [])),
@@ -154,10 +163,6 @@ export async function markSyncResult(
   });
 }
 
-/**
- * Grava a operação na transação do ato de domínio. `onConflict().ignore()`
- * garante uma única entrega por evento×destinatário mesmo sob retentativa.
- */
 /** Mapa único entre o input de domínio e as colunas da operação. */
 function toOperationRow(input: InsertOperationInput) {
   return {
@@ -173,6 +178,10 @@ function toOperationRow(input: InsertOperationInput) {
   };
 }
 
+/**
+ * Grava a operação na transação do ato de domínio. `onConflict().ignore()`
+ * garante uma única entrega por evento×destinatário mesmo sob retentativa.
+ */
 export async function insertOperation(
   trx: Knex.Transaction,
   input: InsertOperationInput,
@@ -197,21 +206,29 @@ export async function insertOperations(
   return rows.map((row) => row.operation_id);
 }
 
-/** Pega operações vencidas com lock otimista; não faz I/O externo aqui. */
+/** Pega operações vencidas de e-mail com lock e lease; sem I/O externo aqui. */
 export async function claimDueOperations(
   limit: number,
-  staleInFlightMs: number,
+  leaseMs: number,
   source: Db = db,
 ): Promise<OperationRow[]> {
   return source.transaction(async (trx: Knex.Transaction) => {
-    const staleBefore = new Date(Date.now() - staleInFlightMs).toISOString();
     const rows = await trx("external_operations")
+      .where("connector_kind", CONNECTOR_KIND_EMAIL)
       .where((builder) => {
         builder
-          .whereIn("status", [...DUE_OPERATION_STATUSES])
-          .where("next_attempt_at", "<=", trx.fn.now())
+          .where((due) =>
+            due
+              .whereIn("status", [...DUE_OPERATION_STATUSES])
+              .where("next_attempt_at", "<=", trx.fn.now()),
+          )
           .orWhere((stale) =>
-            stale.where("status", IN_FLIGHT_OPERATION_STATUS).where("updated_at", "<", staleBefore),
+            stale.where("status", IN_FLIGHT_OPERATION_STATUS).where((lease) =>
+              lease
+                .where("leased_until", "<", trx.fn.now())
+                .orWhereNull("leased_until")
+                .where("updated_at", "<", new Date(Date.now() - leaseMs).toISOString()),
+            ),
           );
       })
       .orderBy("next_attempt_at", "asc")
@@ -220,13 +237,19 @@ export async function claimDueOperations(
       .skipLocked()
       .select<OperationRow[]>("*");
 
-    if (rows.length > 0) {
-      await trx("external_operations")
-        .whereIn(
-          "operation_id",
-          rows.map((row) => row.operation_id),
-        )
-        .update({ status: IN_FLIGHT_OPERATION_STATUS, updated_at: trx.fn.now() });
+    for (const row of rows) {
+      const claimToken = randomUUID();
+      const updated = await trx("external_operations")
+        .where({ operation_id: row.operation_id, status: row.status })
+        .update({
+          status: IN_FLIGHT_OPERATION_STATUS,
+          claim_token: claimToken,
+          leased_until: new Date(Date.now() + leaseMs),
+          updated_at: trx.fn.now(),
+        });
+      if (updated !== 1) continue;
+      row.claim_token = claimToken;
+      row.status = IN_FLIGHT_OPERATION_STATUS;
     }
 
     return rows;
@@ -246,8 +269,21 @@ async function writeAttempt(
   outcome: OperationOutcome,
   nextState: NextOperationState,
 ): Promise<void> {
-  // Monotônico entre ciclos: reprocessar zera `attempts`, mas não reescreve o
-  // histórico de entregas (a chave única é operation_id + attempt_number).
+  // Lock da linha e validação do lease: só quem reivindicou pode gravar.
+  const locked = await trx("external_operations")
+    .where({
+      operation_id: operation.operation_id,
+      status: IN_FLIGHT_OPERATION_STATUS,
+      claim_token: operation.claim_token,
+    })
+    .forUpdate()
+    .first("operation_id");
+
+  if (!locked) {
+    throw new Error("claim expirado: operação não pode mais ser gravada");
+  }
+
+  // Monotônico entre ciclos, calculado sob o lock da operação.
   const current = await trx("delivery_attempts")
     .where({ operation_id: operation.operation_id })
     .max<{ max: string | number | null }[]>("attempt_number as max");
@@ -263,7 +299,11 @@ async function writeAttempt(
   });
 
   await trx("external_operations")
-    .where({ operation_id: operation.operation_id })
+    .where({
+      operation_id: operation.operation_id,
+      status: IN_FLIGHT_OPERATION_STATUS,
+      claim_token: operation.claim_token,
+    })
     .update({
       status: nextState.status,
       attempts: nextState.attempts,
@@ -271,6 +311,8 @@ async function writeAttempt(
       last_error: outcome.error,
       provider_message_id: outcome.providerMessageId ?? operation.provider_message_id,
       completed_at: nextState.isCompleted ? trx.fn.now() : null,
+      claim_token: null,
+      leased_until: null,
       updated_at: trx.fn.now(),
     });
 }
@@ -296,7 +338,7 @@ export async function recordTerminalAttemptWithAlert(
   nextState: NextOperationState,
   alert: { readonly reason: string; readonly requestId: string; readonly payload: unknown },
   source: Db = db,
-): Promise<AlertDelivery[]> {
+): Promise<InsertedNotification[]> {
   return source.transaction(async (trx: Knex.Transaction) => {
     await writeAttempt(trx, operation, outcome, nextState);
     const userIds = await findConnectorPermissionHolderUserIds(trx);
@@ -312,14 +354,15 @@ export async function recordTerminalAttemptWithAlert(
   });
 }
 
-/** Pendências primeiro no SQL: o `limit` nunca esconde operações antigas. */
+/** Pendências de e-mail mais antigas primeiro: o `limit` não esconde as antigas. */
 export async function listPendingOperations(
   limit: number,
   source: Db = db,
 ): Promise<OperationRow[]> {
   return source("external_operations")
+    .where("connector_kind", CONNECTOR_KIND_EMAIL)
     .whereNot("status", CLOSED_OPERATION_STATUS)
-    .orderBy("created_at", "desc")
+    .orderBy("created_at", "asc")
     .limit(limit)
     .select<OperationRow[]>("*");
 }
@@ -328,7 +371,9 @@ export async function findOperation(
   operationId: string,
   source: Db = db,
 ): Promise<OperationRow | undefined> {
-  return source("external_operations").where({ operation_id: operationId }).first<OperationRow>();
+  return source("external_operations")
+    .where({ operation_id: operationId, connector_kind: CONNECTOR_KIND_EMAIL })
+    .first<OperationRow>();
 }
 
 /** Detentores da permissão de Conectores (Administrador + Admin Root). */
@@ -350,11 +395,6 @@ export async function findConnectorPermissionHolderUserIds(source: Db = db): Pro
  * alerta não pode voltar pelo próprio canal de e-mail que falhou. A dedup por
  * operação garante um aviso por operação.
  */
-export interface AlertDelivery {
-  readonly notificationId: string;
-  readonly recipientUserId: number;
-}
-
 export async function insertConnectorAlertNotifications(
   input: {
     readonly operationId: string;
@@ -363,26 +403,21 @@ export async function insertConnectorAlertNotifications(
     readonly payload: unknown;
   },
   source: Db = db,
-): Promise<AlertDelivery[]> {
+): Promise<InsertedNotification[]> {
   if (input.userIds.length === 0) return [];
 
-  const inserted = await insertNotifications(
+  // O inseridor devolve recipient_user_id: associe pelo destinatário real,
+  // nunca pela posição do array (inserts ignorados pelo dedup encolhem a lista).
+  return insertNotifications(
     source,
     input.userIds.map((userId) => ({
       recipientUserId: userId,
       eventType: "connector_failed",
-      requestId: Number(input.requestId),
+      requestId: input.requestId,
       payload: input.payload,
       dedupKey: `connector_failed:${input.operationId}:${userId}`,
     })),
   );
-
-  // O inseridor devolve recipient_user_id: associe pelo destinatário real,
-  // nunca pela posição do array (inserts ignorados pelo dedup encolhem a lista).
-  return inserted.map((row) => ({
-    notificationId: row.notificationId,
-    recipientUserId: row.recipientUserId,
-  }));
 }
 
 /** Novo ciclo de retentativas para operações pendentes. */
@@ -390,15 +425,17 @@ export async function resetOperations(
   operationIds: readonly string[] | null,
   source: Db = db,
 ): Promise<number> {
-  let query = source("external_operations").whereIn("status", [
-    ...REPROCESSABLE_OPERATION_STATUSES,
-  ]);
+  let query = source("external_operations")
+    .where("connector_kind", CONNECTOR_KIND_EMAIL)
+    .whereIn("status", [...REPROCESSABLE_OPERATION_STATUSES]);
 
   if (operationIds) query = query.whereIn("operation_id", operationIds);
 
   return query.update({
     status: PENDING_OPERATION_STATUS,
     attempts: 0,
+    claim_token: null,
+    leased_until: null,
     next_attempt_at: source.fn.now(),
     last_error: null,
     completed_at: null,

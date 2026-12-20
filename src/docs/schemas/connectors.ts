@@ -40,7 +40,12 @@ export const EmailConnectorConfig = {
     provider: { type: "string", enum: ["smtp"], example: "smtp" },
     host: { type: "string", nullable: true, example: "smtp.gmail.com" },
     port: { type: "integer", nullable: true, example: 587 },
-    senderEmail: { type: "string", nullable: true, example: "maat@example.com" },
+    senderEmail: {
+      type: "string",
+      nullable: true,
+      maxLength: 254,
+      example: "maat@example.com",
+    },
     senderName: { type: "string", nullable: true, example: "MAAT" },
     hasCredential: { type: "boolean", example: true },
     credentialMask: {
@@ -77,7 +82,13 @@ export const UpdateEmailConfigBody = {
       example: "smtp.gmail.com",
     },
     port: { type: "integer", minimum: 1, maximum: 65535, nullable: true, example: 587 },
-    senderEmail: { type: "string", format: "email", nullable: true, example: "maat@example.com" },
+    senderEmail: {
+      type: "string",
+      format: "email",
+      nullable: true,
+      maxLength: 254,
+      example: "maat@example.com",
+    },
     senderName: { type: "string", minLength: 1, maxLength: 120, nullable: true, example: "MAAT" },
     isActive: { type: "boolean", example: true },
     credential: {
@@ -95,7 +106,7 @@ export const TestEmailBody = {
   additionalProperties: false,
   required: ["to"],
   properties: {
-    to: { type: "string", format: "email", example: "admin@example.com" },
+    to: { type: "string", format: "email", maxLength: 254, example: "admin@example.com" },
   },
 };
 

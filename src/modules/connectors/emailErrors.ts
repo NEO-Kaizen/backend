@@ -45,7 +45,11 @@ export function classifyFailure(error: unknown): FailureClassification {
     };
   }
 
-  if (error instanceof AppError && error.code === "connector_credential_undecryptable") {
+  if (
+    error instanceof AppError &&
+    (error.code === "connector_credential_undecryptable" ||
+      error.code === "connector_encryption_key_invalid")
+  ) {
     return { kind: "auth", isTransient: false, isCredentialFailure: true };
   }
 
@@ -59,16 +63,27 @@ export function classifyFailure(error: unknown): FailureClassification {
   return { kind: "provider", isTransient: false, isCredentialFailure: false };
 }
 
+/**
+ * Mensagens fechadas por classificação: o texto livre do provedor nunca é
+ * persistido, evitando e-mail, URL, IP, hostname ou segredo no registro.
+ */
 export function sanitizeProviderError(error: unknown): string {
-  const raw = error instanceof Error ? error.message : "Falha desconhecida no envio";
+  const classification = classifyFailure(error);
+  let message: string;
 
-  return raw
-    .replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g, "[email]")
-    .replace(/https?:\/\/[^\s]+/gi, "[url]")
-    .replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, "[ip]")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, MAX_SANITIZED_ERROR_LENGTH);
+  if (error instanceof EmailDeliveryError && error.smtpCode !== null) {
+    message = `Falha SMTP ${classification.kind} (código ${error.smtpCode}).`;
+  } else if (error instanceof AppError) {
+    message = error.message;
+  } else if (error instanceof Error && "code" in error && typeof error.code === "string") {
+    message = `Falha de conexão ${classification.kind} (${error.code}).`;
+  } else {
+    message = classification.isTransient
+      ? "Falha transitória no provedor externo."
+      : "Falha permanente no provedor externo.";
+  }
+
+  return message.slice(0, MAX_SANITIZED_ERROR_LENGTH);
 }
 
 /** 1 envio inicial + 3 reenvios: 1, 5 e 15 minutos entre tentativas. */

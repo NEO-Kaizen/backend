@@ -9,7 +9,7 @@ pela seam `emitNotification(trx, evento)` — e o envio acontece depois do commi
 
 ```mermaid
 erDiagram
-  connector_configs ||--o{ external_operations : "origina"
+  connector_configs }o..o{ external_operations : "connector_kind (textual, sem FK)"
   external_operations ||--o{ delivery_attempts : "registra"
   users ||--o{ connector_configs : "atualiza"
   users ||--o{ external_operations : "destinatario"
@@ -54,7 +54,9 @@ Instância única por finalidade (`kind = email`).
 | `protocol`            | varchar(25)  | não         | —                                  | Protocolo exibido no acompanhamento |
 | `payload`             | jsonb        | sim         | `{}`                               | Payload já filtrado pela allowlist  |
 | `status`              | varchar(24)  | sim         | `ck_external_operations_status`    | Ciclo da operação                   |
-| `attempts`            | integer      | sim         | `0`                                | Tentativas do ciclo atual           |
+| `claim_token`         | uuid         | não         | —                                  | Token do executor que reivindicou   |
+| `leased_until`        | timestamptz  | não         | —                                  | Expiração do lease                  |
+| `attempts`            | integer      | sim         | `0`, `attempts >= 0`               | Tentativas do ciclo atual           |
 | `next_attempt_at`     | timestamptz  | sim         | `now()`                            | Próxima tentativa                   |
 | `last_error`          | text         | não         | —                                  | Erro sanitizado                     |
 | `provider_message_id` | varchar(255) | não         | —                                  | Identificador devolvido pelo SMTP   |
@@ -73,14 +75,33 @@ Solicitação. `status` ∈ `sent`, `transient_failure`, `permanent_failure`.
 Chave única `(operation_id, attempt_number)`; `error_sanitized` nunca contém
 segredo, URL, IP ou e-mail.
 
+## Índices e constraints
+
+- `uk_external_operations_dedup_key`, `idx_external_operations_due` (`status`,
+  `next_attempt_at`), `idx_external_operations_connector_created`,
+  `idx_external_operations_lease` (`status`, `leased_until`),
+  `uk_delivery_attempts_operation_number`.
+- `ck_external_operations_status`, `ck_delivery_attempts_status`,
+  `ck_connector_configs_kind`, `ck_connector_configs_port`,
+  `ck_connector_configs_last_error_kind`. O vínculo com o Conector é textual
+  (`connector_kind = 'email'`) — não há FK `connector_id`.
+
 ## Regras
 
-- A operação e o ato de domínio nascem juntos; rollback de um remove o outro.
-- `dedup_key` começa com `email:` para não colidir com a chave do canal in-app.
-- Conector inativo/não configurado não cria operação; desativar pausa as
-  pendências sem apagá-las.
-- Reivindicação usa `FOR UPDATE SKIP LOCKED` e stale de 5 min para `in_flight`.
-- Sem retenção/limpeza automática na v1; nenhum segredo é gravado.
+- A operação e o ato de domínio nascem juntos; rollback de um remove o outro
+  (incluído no script `verify:notifications:rollback`).
+- `dedup_key` começa com `email:` para não colidir com a chave do canal in-app;
+  o anônimo usa `email:<eventKey>:anonymous`.
+- Alertas `connector_failed` usam `dedup_key` própria por operação/destinatário.
+- Conector inativo/incompleto não cria operação; desativar pausa as pendências
+  sem apagá-las.
+- Reivindicação usa `FOR UPDATE SKIP LOCKED`, token de lease, deadline total por
+  envio e validação do lease antes de gravar o resultado. A 00400 removeu
+  órfãos antes de tornar `request_id` obrigatório; a 003 não backfillou
+  `last_error_kind` em linhas antigas (valor `null` é válido).
+- `error_sanitized`, `last_error` e mensagens de log são fechadas por
+  classificação: nunca contêm segredo, URL, IP, hostname ou e-mail.
+- Sem retenção/limpeza automática na v1.
 
 ## Auditoria e permissões
 
@@ -95,6 +116,9 @@ mesma fatia). Tentativas ficam apenas em `delivery_attempts`. Toda rota exige
 - `migrations/20261219000200_backfill_connector_permission.js`
 - `migrations/20261219000300_add_connector_error_kind.js`
 - `migrations/20261219000400_require_operation_request_id.js`
+- `migrations/20261219000500_add_operation_lease.js`
 
-Rollback das duas primeiras é reversível; a de auditoria recusa rollback quando
-já existem eventos `connector`, para não perder rastro.
+Rollback das migrations de tabela/config/lease é reversível; a de auditoria
+(00100) recusa rollback quando já existem eventos `connector`, para não perder
+rastro. O backfill de `connector:manage` também está registrado em
+`docs/database/authentication-persistence.md`.

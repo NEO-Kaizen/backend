@@ -4377,7 +4377,12 @@
           "provider": { "type": "string", "enum": ["smtp"], "example": "smtp" },
           "host": { "type": "string", "nullable": true, "example": "smtp.gmail.com" },
           "port": { "type": "integer", "nullable": true, "example": 587 },
-          "senderEmail": { "type": "string", "nullable": true, "example": "maat@example.com" },
+          "senderEmail": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 254,
+            "example": "maat@example.com"
+          },
           "senderName": { "type": "string", "nullable": true, "example": "MAAT" },
           "hasCredential": { "type": "boolean", "example": true },
           "credentialMask": {
@@ -4426,6 +4431,7 @@
             "type": "string",
             "format": "email",
             "nullable": true,
+            "maxLength": 254,
             "example": "maat@example.com"
           },
           "senderName": {
@@ -4450,7 +4456,12 @@
         "additionalProperties": false,
         "required": ["to"],
         "properties": {
-          "to": { "type": "string", "format": "email", "example": "admin@example.com" }
+          "to": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254,
+            "example": "admin@example.com"
+          }
         }
       },
       "TestEmailResponse": {
@@ -5080,6 +5091,7 @@
       },
       "NotificationMappingScheduledPayload": {
         "type": "object",
+        "additionalProperties": false,
         "description": "Payload do Evento de Agendamento do Mapeamento: data/hora do Agendamento.",
         "required": ["type", "protocol", "title", "scheduledAt"],
         "properties": {
@@ -5115,6 +5127,7 @@
       },
       "NotificationPendingItemRespondedPayload": {
         "type": "object",
+        "additionalProperties": false,
         "description": "Payload do Evento de Pendência respondida com Responsável designado. Aponta para a solicitação sem expor dados internos.",
         "required": ["type", "protocol", "title"],
         "properties": {
@@ -5129,6 +5142,7 @@
       },
       "NotificationPendingItemRespondedUnassignedPayload": {
         "type": "object",
+        "additionalProperties": false,
         "description": "Payload do Evento de Pendência respondida sem Responsável designado; inclui o aviso explícito para os Administradores ativos.",
         "required": ["type", "protocol", "title", "notice"],
         "properties": {
@@ -5148,6 +5162,7 @@
       },
       "NotificationResponsibleAssignedPayload": {
         "type": "object",
+        "additionalProperties": false,
         "description": "Payload do Evento de Designação de Responsável: categoria e Status atual da solicitação no momento da designação. Aponta para a solicitação sem expor dados internos.",
         "required": ["type", "protocol", "title", "category", "status"],
         "properties": {

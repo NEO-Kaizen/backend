@@ -128,7 +128,11 @@ ponteiro; nunca carrega o texto da Mensagem.
   nem audiência novos; a única extensão é o Solicitante anônimo nos eventos
   públicos a ele destinados.
 - Dentro da transação, o canal grava uma Operação durável por evento×destinatário
-  (chave `email:<eventKey>:<destinatário>`). Nenhum SMTP é chamado na transação.
+  (chave `email:<eventKey>:<destinatário>`; anônimo: `email:<eventKey>:anonymous`).
+  Entregas são em lote (`whereIn` + insert agrupado), sem N+1. Nenhum SMTP é
+  chamado na transação.
+- `connector_failed` é o Evento de Notificação in-app do alerta operacional;
+  seu Payload é somente `connector`, `reason` e `operationId`.
 - Template único: cor primária da Aparência clara, logo só por URL absoluta
   http(s) aprovada no spike; sem logo, nome da plataforma em texto.
 - Falha transitória reenvia em 1/5/15 min (1 + 3); falha permanente não reenvia;

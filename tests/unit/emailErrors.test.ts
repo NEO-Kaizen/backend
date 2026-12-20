@@ -51,7 +51,7 @@ describe("política de erro do Conector de e-mail", () => {
     expect(sanitized).not.toContain("usuario@example.com");
     expect(sanitized).not.toContain("https://smtp.example.com/x");
     expect(sanitized).not.toContain("10.0.0.5");
-    expect(sanitized).toHaveLength(MAX_SANITIZED_ERROR_LENGTH);
+    expect(sanitized.length).toBeLessThanOrEqual(MAX_SANITIZED_ERROR_LENGTH);
   });
 
   it("usa 1 envio + 3 reenvios em 1/5/15 min", () => {
