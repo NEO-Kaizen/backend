@@ -20,25 +20,21 @@ import { sealedCredentialOf } from "./credential.ts";
  * nenhum SMTP é chamado aqui.
  */
 export const emailOperationSink: EmailOperationSink = {
-  name: "email",
-
   resolveRecipientEmails(trx: Knex.Transaction, userIds: readonly number[]) {
     return findRecipientEmails(userIds, trx);
   },
 
-  async enqueueBatch(
-    trx: Knex.Transaction,
-    inputs: readonly EmailOperationInput[],
-  ): Promise<string[]> {
+  async enqueueBatch(trx: Knex.Transaction, inputs: readonly EmailOperationInput[]): Promise<void> {
+    if (inputs.length === 0) return;
     const config = await getConnectorConfig(trx);
 
     // Inativo, não configurado ou incompleto não cria operação: evita rajada de
     // e-mails velhos no dia da ativação e operações que nunca poderiam ser enviadas.
     if (!config?.is_active || !isConfiguredConnector(config) || !sealedCredentialOf(config)) {
-      return [];
+      return;
     }
 
-    return insertOperations(
+    await insertOperations(
       trx,
       inputs.map((input) => ({
         eventType: input.eventType,

@@ -36,7 +36,11 @@ outro). O de calendário vem depois, atrás da mesma ideia de operação duráve
 - Uma entrega por evento×destinatário (`dedup_key`), inclusive sob retentativa.
 - Falha transitória (timeout, conexão, 4xx): 1 envio + 3 reenvios em 1/5/15 min;
   pode concluir na retentativa. Falha permanente (autenticação, destinatário
-  inválido, configuração) não reenvia.
+  inválido, configuração, validação TLS) não reenvia.
+- A classificação segue a semântica SMTP do transporte genérico: respostas `4xx`
+  são transitórias e `5xx` são permanentes (com `530/535` marcando credencial
+  inválida). A menção genérica a “5xx” no épico #356 descreve falhas HTTP de
+  outros Provedores; aqui ela não implica reenvio de rejeição SMTP permanente.
 - Esgotado ou permanente: a operação fica pendente e reprocessável, com novo
   ciclo de 4 tentativas. O fluxo de domínio nunca bloqueia nem finge sucesso
   externo; a resposta HTTP confirma apenas o ato no MAAT.

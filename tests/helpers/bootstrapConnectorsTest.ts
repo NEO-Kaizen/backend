@@ -6,11 +6,8 @@ import { registerEmailOperationSink } from "../../src/shared/notifications/email
  * persistência real (project `db` do Conector) chamam `bootstrapConnectors()`.
  */
 registerEmailOperationSink({
-  name: "email-test-noop",
   async resolveRecipientEmails() {
     return new Map();
   },
-  async enqueueBatch() {
-    return [];
-  },
+  async enqueueBatch() {},
 });

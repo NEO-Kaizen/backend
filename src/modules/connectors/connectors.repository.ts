@@ -1,10 +1,13 @@
 import type { Knex } from "knex";
 import db from "../../database/conection.ts";
 import type { SealedCredential } from "../../shared/crypto/credentialCipher.ts";
+import { insertNotifications } from "../../shared/notifications/notificationInserter.ts";
 import type { ConnectorErrorKind } from "../DTOs/connectors/EmailConnector.dto.ts";
 import {
   CLOSED_OPERATION_STATUS,
   DUE_OPERATION_STATUSES,
+  IN_FLIGHT_OPERATION_STATUS,
+  PENDING_OPERATION_STATUS,
   REPROCESSABLE_OPERATION_STATUSES,
   type DeliveryAttemptStatus,
   type OperationOutcome,
@@ -155,27 +158,27 @@ export async function markSyncResult(
  * Grava a operação na transação do ato de domínio. `onConflict().ignore()`
  * garante uma única entrega por evento×destinatário mesmo sob retentativa.
  */
+/** Mapa único entre o input de domínio e as colunas da operação. */
+function toOperationRow(input: InsertOperationInput) {
+  return {
+    connector_kind: CONNECTOR_KIND_EMAIL,
+    event_type: input.eventType,
+    event_key: input.eventKey,
+    dedup_key: input.dedupKey,
+    recipient_email: input.recipientEmail,
+    recipient_user_id: input.recipientUserId,
+    request_id: input.requestId,
+    protocol: input.protocol,
+    payload: input.payload,
+  };
+}
+
 export async function insertOperation(
   trx: Knex.Transaction,
   input: InsertOperationInput,
 ): Promise<string | null> {
-  const rows = await trx("external_operations")
-    .insert({
-      connector_kind: CONNECTOR_KIND_EMAIL,
-      event_type: input.eventType,
-      event_key: input.eventKey,
-      dedup_key: input.dedupKey,
-      recipient_email: input.recipientEmail,
-      recipient_user_id: input.recipientUserId,
-      request_id: input.requestId,
-      protocol: input.protocol,
-      payload: input.payload,
-    })
-    .onConflict("dedup_key")
-    .ignore()
-    .returning<{ operation_id: string }[]>("operation_id");
-
-  return rows.at(0)?.operation_id ?? null;
+  const ids = await insertOperations(trx, [input]);
+  return ids.at(0) ?? null;
 }
 
 /** Insere várias operações em lote, idempotente por `dedup_key`. */
@@ -186,19 +189,7 @@ export async function insertOperations(
   if (inputs.length === 0) return [];
 
   const rows = await trx("external_operations")
-    .insert(
-      inputs.map((input) => ({
-        connector_kind: CONNECTOR_KIND_EMAIL,
-        event_type: input.eventType,
-        event_key: input.eventKey,
-        dedup_key: input.dedupKey,
-        recipient_email: input.recipientEmail,
-        recipient_user_id: input.recipientUserId,
-        request_id: input.requestId,
-        protocol: input.protocol,
-        payload: input.payload,
-      })),
-    )
+    .insert(inputs.map(toOperationRow))
     .onConflict("dedup_key")
     .ignore()
     .returning<{ operation_id: string }[]>("operation_id");
@@ -220,7 +211,7 @@ export async function claimDueOperations(
           .whereIn("status", [...DUE_OPERATION_STATUSES])
           .where("next_attempt_at", "<=", trx.fn.now())
           .orWhere((stale) =>
-            stale.where("status", "in_flight").where("updated_at", "<", staleBefore),
+            stale.where("status", IN_FLIGHT_OPERATION_STATUS).where("updated_at", "<", staleBefore),
           );
       })
       .orderBy("next_attempt_at", "asc")
@@ -235,7 +226,7 @@ export async function claimDueOperations(
           "operation_id",
           rows.map((row) => row.operation_id),
         )
-        .update({ status: "in_flight", updated_at: trx.fn.now() });
+        .update({ status: IN_FLIGHT_OPERATION_STATUS, updated_at: trx.fn.now() });
     }
 
     return rows;
@@ -375,28 +366,22 @@ export async function insertConnectorAlertNotifications(
 ): Promise<AlertDelivery[]> {
   if (input.userIds.length === 0) return [];
 
-  const rows = await source("notifications")
-    .insert(
-      input.userIds.map((userId) => ({
-        recipient_user_id: userId,
-        event_type: "connector_failed",
-        request_id: Number(input.requestId),
-        payload: input.payload,
-        dedup_key: `connector_failed:${input.operationId}:${userId}`,
-      })),
-    )
-    .onConflict("dedup_key")
-    .ignore()
-    .returning<{ notification_id: string; recipient_user_id: number }[]>([
-      "notification_id",
-      "recipient_user_id",
-    ]);
+  const inserted = await insertNotifications(
+    source,
+    input.userIds.map((userId) => ({
+      recipientUserId: userId,
+      eventType: "connector_failed",
+      requestId: Number(input.requestId),
+      payload: input.payload,
+      dedupKey: `connector_failed:${input.operationId}:${userId}`,
+    })),
+  );
 
-  // Alguns inserts podem ser ignorados pelo dedup_key: associe pelo destinatário
-  // devolvido, nunca pela posição do array.
-  return rows.map((row) => ({
-    notificationId: row.notification_id,
-    recipientUserId: Number(row.recipient_user_id),
+  // O inseridor devolve recipient_user_id: associe pelo destinatário real,
+  // nunca pela posição do array (inserts ignorados pelo dedup encolhem a lista).
+  return inserted.map((row) => ({
+    notificationId: row.notificationId,
+    recipientUserId: row.recipientUserId,
   }));
 }
 
@@ -412,7 +397,7 @@ export async function resetOperations(
   if (operationIds) query = query.whereIn("operation_id", operationIds);
 
   return query.update({
-    status: "pending",
+    status: PENDING_OPERATION_STATUS,
     attempts: 0,
     next_attempt_at: source.fn.now(),
     last_error: null,

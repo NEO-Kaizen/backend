@@ -21,7 +21,6 @@ export interface NotificationDelivery {
  * agrupado por varredura, em vez de N+1 por destinatário (§6.2).
  */
 export interface NotificationChannel {
-  readonly name: string;
   deliverBatch(
     trx: Knex.Transaction,
     notifications: readonly NotificationToDeliver[],

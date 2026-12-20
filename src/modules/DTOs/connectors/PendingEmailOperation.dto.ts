@@ -11,8 +11,11 @@ export const OPERATION_STATUSES = [
 
 export type OperationStatus = (typeof OPERATION_STATUSES)[number];
 
+export const PENDING_OPERATION_STATUS = "pending";
+export const IN_FLIGHT_OPERATION_STATUS = "in_flight";
+
 /** Statuses com entrega pendente e elegíveis para uma nova varredura. */
-export const DUE_OPERATION_STATUSES = ["pending", "failed_transient"] as const;
+export const DUE_OPERATION_STATUSES = [PENDING_OPERATION_STATUS, "failed_transient"] as const;
 
 /** Statuses que podem entrar em um novo ciclo de retentativas. */
 export const REPROCESSABLE_OPERATION_STATUSES = [

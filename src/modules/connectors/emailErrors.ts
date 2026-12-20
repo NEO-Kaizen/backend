@@ -8,6 +8,17 @@ export const AUTH_REJECTION_CODES = [530, 535] as const;
 /** Teto do erro sanitizado gravado no registro de entregas. */
 export const MAX_SANITIZED_ERROR_LENGTH = 300;
 
+/** Códigos de rede que indicam falha transitória (retentativa). */
+const TRANSIENT_ERROR_CODES = new Set([
+  "ETIMEDOUT",
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "EPIPE",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "ENETDOWN",
+]);
+
 /**
  * Classificação estruturada de erro do provedor externo (RF31).
  *
@@ -40,16 +51,7 @@ export function classifyFailure(error: unknown): FailureClassification {
 
   if (error instanceof Error) {
     const code = "code" in error && typeof error.code === "string" ? error.code : "";
-    const transientCodes = new Set([
-      "ETIMEDOUT",
-      "ECONNRESET",
-      "ECONNREFUSED",
-      "EPIPE",
-      "EHOSTUNREACH",
-      "ENETUNREACH",
-      "ENETDOWN",
-    ]);
-    if (transientCodes.has(code)) {
+    if (TRANSIENT_ERROR_CODES.has(code)) {
       return { kind: "transient", isTransient: true, isCredentialFailure: false };
     }
   }

@@ -21,12 +21,11 @@ export interface EmailOperationInput {
 }
 
 export interface EmailOperationSink {
-  readonly name: string;
   resolveRecipientEmails(
     trx: Knex.Transaction,
     userIds: readonly number[],
   ): Promise<Map<number, string>>;
-  enqueueBatch(trx: Knex.Transaction, inputs: readonly EmailOperationInput[]): Promise<string[]>;
+  enqueueBatch(trx: Knex.Transaction, inputs: readonly EmailOperationInput[]): Promise<void>;
 }
 
 let sink: EmailOperationSink | undefined;
@@ -50,9 +49,9 @@ function requireSink(): EmailOperationSink {
 export async function enqueueEmailOperations(
   trx: Knex.Transaction,
   inputs: readonly EmailOperationInput[],
-): Promise<string[]> {
-  if (inputs.length === 0) return [];
-  return requireSink().enqueueBatch(trx, inputs);
+): Promise<void> {
+  if (inputs.length === 0) return;
+  await requireSink().enqueueBatch(trx, inputs);
 }
 
 export async function resolveRecipientEmails(
@@ -77,10 +76,10 @@ export async function enqueueAnonymousRequesterEmail(
   input: Omit<EmailOperationInput, "recipientEmail" | "recipientUserId" | "dedupKey"> & {
     readonly recipientEmail: string | null | undefined;
   },
-): Promise<string | null> {
-  if (!input.recipientEmail) return null;
+): Promise<void> {
+  if (!input.recipientEmail) return;
 
-  const ids = await enqueueEmailOperations(trx, [
+  await enqueueEmailOperations(trx, [
     {
       eventType: input.eventType,
       eventKey: input.eventKey,
@@ -91,8 +90,6 @@ export async function enqueueAnonymousRequesterEmail(
       recipientUserId: null,
     },
   ]);
-
-  return ids.at(0) ?? null;
 }
 
 export function assertAllowlistedPayload(payload: NotificationPayload): NotificationPayload {

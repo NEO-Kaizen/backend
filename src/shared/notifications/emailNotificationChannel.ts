@@ -18,8 +18,6 @@ import {
  * domínio.
  */
 export const emailNotificationChannel: NotificationChannel = {
-  name: "email",
-
   async deliverBatch(
     trx: Knex.Transaction,
     notifications: readonly NotificationToDeliver[],

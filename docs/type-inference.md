@@ -4,11 +4,11 @@
 
 ## Resumo
 
-- Arquivos-fonte analisados: **342**.
-- Tipos nomeados: **722** — 510 interfaces, 207 aliases `type`, 5 classes e 0 enums.
-- Declarações sem anotação explícita: **5151** — 3584 variáveis, 793 parâmetros e 774 retornos de funções/métodos.
+- Arquivos-fonte analisados: **343**.
+- Tipos nomeados: **723** — 511 interfaces, 207 aliases `type`, 5 classes e 0 enums.
+- Declarações sem anotação explícita: **5154** — 3586 variáveis, 793 parâmetros e 775 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **70**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
-- Arquivos com pelo menos uma declaração sem anotação: **276**; arquivos sem ocorrências são omitidos das seções 2 e 3.
+- Arquivos com pelo menos uma declaração sem anotação: **277**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
 ## Como interpretar
@@ -432,13 +432,13 @@ type ConnectorAction = ComposedAuditAction<"connector">;
 
 ### [src/modules/connectors/connectors.repository.ts](../src/modules/connectors/connectors.repository.ts)
 
-#### L16 — alias Db
+#### L19 — alias Db
 
 ```ts
 type Db = Knex | Knex.Transaction;
 ```
 
-#### L23 — interface ConnectorConfigRow
+#### L26 — interface ConnectorConfigRow
 
 ```ts
 export interface ConnectorConfigRow {
@@ -460,7 +460,7 @@ export interface ConnectorConfigRow {
 }
 ```
 
-#### L41 — interface OperationRow
+#### L44 — interface OperationRow
 
 ```ts
 export interface OperationRow {
@@ -484,7 +484,7 @@ export interface OperationRow {
 }
 ```
 
-#### L61 — interface InsertOperationInput
+#### L64 — interface InsertOperationInput
 
 ```ts
 export interface InsertOperationInput {
@@ -499,7 +499,7 @@ export interface InsertOperationInput {
 }
 ```
 
-#### L72 — interface UpsertConfigInput
+#### L75 — interface UpsertConfigInput
 
 ```ts
 export interface UpsertConfigInput {
@@ -514,7 +514,7 @@ export interface UpsertConfigInput {
 }
 ```
 
-#### L245 — interface NextOperationState
+#### L236 — interface NextOperationState
 
 ```ts
 export interface NextOperationState {
@@ -525,7 +525,7 @@ export interface NextOperationState {
 }
 ```
 
-#### L362 — interface AlertDelivery
+#### L353 — interface AlertDelivery
 
 ```ts
 export interface AlertDelivery {
@@ -574,7 +574,7 @@ type ConfiguredConnector = ConnectorConfigRow & {
 
 ### [src/modules/connectors/emailErrors.ts](../src/modules/connectors/emailErrors.ts)
 
-#### L19 — interface FailureClassification
+#### L30 — interface FailureClassification
 
 ```ts
 export interface FailureClassification {
@@ -765,7 +765,7 @@ interface ConversationMessageAuthor {
 }
 ```
 
-#### L1278 — alias MessageDeletionMode
+#### L1281 — alias MessageDeletionMode
 
 ```ts
 type MessageDeletionMode = "delete" | "moderate";
@@ -1113,13 +1113,13 @@ export interface UpdateEmailConfigInput {
 export type OperationStatus = (typeof OPERATION_STATUSES)[number];
 ```
 
-#### L34 — alias DeliveryAttemptStatus
+#### L37 — alias DeliveryAttemptStatus
 
 ```ts
 export type DeliveryAttemptStatus = (typeof DELIVERY_ATTEMPT_STATUSES)[number];
 ```
 
-#### L36 — interface OperationOutcome
+#### L39 — interface OperationOutcome
 
 ```ts
 export interface OperationOutcome {
@@ -1129,7 +1129,7 @@ export interface OperationOutcome {
 }
 ```
 
-#### L42 — interface PendingOperationDto
+#### L45 — interface PendingOperationDto
 
 ```ts
 export interface PendingOperationDto {
@@ -6642,12 +6642,11 @@ export interface EmailOperationInput {
 
 ```ts
 export interface EmailOperationSink {
-  readonly name: string;
   resolveRecipientEmails(
     trx: Knex.Transaction,
     userIds: readonly number[],
   ): Promise<Map<number, string>>;
-  enqueueBatch(trx: Knex.Transaction, inputs: readonly EmailOperationInput[]): Promise<string[]>;
+  enqueueBatch(trx: Knex.Transaction, inputs: readonly EmailOperationInput[]): Promise<void>;
 }
 ```
 
@@ -6659,17 +6658,6 @@ export interface EmailOperationSink {
 export interface CommittedNotification {
   notificationId: string;
   recipientUserId: number;
-}
-```
-
-### [src/shared/notifications/inAppNotificationChannel.ts](../src/shared/notifications/inAppNotificationChannel.ts)
-
-#### L8 — interface InsertedNotificationRow
-
-```ts
-interface InsertedNotificationRow {
-  notification_id: string;
-  recipient_user_id: number;
 }
 ```
 
@@ -6727,7 +6715,6 @@ export interface NotificationDelivery {
 
 ```ts
 export interface NotificationChannel {
-  readonly name: string;
   deliverBatch(
     trx: Knex.Transaction,
     notifications: readonly NotificationToDeliver[],
@@ -6908,6 +6895,29 @@ export type PendingItemNotificationEvent = Extract<
 ```ts
 export type ConversationNotificationEventType =
   (typeof NOTIFICATION_CONVERSATION_EVENT_TYPES)[number];
+```
+
+### [src/shared/notifications/notificationInserter.ts](../src/shared/notifications/notificationInserter.ts)
+
+#### L4 — interface NotificationInsert
+
+```ts
+export interface NotificationInsert {
+  readonly recipientUserId: number;
+  readonly eventType: string;
+  readonly requestId: number | string;
+  readonly payload: unknown;
+  readonly dedupKey: string;
+}
+```
+
+#### L12 — interface InsertedNotification
+
+```ts
+export interface InsertedNotification {
+  readonly notificationId: string;
+  readonly recipientUserId: number;
+}
 ```
 
 ### [src/shared/notifications/pendingItemNotification.ts](../src/shared/notifications/pendingItemNotification.ts)
@@ -9439,43 +9449,42 @@ interface GroupedIssues {
 
 ### [src/modules/connectors/connectors.repository.ts](../src/modules/connectors/connectors.repository.ts)
 
-- L18 — variável: `CONNECTOR_KIND_EMAIL`
-- L21 — variável: `NO_NEXT_ATTEMPT_AT`
-- L84 — variável: `row`
-- L96 — variável: `rows`
-- L101 — parâmetro: `row`
-- L101 — retorno da função: `<anônima>()`
-- L115 — variável: `values`
-- L133 — variável: `rows`
-- L162 — variável: `rows`
-- L188 — variável: `rows`
-- L190 — parâmetro: `input`
-- L190 — retorno da função: `<anônima>()`
-- L206 — parâmetro: `row`
+- L21 — variável: `CONNECTOR_KIND_EMAIL`
+- L24 — variável: `NO_NEXT_ATTEMPT_AT`
+- L87 — variável: `row`
+- L99 — variável: `rows`
+- L104 — parâmetro: `row`
+- L104 — retorno da função: `<anônima>()`
+- L118 — variável: `values`
+- L136 — variável: `rows`
+- L162 — retorno da função: `toOperationRow()`
+- L180 — variável: `ids`
+- L191 — variável: `rows`
+- L197 — parâmetro: `row`
+- L197 — retorno da função: `<anônima>()`
 - L206 — retorno da função: `<anônima>()`
-- L215 — retorno da função: `<anônima>()`
-- L216 — variável: `staleBefore`
-- L217 — variável: `rows`
-- L218 — parâmetro: `builder`
-- L218 — retorno da função: `<anônima>()`
-- L222 — parâmetro: `stale`
-- L222 — retorno da função: `<anônima>()`
-- L236 — parâmetro: `row`
-- L236 — retorno da função: `<anônima>()`
-- L260 — variável: `current`
-- L263 — variável: `attemptNumber`
-- L293 — retorno da função: `<anônima>()`
-- L309 — retorno da função: `<anônima>()`
-- L311 — variável: `userIds`
-- L345 — variável: `rows`
-- L354 — parâmetro: `row`
-- L354 — retorno da função: `<anônima>()`
-- L378 — variável: `rows`
-- L380 — parâmetro: `userId`
-- L380 — retorno da função: `<anônima>()`
-- L397 — parâmetro: `row`
-- L397 — retorno da função: `<anônima>()`
-- L408 — variável: `query`
+- L207 — variável: `staleBefore`
+- L208 — variável: `rows`
+- L209 — parâmetro: `builder`
+- L209 — retorno da função: `<anônima>()`
+- L213 — parâmetro: `stale`
+- L213 — retorno da função: `<anônima>()`
+- L227 — parâmetro: `row`
+- L227 — retorno da função: `<anônima>()`
+- L251 — variável: `current`
+- L254 — variável: `attemptNumber`
+- L284 — retorno da função: `<anônima>()`
+- L300 — retorno da função: `<anônima>()`
+- L302 — variável: `userIds`
+- L336 — variável: `rows`
+- L345 — parâmetro: `row`
+- L345 — retorno da função: `<anônima>()`
+- L369 — variável: `inserted`
+- L371 — parâmetro: `userId`
+- L371 — retorno da função: `<anônima>()`
+- L382 — parâmetro: `row`
+- L382 — retorno da função: `<anônima>()`
+- L393 — variável: `query`
 
 ### [src/modules/connectors/connectors.router.ts](../src/modules/connectors/connectors.router.ts)
 
@@ -9528,13 +9537,13 @@ interface GroupedIssues {
 
 - L6 — variável: `AUTH_REJECTION_CODES`
 - L9 — variável: `MAX_SANITIZED_ERROR_LENGTH`
-- L27 — parâmetro: `code`
-- L27 — retorno da função: `<anônima>()`
-- L42 — variável: `code`
-- L43 — variável: `transientCodes`
-- L61 — variável: `raw`
-- L73 — variável: `RETRY_DELAYS_MS`
-- L74 — variável: `MAX_ATTEMPTS`
+- L12 — variável: `TRANSIENT_ERROR_CODES`
+- L38 — parâmetro: `code`
+- L38 — retorno da função: `<anônima>()`
+- L53 — variável: `code`
+- L63 — variável: `raw`
+- L75 — variável: `RETRY_DELAYS_MS`
+- L76 — variável: `MAX_ATTEMPTS`
 
 ### [src/modules/connectors/emailOperationExecutor.ts](../src/modules/connectors/emailOperationExecutor.ts)
 
@@ -9572,10 +9581,10 @@ interface GroupedIssues {
 
 ### [src/modules/connectors/emailOperationSink.ts](../src/modules/connectors/emailOperationSink.ts)
 
-- L25 — retorno da função: `resolveRecipientEmails()`
-- L33 — variável: `config`
-- L43 — parâmetro: `input`
-- L43 — retorno da função: `<anônima>()`
+- L23 — retorno da função: `resolveRecipientEmails()`
+- L29 — variável: `config`
+- L39 — parâmetro: `input`
+- L39 — retorno da função: `<anônima>()`
 
 ### [src/modules/conversations/conversations.controller.ts](../src/modules/conversations/conversations.controller.ts)
 
@@ -9788,92 +9797,93 @@ interface GroupedIssues {
 - L962 — variável: `message`
 - L988 — variável: `auditId`
 - L1001 — variável: `recipientUserIds`
-- L1006 — variável: `notifications`
-- L1033 — variável: `messageIds`
-- L1034 — variável: `[attachments, referenceRows, referenceCatalog]`
-- L1039 — variável: `dto`
-- L1042 — variável: `error`
-- L1056 — variável: `text`
-- L1057 — variável: `referenceInput`
-- L1065 — variável: `context`
-- L1071 — variável: `writeVinculo`
-- L1072 — variável: `replier`
-- L1094 — variável: `saved`
-- L1096 — variável: `authorKind`
-- L1110 — parâmetro: `reloaded`
-- L1110 — retorno da função: `<anônima>()`
-- L1148 — variável: `text`
-- L1149 — variável: `referenceInput`
-- L1157 — variável: `{ context, identity: provedIdentity }`
-- L1164 — variável: `saved`
-- L1190 — variável: `message`
-- L1264 — variável: `blocked`
-- L1291 — variável: `isAuthor`
-- L1292 — variável: `isModerator`
-- L1310 — variável: `blocked`
-- L1337 — variável: `contentProvided`
-- L1338 — variável: `referenceInput`
-- L1356 — variável: `context`
-- L1362 — variável: `message`
-- L1369 — variável: `saved`
-- L1371 — variável: `committed`
-- L1374 — variável: `updated`
-- L1375 — parâmetro: `trx`
-- L1376 — variável: `locked`
-- L1381 — variável: `reloaded`
-- L1388 — variável: `current`
-- L1391 — variável: `currentAttachments`
-- L1392 — parâmetro: `attachment`
-- L1392 — retorno da função: `<anônima>()`
-- L1392 — variável: `activeIds`
-- L1393 — variável: `uniqueRemoveIds`
-- L1395 — parâmetro: `attachmentId`
+- L1008 — variável: `requesterNotificationId`
+- L1009 — variável: `notifications`
+- L1036 — variável: `messageIds`
+- L1037 — variável: `[attachments, referenceRows, referenceCatalog]`
+- L1042 — variável: `dto`
+- L1045 — variável: `error`
+- L1059 — variável: `text`
+- L1060 — variável: `referenceInput`
+- L1068 — variável: `context`
+- L1074 — variável: `writeVinculo`
+- L1075 — variável: `replier`
+- L1097 — variável: `saved`
+- L1099 — variável: `authorKind`
+- L1113 — parâmetro: `reloaded`
+- L1113 — retorno da função: `<anônima>()`
+- L1151 — variável: `text`
+- L1152 — variável: `referenceInput`
+- L1160 — variável: `{ context, identity: provedIdentity }`
+- L1167 — variável: `saved`
+- L1193 — variável: `message`
+- L1267 — variável: `blocked`
+- L1294 — variável: `isAuthor`
+- L1295 — variável: `isModerator`
+- L1313 — variável: `blocked`
+- L1340 — variável: `contentProvided`
+- L1341 — variável: `referenceInput`
+- L1359 — variável: `context`
+- L1365 — variável: `message`
+- L1372 — variável: `saved`
+- L1374 — variável: `committed`
+- L1377 — variável: `updated`
+- L1378 — parâmetro: `trx`
+- L1379 — variável: `locked`
+- L1384 — variável: `reloaded`
+- L1391 — variável: `current`
+- L1394 — variável: `currentAttachments`
+- L1395 — parâmetro: `attachment`
 - L1395 — retorno da função: `<anônima>()`
-- L1403 — variável: `finalAttachmentCount`
-- L1413 — variável: `keptIds`
-- L1415 — parâmetro: `attachment`
-- L1415 — retorno da função: `<anônima>()`
-- L1416 — parâmetro: `attachment`
-- L1416 — retorno da função: `<anônima>()`
-- L1418 — variável: `keptBytes`
+- L1395 — variável: `activeIds`
+- L1396 — variável: `uniqueRemoveIds`
+- L1398 — parâmetro: `attachmentId`
+- L1398 — retorno da função: `<anônima>()`
+- L1406 — variável: `finalAttachmentCount`
+- L1416 — variável: `keptIds`
+- L1418 — parâmetro: `attachment`
+- L1418 — retorno da função: `<anônima>()`
 - L1419 — parâmetro: `attachment`
 - L1419 — retorno da função: `<anônima>()`
-- L1420 — parâmetro: `attachment`
-- L1420 — parâmetro: `total`
-- L1420 — retorno da função: `<anônima>()`
-- L1421 — parâmetro: `attachment`
-- L1421 — parâmetro: `total`
-- L1421 — retorno da função: `<anônima>()`
-- L1421 — variável: `savedBytes`
-- L1431 — variável: `text`
-- L1443 — variável: `previousSnapshot`
-- L1465 — variável: `edited`
-- L1489 — variável: `messageIds`
-- L1490 — variável: `[attachments, referenceRows, referenceCatalog]`
-- L1495 — variável: `dto`
-- L1498 — variável: `error`
-- L1510 — variável: `context`
-- L1516 — variável: `message`
-- L1519 — parâmetro: `trx`
-- L1519 — variável: `deleted`
-- L1520 — variável: `locked`
-- L1525 — variável: `reloaded`
-- L1530 — variável: `current`
-- L1531 — variável: `currentMode`
-- L1533 — variável: `previousSnapshot`
-- L1535 — variável: `tombstone`
-- L1569 — variável: `dto`
-- L1576 — parâmetro: `responseLocked`
-- L1591 — variável: `context`
-- L1616 — variável: `result`
-- L1618 — parâmetro: `trx`
-- L1624 — variável: `locked`
-- L1629 — variável: `reloaded`
-- L1638 — variável: `previousLocked`
-- L1652 — variável: `marker`
-- L1659 — variável: `auditId`
-- L1672 — variável: `requesterUserId`
-- L1673 — variável: `notifications`
+- L1421 — variável: `keptBytes`
+- L1422 — parâmetro: `attachment`
+- L1422 — retorno da função: `<anônima>()`
+- L1423 — parâmetro: `attachment`
+- L1423 — parâmetro: `total`
+- L1423 — retorno da função: `<anônima>()`
+- L1424 — parâmetro: `attachment`
+- L1424 — parâmetro: `total`
+- L1424 — retorno da função: `<anônima>()`
+- L1424 — variável: `savedBytes`
+- L1434 — variável: `text`
+- L1446 — variável: `previousSnapshot`
+- L1468 — variável: `edited`
+- L1492 — variável: `messageIds`
+- L1493 — variável: `[attachments, referenceRows, referenceCatalog]`
+- L1498 — variável: `dto`
+- L1501 — variável: `error`
+- L1513 — variável: `context`
+- L1519 — variável: `message`
+- L1522 — parâmetro: `trx`
+- L1522 — variável: `deleted`
+- L1523 — variável: `locked`
+- L1528 — variável: `reloaded`
+- L1533 — variável: `current`
+- L1534 — variável: `currentMode`
+- L1536 — variável: `previousSnapshot`
+- L1538 — variável: `tombstone`
+- L1572 — variável: `dto`
+- L1579 — parâmetro: `responseLocked`
+- L1594 — variável: `context`
+- L1619 — variável: `result`
+- L1621 — parâmetro: `trx`
+- L1627 — variável: `locked`
+- L1632 — variável: `reloaded`
+- L1641 — variável: `previousLocked`
+- L1655 — variável: `marker`
+- L1662 — variável: `auditId`
+- L1675 — variável: `requesterUserId`
+- L1676 — variável: `notifications`
 
 ### [src/modules/conversations/conversations.websocket.ts](../src/modules/conversations/conversations.websocket.ts)
 
@@ -9935,10 +9945,12 @@ interface GroupedIssues {
 ### [src/modules/DTOs/connectors/PendingEmailOperation.dto.ts](../src/modules/DTOs/connectors/PendingEmailOperation.dto.ts)
 
 - L3 — variável: `OPERATION_STATUSES`
-- L15 — variável: `DUE_OPERATION_STATUSES`
-- L18 — variável: `REPROCESSABLE_OPERATION_STATUSES`
-- L25 — variável: `CLOSED_OPERATION_STATUS`
-- L28 — variável: `DELIVERY_ATTEMPT_STATUSES`
+- L14 — variável: `PENDING_OPERATION_STATUS`
+- L15 — variável: `IN_FLIGHT_OPERATION_STATUS`
+- L18 — variável: `DUE_OPERATION_STATUSES`
+- L21 — variável: `REPROCESSABLE_OPERATION_STATUSES`
+- L28 — variável: `CLOSED_OPERATION_STATUS`
+- L31 — variável: `DELIVERY_ATTEMPT_STATUSES`
 
 ### [src/modules/DTOs/requests/RequestRequests.dto.ts](../src/modules/DTOs/requests/RequestRequests.dto.ts)
 
@@ -14001,20 +14013,19 @@ interface GroupedIssues {
 
 ### [src/shared/notifications/emailNotificationChannel.ts](../src/shared/notifications/emailNotificationChannel.ts)
 
-- L27 — parâmetro: `notification`
-- L27 — retorno da função: `<anônima>()`
-- L27 — variável: `payloads`
-- L32 — variável: `emails`
-- L34 — parâmetro: `item`
-- L34 — retorno da função: `<anônima>()`
-- L39 — parâmetro: `{ notification, payload }`
-- L39 — retorno da função: `<anônima>()`
-- L40 — variável: `recipientEmail`
+- L25 — parâmetro: `notification`
+- L25 — retorno da função: `<anônima>()`
+- L25 — variável: `payloads`
+- L30 — variável: `emails`
+- L32 — parâmetro: `item`
+- L32 — retorno da função: `<anônima>()`
+- L37 — parâmetro: `{ notification, payload }`
+- L37 — retorno da função: `<anônima>()`
+- L38 — variável: `recipientEmail`
 
 ### [src/shared/notifications/emailOperationPort.ts](../src/shared/notifications/emailOperationPort.ts)
 
-- L83 — variável: `ids`
-- L99 — variável: `parsed`
+- L96 — variável: `parsed`
 
 ### [src/shared/notifications/emitNotification.ts](../src/shared/notifications/emitNotification.ts)
 
@@ -14029,11 +14040,8 @@ interface GroupedIssues {
 
 ### [src/shared/notifications/inAppNotificationChannel.ts](../src/shared/notifications/inAppNotificationChannel.ts)
 
-- L27 — variável: `rows`
-- L29 — parâmetro: `notification`
-- L29 — retorno da função: `<anônima>()`
-- L41 — parâmetro: `row`
-- L41 — retorno da função: `<anônima>()`
+- L20 — parâmetro: `notification`
+- L20 — retorno da função: `<anônima>()`
 
 ### [src/shared/notifications/mappingScheduledNotification.ts](../src/shared/notifications/mappingScheduledNotification.ts)
 
@@ -14095,6 +14103,14 @@ interface GroupedIssues {
 - L332 — variável: `PENDING_ITEM_EVENT_TYPES`
 - L346 — variável: `NOTIFICATION_CONVERSATION_EVENT_TYPES`
 - L357 — variável: `NOTIFICATION_EVENT_TYPES`
+
+### [src/shared/notifications/notificationInserter.ts](../src/shared/notifications/notificationInserter.ts)
+
+- L23 — variável: `inserted`
+- L25 — parâmetro: `row`
+- L25 — retorno da função: `<anônima>()`
+- L40 — parâmetro: `row`
+- L40 — retorno da função: `<anônima>()`
 
 ### [src/shared/notifications/pendingItemNotification.ts](../src/shared/notifications/pendingItemNotification.ts)
 

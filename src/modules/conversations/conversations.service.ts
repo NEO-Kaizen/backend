@@ -1003,6 +1003,9 @@ async function persistConversationMessage(
           author.authorKind,
           trx,
         );
+        // E-mail declarado pode pertencer a uma conta: o canal in-app já a
+        // resolve. Só o caminho anônimo entra no e-mail quando não há conta.
+        const requesterNotificationId = await requesterNotificationUserId(reloaded, trx);
         const notifications = await emitConversationMessageNotification(trx, {
           auditId,
           eventType:
@@ -1018,7 +1021,7 @@ async function persistConversationMessage(
           },
           recipientUserIds,
           anonymousRequesterEmail:
-            author.authorKind === "responsible" && reloaded.requester_user_id === null
+            author.authorKind === "responsible" && requesterNotificationId === null
               ? reloaded.requester_email
               : null,
         });
