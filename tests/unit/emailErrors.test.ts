@@ -68,6 +68,16 @@ describe("política de erro do Conector de e-mail", () => {
     );
   });
 
+  it("trata falha após DATA como ambígua, sem reenvio", () => {
+    const ambiguous = new EmailDeliveryError("timeout", true, null, true);
+    expect(classifyFailure(ambiguous)).toMatchObject({
+      kind: "provider",
+      isTransient: false,
+      isAmbiguous: true,
+    });
+    expect(sanitizeProviderError(ambiguous)).toContain("após DATA");
+  });
+
   it("usa 1 envio + 3 reenvios em 1/5/15 min", () => {
     expect(MAX_ATTEMPTS).toBe(4);
     expect(RETRY_DELAYS_MS).toEqual([60_000, 300_000, 900_000]);

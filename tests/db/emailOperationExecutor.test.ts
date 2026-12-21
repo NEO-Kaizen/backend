@@ -400,6 +400,31 @@ describe("executor de Operações duráveis de e-mail (banco real)", () => {
     expect(await testDb("delivery_attempts")).toHaveLength(0);
   });
 
+  it("registra entrega ambígua quando o shutdown interrompe após o DATA", async () => {
+    await createScenario("shutdown-after-data");
+    vi.mocked(smtp.sendEmail).mockImplementation(async () => {
+      executor.abortActiveSweepForShutdown();
+      throw new EmailDeliveryError("abort", true, null, true);
+    });
+
+    try {
+      await executor.processDueOperations();
+
+      expect(await testDb("external_operations").first()).toMatchObject({
+        status: "failed_permanent",
+        attempts: 1,
+        alert_pending: false,
+        alert_reason: "Entrega ambígua após DATA; verificar antes de reprocessar",
+      });
+      expect(await testDb("delivery_attempts").first()).toMatchObject({
+        status: "permanent_failure",
+      });
+    } finally {
+      // startOperationExecutor reseta as flags mesmo fora do app.
+      executor.startOperationExecutor();
+    }
+  });
+
   it("isola alerta problemático e coloca a linha em quarentena após 3 falhas", async () => {
     const created = await createRequestScenario("alerta-isolado");
     await insertAdmin({ email: "admin.alerta.isolado@example.invalid" });

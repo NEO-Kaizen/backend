@@ -31,10 +31,20 @@ export interface FailureClassification {
   readonly kind: ConnectorErrorKind;
   readonly isTransient: boolean;
   readonly isCredentialFailure: boolean;
+  /** O servidor pode ter aceito a mensagem; não reenviar automaticamente. */
+  readonly isAmbiguous?: boolean;
 }
 
 export function classifyFailure(error: unknown): FailureClassification {
   if (error instanceof EmailDeliveryError) {
+    if (error.afterData) {
+      return {
+        kind: "provider",
+        isTransient: false,
+        isCredentialFailure: false,
+        isAmbiguous: true,
+      };
+    }
     if (error.smtpCode !== null && AUTH_REJECTION_CODES.some((code) => code === error.smtpCode)) {
       return { kind: "auth", isTransient: false, isCredentialFailure: true };
     }
@@ -71,7 +81,9 @@ export function sanitizeProviderError(error: unknown): string {
   const classification = classifyFailure(error);
   let message: string;
 
-  if (error instanceof EmailDeliveryError && error.smtpCode !== null) {
+  if (error instanceof EmailDeliveryError && error.afterData) {
+    message = "Resultado da entrega após DATA desconhecido; verificar antes de reprocessar.";
+  } else if (error instanceof EmailDeliveryError && error.smtpCode !== null) {
     message = `Falha SMTP ${classification.kind} (código ${error.smtpCode}).`;
   } else if (error instanceof AppError) {
     // Nunca persiste `error.message`: detalhes internos (SQL, tabela, host)

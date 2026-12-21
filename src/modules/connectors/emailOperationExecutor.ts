@@ -1,6 +1,6 @@
 import Config from "../../configs.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
-import { sendEmail } from "../../shared/email/smtpClient.ts";
+import { EmailDeliveryError, sendEmail } from "../../shared/email/smtpClient.ts";
 import { publishCommittedNotifications } from "../../shared/notifications/notificationEmitter.ts";
 import type { OperationRow } from "./connectors.repository.ts";
 import {
@@ -48,6 +48,7 @@ const ALERT_REASON_EXHAUSTED = "Tentativas de envio esgotadas";
 const ALERT_REASON_INVALID = "Credencial do Conector inválida";
 const ALERT_REASON_CONFIGURATION = "Configuração do Conector incompleta";
 const ALERT_REASON_PERMANENT = "Falha permanente de entrega";
+const ALERT_REASON_AMBIGUOUS = "Entrega ambígua após DATA; verificar antes de reprocessar";
 
 let sweepInFlight: Promise<number> | undefined;
 let sweepAbort: AbortController | undefined;
@@ -126,13 +127,15 @@ function failureState(
       isCompleted: false,
       errorKind: classification.kind,
       alertReason: isTerminal
-        ? classification.isCredentialFailure
-          ? ALERT_REASON_INVALID
-          : classification.kind === "configuration"
-            ? ALERT_REASON_CONFIGURATION
-            : classification.isTransient
-              ? ALERT_REASON_EXHAUSTED
-              : ALERT_REASON_PERMANENT
+        ? classification.isAmbiguous
+          ? ALERT_REASON_AMBIGUOUS
+          : classification.isCredentialFailure
+            ? ALERT_REASON_INVALID
+            : classification.kind === "configuration"
+              ? ALERT_REASON_CONFIGURATION
+              : classification.isTransient
+                ? ALERT_REASON_EXHAUSTED
+                : ALERT_REASON_PERMANENT
         : null,
       connectorSnapshot: config,
     },
@@ -222,7 +225,11 @@ async function processOne(operation: OperationRow, config: ConnectorConfigRow): 
   try {
     delivery = await sendPreparedEmail(prepared);
   } catch (error) {
-    if (await releaseIfAborted(operation)) return;
+    // Shutdown antes do DATA devolve o claim; após o DATA a entrega é
+    // ambígua e precisa ser registrada, nunca silently reenfileirada.
+    if (!(error instanceof EmailDeliveryError && error.afterData)) {
+      if (await releaseIfAborted(operation)) return;
+    }
     const classification = classifyFailure(error);
     await persistFailure(
       operation,
@@ -302,13 +309,18 @@ export async function processDueOperations(limit = CLAIM_LIMIT): Promise<number>
   return sweep;
 }
 
+/** Interrompe a varredura atual; usado pelo stop e por testes de shutdown. */
+export function abortActiveSweepForShutdown(): void {
+  isShuttingDown = true;
+  sweepAbort?.abort();
+}
+
 export function startOperationExecutor(): () => Promise<void> {
+  isStopped = false;
+  isShuttingDown = false;
   if (!Config.EMAIL_OPERATIONS_ENABLED || Config.NODE_ENV === "test") {
     return async () => {};
   }
-
-  isStopped = false;
-  isShuttingDown = false;
   const tick = () => {
     void processDueOperations().catch((error) => logUnexpectedFailure("varredura", error));
   };
@@ -319,9 +331,8 @@ export function startOperationExecutor(): () => Promise<void> {
 
   return async () => {
     isStopped = true;
-    isShuttingDown = true;
+    abortActiveSweepForShutdown();
     clearInterval(timer);
-    sweepAbort?.abort();
     if (sweepInFlight) await sweepInFlight.catch(() => {});
   };
 }

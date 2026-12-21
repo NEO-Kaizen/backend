@@ -61,6 +61,10 @@ outro). O de calendário vem depois, atrás da mesma ideia de operação duráve
   para ver alertas de outras réplicas. A etapa de alerta é isolada: falha nela
   nunca bloqueia os envios, e cada alerta é publicado logo após seu commit.
 - Uma entrega por evento×destinatário (`dedup_key`), inclusive sob retentativa.
+- Falha após o comando `DATA` (resposta `250` perdida, timeout ou shutdown)
+  é **ambígua**: o provedor pode ter aceito a mensagem. Não há fallback para
+  outro IP nem reenvio automático; a operação fica `failed_permanent` com
+  alerta específico para verificação manual antes de qualquer reprocesso.
 - Falha transitória (timeout, conexão, 4xx): 1 envio + 3 reenvios em 1/5/15 min;
   pode concluir na retentativa. Falha permanente (destinatário inválido,
   configuração, validação TLS, payload) não reenvia. Autenticação (`530/535` ou

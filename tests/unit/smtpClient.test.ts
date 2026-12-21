@@ -152,6 +152,111 @@ describe("transporte SMTP", () => {
     expect(visited).toEqual(["primeiro", "segundo"]);
   });
 
+  it("não faz fallback quando a resposta 250 do DATA se perde", async () => {
+    const previousTlsSetting = process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+    let dataReceived = false;
+    let secondAddressVisited = false;
+    try {
+      const first = net.createServer((socket) => {
+        sockets.add(socket);
+        socket.once("close", () => sockets.delete(socket));
+        socket.write("220 smtp.test ESMTP\r\n");
+        let plainBuffer = "";
+        let secureBuffer = "";
+        let secure: tls.TLSSocket | undefined;
+        let inData = false;
+        let dataBuffer = "";
+
+        const onSecureData = (chunk: Buffer) => {
+          if (inData) {
+            dataBuffer += chunk.toString("utf8");
+            if (dataBuffer.includes("\r\n.\r\n")) {
+              // Servidor aceitou o DATA e caiu antes de responder 250.
+              dataReceived = true;
+              secure?.destroy();
+            }
+            return;
+          }
+          secureBuffer += chunk.toString("utf8");
+          for (;;) {
+            const end = secureBuffer.indexOf("\r\n");
+            if (end < 0) return;
+            const line = secureBuffer.slice(0, end);
+            secureBuffer = secureBuffer.slice(end + 2);
+            if (line.startsWith("EHLO ")) {
+              secure?.write("250-smtp.test\r\n250 AUTH PLAIN\r\n250 SIZE 1024\r\n");
+            } else if (line.startsWith("AUTH PLAIN ")) {
+              secure?.write("235 OK\r\n");
+            } else if (line.startsWith("MAIL FROM:") || line.startsWith("RCPT TO:")) {
+              secure?.write("250 OK\r\n");
+            } else if (line === "DATA") {
+              inData = true;
+              secure?.write("354 go\r\n");
+            }
+          }
+        };
+        const onPlainData = (chunk: Buffer) => {
+          plainBuffer += chunk.toString("utf8");
+          for (;;) {
+            const end = plainBuffer.indexOf("\r\n");
+            if (end < 0) return;
+            const line = plainBuffer.slice(0, end);
+            plainBuffer = plainBuffer.slice(end + 2);
+            if (line.startsWith("EHLO ")) {
+              socket.write("250-smtp.test\r\n250-STARTTLS\r\n250 SIZE 1024\r\n");
+            } else if (line === "STARTTLS") {
+              socket.write("220 pronto para TLS\r\n");
+              socket.off("data", onPlainData);
+              secure = new tls.TLSSocket(socket, {
+                isServer: true,
+                secureContext: tls.createSecureContext({
+                  cert: TEST_TLS_CERT,
+                  key: TEST_TLS_KEY,
+                }),
+              });
+              secure.on("data", onSecureData);
+              secure.on("error", () => {});
+            }
+          }
+        };
+        socket.on("data", onPlainData);
+      });
+      const second = net.createServer((socket) => {
+        secondAddressVisited = true;
+        sockets.add(socket);
+        socket.once("close", () => sockets.delete(socket));
+        socket.destroy();
+      });
+      servers.push(first, second);
+      await new Promise<void>((resolve) => first.listen(0, "127.0.0.1", resolve));
+      const address = first.address();
+      if (!address || typeof address === "string") throw new Error("SMTP fake não obteve porta");
+      await new Promise<void>((resolve) => second.listen(address.port, "127.0.0.2", resolve));
+
+      await expect(
+        sendEmailToAddresses(
+          {
+            host: "localhost",
+            port: address.port,
+            user: "maat@example.com",
+            password: "not-a-real-secret",
+            senderEmail: "maat@example.com",
+            senderName: "MAAT",
+          },
+          { to: "person@example.com", subject: "Teste", html: "<p>ok</p>", text: "ok" },
+          ["127.0.0.1", "127.0.0.2"],
+        ),
+      ).rejects.toMatchObject({ afterData: true });
+
+      expect(dataReceived).toBe(true);
+      expect(secondAddressVisited).toBe(false);
+    } finally {
+      if (previousTlsSetting === undefined) delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+      else process.env.NODE_TLS_REJECT_UNAUTHORIZED = previousTlsSetting;
+    }
+  });
+
   it("mantém EAI_AGAIN como transitório", () => {
     const error = Object.assign(new Error("dns"), { code: "EAI_AGAIN" });
     expect(classifySocketError(error).isTransient).toBe(true);

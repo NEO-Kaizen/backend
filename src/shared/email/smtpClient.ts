@@ -398,7 +398,8 @@ async function readReply(
   });
 }
 
-const abortError = () => new EmailDeliveryError("Tempo limite total do envio.", true);
+const abortError = (afterData = false) =>
+  new EmailDeliveryError("Tempo limite total do envio.", true, null, afterData);
 
 async function connect(
   settings: SmtpSettings,
@@ -589,7 +590,11 @@ export async function sendEmailToAddresses(
     try {
       return await sendToAddress(settings, message, address, signal);
     } catch (error) {
-      if (signal?.aborted) throw abortError();
+      if (signal?.aborted) {
+        // Preserva afterData: abort após o DATA não é falha comum de conexão.
+        if (error instanceof EmailDeliveryError) throw error;
+        throw abortError();
+      }
       const deliveryError =
         error instanceof EmailDeliveryError
           ? error
@@ -609,10 +614,11 @@ async function sendToAddress(
   address: string,
   signal?: AbortSignal,
 ): Promise<DeliveryResult> {
-  const assertNotAborted = () => {
-    if (signal?.aborted) throw abortError();
-  };
   let dataPhase = false;
+  const currentAbortError = () => abortError(dataPhase);
+  const assertNotAborted = () => {
+    if (signal?.aborted) throw currentAbortError();
+  };
   let socket: net.Socket | undefined;
   const onAbort = () => socket?.destroy();
   signal?.addEventListener("abort", onAbort, { once: true });
@@ -694,7 +700,7 @@ async function sendToAddress(
 
     return { providerMessageId: trackingId };
   } catch (error) {
-    if (signal?.aborted) throw abortError();
+    if (signal?.aborted) throw currentAbortError();
     const deliveryError =
       error instanceof EmailDeliveryError
         ? error

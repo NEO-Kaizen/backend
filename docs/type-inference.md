@@ -6,7 +6,7 @@
 
 - Arquivos-fonte analisados: **343**.
 - Tipos nomeados: **724** — 512 interfaces, 207 aliases `type`, 5 classes e 0 enums.
-- Declarações sem anotação explícita: **5323** — 3689 variáveis, 818 parâmetros e 816 retornos de funções/métodos.
+- Declarações sem anotação explícita: **5327** — 3691 variáveis, 819 parâmetros e 817 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **71**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **277**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -588,12 +588,14 @@ export interface FailureClassification {
   readonly kind: ConnectorErrorKind;
   readonly isTransient: boolean;
   readonly isCredentialFailure: boolean;
+  /** O servidor pode ter aceito a mensagem; não reenviar automaticamente. */
+  readonly isAmbiguous?: boolean;
 }
 ```
 
 ### [src/modules/connectors/emailOperationExecutor.ts](../src/modules/connectors/emailOperationExecutor.ts)
 
-#### L68 — interface PreparedEmail
+#### L69 — interface PreparedEmail
 
 ```ts
 interface PreparedEmail {
@@ -9625,12 +9627,12 @@ interface GroupedIssues {
 - L6 — variável: `AUTH_REJECTION_CODES`
 - L9 — variável: `MAX_SANITIZED_ERROR_LENGTH`
 - L12 — variável: `TRANSIENT_ERROR_CODES`
-- L38 — parâmetro: `code`
-- L38 — retorno da função: `<anônima>()`
-- L57 — variável: `code`
-- L71 — variável: `classification`
-- L98 — variável: `RETRY_DELAYS_MS`
-- L99 — variável: `MAX_ATTEMPTS`
+- L48 — parâmetro: `code`
+- L48 — retorno da função: `<anônima>()`
+- L67 — variável: `code`
+- L81 — variável: `classification`
+- L110 — variável: `RETRY_DELAYS_MS`
+- L111 — variável: `MAX_ATTEMPTS`
 
 ### [src/modules/connectors/emailOperationExecutor.ts](../src/modules/connectors/emailOperationExecutor.ts)
 
@@ -9641,42 +9643,43 @@ interface GroupedIssues {
 - L48 — variável: `ALERT_REASON_INVALID`
 - L49 — variável: `ALERT_REASON_CONFIGURATION`
 - L50 — variável: `ALERT_REASON_PERMANENT`
-- L54 — variável: `isStopped`
-- L56 — variável: `isShuttingDown`
-- L83 — variável: `rendered`
-- L90 — variável: `settings`
-- L95 — retorno da função: `sendPreparedEmail()`
-- L96 — variável: `deadline`
-- L97 — variável: `signal`
-- L101 — retorno da função: `failureState()`
-- L107 — variável: `isAttemptLimitReached`
-- L108 — variável: `isTerminal`
-- L117 — variável: `delay`
-- L168 — variável: `{ isTerminal, outcome, nextState }`
-- L188 — variável: `attempts`
-- L189 — variável: `sealed`
-- L204 — variável: `error`
-- L206 — variável: `classification`
-- L224 — variável: `error`
-- L226 — variável: `classification`
-- L247 — variável: `deliveries`
-- L249 — variável: `error`
-- L256 — variável: `abort`
-- L260 — variável: `processed`
-- L266 — variável: `config`
-- L268 — variável: `[operation]`
-- L279 — variável: `error`
-- L294 — parâmetro: `limit`
-- L298 — retorno da função: `<anônima>()`
-- L298 — variável: `sweep`
-- L307 — retorno da função: `<anônima>()`
-- L312 — retorno da função: `<anônima>()`
-- L312 — variável: `tick`
-- L313 — parâmetro: `error`
-- L313 — retorno da função: `<anônima>()`
-- L316 — variável: `timer`
-- L320 — retorno da função: `<anônima>()`
+- L51 — variável: `ALERT_REASON_AMBIGUOUS`
+- L55 — variável: `isStopped`
+- L57 — variável: `isShuttingDown`
+- L84 — variável: `rendered`
+- L91 — variável: `settings`
+- L96 — retorno da função: `sendPreparedEmail()`
+- L97 — variável: `deadline`
+- L98 — variável: `signal`
+- L102 — retorno da função: `failureState()`
+- L108 — variável: `isAttemptLimitReached`
+- L109 — variável: `isTerminal`
+- L118 — variável: `delay`
+- L171 — variável: `{ isTerminal, outcome, nextState }`
+- L191 — variável: `attempts`
+- L192 — variável: `sealed`
+- L207 — variável: `error`
+- L209 — variável: `classification`
+- L227 — variável: `error`
+- L233 — variável: `classification`
+- L254 — variável: `deliveries`
+- L256 — variável: `error`
+- L263 — variável: `abort`
+- L267 — variável: `processed`
+- L273 — variável: `config`
+- L275 — variável: `[operation]`
+- L286 — variável: `error`
+- L301 — parâmetro: `limit`
+- L305 — retorno da função: `<anônima>()`
+- L305 — variável: `sweep`
+- L322 — retorno da função: `<anônima>()`
+- L324 — retorno da função: `<anônima>()`
+- L324 — variável: `tick`
+- L325 — parâmetro: `error`
 - L325 — retorno da função: `<anônima>()`
+- L328 — variável: `timer`
+- L332 — retorno da função: `<anônima>()`
+- L336 — retorno da função: `<anônima>()`
 
 ### [src/modules/connectors/emailOperationSink.ts](../src/modules/connectors/emailOperationSink.ts)
 
@@ -13896,82 +13899,85 @@ interface GroupedIssues {
 - L389 — variável: `onError`
 - L390 — retorno da função: `<anônima>()`
 - L390 — variável: `onClose`
+- L401 — parâmetro: `afterData`
 - L401 — retorno da função: `<anônima>()`
 - L401 — variável: `abortError`
-- L409 — variável: `isImplicitTls`
-- L410 — parâmetro: `reject`
-- L410 — parâmetro: `resolve`
-- L410 — retorno da função: `<anônima>()`
-- L411 — variável: `socket`
-- L414 — variável: `readyEvent`
-- L415 — retorno da função: `<anônima>()`
-- L415 — variável: `onError`
+- L410 — variável: `isImplicitTls`
+- L411 — parâmetro: `reject`
+- L411 — parâmetro: `resolve`
+- L411 — retorno da função: `<anônima>()`
+- L412 — variável: `socket`
+- L415 — variável: `readyEvent`
 - L416 — retorno da função: `<anônima>()`
-- L416 — variável: `onTimeout`
-- L418 — retorno da função: `<anônima>()`
-- L418 — variável: `onClose`
-- L420 — retorno da função: `<anônima>()`
-- L420 — variável: `onAbort`
+- L416 — variável: `onError`
+- L417 — retorno da função: `<anônima>()`
+- L417 — variável: `onTimeout`
+- L419 — retorno da função: `<anônima>()`
+- L419 — variável: `onClose`
 - L421 — retorno da função: `<anônima>()`
-- L421 — variável: `cleanup`
-- L427 — retorno da função: `<anônima>()`
-- L427 — variável: `fail`
-- L433 — retorno da função: `<anônima>()`
-- L433 — variável: `onReady`
-- L458 — parâmetro: `reject`
-- L458 — parâmetro: `resolve`
-- L458 — retorno da função: `<anônima>()`
-- L461 — variável: `secure`
-- L462 — retorno da função: `<anônima>()`
-- L462 — variável: `onError`
+- L421 — variável: `onAbort`
+- L422 — retorno da função: `<anônima>()`
+- L422 — variável: `cleanup`
+- L428 — retorno da função: `<anônima>()`
+- L428 — variável: `fail`
+- L434 — retorno da função: `<anônima>()`
+- L434 — variável: `onReady`
+- L459 — parâmetro: `reject`
+- L459 — parâmetro: `resolve`
+- L459 — retorno da função: `<anônima>()`
+- L462 — variável: `secure`
 - L463 — retorno da função: `<anônima>()`
-- L463 — variável: `onTimeout`
+- L463 — variável: `onError`
 - L464 — retorno da função: `<anônima>()`
-- L464 — variável: `onClose`
-- L466 — retorno da função: `<anônima>()`
-- L466 — variável: `onAbort`
+- L464 — variável: `onTimeout`
+- L465 — retorno da função: `<anônima>()`
+- L465 — variável: `onClose`
 - L467 — retorno da função: `<anônima>()`
-- L467 — variável: `cleanup`
-- L473 — retorno da função: `<anônima>()`
-- L473 — variável: `fail`
-- L479 — retorno da função: `<anônima>()`
-- L479 — variável: `onReady`
-- L499 — parâmetro: `line`
-- L499 — retorno da função: `<anônima>()`
-- L503 — parâmetro: `capability`
-- L503 — retorno da função: `<anônima>()`
-- L503 — variável: `auth`
-- L522 — variável: `provider`
-- L538 — variável: `signal`
-- L540 — variável: `resolution`
-- L541 — variável: `addresses`
-- L542 — parâmetro: `reject`
-- L542 — parâmetro: `resolve`
-- L542 — retorno da função: `<anônima>()`
+- L467 — variável: `onAbort`
+- L468 — retorno da função: `<anônima>()`
+- L468 — variável: `cleanup`
+- L474 — retorno da função: `<anônima>()`
+- L474 — variável: `fail`
+- L480 — retorno da função: `<anônima>()`
+- L480 — variável: `onReady`
+- L500 — parâmetro: `line`
+- L500 — retorno da função: `<anônima>()`
+- L504 — parâmetro: `capability`
+- L504 — retorno da função: `<anônima>()`
+- L504 — variável: `auth`
+- L523 — variável: `provider`
+- L539 — variável: `signal`
+- L541 — variável: `resolution`
+- L542 — variável: `addresses`
+- L543 — parâmetro: `reject`
+- L543 — parâmetro: `resolve`
 - L543 — retorno da função: `<anônima>()`
-- L543 — variável: `cleanup`
 - L544 — retorno da função: `<anônima>()`
-- L544 — variável: `onAbort`
-- L550 — parâmetro: `resolved`
-- L550 — retorno da função: `<anônima>()`
-- L554 — retorno da função: `<anônima>()`
-- L585 — variável: `signal`
-- L587 — variável: `address`
-- L591 — variável: `error`
-- L593 — variável: `deliveryError`
-- L612 — retorno da função: `<anônima>()`
-- L612 — variável: `assertNotAborted`
-- L615 — variável: `dataPhase`
-- L617 — retorno da função: `<anônima>()`
-- L617 — variável: `onAbort`
-- L625 — variável: `domain`
-- L627 — variável: `capabilities`
-- L629 — variável: `isImplicitTls`
-- L645 — variável: `auth`
-- L672 — variável: `trackingId`
-- L673 — variável: `data`
-- L696 — variável: `error`
-- L698 — variável: `deliveryError`
+- L544 — variável: `cleanup`
+- L545 — retorno da função: `<anônima>()`
+- L545 — variável: `onAbort`
+- L551 — parâmetro: `resolved`
+- L551 — retorno da função: `<anônima>()`
+- L555 — retorno da função: `<anônima>()`
+- L586 — variável: `signal`
+- L588 — variável: `address`
+- L592 — variável: `error`
+- L598 — variável: `deliveryError`
+- L617 — variável: `dataPhase`
+- L618 — retorno da função: `<anônima>()`
+- L618 — variável: `currentAbortError`
+- L619 — retorno da função: `<anônima>()`
+- L619 — variável: `assertNotAborted`
+- L623 — retorno da função: `<anônima>()`
+- L623 — variável: `onAbort`
+- L631 — variável: `domain`
+- L633 — variável: `capabilities`
+- L635 — variável: `isImplicitTls`
+- L651 — variável: `auth`
+- L678 — variável: `trackingId`
+- L679 — variável: `data`
+- L702 — variável: `error`
+- L704 — variável: `deliveryError`
 
 ### [src/shared/errors/AppError.ts](../src/shared/errors/AppError.ts)
 
@@ -14747,7 +14753,7 @@ interface GroupedIssues {
 
 ### [src/modules/connectors/emailOperationExecutor.ts](../src/modules/connectors/emailOperationExecutor.ts)
 
-- L313 — parâmetro: `error`
+- L325 — parâmetro: `error`
 
 ### [src/modules/conversations/conversations.repository.ts](../src/modules/conversations/conversations.repository.ts)
 

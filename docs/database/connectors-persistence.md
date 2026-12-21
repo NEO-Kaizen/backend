@@ -131,6 +131,9 @@ segredo, URL, IP, hostname ou e-mail.
   validação do lease antes de gravar o resultado. Resultado de envio não
   sobrescreve configuração trocada concorrentemente; falha de credencial só
   atualiza a saúde se a configuração usada ainda for a vigente.
+- Timeout/abort depois do `DATA` é ambíguo: `isAmbiguous` marca a classificação,
+  a operação vira `failed_permanent` com motivo próprio e não recebe fallback,
+  retry automático nem devolução silenciosa ao estado `pending` no shutdown.
 - `last_error` e `error_sanitized` são mensagens fechadas por classificação:
   nunca ecoam `message` de `AppError` nem texto livre do provedor, e nunca
   contêm segredo, URL, IP, hostname ou e-mail.
