@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { resolveAttachmentDir, resolveUploadDir } from "./shared/storage/storagePaths.ts";
 
 const NODE_ENV = process.env.NODE_ENV ?? "development";
@@ -12,6 +13,46 @@ function resolveProtocolFpeKey(): string {
   }
 
   return "neo-kaizen-dev-protocol-key";
+}
+
+/** Ambientes onde uma chave efêmera é aceitável (não sobrevive a restart). */
+const EPHEMERAL_KEY_ENVIRONMENTS = new Set(["development", "test"]);
+
+/** O provedor falso é apenas para desenvolvimento/teste, nunca deploy. */
+function resolveEmailProvider(): "smtp" | "fake" {
+  const provider = process.env.EMAIL_PROVIDER?.trim();
+  if (provider === "fake") {
+    if (!EPHEMERAL_KEY_ENVIRONMENTS.has(NODE_ENV)) {
+      throw new Error("EMAIL_PROVIDER=fake só é permitido em development/test.");
+    }
+    return "fake";
+  }
+  return "smtp";
+}
+
+/**
+ * Chave-mestra de cifragem das credenciais dos Conectores (RF31). Base64 de 32
+ * bytes. Só vive no ambiente — nunca no banco, na tela ou no repositório.
+ * Fail-fast no boot: chave inválida nunca chega ao primeiro envio.
+ */
+function resolveConnectorEncryptionKey(): string {
+  const key = process.env.CONNECTOR_ENCRYPTION_KEY?.trim();
+
+  if (!key) {
+    if (!EPHEMERAL_KEY_ENVIRONMENTS.has(NODE_ENV)) {
+      throw new Error(
+        "CONNECTOR_ENCRYPTION_KEY é obrigatória fora de development/test. Gere 32 bytes aleatórios em base64.",
+      );
+    }
+    return randomBytes(32).toString("base64");
+  }
+
+  const decoded = Buffer.from(key, "base64");
+  if (decoded.length !== 32 || decoded.toString("base64") !== key) {
+    throw new Error("CONNECTOR_ENCRYPTION_KEY deve ser base64 de exatamente 32 bytes.");
+  }
+
+  return key;
 }
 
 function positiveIntegerEnv(
@@ -95,6 +136,13 @@ const Config = {
   SESSION_IDLE_TIMEOUT_MS: sessionIdle.idleTimeoutSeconds * 1000,
   /** Antecedência do aviso exibido pelo frontend antes de expirar. */
   SESSION_WARNING_BEFORE_SECONDS: sessionIdle.warningBeforeSeconds,
+  /** Chave-mestra (base64, 32 bytes) usada apenas para cifrar credenciais. */
+  CONNECTOR_ENCRYPTION_KEY: resolveConnectorEncryptionKey(),
+  /** Transporte do Conector de e-mail; `fake` é a costura para testes locais. */
+  EMAIL_PROVIDER: resolveEmailProvider(),
+  /** Executor de Operações duráveis em processo (RF31). */
+  EMAIL_OPERATIONS_ENABLED: process.env.EMAIL_OPERATIONS_ENABLED !== "false",
+  EMAIL_OPERATIONS_POLL_MS: positiveIntegerEnv("EMAIL_OPERATIONS_POLL_MS", 15_000),
 };
 
 function jwtExpiryToMs(value: string): number {

@@ -119,6 +119,13 @@ export const auditCatalog = {
     label: "Gatilhos de consumo",
     actions: ["update"],
   },
+  // RF31: atos de ator sobre a configuração global dos Conectores. As
+  // tentativas/resultados de entrega ficam no registro operacional próprio,
+  // não nesta trilha.
+  connector: {
+    label: "Conectores",
+    actions: ["configure", "credential_update", "activate", "deactivate", "test", "reprocess"],
+  },
 } as const;
 
 /** Nome de entidade auditável — ex.: "user". */

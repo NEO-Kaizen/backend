@@ -30,6 +30,7 @@ export interface RequestContextRow {
   status_is_terminal: boolean;
   category_name: string | null;
   requester_user_id: number | null;
+  requester_email?: string | null;
   title: string;
 }
 
@@ -38,6 +39,7 @@ export async function findRequestContext(protocol: string): Promise<RequestConte
     .leftJoin("details_professional as dp", "dp.professional_id", "requests.professional_id")
     .leftJoin("statuses as s", "s.status_id", "requests.status_id")
     .leftJoin("categories as c", "c.category_id", "requests.category_id")
+    .leftJoin("requesters", "requesters.requester_id", "requests.requester_id")
     .joinRaw(CURRENT_MAPPING_ASSIGNEE_JOIN)
     .where("requests.protocol", protocol)
     .first({
@@ -53,6 +55,7 @@ export async function findRequestContext(protocol: string): Promise<RequestConte
       status_is_terminal: "s.is_terminal",
       category_name: "c.name",
       requester_user_id: "requests.requester_user_id",
+      requester_email: "requesters.corporate_email",
       title: "requests.title",
     });
 }

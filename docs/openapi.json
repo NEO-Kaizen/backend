@@ -40,6 +40,10 @@
     {
       "name": "Política de SLA",
       "description": "Versão vigente da Política de SLA: metas, calendário e gatilhos"
+    },
+    {
+      "name": "Conectores",
+      "description": "Configuração, teste e reprocesso do Conector de e-mail (RF31)"
     }
   ],
   "security": [{ "cookieAuth": [] }],
@@ -3075,7 +3079,7 @@
           "audit_id": { "type": "integer", "example": 1 },
           "entity_type": {
             "type": "string",
-            "description": "Valor persistido em `audit_history.entity_type`. O catálogo atual é `user`, `prioritization`, `request`, `mapping`, `settings`, `pending_item`, `queue`, `reports`, `report`, `profile`, `conversation`, `conversation_message`, `sla_policy`, `sla_calendar`, `sla_holiday`, `sla_alert_rule` e `sla_pause`; valores anteriores fora do catálogo continuam legíveis.",
+            "description": "Valor persistido em `audit_history.entity_type`. O catálogo atual é `user`, `prioritization`, `request`, `mapping`, `settings`, `pending_item`, `queue`, `reports`, `report`, `profile`, `conversation`, `conversation_message`, `sla_policy`, `sla_calendar`, `sla_holiday`, `sla_alert_rule`, `sla_pause` e `connector`; valores anteriores fora do catálogo continuam legíveis.",
             "example": "request"
           },
           "entity_type_label": { "type": "string", "example": "Usuários" },
@@ -3139,7 +3143,13 @@
               "sla_calendar.update",
               "sla_holiday.create",
               "sla_holiday.remove",
-              "sla_alert_rule.update"
+              "sla_alert_rule.update",
+              "connector.configure",
+              "connector.credential_update",
+              "connector.activate",
+              "connector.deactivate",
+              "connector.test",
+              "connector.reprocess"
             ],
             "example": "request.status_change"
           },
@@ -3257,7 +3267,13 @@
               "sla_calendar.update",
               "sla_holiday.create",
               "sla_holiday.remove",
-              "sla_alert_rule.update"
+              "sla_alert_rule.update",
+              "connector.configure",
+              "connector.credential_update",
+              "connector.activate",
+              "connector.deactivate",
+              "connector.test",
+              "connector.reprocess"
             ],
             "example": "request.status_change"
           },
@@ -4325,6 +4341,236 @@
           }
         }
       },
+      "EmailConnectorState": {
+        "type": "string",
+        "enum": ["inactive", "active", "error", "invalid"],
+        "example": "active",
+        "description": "Estado derivado: inativo, operacional, erro transitório ou credencial inválida."
+      },
+      "EmailConnectorConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "connectorId",
+          "kind",
+          "provider",
+          "host",
+          "port",
+          "senderEmail",
+          "senderName",
+          "hasCredential",
+          "credentialMask",
+          "isActive",
+          "state",
+          "lastSyncAt",
+          "lastError",
+          "hasTested",
+          "lastTestAt",
+          "lastTestResult"
+        ],
+        "properties": {
+          "connectorId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Nulo enquanto o Conector nunca foi configurado.",
+            "example": "f0000000-0000-4000-8000-000000000001"
+          },
+          "kind": { "type": "string", "enum": ["email"], "example": "email" },
+          "provider": { "type": "string", "enum": ["smtp"], "example": "smtp" },
+          "host": { "type": "string", "nullable": true, "example": "smtp.gmail.com" },
+          "port": { "type": "integer", "nullable": true, "example": 587 },
+          "senderEmail": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 254,
+            "example": "maat@example.com"
+          },
+          "senderName": { "type": "string", "nullable": true, "example": "MAAT" },
+          "hasCredential": { "type": "boolean", "example": true },
+          "credentialMask": {
+            "type": "string",
+            "nullable": true,
+            "description": "Máscara da credencial; nunca o valor em claro.",
+            "example": "••••••••"
+          },
+          "isActive": { "type": "boolean", "example": true },
+          "state": { "$ref": "#/components/schemas/EmailConnectorState" },
+          "lastSyncAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": null
+          },
+          "lastError": {
+            "type": "string",
+            "nullable": true,
+            "description": "Último erro sanitizado; nunca contém segredo.",
+            "example": null
+          },
+          "hasTested": {
+            "type": "boolean",
+            "description": "Se já houve ao menos um envio de teste real.",
+            "example": false
+          },
+          "lastTestAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": null
+          },
+          "lastTestResult": {
+            "type": "string",
+            "enum": ["success", "failure"],
+            "nullable": true,
+            "description": "Resultado do último teste real; a falha também registra o erro sanitizado.",
+            "example": null
+          }
+        }
+      },
+      "UpdateEmailConfigBody": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Configuração global do Conector. Campos ausentes mantêm o valor atual. Enviar `credential` vazia/ausente mantém a credencial; um valor novo substitui a atual (write-only).",
+        "properties": {
+          "provider": { "type": "string", "enum": ["smtp"], "example": "smtp" },
+          "host": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "nullable": true,
+            "example": "smtp.gmail.com"
+          },
+          "port": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535,
+            "nullable": true,
+            "example": 587
+          },
+          "senderEmail": {
+            "type": "string",
+            "format": "email",
+            "nullable": true,
+            "maxLength": 254,
+            "example": "maat@example.com"
+          },
+          "senderName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "nullable": true,
+            "example": "MAAT"
+          },
+          "isActive": { "type": "boolean", "example": true },
+          "credential": {
+            "type": "string",
+            "maxLength": 1024,
+            "nullable": true,
+            "description": "Senha/app password do SMTP. Nunca é devolvida na leitura.",
+            "example": "senha-de-app"
+          }
+        }
+      },
+      "TestEmailBody": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["to"],
+        "properties": {
+          "to": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254,
+            "example": "admin@example.com"
+          }
+        }
+      },
+      "TestEmailResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sent", "provider"],
+        "properties": {
+          "sent": { "type": "boolean", "example": true },
+          "provider": { "type": "string", "example": "smtp" }
+        }
+      },
+      "PendingEmailOperation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "operationId",
+          "eventType",
+          "protocol",
+          "recipientEmail",
+          "status",
+          "attempts",
+          "nextAttemptAt",
+          "lastError",
+          "createdAt"
+        ],
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "example": "f0000000-0000-4000-8000-000000000001"
+          },
+          "eventType": { "type": "string", "example": "status_changed" },
+          "protocol": { "type": "string", "nullable": true, "example": "MAAT-8K3P-9X2M" },
+          "recipientEmail": { "type": "string", "example": "solicitante@example.com" },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "in_flight", "failed_transient", "failed_permanent", "exhausted"],
+            "example": "exhausted"
+          },
+          "attempts": { "type": "integer", "example": 4 },
+          "nextAttemptAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": null
+          },
+          "lastError": {
+            "type": "string",
+            "nullable": true,
+            "description": "Erro sanitizado, sem segredo nem dado pessoal além do destinatário.",
+            "example": "Provedor recusou o comando (535)."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-18T12:15:00.000Z"
+          }
+        }
+      },
+      "PendingEmailOperationsResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/PendingEmailOperation" }
+          }
+        }
+      },
+      "ReprocessEmailBody": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Sem `operationId`, reprocessa todas as operações reprocessáveis (`failed_transient`, `exhausted`, `failed_permanent`).",
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "example": "f0000000-0000-4000-8000-000000000001"
+          }
+        }
+      },
+      "ReprocessEmailResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["reprocessed"],
+        "properties": { "reprocessed": { "type": "integer", "example": 3 } }
+      },
       "PrioritizationCriterion": {
         "type": "object",
         "required": ["id", "name", "weight"],
@@ -4563,7 +4809,7 @@
         "properties": {
           "permissions": {
             "type": "array",
-            "description": "As 43 chaves na ordem de referência da matriz de Perfil.",
+            "description": "As 44 chaves na ordem de referência da matriz de Perfil.",
             "items": { "$ref": "#/components/schemas/ProfilePermissionCatalogEntry" }
           },
           "assignabilityPredicates": {
@@ -4828,6 +5074,26 @@
           }
         }
       },
+      "NotificationConnectorFailedPayload": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Alerta in-app de esgotamento de retentativas ou credencial inválida do Conector, destinado aos detentores da permissão de conectores.",
+        "required": ["type", "connector", "reason", "operationId"],
+        "properties": {
+          "type": { "type": "string", "enum": ["connector_failed"], "example": "connector_failed" },
+          "connector": { "type": "string", "enum": ["email"], "example": "email" },
+          "reason": {
+            "type": "string",
+            "maxLength": 150,
+            "example": "Tentativas de envio esgotadas"
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "example": "f0000000-0000-4000-8000-000000000001"
+          }
+        }
+      },
       "NotificationStatusChangedPayload": {
         "type": "object",
         "additionalProperties": false,
@@ -4846,6 +5112,7 @@
       },
       "NotificationMappingScheduledPayload": {
         "type": "object",
+        "additionalProperties": false,
         "description": "Payload do Evento de Agendamento do Mapeamento: data/hora do Agendamento.",
         "required": ["type", "protocol", "title", "scheduledAt"],
         "properties": {
@@ -4881,6 +5148,7 @@
       },
       "NotificationPendingItemRespondedPayload": {
         "type": "object",
+        "additionalProperties": false,
         "description": "Payload do Evento de Pendência respondida com Responsável designado. Aponta para a solicitação sem expor dados internos.",
         "required": ["type", "protocol", "title"],
         "properties": {
@@ -4895,6 +5163,7 @@
       },
       "NotificationPendingItemRespondedUnassignedPayload": {
         "type": "object",
+        "additionalProperties": false,
         "description": "Payload do Evento de Pendência respondida sem Responsável designado; inclui o aviso explícito para os Administradores ativos.",
         "required": ["type", "protocol", "title", "notice"],
         "properties": {
@@ -4914,6 +5183,7 @@
       },
       "NotificationResponsibleAssignedPayload": {
         "type": "object",
+        "additionalProperties": false,
         "description": "Payload do Evento de Designação de Responsável: categoria e Status atual da solicitação no momento da designação. Aponta para a solicitação sem expor dados internos.",
         "required": ["type", "protocol", "title", "category", "status"],
         "properties": {
@@ -4969,6 +5239,7 @@
       },
       "NotificationPayload": {
         "oneOf": [
+          { "$ref": "#/components/schemas/NotificationConnectorFailedPayload" },
           { "$ref": "#/components/schemas/NotificationStatusChangedPayload" },
           { "$ref": "#/components/schemas/NotificationMappingScheduledPayload" },
           { "$ref": "#/components/schemas/NotificationPendingItemLifecyclePayload" },
@@ -4988,6 +5259,7 @@
           "type": {
             "type": "string",
             "enum": [
+              "connector_failed",
               "status_changed",
               "mapping_scheduled",
               "pending_item_responded",
@@ -7533,7 +7805,7 @@
       "get": {
         "tags": ["Perfis"],
         "summary": "Catálogo de chaves do editor de perfis",
-        "description": "Devolve as 43 chaves na ordem de referência (tipo, vínculos permitidos, dependências) e os predicados de Atribuibilidade das flags.",
+        "description": "Devolve as 44 chaves na ordem de referência (tipo, vínculos permitidos, dependências) e os predicados de Atribuibilidade das flags.",
         "operationId": "getProfileKeyCatalog",
         "security": [{ "cookieAuth": [] }],
         "responses": {
@@ -10143,7 +10415,8 @@
                 "sla_policy",
                 "sla_calendar",
                 "sla_holiday",
-                "sla_alert_rule"
+                "sla_alert_rule",
+                "connector"
               ],
               "example": "conversation_message"
             }
@@ -10267,7 +10540,8 @@
                 "sla_policy",
                 "sla_calendar",
                 "sla_holiday",
-                "sla_alert_rule"
+                "sla_alert_rule",
+                "connector"
               ],
               "example": "report"
             }
@@ -12485,6 +12759,246 @@
           },
           "409": {
             "description": "Versão já vigente (`sla_policy_version_already_active`).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/connectors/email": {
+      "get": {
+        "tags": ["Conectores"],
+        "summary": "Consultar configuração do Conector de e-mail",
+        "description": "Devolve a configuração global do Conector de e-mail. A credencial é write-only: a leitura devolve apenas máscara. Exige a chave `connector:manage`.",
+        "operationId": "getEmailConnectorConfig",
+        "security": [{ "cookieAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Configuração atual (mascarada).",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/EmailConnectorConfig" }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil sem a permissão `connector:manage`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": ["Conectores"],
+        "summary": "Alterar configuração do Conector de e-mail",
+        "description": "Atualiza a configuração global. Campos ausentes mantêm o valor atual; `credential` vazia/ausente mantém a credencial atual. Ativar sem host, porta, remetente e credencial, host SMTP não público, porta inválida ou alteração sem efeito respondem `422`. Configuração, credencial e ativação são auditadas. Exige a chave `connector:manage`.",
+        "operationId": "updateEmailConnectorConfig",
+        "security": [{ "cookieAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpdateEmailConfigBody" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Configuração atualizada.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/EmailConnectorConfig" }
+              }
+            }
+          },
+          "400": {
+            "description": "Body inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil sem a permissão `connector:manage`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Configuração incompleta, host/porta inválidos ou nenhuma alteração informada.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/connectors/email/test": {
+      "post": {
+        "tags": ["Conectores"],
+        "summary": "Testar envio do Conector de e-mail",
+        "description": "Envia um e-mail de teste real ao destinatário escolhido pelo administrador, usando a credencial cifrada. O envio é auditado, não entra no ciclo de retentativas e registra o resultado na saúde do Conector. Limitado a 5 testes a cada 10 minutos por conta. Exige a chave `connector:manage`.",
+        "operationId": "testEmailConnector",
+        "security": [{ "cookieAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/TestEmailBody" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "E-mail de teste enviado.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/TestEmailResponse" } }
+            }
+          },
+          "400": {
+            "description": "Body inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil sem a permissão `connector:manage`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "422": {
+            "description": "Conector incompleto: faltam host, porta, remetente ou credencial.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "429": {
+            "description": "Limite de testes de e-mail por conta excedido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "502": {
+            "description": "Falha no provedor SMTP (erro sanitizado).",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/connectors/email/pending": {
+      "get": {
+        "tags": ["Conectores"],
+        "summary": "Listar operações de e-mail pendentes",
+        "description": "Lista as operações duráveis ainda não concluídas, com tentativas e último erro sanitizado. Uma operação pendente não bloqueia o fluxo de domínio. Exige a chave `connector:manage`.",
+        "operationId": "listPendingEmailOperations",
+        "security": [{ "cookieAuth": [] }],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Limite de operações (1 a 100, padrão 50).",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operações pendentes.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PendingEmailOperationsResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Query inválida.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil sem a permissão `connector:manage`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/connectors/email/reprocess": {
+      "post": {
+        "tags": ["Conectores"],
+        "summary": "Reprocessar operações de e-mail reprocessáveis",
+        "description": "Inicia um novo ciclo de retentativas para uma operação informada ou para todas as operações em `failed_transient`, `exhausted` ou `failed_permanent`. Operações `pending`, `in_flight` e `sent` não são elegíveis e respondem `409`. O reprocesso é auditado. Exige a chave `connector:manage`.",
+        "operationId": "reprocessEmailOperations",
+        "security": [{ "cookieAuth": [] }],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/ReprocessEmailBody" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operações reprocessadas.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ReprocessEmailResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Body inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou token inválido.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "403": {
+            "description": "Perfil sem a permissão `connector:manage`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "404": {
+            "description": "Operação não encontrada.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "409": {
+            "description": "Operação já concluída, ainda não elegível para reprocesso ou nenhuma pendência reprocessável.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

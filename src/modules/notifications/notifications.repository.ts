@@ -1,7 +1,67 @@
 import type { Knex } from "knex";
+import { z } from "zod";
 import db from "../../database/conection.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
-import { NOTIFICATION_CONVERSATION_EVENT_TYPES } from "../../shared/notifications/notificationEvents.ts";
+import {
+  NOTIFICATION_CONVERSATION_EVENT_TYPES,
+  type NotificationEventType,
+} from "../../shared/notifications/notificationEvents.ts";
+
+export interface NotificationInsert {
+  readonly recipientUserId: number;
+  readonly eventType: NotificationEventType;
+  readonly requestId: string;
+  readonly payload: unknown;
+  readonly dedupKey: string;
+}
+
+export interface InsertedNotification {
+  readonly notificationId: string;
+  readonly recipientUserId: number;
+}
+
+const insertedNotificationRowSchema = z.object({
+  notification_id: z.string().min(1),
+  recipient_user_id: z.union([
+    z.number().int().positive(),
+    z
+      .string()
+      .regex(/^[1-9]\d*$/)
+      .transform(Number),
+  ]),
+});
+
+/** Inserção idempotente de Notificações — única fonte do formato da linha. */
+export async function insertNotifications(
+  trx: Knex | Knex.Transaction,
+  rows: readonly NotificationInsert[],
+): Promise<InsertedNotification[]> {
+  if (rows.length === 0) return [];
+
+  const inserted = await trx("notifications")
+    .insert(
+      rows.map((row) => ({
+        recipient_user_id: row.recipientUserId,
+        event_type: row.eventType,
+        request_id: row.requestId,
+        payload: row.payload,
+        dedup_key: row.dedupKey,
+      })),
+    )
+    .onConflict("dedup_key")
+    .ignore()
+    .returning(["notification_id", "recipient_user_id"]);
+
+  // A linha volta da borda do driver como `unknown`: valide antes do DTO.
+  const parsed = insertedNotificationRowSchema.array().safeParse(inserted);
+  if (!parsed.success) {
+    throw new AppError("Linha de Notificação inválida retornada pelo banco.", 500);
+  }
+  return parsed.data.map((row) => ({
+    notificationId: row.notification_id,
+    recipientUserId: row.recipient_user_id,
+  }));
+}
 
 export interface NotificationRow {
   notification_id: string;

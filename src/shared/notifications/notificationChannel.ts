@@ -4,6 +4,8 @@ import type { NotificationEventType, NotificationPayload } from "./notificationE
 export interface NotificationToDeliver {
   recipientUserId: number;
   eventType: NotificationEventType;
+  /** Chave do evento de negócio — viajada no contrato, não extraída da dedup key. */
+  eventKey: string;
   requestId: string;
   payload: NotificationPayload;
   dedupKey: string;
@@ -15,15 +17,12 @@ export interface NotificationDelivery {
 }
 
 /**
- * Canal de entrega de Notificação.
- *
- * O canal in-app é o único da v1. O canal de e-mail do RF31 entra como outra
- * implementação desta interface, sem alterar os fluxos de negócio.
+ * Canal de entrega de Notificação. A entrega é em lote: uma consulta/insert
+ * agrupado por varredura, em vez de N+1 por destinatário (§6.2).
  */
 export interface NotificationChannel {
-  readonly name: string;
-  deliver(
+  deliverBatch(
     trx: Knex.Transaction,
-    notification: NotificationToDeliver,
-  ): Promise<NotificationDelivery | null>;
+    notifications: readonly NotificationToDeliver[],
+  ): Promise<NotificationDelivery[]>;
 }

@@ -6,6 +6,11 @@ import { errorHandler } from "./shared/middleware/errorHandler.ts";
 import Config from "./configs.ts";
 import cookieParser from "cookie-parser";
 import { setupSwagger } from "./docs/swagger.ts";
+import { bootstrapConnectors } from "./modules/connectors/bootstrap.ts";
+
+// Composição do app: registra a porta do canal de e-mail antes de qualquer
+// requisição, inclusive em harnesses que importam `app` diretamente (e2e).
+bootstrapConnectors();
 
 const app = express();
 

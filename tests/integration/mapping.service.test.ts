@@ -23,6 +23,7 @@ vi.mock("../../src/modules/queue/mapping.repository.ts", () => ({
   findCurrentMapping: vi.fn(),
   findLatestOpenMapping: vi.fn(),
   findMappingById: vi.fn(),
+  findMappingScheduledAssigneeUserId: vi.fn(async () => null),
   findLatestActiveAppointment: vi.fn(),
   findAppointmentById: vi.fn(),
   listAppointments: vi.fn(),

@@ -16,6 +16,7 @@ export const NotificationStatusChangedPayload = {
 
 export const NotificationPendingItemRespondedPayload = {
   type: "object",
+  additionalProperties: false,
   description:
     "Payload do Evento de Pendência respondida com Responsável designado. Aponta para a solicitação sem expor dados internos.",
   required: ["type", "protocol", "title"],
@@ -32,6 +33,7 @@ export const NotificationPendingItemRespondedPayload = {
 
 export const NotificationPendingItemRespondedUnassignedPayload = {
   type: "object",
+  additionalProperties: false,
   description:
     "Payload do Evento de Pendência respondida sem Responsável designado; inclui o aviso explícito para os Administradores ativos.",
   required: ["type", "protocol", "title", "notice"],
@@ -53,6 +55,7 @@ export const NotificationPendingItemRespondedUnassignedPayload = {
 
 export const NotificationResponsibleAssignedPayload = {
   type: "object",
+  additionalProperties: false,
   description:
     "Payload do Evento de Designação de Responsável: categoria e Status atual da solicitação no momento da designação. Aponta para a solicitação sem expor dados internos.",
   required: ["type", "protocol", "title", "category", "status"],
@@ -71,6 +74,7 @@ export const NotificationResponsibleAssignedPayload = {
 
 export const NotificationMappingScheduledPayload = {
   type: "object",
+  additionalProperties: false,
   description: "Payload do Evento de Agendamento do Mapeamento: data/hora do Agendamento.",
   required: ["type", "protocol", "title", "scheduledAt"],
   properties: {
@@ -141,8 +145,32 @@ export const NotificationConversationPayload = {
   },
 };
 
+/** Alerta operacional do Conector: sem e-mail, segredo ou dado da Solicitação. */
+export const NotificationConnectorFailedPayload = {
+  type: "object",
+  additionalProperties: false,
+  description:
+    "Alerta in-app de esgotamento de retentativas ou credencial inválida do Conector, destinado aos detentores da permissão de conectores.",
+  required: ["type", "connector", "reason", "operationId"],
+  properties: {
+    type: { type: "string", enum: ["connector_failed"], example: "connector_failed" },
+    connector: { type: "string", enum: ["email"], example: "email" },
+    reason: {
+      type: "string",
+      maxLength: 150,
+      example: "Tentativas de envio esgotadas",
+    },
+    operationId: {
+      type: "string",
+      format: "uuid",
+      example: "f0000000-0000-4000-8000-000000000001",
+    },
+  },
+};
+
 export const NotificationPayload = {
   oneOf: [
+    { $ref: "#/components/schemas/NotificationConnectorFailedPayload" },
     { $ref: "#/components/schemas/NotificationStatusChangedPayload" },
     { $ref: "#/components/schemas/NotificationMappingScheduledPayload" },
     { $ref: "#/components/schemas/NotificationPendingItemLifecyclePayload" },

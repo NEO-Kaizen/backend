@@ -194,6 +194,7 @@ async function messageNotificationRecipients(
   context: repository.ConversationContextRow,
   authorKind: "requester" | "responsible",
   trx: Knex.Transaction,
+  resolvedRequesterUserId?: number | null,
 ): Promise<number[]> {
   if (authorKind === "requester") {
     const responsibleUserId = responsavelFaseAtiva(context);
@@ -203,7 +204,10 @@ async function messageNotificationRecipients(
     return responsibleUserId !== null ? [responsibleUserId] : await findActiveAdminUserIds(trx);
   }
 
-  const requesterUserId = await requesterNotificationUserId(context, trx);
+  const requesterUserId =
+    resolvedRequesterUserId === undefined
+      ? await requesterNotificationUserId(context, trx)
+      : resolvedRequesterUserId;
   return requesterUserId !== null ? [requesterUserId] : [];
 }
 
@@ -998,10 +1002,14 @@ async function persistConversationMessage(
           requestProtocol: reloaded.protocol,
         });
 
+        // E-mail declarado pode pertencer a uma conta: resolva uma única vez
+        // e reaproveite na audiência e na decisão do e-mail anônimo.
+        const requesterNotificationId = await requesterNotificationUserId(reloaded, trx);
         const recipientUserIds = await messageNotificationRecipients(
           reloaded,
           author.authorKind,
           trx,
+          requesterNotificationId,
         );
         const notifications = await emitConversationMessageNotification(trx, {
           auditId,
@@ -1017,6 +1025,10 @@ async function persistConversationMessage(
             kind: author.authorKind,
           },
           recipientUserIds,
+          anonymousRequesterEmail:
+            author.authorKind === "responsible" && requesterNotificationId === null
+              ? reloaded.requester_email
+              : null,
         });
 
         return { message, notifications };
