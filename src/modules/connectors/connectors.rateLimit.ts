@@ -17,6 +17,11 @@ export function validateTestEmailBody(req: Request, _res: Response, next: NextFu
   next();
 }
 
+/** Permite isolar testes sem depender da ordem de execução. */
+export function resetEmailTestRateLimit(): void {
+  testEmailLimiter.clearRateLimit();
+}
+
 export function rateLimitEmailTest(req: Request, _res: Response, next: NextFunction): void {
   // Toda rota autenticada tem `req.user`, então o limite é por conta; o IP é
   // apenas defesa em profundidade caso o middleware não populate o usuário.

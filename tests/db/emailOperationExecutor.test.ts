@@ -384,6 +384,62 @@ describe("executor de Operações duráveis de e-mail (banco real)", () => {
     expect((await testDb("external_operations").first())?.alert_pending).toBe(false);
   });
 
+  it("devolve o claim ao pool sem tentativa quando o envio é abortado", async () => {
+    await createScenario("shutdown-release");
+    const [operation] = await repository.claimDueOperations(1, 60_000);
+    if (!operation) throw new Error("Operação não foi reivindicada");
+    expect(operation.status).toBe("in_flight");
+
+    await repository.releaseOperationClaim(operation);
+
+    expect(await testDb("external_operations").first()).toMatchObject({
+      status: "pending",
+      claim_token: null,
+      leased_until: null,
+    });
+    expect(await testDb("delivery_attempts")).toHaveLength(0);
+  });
+
+  it("isola alerta problemático e coloca a linha em quarentena após 3 falhas", async () => {
+    const created = await createRequestScenario("alerta-isolado");
+    await insertAdmin({ email: "admin.alerta.isolado@example.invalid" });
+    const badId = await testDb.transaction((trx) =>
+      repository.insertOperation(trx, operationInput(created.protocol, "alerta-ruim", "999999")),
+    );
+    const goodId = await testDb.transaction((trx) =>
+      repository.insertOperation(
+        trx,
+        operationInput(created.protocol, "alerta-bom", created.requestId),
+      ),
+    );
+    if (!badId || !goodId) throw new Error("Operações de teste não foram criadas");
+    await testDb("external_operations").whereIn("operation_id", [badId, goodId]).update({
+      status: "failed_permanent",
+      alert_pending: true,
+      alert_reason: "Falha permanente de entrega",
+    });
+    const bad = { operation_id: badId };
+    const good = { operation_id: goodId };
+
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await repository.deliverPendingOperationAlerts(10);
+    }
+
+    const ruim = await testDb("external_operations")
+      .where({ operation_id: bad.operation_id })
+      .first();
+    const bom = await testDb("external_operations")
+      .where({ operation_id: good.operation_id })
+      .first();
+    expect(ruim).toMatchObject({ alert_attempts: 3, alert_quarantined: true });
+    expect(bom).toMatchObject({ alert_pending: false, alert_attempts: 0 });
+    expect(
+      await testDb("notifications")
+        .where({ event_type: "connector_failed", request_id: Number(created.requestId) })
+        .first(),
+    ).toBeTruthy();
+  });
+
   it("mantém a numeração monotônica das tentativas após reprocesso", async () => {
     await createScenario("reprocesso");
     vi.mocked(smtp.sendEmail).mockRejectedValue(new EmailDeliveryError("timeout", true, 451));

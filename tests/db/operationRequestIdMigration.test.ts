@@ -31,12 +31,14 @@ describe("backfill de `connector:manage`", () => {
         .orderBy("profile_id", "asc")
         .first<{ profile_id: number }>("profile_id");
       expect(base).toBeTruthy();
+      // O índice de nome é parcial por `is_active`: só é possível criar o
+      // homônimo depois de desativar o perfil base.
+      await testDb("profiles").where({ profile_id: base.profile_id }).update({ is_active: false });
       const [custom] = await testDb("profiles")
-        .insert({ name: "Administrador Custom", is_root: false, is_active: true })
+        .insert({ name: "Administrador", is_root: false, is_active: true })
         .returning<{ profile_id: number }[]>("profile_id");
       if (!custom) throw new Error("Perfil customizado não foi criado");
       customProfileId = custom.profile_id;
-      await testDb("profiles").where({ profile_id: base.profile_id }).update({ is_active: false });
       await testDb("profile_permissions")
         .where({ permission_key: "connector:manage" })
         .whereIn("profile_id", [base.profile_id, customProfileId])

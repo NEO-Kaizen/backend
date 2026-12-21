@@ -74,12 +74,20 @@ export interface DeliveryResult {
 export class EmailDeliveryError extends Error {
   readonly isTransient: boolean;
   readonly smtpCode: number | null;
+  /** Falha depois do DATA: o servidor pode ter aceito a mensagem. */
+  readonly afterData: boolean;
 
-  constructor(message: string, isTransient: boolean, smtpCode: number | null = null) {
+  constructor(
+    message: string,
+    isTransient: boolean,
+    smtpCode: number | null = null,
+    afterData = false,
+  ) {
     super(message);
     this.name = "EmailDeliveryError";
     this.isTransient = isTransient;
     this.smtpCode = smtpCode;
+    this.afterData = afterData;
   }
 }
 
@@ -125,14 +133,20 @@ function isPrivateIpv6(address: string): boolean {
   }
   const groups = ipv6Groups(normalized);
   if (!groups || groups.some((value) => !Number.isInteger(value))) return true;
-  const [first, second] = groups;
-  // Somente 2000::/3 é globalmente roteável; 2001:db8::/32 (documentação) e
-  // 2002::/16 (6to4) ficam de fora mesmo em escrita não canônica.
+  const [first, second, third] = groups;
+  // Mesmo dentro de 2000::/3 há prefixos não globalmente roteáveis.
   return (
     (first ?? 0) < 0x2000 ||
     (first ?? 0) > 0x3fff ||
-    (first === 0x2001 && (second ?? 0) === 0x0db8) ||
-    first === 0x2002
+    // 2001:db8::/32 (documentação), 2001::/32 (Teredo), 2001:2::/48
+    // (benchmarking) e 2001:10::/28 (ORCHID).
+    (first === 0x2001 &&
+      ((second ?? 0) === 0x0db8 ||
+        (second ?? 0) === 0x0000 ||
+        ((second ?? 0) === 0x0002 && (third ?? 0) === 0) ||
+        ((second ?? 0) === 0x0010 && ((third ?? 0) & 0xf000) === 0))) ||
+    first === 0x2002 || // 6to4
+    (first === 0x3fff && ((second ?? 0) & 0xf000) === 0) // 3fff::/20
   );
 }
 
@@ -549,8 +563,26 @@ export async function sendEmail(
     throw new EmailDeliveryError("Host SMTP sem endereço público.", false);
   }
 
-  // Endereços resolvidos são tentados em sequência; o endereço fixado (pinned)
-  // é o que efetivamente recebe a credencial em cada tentativa.
+  return sendEmailToAddresses(settings, message, addresses, { signal });
+}
+
+/** Falha elegível para tentar o próximo endereço resolvido. */
+export function isFallbackEligible(error: unknown): boolean {
+  if (!(error instanceof EmailDeliveryError)) return true;
+  return error.smtpCode === null && !error.afterData;
+}
+
+/**
+ * Tenta os endereços já resolvidos em sequência. Exportado para testes de
+ * fallback/pinning; o chamador normal é `sendEmail`.
+ */
+export async function sendEmailToAddresses(
+  settings: SmtpSettings,
+  message: OutgoingEmail,
+  addresses: readonly string[],
+  options: { signal?: AbortSignal } = {},
+): Promise<DeliveryResult> {
+  const signal = options.signal;
   let lastError: EmailDeliveryError | undefined;
   for (const address of addresses) {
     if (signal?.aborted) throw abortError();
@@ -562,9 +594,9 @@ export async function sendEmail(
         error instanceof EmailDeliveryError
           ? error
           : classifySocketError(error instanceof Error ? error : new Error("Falha SMTP"));
-      // Recusa SMTP é resposta do provedor, não falha de conectividade: não
-      // tentar outro IP evita duplicar aceitação de mensagem.
-      if (deliveryError.smtpCode !== null) throw deliveryError;
+      // Recusa SMTP e qualquer falha após o DATA não são problemas de
+      // conectividade: tentar outro IP duplicaria a mensagem aceita.
+      if (!isFallbackEligible(deliveryError)) throw deliveryError;
       lastError = deliveryError;
     }
   }
@@ -580,6 +612,7 @@ async function sendToAddress(
   const assertNotAborted = () => {
     if (signal?.aborted) throw abortError();
   };
+  let dataPhase = false;
   let socket: net.Socket | undefined;
   const onAbort = () => socket?.destroy();
   signal?.addEventListener("abort", onAbort, { once: true });
@@ -646,6 +679,9 @@ async function sendToAddress(
       date: new Date().toUTCString(),
       messageId: `<${trackingId}@${SMTP_MESSAGE_ID_DOMAIN}>`,
     });
+    // A partir daqui o provedor já pode ter aceito a mensagem: um timeout na
+    // resposta não pode fazer o fallback tentar outro endereço e duplicar.
+    dataPhase = true;
     await writeRaw(socket, data);
     await readReply(socket, SMTP_REPLY.OK);
 
@@ -659,8 +695,19 @@ async function sendToAddress(
     return { providerMessageId: trackingId };
   } catch (error) {
     if (signal?.aborted) throw abortError();
-    if (error instanceof EmailDeliveryError) throw error;
-    throw classifySocketError(error instanceof Error ? error : new Error("Falha SMTP"));
+    const deliveryError =
+      error instanceof EmailDeliveryError
+        ? error
+        : classifySocketError(error instanceof Error ? error : new Error("Falha SMTP"));
+    if (dataPhase && !deliveryError.afterData) {
+      throw new EmailDeliveryError(
+        deliveryError.message,
+        deliveryError.isTransient,
+        deliveryError.smtpCode,
+        true,
+      );
+    }
+    throw deliveryError;
   } finally {
     signal?.removeEventListener("abort", onAbort);
     socket?.destroy();

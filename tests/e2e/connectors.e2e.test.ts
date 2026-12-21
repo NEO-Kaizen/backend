@@ -65,6 +65,8 @@ const portalConfigRepository =
   await import("../../src/modules/portalConfig/portalConfig.repository.ts");
 const repository = await import("../../src/modules/connectors/connectors.repository.ts");
 const smtp = await import("../../src/shared/email/smtpClient.ts");
+const { resetEmailTestRateLimit } =
+  await import("../../src/modules/connectors/connectors.rateLimit.ts");
 
 let server: TestServer;
 
@@ -82,7 +84,7 @@ function permissionRowsFor(profileLabel: string) {
   }));
 }
 
-async function authenticatedSession(profileLabel = "Administrador") {
+async function authenticatedSession(profileLabel = "Administrador", tokenId = "1") {
   vi.mocked(portalConfigRepository.getSolicitationMode).mockResolvedValue("PUBLIC");
   vi.mocked(authRepository.getAuthState).mockResolvedValue(
     makeAuthState({ full_name: "Admin", email: "admin@neo.com" }),
@@ -91,7 +93,7 @@ async function authenticatedSession(profileLabel = "Administrador") {
     permissionRowsFor(profileLabel),
   );
   clearAllCaches();
-  return { cookie: `session_id=${makeToken()}` };
+  return { cookie: `session_id=${makeToken({ id: tokenId })}` };
 }
 
 function configRow(): ConnectorConfigRow {
@@ -139,6 +141,8 @@ function pendingOperation(): OperationRow {
     last_error_kind: null,
     alert_pending: false,
     alert_reason: null,
+    alert_attempts: 0,
+    alert_quarantined: false,
     provider_message_id: null,
     created_at: new Date("2026-12-20T12:00:00.000Z"),
     completed_at: null,
@@ -147,6 +151,7 @@ function pendingOperation(): OperationRow {
 
 beforeEach(() => {
   clearAllCaches();
+  resetEmailTestRateLimit();
   vi.clearAllMocks();
   vi.mocked(repository.getConnectorConfig).mockResolvedValue(undefined);
   vi.mocked(repository.listPendingOperations).mockResolvedValue([]);
@@ -238,10 +243,9 @@ describe("E2E — /connectors (RF31)", () => {
     });
 
     for (let index = 0; index < 5; index += 1) {
-      expectErrorEnvelope(
-        await client.post("/connectors/email/test", { to: "invalido" }, headers),
-        { statusCode: 400 },
-      );
+      expectErrorEnvelope(await client.post("/connectors/email/test", {}, headers), {
+        statusCode: 400,
+      });
     }
 
     for (let index = 0; index < 5; index += 1) {
@@ -258,5 +262,15 @@ describe("E2E — /connectors (RF31)", () => {
       await client.post("/connectors/email/test", { to: "destino@example.com" }, headers),
       { statusCode: 429, code: "rate_limited" },
     );
+
+    // O limite é por conta: outra identidade começa com cota cheia.
+    const otherHeaders = await authenticatedSession("Administrador", "2");
+    const otherResponse = await client.post(
+      "/connectors/email/test",
+      { to: "destino@example.com" },
+      otherHeaders,
+    );
+    expect(otherResponse.status).toBe(200);
+    expect(smtp.sendEmail).toHaveBeenCalledTimes(6);
   });
 });

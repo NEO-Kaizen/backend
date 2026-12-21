@@ -71,6 +71,8 @@ limpa `last_error`, `last_error_kind`, `has_tested`, `last_test_at` e
 | `last_error_kind`     | varchar(24)  | não         | `ck_external_operations_last_error_kind`                       | Classificação do último erro        |
 | `alert_pending`       | boolean      | sim         | `false`                                                        | Alerta terminal ainda não entregue  |
 | `alert_reason`        | varchar(150) | não         | —                                                              | Motivo fechado exibido no alerta    |
+| `alert_attempts`      | integer      | sim         | `0`                                                            | Falhas de entrega do alerta         |
+| `alert_quarantined`   | boolean      | sim         | `false`                                                        | Linha fora da fila após 3 falhas    |
 | `provider_message_id` | varchar(255) | não         | —                                                              | UUID local gerado após aceite SMTP  |
 | `created_at`          | timestamptz  | sim         | `now()`                                                        | Criação                             |
 | `updated_at`          | timestamptz  | sim         | `now()`                                                        | Atualização                         |
@@ -118,8 +120,10 @@ segredo, URL, IP, hostname ou e-mail.
 - Alertas `connector_failed` usam `dedup_key` própria por operação/destinatário.
   Estado terminal e `alert_pending`/`alert_reason` são persistidos juntos; a
   criação das notificações do alerta acontece em transação separada e
-  recuperável (`alert_pending = true` permanece se falhar, sem reverter o estado
-  terminal).
+  recuperável. Cada operação tem um savepoint próprio: uma linha problemática
+  não desfaz as demais. `alert_attempts` conta falhas e, após 3, a linha entra
+  em `alert_quarantined = true` e sai da fila sem bloquear os alertas seguintes;
+  um novo ciclo de reprocesso zera contador e quarentena.
 - Conector inativo/incompleto não cria operação; desativar pausa as pendências
   sem apagá-las.
 - Reivindicação usa `FOR UPDATE SKIP LOCKED`, uma operação por vez, token de
@@ -153,6 +157,7 @@ cota (`429`).
 - `migrations/20261219000500_add_operation_lease.js`
 - `migrations/20261220000000_add_operation_alert_delivery.js`
 - `migrations/20261220000100_strengthen_connector_operation_constraints.js`
+- `migrations/20261221000000_quarantine_failed_operation_alerts.js`
 
 Observações de dados e rollback:
 

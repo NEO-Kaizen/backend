@@ -16,7 +16,8 @@ outro). O de calendário vem depois, atrás da mesma ideia de operação duráve
 - `PATCH` vazio é rejeitado (`400`) e um corpo sem alteração efetiva responde
   `422 connector_no_changes`. A linha é travada com `FOR UPDATE` antes da
   atualização. Corrigir credencial/host/porta/remetente/provider limpa
-  `last_error` e `last_error_kind` na mesma transação.
+  `last_error`, `last_error_kind`, `has_tested`, `last_test_at` e
+  `last_test_result` na mesma transação.
 - Ativar exige host, porta, remetente e credencial. Configuração incompleta
   responde `422`; nenhuma operação é criada quando o Conector está inativo ou não configurado.
 - Host SMTP é validado (sintaxe pública; loopback, privado, link-local, metadata

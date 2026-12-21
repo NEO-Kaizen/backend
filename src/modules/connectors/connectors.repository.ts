@@ -18,12 +18,16 @@ import {
   type OperationStatus,
 } from "../DTOs/connectors/PendingEmailOperation.dto.ts";
 import { connectorFailedPayloadSchema } from "../../shared/notifications/notificationEvents.ts";
+import { sanitizeProviderError } from "./emailErrors.ts";
 
 /** Fronteira de persistência do Conector de e-mail e da Operação durável. */
 
 type Db = Knex | Knex.Transaction;
 
 export const CONNECTOR_KIND_EMAIL = "email";
+
+/** Tentativas de entrega do alerta in-app antes da quarentena. */
+export const ALERT_MAX_ATTEMPTS = 3;
 
 /** Sentinela explícita para operações sem próxima tentativa. */
 export const NO_NEXT_ATTEMPT_AT = new Date("1970-01-01T00:00:00.000Z");
@@ -70,6 +74,8 @@ export interface OperationRow {
   readonly last_error_kind: ConnectorErrorKind | null;
   readonly alert_pending: boolean;
   readonly alert_reason: string | null;
+  readonly alert_attempts: number;
+  readonly alert_quarantined: boolean;
   readonly provider_message_id: string | null;
   readonly created_at: Date | string;
   readonly completed_at: Date | string | null;
@@ -323,6 +329,30 @@ export async function renewOperationLease(
   if (updated !== 1) throw new Error("lease expirado antes do envio SMTP");
 }
 
+/**
+ * Devolve ao pool uma operação cujo envio foi abortado por shutdown: não
+ * registra tentativa, não consome retry e não gera alerta.
+ */
+export async function releaseOperationClaim(
+  operation: OperationRow,
+  source: Db = db,
+): Promise<void> {
+  await source("external_operations")
+    .where({
+      operation_id: operation.operation_id,
+      connector_kind: CONNECTOR_KIND_EMAIL,
+      status: IN_FLIGHT_OPERATION_STATUS,
+      claim_token: operation.claim_token,
+    })
+    .update({
+      status: PENDING_OPERATION_STATUS,
+      claim_token: null,
+      leased_until: null,
+      next_attempt_at: source.fn.now(),
+      updated_at: source.fn.now(),
+    });
+}
+
 export interface NextOperationState {
   readonly status: OperationStatus;
   readonly attempts: number;
@@ -402,6 +432,7 @@ async function writeAttempt(
       last_error_kind: nextState.errorKind ?? null,
       alert_pending: Boolean(nextState.alertReason),
       alert_reason: nextState.alertReason ?? null,
+      ...(nextState.alertReason ? { alert_attempts: 0, alert_quarantined: false } : {}),
       provider_message_id: outcome.providerMessageId ?? operation.provider_message_id,
       completed_at: nextState.isCompleted ? trx.fn.now() : null,
       claim_token: null,
@@ -454,9 +485,10 @@ export async function recordTerminalAttempt(
 }
 
 /**
- * Entrega em transação separada os alertas pendentes. Se falhar, `alert_pending`
- * permanece verdadeiro e outra varredura recupera o envio, sem reverter o estado
- * terminal da Operação durável.
+ * Entrega em transação separada os alertas pendentes. Cada operação tem seu
+ * próprio savepoint: uma linha problemática não desfaz as demais. Após 3
+ * falhas a linha é etiquetada `alert_quarantined` e sai da fila, para não
+ * bloquear indefinidamente os alertas seguintes.
  */
 export async function deliverPendingOperationAlerts(
   limit: number,
@@ -469,7 +501,11 @@ export async function deliverPendingOperationAlerts(
     if (userIds.length === 0) return [];
 
     const operations = await trx("external_operations")
-      .where({ connector_kind: CONNECTOR_KIND_EMAIL, alert_pending: true })
+      .where({
+        connector_kind: CONNECTOR_KIND_EMAIL,
+        alert_pending: true,
+        alert_quarantined: false,
+      })
       .orderBy("created_at", "asc")
       .limit(limit)
       .forUpdate()
@@ -478,25 +514,42 @@ export async function deliverPendingOperationAlerts(
 
     const deliveries: InsertedNotification[] = [];
     for (const operation of operations) {
-      const payload = connectorFailedPayloadSchema.parse({
-        type: "connector_failed",
-        connector: "email",
-        reason: operation.alert_reason ?? "Falha na entrega de e-mail",
-        operationId: operation.operation_id,
-      });
-      const inserted = await insertConnectorAlertNotifications(
-        {
-          operationId: operation.operation_id,
-          requestId: operation.request_id,
-          userIds,
-          payload,
-        },
-        trx,
-      );
-      deliveries.push(...inserted);
-      await trx("external_operations")
-        .where({ operation_id: operation.operation_id, alert_pending: true })
-        .update({ alert_pending: false, updated_at: trx.fn.now() });
+      try {
+        const inserted = await trx.transaction(async (savepoint: Knex.Transaction) => {
+          const payload = connectorFailedPayloadSchema.parse({
+            type: "connector_failed",
+            connector: "email",
+            reason: operation.alert_reason ?? "Falha na entrega de e-mail",
+            operationId: operation.operation_id,
+          });
+          const rows = await insertConnectorAlertNotifications(
+            {
+              operationId: operation.operation_id,
+              requestId: operation.request_id,
+              userIds,
+              payload,
+            },
+            savepoint,
+          );
+          await savepoint("external_operations")
+            .where({ operation_id: operation.operation_id, alert_pending: true })
+            .update({ alert_pending: false, updated_at: savepoint.fn.now() });
+          return rows;
+        });
+        deliveries.push(...inserted);
+      } catch (error) {
+        const attempts = operation.alert_attempts + 1;
+        await trx("external_operations")
+          .where({ operation_id: operation.operation_id })
+          .update({
+            alert_attempts: attempts,
+            alert_quarantined: attempts >= ALERT_MAX_ATTEMPTS,
+            updated_at: trx.fn.now(),
+          });
+        console.error(
+          `[alertas] falha ao entregar ${operation.operation_id}: ${sanitizeProviderError(error)}`,
+        );
+      }
     }
     return deliveries;
   });
@@ -600,6 +653,8 @@ export async function resetOperations(
     // Um novo ciclo não pode reenviar o alerta do estado terminal anterior.
     alert_pending: false,
     alert_reason: null,
+    alert_attempts: 0,
+    alert_quarantined: false,
     completed_at: null,
     updated_at: source.fn.now(),
   });

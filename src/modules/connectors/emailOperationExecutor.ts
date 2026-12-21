@@ -8,6 +8,7 @@ import {
   deliverPendingOperationAlerts,
   getConnectorConfig,
   markDeliverySuccess,
+  releaseOperationClaim,
   renewOperationLease,
   recordAttempt,
   recordTerminalAttempt,
@@ -51,6 +52,12 @@ const ALERT_REASON_PERMANENT = "Falha permanente de entrega";
 let sweepInFlight: Promise<number> | undefined;
 let sweepAbort: AbortController | undefined;
 let isStopped = false;
+/** Shutdown não é falha do provedor: não consome retry nem gera alerta. */
+let isShuttingDown = false;
+
+function isAbortedForShutdown(): boolean {
+  return isShuttingDown || Boolean(sweepAbort?.signal.aborted);
+}
 
 function logUnexpectedFailure(scope: string, error: unknown): void {
   console.error(
@@ -171,6 +178,12 @@ async function persistFailure(
   }
 }
 
+async function releaseIfAborted(operation: OperationRow): Promise<boolean> {
+  if (!isAbortedForShutdown()) return false;
+  await releaseOperationClaim(operation);
+  return true;
+}
+
 async function processOne(operation: OperationRow, config: ConnectorConfigRow): Promise<void> {
   const attempts = operation.attempts + 1;
   const sealed = sealedCredentialOf(config);
@@ -189,6 +202,7 @@ async function processOne(operation: OperationRow, config: ConnectorConfigRow): 
   try {
     prepared = await prepareEmail(operation, config, sealed);
   } catch (error) {
+    if (await releaseIfAborted(operation)) return;
     const classification = preparationClassification(error);
     await persistFailure(
       operation,
@@ -208,6 +222,7 @@ async function processOne(operation: OperationRow, config: ConnectorConfigRow): 
   try {
     delivery = await sendPreparedEmail(prepared);
   } catch (error) {
+    if (await releaseIfAborted(operation)) return;
     const classification = classifyFailure(error);
     await persistFailure(
       operation,
@@ -252,7 +267,10 @@ async function runSweep(limit: number): Promise<number> {
       if (!config?.is_active) break;
       const [operation] = await claimDueOperations(1, LEASE_MS);
       if (!operation) break;
-      if (isStopped || abort.signal.aborted) break;
+      if (isAbortedForShutdown()) {
+        await releaseOperationClaim(operation);
+        break;
+      }
       processed += 1;
       try {
         await processOne(operation, config);
@@ -290,6 +308,7 @@ export function startOperationExecutor(): () => Promise<void> {
   }
 
   isStopped = false;
+  isShuttingDown = false;
   const tick = () => {
     void processDueOperations().catch((error) => logUnexpectedFailure("varredura", error));
   };
@@ -300,6 +319,7 @@ export function startOperationExecutor(): () => Promise<void> {
 
   return async () => {
     isStopped = true;
+    isShuttingDown = true;
     clearInterval(timer);
     sweepAbort?.abort();
     if (sweepInFlight) await sweepInFlight.catch(() => {});

@@ -7,7 +7,9 @@ import {
   classifySocketError,
   dotStuff,
   EmailDeliveryError,
+  isFallbackEligible,
   sendEmail,
+  sendEmailToAddresses,
 } from "../../src/shared/email/smtpClient.ts";
 
 const servers: net.Server[] = [];
@@ -94,12 +96,60 @@ describe("transporte SMTP", () => {
       "::1",
       "::ffff:127.0.0.1",
       "2001:0db8::1",
+      "2001::1",
+      "2001:2::1",
+      "2001:10::1",
       "2002::1",
+      "3fff::1",
     ]) {
       expect(() => assertPublicAddress(address), address).toThrow(EmailDeliveryError);
     }
     expect(() => assertPublicAddress("8.8.8.8")).not.toThrow();
     expect(() => assertPublicAddress("2001:4860:4860::8888")).not.toThrow();
+  });
+
+  it("só faz fallback antes do DATA e em falhas de conectividade", () => {
+    expect(isFallbackEligible(new EmailDeliveryError("conexão", true))).toBe(true);
+    expect(isFallbackEligible(new EmailDeliveryError("recusa", false, 550))).toBe(false);
+    expect(isFallbackEligible(new EmailDeliveryError("timeout", true, null, true))).toBe(false);
+  });
+
+  it("tenta o próximo endereço quando o primeiro não aceita a conexão", async () => {
+    const visited: string[] = [];
+    const first = net.createServer((socket) => {
+      visited.push("primeiro");
+      sockets.add(socket);
+      socket.once("close", () => sockets.delete(socket));
+      socket.destroy();
+    });
+    const second = net.createServer((socket) => {
+      visited.push("segundo");
+      sockets.add(socket);
+      socket.once("close", () => sockets.delete(socket));
+      socket.destroy();
+    });
+    servers.push(first, second);
+    await new Promise<void>((resolve) => first.listen(0, "127.0.0.1", resolve));
+    const address = first.address();
+    if (!address || typeof address === "string") throw new Error("SMTP fake não obteve porta");
+    await new Promise<void>((resolve) => second.listen(address.port, "127.0.0.2", resolve));
+
+    await expect(
+      sendEmailToAddresses(
+        {
+          host: "smtp.test",
+          port: address.port,
+          user: "maat@example.com",
+          password: "not-a-real-secret",
+          senderEmail: "maat@example.com",
+          senderName: "MAAT",
+        },
+        { to: "person@example.com", subject: "Teste", html: "<p>ok</p>", text: "ok" },
+        ["127.0.0.1", "127.0.0.2"],
+      ),
+    ).rejects.toBeInstanceOf(EmailDeliveryError);
+
+    expect(visited).toEqual(["primeiro", "segundo"]);
   });
 
   it("mantém EAI_AGAIN como transitório", () => {
