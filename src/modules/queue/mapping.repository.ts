@@ -151,6 +151,44 @@ export const findMappingRequestContext = async (
 };
 
 /**
+ * Usuário destinatário de `mapping_scheduled` lido do estado persistido depois
+ * das escritas da transação. A audiência é `requests.mapping_professional_id`
+ * (Responsável do Mapeamento); o executor do mapeamento (`mappings.professional_id`)
+ * é apenas fallback quando não há esse vínculo.
+ */
+export const findMappingScheduledAssigneeUserId = async (
+  queryable: Knex,
+  requestId: string,
+): Promise<number | null> => {
+  const row = await queryable("requests")
+    .joinRaw(
+      `
+      LEFT JOIN LATERAL (
+        SELECT COALESCE(
+          requests.mapping_professional_id,
+          (
+            SELECT latest_mapping.professional_id
+            FROM mappings AS latest_mapping
+            WHERE latest_mapping.request_id = requests.request_id
+            ORDER BY latest_mapping.created_at DESC, latest_mapping.updated_at DESC
+            LIMIT 1
+          )
+        ) AS professional_id
+      ) AS scheduled_assignee ON TRUE
+      `,
+    )
+    .leftJoin(
+      "details_professional as scheduled_assignee_dp",
+      "scheduled_assignee_dp.professional_id",
+      "scheduled_assignee.professional_id",
+    )
+    .where("requests.request_id", requestId)
+    .first<{ user_id: number | null }>("scheduled_assignee_dp.user_id as user_id");
+
+  return row?.user_id ?? null;
+};
+
+/**
  * Status de destino da conclusão do mapeamento (ver
  * `docs/rules/requests-lifecycle.md`, seção Mapeamento): projeção com
  * eligible check `isActive && isRestricted===false && mappingMode` em

@@ -4363,7 +4363,10 @@
           "isActive",
           "state",
           "lastSyncAt",
-          "lastError"
+          "lastError",
+          "hasTested",
+          "lastTestAt",
+          "lastTestResult"
         ],
         "properties": {
           "connectorId": {
@@ -4403,6 +4406,24 @@
             "type": "string",
             "nullable": true,
             "description": "Último erro sanitizado; nunca contém segredo.",
+            "example": null
+          },
+          "hasTested": {
+            "type": "boolean",
+            "description": "Se já houve ao menos um envio de teste real.",
+            "example": false
+          },
+          "lastTestAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": null
+          },
+          "lastTestResult": {
+            "type": "string",
+            "enum": ["success", "failure"],
+            "nullable": true,
+            "description": "Resultado do último teste real; a falha também registra o erro sanitizado.",
             "example": null
           }
         }
@@ -12778,7 +12799,7 @@
       "patch": {
         "tags": ["Conectores"],
         "summary": "Alterar configuração do Conector de e-mail",
-        "description": "Atualiza a configuração global. Campos ausentes mantêm o valor atual; `credential` vazia/ausente mantém a credencial atual. Ativar sem host, porta, remetente e credencial responde `422`. Configuração, credencial e ativação são auditadas. Exige a chave `connector:manage`.",
+        "description": "Atualiza a configuração global. Campos ausentes mantêm o valor atual; `credential` vazia/ausente mantém a credencial atual. Ativar sem host, porta, remetente e credencial, host SMTP não público, porta inválida ou alteração sem efeito respondem `422`. Configuração, credencial e ativação são auditadas. Exige a chave `connector:manage`.",
         "operationId": "updateEmailConnectorConfig",
         "security": [{ "cookieAuth": [] }],
         "requestBody": {
@@ -12817,7 +12838,7 @@
             }
           },
           "422": {
-            "description": "Configuração incompleta para ativar o Conector.",
+            "description": "Configuração incompleta, host/porta inválidos ou nenhuma alteração informada.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -12829,7 +12850,7 @@
       "post": {
         "tags": ["Conectores"],
         "summary": "Testar envio do Conector de e-mail",
-        "description": "Envia um e-mail de teste real ao destinatário escolhido pelo administrador, usando a credencial cifrada. O envio é auditado como ato e não entra no ciclo de retentativas. Exige a chave `connector:manage`.",
+        "description": "Envia um e-mail de teste real ao destinatário escolhido pelo administrador, usando a credencial cifrada. O envio é auditado, não entra no ciclo de retentativas e registra o resultado na saúde do Conector. Limitado a 5 testes a cada 10 minutos por conta. Exige a chave `connector:manage`.",
         "operationId": "testEmailConnector",
         "security": [{ "cookieAuth": [] }],
         "requestBody": {
@@ -12865,6 +12886,12 @@
           },
           "422": {
             "description": "Conector incompleto: faltam host, porta, remetente ou credencial.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "429": {
+            "description": "Limite de testes de e-mail por conta excedido.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }
@@ -12971,7 +12998,7 @@
             }
           },
           "409": {
-            "description": "Operação já concluída.",
+            "description": "Operação já concluída, ainda não elegível para reprocesso ou nenhuma pendência reprocessável.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

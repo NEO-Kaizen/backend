@@ -1056,6 +1056,12 @@ export const upsertMappingService = async (
     // Reagendamento nasce como novo Mapeamento concluído: novo `mapping.complete`
     // (novo `eventKey`) → nova Notificação.
     const scheduledAt = toIsoSeconds(values.scheduledFor);
+    // A audiência é resolvida do estado persistido pós-escrita, depois de
+    // designação/conclusão na mesma transação.
+    const scheduledAssigneeUserId =
+      concluding && isSchedulingConclusion(concludeTarget) && scheduledAt !== null
+        ? await repository.findMappingScheduledAssigneeUserId(trx, context.request_id)
+        : null;
     const committedNotifications =
       concluding && isSchedulingConclusion(concludeTarget) && scheduledAt !== null
         ? await emitMappingScheduledNotification(trx, {
@@ -1067,7 +1073,7 @@ export const upsertMappingService = async (
             actorUserId: actor.id,
             requesterUserId: context.requester_user_id,
             requesterEmail: context.requester_email,
-            requestMappingAssigneeUserId: context.mapping_assignee_user_id,
+            requestMappingAssigneeUserId: scheduledAssigneeUserId,
           })
         : [];
 
@@ -1535,6 +1541,10 @@ export const rescheduleMappingAppointmentService = async (
     );
 
     const scheduledAt = toIsoSeconds(values.scheduledFor);
+    const scheduledAssigneeUserId =
+      scheduledAt === null
+        ? null
+        : await repository.findMappingScheduledAssigneeUserId(trx, context.request_id);
     const committed =
       scheduledAt === null
         ? []
@@ -1547,7 +1557,7 @@ export const rescheduleMappingAppointmentService = async (
             actorUserId: actor.id,
             requesterUserId: context.requester_user_id,
             requesterEmail: context.requester_email,
-            requestMappingAssigneeUserId: context.mapping_assignee_user_id,
+            requestMappingAssigneeUserId: scheduledAssigneeUserId,
           });
 
     const created: MappingRow = {

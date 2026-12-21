@@ -18,6 +18,11 @@ export async function up(knex) {
       "ck_connector_configs_last_error_kind",
     );
   });
+  // Registros legados com texto de erro livre não permitem inferir `auth` com
+  // segurança; classificamos genericamente e preservamos o texto histórico.
+  await knex("connector_configs")
+    .whereNotNull("last_error")
+    .update({ last_error_kind: "provider" });
 }
 
 /**

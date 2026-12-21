@@ -5,7 +5,7 @@ import type { SealedCredential } from "../../shared/crypto/credentialCipher.ts";
 import {
   insertNotifications,
   type InsertedNotification,
-} from "../../shared/notifications/notificationInserter.ts";
+} from "../notifications/notifications.repository.ts";
 import type { ConnectorErrorKind } from "../DTOs/connectors/EmailConnector.dto.ts";
 import {
   CLOSED_OPERATION_STATUS,
@@ -17,6 +17,7 @@ import {
   type OperationOutcome,
   type OperationStatus,
 } from "../DTOs/connectors/PendingEmailOperation.dto.ts";
+import { connectorFailedPayloadSchema } from "../../shared/notifications/notificationEvents.ts";
 
 /** Fronteira de persistência do Conector de e-mail e da Operação durável. */
 
@@ -42,7 +43,11 @@ export interface ConnectorConfigRow {
   readonly last_sync_at: Date | string | null;
   readonly last_error: string | null;
   readonly last_error_kind: ConnectorErrorKind | null;
+  readonly has_tested: boolean;
+  readonly last_test_at: Date | string | null;
+  readonly last_test_result: "success" | "failure" | null;
   readonly updated_by: number | null;
+  readonly updated_at: Date | string;
 }
 
 export interface OperationRow {
@@ -62,6 +67,9 @@ export interface OperationRow {
   readonly attempts: number;
   readonly next_attempt_at: Date | string;
   readonly last_error: string | null;
+  readonly last_error_kind: ConnectorErrorKind | null;
+  readonly alert_pending: boolean;
+  readonly alert_reason: string | null;
   readonly provider_message_id: string | null;
   readonly created_at: Date | string;
   readonly completed_at: Date | string | null;
@@ -87,6 +95,7 @@ export interface UpsertConfigInput {
   readonly credential: SealedCredential | null;
   readonly isActive: boolean;
   readonly updatedBy: number | null;
+  readonly clearHealth?: boolean;
 }
 
 function requireRow<T>(rows: readonly T[]): T {
@@ -120,6 +129,15 @@ export async function getConnectorConfig(source: Db = db): Promise<ConnectorConf
     .first<ConnectorConfigRow>();
 }
 
+export async function lockConnectorConfig(
+  trx: Knex.Transaction,
+): Promise<ConnectorConfigRow | undefined> {
+  return trx("connector_configs")
+    .where({ kind: CONNECTOR_KIND_EMAIL })
+    .forUpdate()
+    .first<ConnectorConfigRow>();
+}
+
 export async function upsertConnectorConfig(
   input: UpsertConfigInput,
   source: Db = db,
@@ -140,6 +158,12 @@ export async function upsertConnectorConfig(
           credential_tag: input.credential.tag,
         }
       : {}),
+    ...(input.clearHealth
+      ? {
+          last_error: null,
+          last_error_kind: null,
+        }
+      : {}),
   };
 
   const rows = await source("connector_configs")
@@ -151,16 +175,11 @@ export async function upsertConnectorConfig(
   return requireRow(rows);
 }
 
-export async function markSyncResult(
-  input: { lastSyncAt: Date; lastError: string | null; errorKind: ConnectorErrorKind | null },
-  source: Db = db,
-): Promise<void> {
-  await source("connector_configs").where({ kind: CONNECTOR_KIND_EMAIL }).update({
-    last_sync_at: input.lastSyncAt,
-    last_error: input.lastError,
-    last_error_kind: input.errorKind,
-    updated_at: source.fn.now(),
-  });
+/** Atualiza apenas o instante de entrega; não limpa erro de saúde do Conector. */
+export async function markDeliverySuccess(source: Db = db): Promise<void> {
+  await source("connector_configs")
+    .where({ kind: CONNECTOR_KIND_EMAIL })
+    .update({ last_sync_at: source.fn.now() });
 }
 
 /** Mapa único entre o input de domínio e as colunas da operação. */
@@ -179,19 +198,28 @@ function toOperationRow(input: InsertOperationInput) {
 }
 
 /**
- * Saúde do Conector: só falhas de credencial mudam o estado global. Updates
- * condicionais evitam que sucesso de outra operação apague um erro de auth real.
+ * Resultado de teste real tem campos próprios e nunca altera `last_error*` nem
+ * `last_sync_at` da operação. Só vale se a configuração testada ainda for a
+ * vigente.
  */
-export async function markCredentialFailure(reason: string, source: Db = db): Promise<void> {
-  await source("connector_configs")
-    .where({ kind: CONNECTOR_KIND_EMAIL })
-    .where((builder) => builder.whereNull("last_error_kind").orWhere("last_error_kind", "auth"))
-    .update({
-      last_sync_at: source.fn.now(),
-      last_error: reason,
-      last_error_kind: "auth",
-      updated_at: source.fn.now(),
+export async function recordConnectorTestResult(
+  result: "success" | "failure",
+  input: { readonly snapshot: ConnectorConfigRow },
+  source: Db = db,
+): Promise<void> {
+  await source.transaction(async (trx: Knex.Transaction) => {
+    const current = await trx("connector_configs")
+      .where({ kind: CONNECTOR_KIND_EMAIL })
+      .forUpdate()
+      .first<ConnectorConfigRow>();
+    if (!current || !isSameConnectorConfiguration(current, input.snapshot)) return;
+
+    await trx("connector_configs").where({ kind: CONNECTOR_KIND_EMAIL }).update({
+      has_tested: true,
+      last_test_at: trx.fn.now(),
+      last_test_result: result,
     });
+  });
 }
 
 /**
@@ -272,11 +300,51 @@ export async function claimDueOperations(
   });
 }
 
+export async function renewOperationLease(
+  operation: OperationRow,
+  leaseMs: number,
+  source: Db = db,
+): Promise<void> {
+  const updated = await source("external_operations")
+    .where({
+      operation_id: operation.operation_id,
+      connector_kind: CONNECTOR_KIND_EMAIL,
+      status: IN_FLIGHT_OPERATION_STATUS,
+      claim_token: operation.claim_token,
+    })
+    .update({
+      leased_until: new Date(Date.now() + leaseMs),
+      updated_at: source.fn.now(),
+    });
+  if (updated !== 1) throw new Error("lease expirado antes do envio SMTP");
+}
+
 export interface NextOperationState {
   readonly status: OperationStatus;
   readonly attempts: number;
   readonly nextAttemptAt: Date | null;
   readonly isCompleted: boolean;
+  readonly errorKind?: ConnectorErrorKind | null;
+  readonly alertReason?: string | null;
+  /** Configuração usada no envio: impede que uma falha de auth sobrescreva troca concorrente. */
+  readonly connectorSnapshot?: ConnectorConfigRow;
+}
+
+/** Compara a configuração efetivamente usada no envio com a linha atual. */
+function isSameConnectorConfiguration(
+  current: ConnectorConfigRow,
+  snapshot: ConnectorConfigRow,
+): boolean {
+  return (
+    current.provider === snapshot.provider &&
+    current.host === snapshot.host &&
+    current.port === snapshot.port &&
+    current.sender_email === snapshot.sender_email &&
+    current.sender_name === snapshot.sender_name &&
+    current.credential_ciphertext === snapshot.credential_ciphertext &&
+    current.credential_iv === snapshot.credential_iv &&
+    current.credential_tag === snapshot.credential_tag
+  );
 }
 
 async function writeAttempt(
@@ -292,6 +360,7 @@ async function writeAttempt(
       status: IN_FLIGHT_OPERATION_STATUS,
       claim_token: operation.claim_token,
     })
+    .where("leased_until", ">", trx.fn.now())
     .forUpdate()
     .first("operation_id");
 
@@ -314,23 +383,28 @@ async function writeAttempt(
     provider_message_id: outcome.providerMessageId,
   });
 
-  await trx("external_operations")
+  const updated = await trx("external_operations")
     .where({
       operation_id: operation.operation_id,
       status: IN_FLIGHT_OPERATION_STATUS,
       claim_token: operation.claim_token,
     })
+    .where("leased_until", ">", trx.fn.now())
     .update({
       status: nextState.status,
       attempts: nextState.attempts,
       next_attempt_at: nextState.nextAttemptAt ?? NO_NEXT_ATTEMPT_AT,
       last_error: outcome.error,
+      last_error_kind: nextState.errorKind ?? null,
+      alert_pending: Boolean(nextState.alertReason),
+      alert_reason: nextState.alertReason ?? null,
       provider_message_id: outcome.providerMessageId ?? operation.provider_message_id,
       completed_at: nextState.isCompleted ? trx.fn.now() : null,
       claim_token: null,
       leased_until: null,
       updated_at: trx.fn.now(),
     });
+  if (updated !== 1) throw new Error("lease expirado: tentativa não foi persistida");
 }
 
 export async function recordAttempt(
@@ -345,28 +419,82 @@ export async function recordAttempt(
 }
 
 /**
- * Estado terminal e alerta nascem na mesma transação: se o alerta falhar, o
- * status não é gravado e a operação volta a ser reivindicada na varredura.
+ * Estado terminal e saúde do Conector na mesma transação. A saúde só é
+ * atualizada se a configuração usada no envio ainda for a vigente — uma troca
+ * concorrente de credencial nunca é sobrescrita por falha antiga.
  */
-export async function recordTerminalAttemptWithAlert(
+export async function recordTerminalAttempt(
   operation: OperationRow,
   outcome: OperationOutcome,
   nextState: NextOperationState,
-  alert: { readonly reason: string; readonly requestId: string; readonly payload: unknown },
+  source: Db = db,
+): Promise<void> {
+  return source.transaction(async (trx: Knex.Transaction) => {
+    await writeAttempt(trx, operation, outcome, nextState);
+    if (nextState.errorKind !== "auth" || !nextState.connectorSnapshot) return;
+
+    const current = await trx("connector_configs")
+      .where({ kind: CONNECTOR_KIND_EMAIL })
+      .forUpdate()
+      .first<ConnectorConfigRow>();
+    if (!current || !isSameConnectorConfiguration(current, nextState.connectorSnapshot)) return;
+
+    await trx("connector_configs")
+      .where({ kind: CONNECTOR_KIND_EMAIL })
+      .update({
+        last_sync_at: trx.fn.now(),
+        last_error: outcome.error ?? "Credencial do Conector inválida",
+        last_error_kind: "auth",
+      });
+  });
+}
+
+/**
+ * Entrega em transação separada os alertas pendentes. Se falhar, `alert_pending`
+ * permanece verdadeiro e outra varredura recupera o envio, sem reverter o estado
+ * terminal da Operação durável.
+ */
+export async function deliverPendingOperationAlerts(
+  limit: number,
   source: Db = db,
 ): Promise<InsertedNotification[]> {
   return source.transaction(async (trx: Knex.Transaction) => {
-    await writeAttempt(trx, operation, outcome, nextState);
+    // Sem detentores da permissão não há destinatário: adiar sem consumir o
+    // limite evita que linhas antigas escondam alertas novos.
     const userIds = await findConnectorPermissionHolderUserIds(trx);
-    return insertConnectorAlertNotifications(
-      {
+    if (userIds.length === 0) return [];
+
+    const operations = await trx("external_operations")
+      .where({ connector_kind: CONNECTOR_KIND_EMAIL, alert_pending: true })
+      .orderBy("created_at", "asc")
+      .limit(limit)
+      .forUpdate()
+      .skipLocked()
+      .select<OperationRow[]>("*");
+
+    const deliveries: InsertedNotification[] = [];
+    for (const operation of operations) {
+      const payload = connectorFailedPayloadSchema.parse({
+        type: "connector_failed",
+        connector: "email",
+        reason: operation.alert_reason ?? "Falha na entrega de e-mail",
         operationId: operation.operation_id,
-        requestId: alert.requestId,
-        userIds,
-        payload: alert.payload,
-      },
-      trx,
-    );
+      });
+      const inserted = await insertConnectorAlertNotifications(
+        {
+          operationId: operation.operation_id,
+          requestId: operation.request_id,
+          userIds,
+          payload,
+        },
+        trx,
+      );
+      deliveries.push(...inserted);
+      await trx("external_operations")
+        .where({ operation_id: operation.operation_id, alert_pending: true })
+        .update({ alert_pending: false, updated_at: trx.fn.now() });
+    }
+    return deliveries;
   });
 }
 
@@ -389,6 +517,16 @@ export async function findOperation(
 ): Promise<OperationRow | undefined> {
   return source("external_operations")
     .where({ operation_id: operationId, connector_kind: CONNECTOR_KIND_EMAIL })
+    .first<OperationRow>();
+}
+
+export async function lockEmailOperation(
+  operationId: string,
+  trx: Knex.Transaction,
+): Promise<OperationRow | undefined> {
+  return trx("external_operations")
+    .where({ operation_id: operationId, connector_kind: CONNECTOR_KIND_EMAIL })
+    .forUpdate()
     .first<OperationRow>();
 }
 
@@ -454,6 +592,10 @@ export async function resetOperations(
     leased_until: null,
     next_attempt_at: source.fn.now(),
     last_error: null,
+    last_error_kind: null,
+    // Um novo ciclo não pode reenviar o alerta do estado terminal anterior.
+    alert_pending: false,
+    alert_reason: null,
     completed_at: null,
     updated_at: source.fn.now(),
   });

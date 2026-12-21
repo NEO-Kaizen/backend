@@ -13,7 +13,8 @@ segundos após o commit.
   Responsável; o RF21 acrescenta os eventos da Conversa.
 - **Payload** — allowlist do evento. Nunca carrega mensagem técnica, scores,
   notas internas, campos de triagem ou o texto da Mensagem da Conversa.
-- **Canal** — in-app e e-mail gravam na transação; o e-mail grava uma _Operação durável_ e envia depois do commit (RF31).
+- **Canal** — in-app e e-mail gravam na transação; o e-mail grava uma _Operação durável_ e envia depois do commit (RF31). O alerta operacional `connector_failed` persiste primeiro `alert_pending`/`alert_reason` com o estado terminal e cria as notificações em transação separada e recuperável, sem reverter a tentativa terminal.
+- **Allowlist** — o Payload é validado na emissão e novamente na porta do canal de e-mail, inclusive no enfileiramento anônimo.
 - **Idempotência** — a chave é `evento:destinatário`; repetir a emissão não
   duplica a linha.
 - **Audiência** — o ator nunca recebe notificação da própria ação. O destinatário
@@ -51,8 +52,11 @@ segundos após o commit.
 - Emitido na conclusão do Mapeamento para `Mapeamento agendado` (Status 6).
 - Rascunho não emite; reagendamento é nova conclusão, com nova `eventKey` e nova
   data/hora no Payload.
-- A audiência usa o Responsável do Mapeamento da solicitação; o designado do
-  esforço de Mapeamento é fallback documentado quando não há esse vínculo.
+- A audiência usa o estado persistido depois das escritas da mesma transação:
+  o Responsável do Mapeamento (`requests.mapping_professional_id`) é principal;
+  o executor do mapeamento (`mappings.professional_id`) é fallback documentado
+  quando não há esse vínculo. Designação e conclusão no mesmo `PUT`, ou criação
+  herdando responsável, notificam o destinatário correto.
 - Se a transação falhar, nem o Agendamento nem a Notificação são gravados.
 
 ### `responsible_assigned`

@@ -4,7 +4,7 @@ import type {
   NotificationDelivery,
   NotificationToDeliver,
 } from "./notificationChannel.ts";
-import { insertNotifications } from "./notificationInserter.ts";
+import { insertNotifications } from "../../modules/notifications/notifications.repository.ts";
 
 /**
  * Canal in-app: a entrega é a própria gravação da Notificação na transação do

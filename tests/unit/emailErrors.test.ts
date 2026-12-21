@@ -54,6 +54,20 @@ describe("política de erro do Conector de e-mail", () => {
     expect(sanitized.length).toBeLessThanOrEqual(MAX_SANITIZED_ERROR_LENGTH);
   });
 
+  it("usa mensagem fechada mesmo para AppError sem ecoar detalhe interno", () => {
+    const raw = new AppError(
+      'relation "external_operations" does not exist em 10.0.0.5',
+      500,
+      "connector_unknown_internal",
+    );
+    const sanitized = sanitizeProviderError(raw);
+    expect(sanitized).toBe("Falha ao preparar o envio no Conector.");
+    expect(sanitized).not.toContain("external_operations");
+    expect(sanitizeProviderError(new AppError("segredo smtp", 500, "connector_incomplete"))).toBe(
+      "Configuração do Conector incompleta.",
+    );
+  });
+
   it("usa 1 envio + 3 reenvios em 1/5/15 min", () => {
     expect(MAX_ATTEMPTS).toBe(4);
     expect(RETRY_DELAYS_MS).toEqual([60_000, 300_000, 900_000]);

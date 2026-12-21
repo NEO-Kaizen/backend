@@ -1,14 +1,16 @@
 import Config from "../../configs.ts";
+import { AppError } from "../../shared/errors/AppError.ts";
 import { sendEmail } from "../../shared/email/smtpClient.ts";
-import { connectorFailedPayloadSchema } from "../../shared/notifications/notificationEvents.ts";
 import { publishCommittedNotifications } from "../../shared/notifications/notificationEmitter.ts";
 import type { OperationRow } from "./connectors.repository.ts";
 import {
   claimDueOperations,
+  deliverPendingOperationAlerts,
   getConnectorConfig,
-  markCredentialFailure,
+  markDeliverySuccess,
+  renewOperationLease,
   recordAttempt,
-  recordTerminalAttemptWithAlert,
+  recordTerminalAttempt,
   type ConnectorConfigRow,
 } from "./connectors.repository.ts";
 import {
@@ -35,7 +37,7 @@ import {
  *
  * Uma varredura por vez (single-flight), com lease por operação e deadline total
  * por envio. Falha transitória reenvia em 1/5/15 min; autenticação é credencial
- * inválida; esgotado vira pendência reprocessável com alerta atômico.
+ * inválida; estados terminais mantêm alerta durável para uma etapa recuperável.
  */
 
 const SEND_DEADLINE_MS = 30_000;
@@ -44,6 +46,7 @@ const CLAIM_LIMIT = 20;
 const ALERT_REASON_EXHAUSTED = "Tentativas de envio esgotadas";
 const ALERT_REASON_INVALID = "Credencial do Conector inválida";
 const ALERT_REASON_CONFIGURATION = "Configuração do Conector incompleta";
+const ALERT_REASON_PERMANENT = "Falha permanente de entrega";
 
 let sweepInFlight: Promise<number> | undefined;
 let isStopped = false;
@@ -54,132 +57,188 @@ function logUnexpectedFailure(scope: string, error: unknown): void {
   );
 }
 
-function alertPayload(operation: OperationRow, reason: string) {
-  return connectorFailedPayloadSchema.parse({
-    type: "connector_failed",
-    connector: "email",
-    reason,
-    operationId: operation.operation_id,
-  });
+interface PreparedEmail {
+  readonly settings: Awaited<ReturnType<typeof settingsOf>>;
+  readonly message: {
+    readonly to: string;
+    readonly subject: string;
+    readonly html: string;
+    readonly text: string;
+  };
 }
 
-async function sendOnce(
+async function prepareEmail(
   operation: OperationRow,
   config: ConnectorConfigRow,
   sealed: NonNullable<ReturnType<typeof sealedCredentialOf>>,
-) {
+): Promise<PreparedEmail> {
   const rendered = await renderOperationEmail(operation.payload);
-  if (!rendered) throw new Error("Payload de operação fora da allowlist");
-  if (!isConfiguredConnector(config)) throw new Error("Configuração incompleta");
+  if (!rendered) {
+    throw new AppError("Payload da Operação fora da Allowlist.", 500, "connector_payload_invalid");
+  }
+  if (!isConfiguredConnector(config)) {
+    throw new AppError("Configuração do Conector incompleta.", 500, "connector_incomplete");
+  }
+  const settings = await settingsOf(config, sealed);
+  await renewOperationLease(operation, LEASE_MS);
+  return { settings, message: { to: operation.recipient_email, ...rendered } };
+}
 
-  return sendEmail(
-    await settingsOf(config, sealed),
-    { to: operation.recipient_email, ...rendered },
-    { signal: AbortSignal.timeout(SEND_DEADLINE_MS) },
-  );
+async function sendPreparedEmail(prepared: PreparedEmail) {
+  return sendEmail(prepared.settings, prepared.message, {
+    signal: AbortSignal.timeout(SEND_DEADLINE_MS),
+  });
 }
 
 function failureState(
-  operation: OperationRow,
+  config: ConnectorConfigRow,
   classification: ReturnType<typeof classifyFailure>,
   attempts: number,
   errorText: string,
 ) {
-  const isExhausted = !classification.isTransient || attempts >= MAX_ATTEMPTS;
+  const isAttemptLimitReached = classification.isTransient && attempts >= MAX_ATTEMPTS;
+  const isTerminal = !classification.isTransient || isAttemptLimitReached;
   const status: OperationStatus = classification.isTransient
-    ? isExhausted
+    ? isAttemptLimitReached
       ? EXHAUSTED_STATUS
       : FAILED_TRANSIENT_STATUS
     : FAILED_PERMANENT_STATUS;
   const deliveryStatus: DeliveryAttemptStatus = classification.isTransient
     ? TRANSIENT_FAILURE_STATUS
     : PERMANENT_FAILURE_STATUS;
-  const delay = isExhausted ? null : nextRetryDelayMs(attempts);
+  const delay = isTerminal ? null : nextRetryDelayMs(attempts);
 
   return {
-    isExhausted,
+    isTerminal,
     outcome: { status: deliveryStatus, error: errorText, providerMessageId: null },
     nextState: {
       status,
       attempts,
       nextAttemptAt: delay === null ? null : new Date(Date.now() + delay),
       isCompleted: false,
+      errorKind: classification.kind,
+      alertReason: isTerminal
+        ? classification.isCredentialFailure
+          ? ALERT_REASON_INVALID
+          : classification.kind === "configuration"
+            ? ALERT_REASON_CONFIGURATION
+            : classification.isTransient
+              ? ALERT_REASON_EXHAUSTED
+              : ALERT_REASON_PERMANENT
+        : null,
+      connectorSnapshot: config,
     },
   };
+}
+
+function preparationClassification(error: unknown): ReturnType<typeof classifyFailure> {
+  if (
+    error instanceof AppError &&
+    (error.code === "connector_credential_undecryptable" ||
+      error.code === "connector_encryption_key_invalid")
+  ) {
+    return classifyFailure(error);
+  }
+  if (
+    error instanceof AppError &&
+    (error.code === "connector_payload_invalid" || error.code === "connector_incomplete")
+  ) {
+    // Payload/configuração são falhas de preparação, não rejeição do provedor:
+    // nunca viram `provider`/permanente sem retentativa.
+    return { kind: "configuration", isTransient: false, isCredentialFailure: false };
+  }
+  return { kind: "transient", isTransient: true, isCredentialFailure: false };
+}
+
+async function persistFailure(
+  operation: OperationRow,
+  config: ConnectorConfigRow,
+  classification: ReturnType<typeof classifyFailure>,
+  attempts: number,
+  errorText: string,
+): Promise<void> {
+  const { isTerminal, outcome, nextState } = failureState(
+    config,
+    classification,
+    attempts,
+    errorText,
+  );
+  if (isTerminal) {
+    await recordTerminalAttempt(operation, outcome, nextState);
+  } else {
+    await recordAttempt(operation, outcome, nextState);
+  }
 }
 
 async function processOne(operation: OperationRow, config: ConnectorConfigRow): Promise<void> {
   const attempts = operation.attempts + 1;
   const sealed = sealedCredentialOf(config);
-
-  if (!isConfiguredConnector(config) || !sealed) {
-    const error = "Configuração incompleta: host, porta, remetente ou credencial ausentes";
-    const deliveries = await recordTerminalAttemptWithAlert(
+  if (!sealed) {
+    await persistFailure(
       operation,
-      { status: PERMANENT_FAILURE_STATUS, error, providerMessageId: null },
-      { status: FAILED_PERMANENT_STATUS, attempts, nextAttemptAt: null, isCompleted: false },
-      {
-        reason: ALERT_REASON_CONFIGURATION,
-        requestId: operation.request_id,
-        payload: alertPayload(operation, ALERT_REASON_CONFIGURATION),
-      },
+      config,
+      { kind: "configuration", isTransient: false, isCredentialFailure: false },
+      attempts,
+      ALERT_REASON_CONFIGURATION,
     );
-    // Publica imediatamente após o commit do estado terminal.
-    publishCommittedNotifications(deliveries);
     return;
   }
 
-  let providerMessageId: string | undefined;
-  let sendError: unknown;
+  let prepared: PreparedEmail;
   try {
-    providerMessageId = (await sendOnce(operation, config, sealed)).providerMessageId;
+    prepared = await prepareEmail(operation, config, sealed);
   } catch (error) {
-    sendError = error;
-  }
-
-  if (sendError === undefined && providerMessageId !== undefined) {
-    await recordAttempt(
+    const classification = preparationClassification(error);
+    await persistFailure(
       operation,
-      { status: CLOSED_OPERATION_STATUS, error: null, providerMessageId },
-      { status: CLOSED_OPERATION_STATUS, attempts, nextAttemptAt: null, isCompleted: true },
+      config,
+      classification,
+      attempts,
+      classification.isCredentialFailure
+        ? ALERT_REASON_INVALID
+        : classification.kind === "configuration"
+          ? ALERT_REASON_CONFIGURATION
+          : "Falha temporária ao preparar o e-mail",
     );
     return;
   }
 
-  const classification = classifyFailure(sendError);
-  const errorText = classification.isCredentialFailure
-    ? ALERT_REASON_INVALID
-    : sanitizeProviderError(sendError);
-  const { isExhausted, outcome, nextState } = failureState(
-    operation,
-    classification,
-    attempts,
-    errorText,
-  );
-
-  if (isExhausted) {
-    const reason = classification.isCredentialFailure
-      ? ALERT_REASON_INVALID
-      : ALERT_REASON_EXHAUSTED;
-    const deliveries = await recordTerminalAttemptWithAlert(operation, outcome, nextState, {
-      reason,
-      requestId: operation.request_id,
-      payload: alertPayload(operation, reason),
-    });
-    if (classification.isCredentialFailure) await markCredentialFailure(errorText);
-    publishCommittedNotifications(deliveries);
+  let delivery: Awaited<ReturnType<typeof sendPreparedEmail>>;
+  try {
+    delivery = await sendPreparedEmail(prepared);
+  } catch (error) {
+    const classification = classifyFailure(error);
+    await persistFailure(
+      operation,
+      config,
+      classification,
+      attempts,
+      classification.isCredentialFailure ? ALERT_REASON_INVALID : sanitizeProviderError(error),
+    );
     return;
   }
 
-  await recordAttempt(operation, outcome, nextState);
+  await recordAttempt(
+    operation,
+    { status: CLOSED_OPERATION_STATUS, error: null, providerMessageId: delivery.providerMessageId },
+    { status: CLOSED_OPERATION_STATUS, attempts, nextAttemptAt: null, isCompleted: true },
+  );
+  await markDeliverySuccess();
 }
 
 async function runSweep(limit: number): Promise<number> {
   const config = await getConnectorConfig();
+  const pendingAlerts = await deliverPendingOperationAlerts(limit);
+  publishCommittedNotifications(pendingAlerts);
   if (!config?.is_active) return 0;
 
-  const operations = await claimDueOperations(limit, LEASE_MS);
-  for (const operation of operations) {
+  let processed = 0;
+  // Claim one at a time: each operation gets a fresh lease, not a lease for the
+  // whole batch while previous SMTP sends are still running.
+  while (processed < limit) {
+    const [operation] = await claimDueOperations(1, LEASE_MS);
+    if (!operation) break;
+    processed += 1;
     try {
       await processOne(operation, config);
     } catch (error) {
@@ -188,7 +247,9 @@ async function runSweep(limit: number): Promise<number> {
       logUnexpectedFailure(operation.operation_id, error);
     }
   }
-  return operations.length;
+  const newlyPendingAlerts = await deliverPendingOperationAlerts(limit);
+  publishCommittedNotifications(newlyPendingAlerts);
+  return processed;
 }
 
 /** Uma varredura por vez: ticks sobrepostos reaproveitam a promise em curso. */
@@ -208,6 +269,7 @@ export function startOperationExecutor(): () => void {
     return () => {};
   }
 
+  isStopped = false;
   const tick = () => {
     void processDueOperations().catch((error) => logUnexpectedFailure("varredura", error));
   };

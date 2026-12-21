@@ -27,6 +27,9 @@ export const EmailConnectorConfig = {
     "state",
     "lastSyncAt",
     "lastError",
+    "hasTested",
+    "lastTestAt",
+    "lastTestResult",
   ],
   properties: {
     connectorId: {
@@ -61,6 +64,19 @@ export const EmailConnectorConfig = {
       type: "string",
       nullable: true,
       description: "Último erro sanitizado; nunca contém segredo.",
+      example: null,
+    },
+    hasTested: {
+      type: "boolean",
+      description: "Se já houve ao menos um envio de teste real.",
+      example: false,
+    },
+    lastTestAt: { type: "string", format: "date-time", nullable: true, example: null },
+    lastTestResult: {
+      type: "string",
+      enum: ["success", "failure"],
+      nullable: true,
+      description: "Resultado do último teste real; a falha também registra o erro sanitizado.",
       example: null,
     },
   },

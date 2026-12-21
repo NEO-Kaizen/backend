@@ -74,7 +74,15 @@ export function sanitizeProviderError(error: unknown): string {
   if (error instanceof EmailDeliveryError && error.smtpCode !== null) {
     message = `Falha SMTP ${classification.kind} (código ${error.smtpCode}).`;
   } else if (error instanceof AppError) {
-    message = error.message;
+    // Nunca persiste `error.message`: detalhes internos (SQL, tabela, host)
+    // não podem vazar para `last_error` nem para o registro de tentativas.
+    const closed: Record<string, string> = {
+      connector_credential_undecryptable: "Credencial do Conector não pôde ser decifrada.",
+      connector_encryption_key_invalid: "Chave-mestra dos Conectores inválida.",
+      connector_payload_invalid: "Payload ou Evento da Operação fora da Allowlist.",
+      connector_incomplete: "Configuração do Conector incompleta.",
+    };
+    message = (error.code && closed[error.code]) || "Falha ao preparar o envio no Conector.";
   } else if (error instanceof Error && "code" in error && typeof error.code === "string") {
     message = `Falha de conexão ${classification.kind} (${error.code}).`;
   } else {

@@ -3,18 +3,15 @@ import type {
   ConnectorConfigRow,
   UpsertConfigInput,
 } from "../../src/modules/connectors/connectors.repository.ts";
+import { decryptCredential } from "../../src/shared/crypto/credentialCipher.ts";
 
 vi.mock("../../src/database/conection.ts", () => ({
   default: { transaction: (callback: (trx: unknown) => unknown) => callback({}) },
 }));
 
 vi.mock("../../src/modules/connectors/connectors.repository.ts", () => ({
-  getConnectorConfig: vi.fn(),
+  lockConnectorConfig: vi.fn(),
   upsertConnectorConfig: vi.fn(),
-  listPendingOperations: vi.fn(),
-  findOperation: vi.fn(),
-  resetOperations: vi.fn(),
-  markSyncResult: vi.fn(),
 }));
 
 // Fronteira de auditoria mockada; o helper de domínio `recordConnectorAudit`
@@ -39,9 +36,13 @@ function row(overrides: Partial<ConnectorConfigRow> = {}): ConnectorConfigRow {
     credential_tag: "tag",
     is_active: false,
     last_sync_at: null,
+    has_tested: false,
+    last_test_at: null,
+    last_test_result: null,
     last_error: null,
     last_error_kind: null,
     updated_by: 1,
+    updated_at: new Date("2026-12-20T12:00:00.000Z"),
     ...overrides,
   };
 }
@@ -67,7 +68,7 @@ function auditActions(): string[] {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(repository.getConnectorConfig).mockResolvedValue(row());
+  vi.mocked(repository.lockConnectorConfig).mockResolvedValue(row());
   vi.mocked(repository.upsertConnectorConfig).mockImplementation(async (input) =>
     row({
       host: input.host,
@@ -96,14 +97,21 @@ describe("configuração do Conector de e-mail", () => {
   });
 
   it("credencial vazia mantém a atual", async () => {
-    await service.updateEmailConfig({ credential: "   ", port: 465 }, 1);
+    await service.updateEmailConfig({ credential: "", port: 465 }, 1);
 
     expect(upsertInput().credential).toEqual({ ciphertext: "cipher", iv: "iv", tag: "tag" });
     expect(upsertInput().port).toBe(465);
   });
 
+  it("preserva espaços legítimos da credencial sem normalizar", async () => {
+    await service.updateEmailConfig({ credential: "  " }, 1);
+    const sealed = upsertInput().credential;
+    if (!sealed) throw new Error("a credencial não foi cifrada");
+    await expect(decryptCredential(sealed)).resolves.toBe("  ");
+  });
+
   it("rejeita ativação sem configuração completa", async () => {
-    vi.mocked(repository.getConnectorConfig).mockResolvedValue(row({ host: null, port: null }));
+    vi.mocked(repository.lockConnectorConfig).mockResolvedValue(row({ host: null, port: null }));
 
     await expect(service.updateEmailConfig({ isActive: true }, 1)).rejects.toMatchObject({
       code: "connector_incomplete",
@@ -112,7 +120,7 @@ describe("configuração do Conector de e-mail", () => {
   });
 
   it("audita ativação também quando a primeira configuração já nasce ativa", async () => {
-    vi.mocked(repository.getConnectorConfig).mockResolvedValue(undefined);
+    vi.mocked(repository.lockConnectorConfig).mockResolvedValue(undefined);
 
     await service.updateEmailConfig(
       {
@@ -139,6 +147,33 @@ describe("configuração do Conector de e-mail", () => {
         "connector.activate",
       ]),
     );
+  });
+
+  it("rejeita corpo sem alteração efetiva com connector_no_changes", async () => {
+    await expect(service.updateEmailConfig({ host: "smtp.example.com" }, 1)).rejects.toMatchObject({
+      statusCode: 422,
+      code: "connector_no_changes",
+    });
+  });
+
+  it("corrigir credencial/configuração limpa erro de saúde na mesma atualização", async () => {
+    vi.mocked(repository.lockConnectorConfig).mockResolvedValue(
+      row({ last_error: "Credencial inválida", last_error_kind: "auth" }),
+    );
+
+    await service.updateEmailConfig({ credential: "credencial-corrigida" }, 1);
+
+    expect(upsertInput().clearHealth).toBe(true);
+  });
+
+  it("rejeita host privado ou porta fora do intervalo com 422", async () => {
+    await expect(
+      service.updateEmailConfig({ host: "127.0.0.1", port: 587 }, 1),
+    ).rejects.toMatchObject({ statusCode: 422, code: "connector_host_invalid" });
+    await expect(service.updateEmailConfig({ port: 70000 }, 1)).rejects.toMatchObject({
+      statusCode: 422,
+      code: "connector_port_invalid",
+    });
   });
 
   it("nunca registra a credencial na auditoria", async () => {

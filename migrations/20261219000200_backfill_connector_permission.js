@@ -28,9 +28,18 @@ export async function up(knex) {
         ),
     );
 
+  await knex.schema.createTable("connector_permission_backfill", (table) => {
+    table
+      .integer("profile_id")
+      .primary()
+      .references("profile_id")
+      .inTable("profiles")
+      .onDelete("CASCADE");
+    table.timestamp("created_at", { useTz: true }).notNullable().defaultTo(knex.fn.now());
+  });
   if (profiles.length === 0) return;
 
-  await knex("profile_permissions")
+  const inserted = await knex("profile_permissions")
     .insert(
       profiles.map((profile) => ({
         profile_id: profile.profile_id,
@@ -41,32 +50,30 @@ export async function up(knex) {
       })),
     )
     .onConflict(["profile_id", "permission_key"])
-    .merge(["custody", "updated_at"]);
+    .ignore()
+    .returning("profile_id");
+
+  if (inserted.length > 0) {
+    await knex("connector_permission_backfill").insert(
+      inserted.map((row) => ({ profile_id: row.profile_id })),
+    );
+  }
 }
 
 /**
  * @param {import("knex").Knex} knex
  */
 export async function down(knex) {
-  // Reverte apenas as concessões dos perfis alvo do `up`: perfis customizados
-  // criados depois não são apagados por um rollback deste backfill.
-  const targetIds = await knex("profiles")
-    .where((builder) =>
-      builder
-        .where("is_root", true)
-        .orWhere((base) =>
-          base
-            .where("is_root", false)
-            .whereRaw("lower(name) = 'administrador'")
-            .where("is_active", true),
-        ),
-    )
-    .pluck("profile_id");
-
-  if (targetIds.length === 0) return;
-
-  await knex("profile_permissions")
-    .where("permission_key", PERMISSION_KEY)
-    .whereIn("profile_id", targetIds)
-    .del();
+  // Reverte somente grants inseridos por este backfill; nunca apaga grants
+  // preexistentes ou de perfis criados/alterados após o `up`.
+  if (!(await knex.schema.hasTable("connector_permission_backfill"))) return;
+  const rows = await knex("connector_permission_backfill").select("profile_id");
+  const profileIds = rows.map((row) => row.profile_id);
+  if (profileIds.length > 0) {
+    await knex("profile_permissions")
+      .where({ permission_key: PERMISSION_KEY })
+      .whereIn("profile_id", profileIds)
+      .del();
+  }
+  await knex.schema.dropTable("connector_permission_backfill");
 }

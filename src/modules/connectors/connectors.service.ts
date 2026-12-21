@@ -8,13 +8,13 @@ import {
   maskCredential,
 } from "../../shared/crypto/credentialCipher.ts";
 import type {
-  ConnectorErrorKind,
   EmailConnectorConfigDto,
   UpdateEmailConfigInput,
 } from "../DTOs/connectors/EmailConnector.dto.ts";
 import {
   CLOSED_OPERATION_STATUS,
   DUE_OPERATION_STATUSES,
+  REPROCESSABLE_OPERATION_STATUSES,
   type PendingOperationDto,
 } from "../DTOs/connectors/PendingEmailOperation.dto.ts";
 import {
@@ -22,22 +22,26 @@ import {
   renderTestEmail,
   type EmailPresentation,
 } from "../../shared/email/emailTemplate.ts";
-import { sendEmail, type SmtpSettings } from "../../shared/email/smtpClient.ts";
+import type { SmtpSettings } from "../../shared/email/smtpClient.ts";
 import { notificationPayloadSchema } from "../../shared/notifications/notificationEvents.ts";
 import {
-  findOperation,
   getConnectorConfig,
+  lockConnectorConfig,
+  lockEmailOperation,
   listPendingOperations as listPendingOperationsFromRepository,
-  markSyncResult,
+  recordConnectorTestResult,
   resetOperations,
   upsertConnectorConfig,
   type ConnectorConfigRow,
 } from "./connectors.repository.ts";
 import { sealedCredentialOf } from "./credential.ts";
 import { recordConnectorAudit } from "./connectors.audit.ts";
-import { classifyFailure, sanitizeProviderError } from "./emailErrors.ts";
+import { sanitizeProviderError } from "./emailErrors.ts";
+import { assertSmtpHostSyntax, sendEmail } from "../../shared/email/smtpClient.ts";
 
 /** Regras de domínio do Conector de e-mail — sem HTTP e sem I/O fora da borda. */
+
+const TEST_SEND_DEADLINE_MS = 30_000;
 
 function toIso(value: Date | string | null): string | null {
   if (value === null) return null;
@@ -75,6 +79,9 @@ function toDto(row: ConnectorConfigRow): EmailConnectorConfigDto {
     state: stateOf(row),
     lastSyncAt: toIso(row.last_sync_at),
     lastError: row.last_error,
+    hasTested: row.has_tested,
+    lastTestAt: toIso(row.last_test_at),
+    lastTestResult: row.last_test_result,
   };
 }
 
@@ -109,6 +116,9 @@ export async function getEmailConfig(): Promise<EmailConnectorConfigDto> {
       state: "inactive",
       lastSyncAt: null,
       lastError: null,
+      hasTested: false,
+      lastTestAt: null,
+      lastTestResult: null,
     };
   }
   return toDto(row);
@@ -119,9 +129,9 @@ export async function updateEmailConfig(
   actorId: number,
 ): Promise<EmailConnectorConfigDto> {
   return db.transaction(async (trx) => {
-    const current = await getConnectorConfig(trx);
+    const current = await lockConnectorConfig(trx);
     const previous = current ? publicSnapshot(current) : null;
-    const credentialValue = input.credential?.trim();
+    const credentialValue = input.credential;
 
     const next = {
       provider: input.provider?.trim() || current?.provider || "smtp",
@@ -133,6 +143,17 @@ export async function updateEmailConfig(
         input.senderName !== undefined ? input.senderName : (current?.sender_name ?? null),
       isActive: input.isActive ?? current?.is_active ?? false,
     };
+
+    if (next.host) {
+      try {
+        assertSmtpHostSyntax(next.host);
+      } catch {
+        throw new AppError("Host SMTP inválido ou não público.", 422, "connector_host_invalid");
+      }
+    }
+    if (next.port !== null && (next.port < 1 || next.port > 65535)) {
+      throw new AppError("Porta SMTP inválida.", 422, "connector_port_invalid");
+    }
 
     const hasChangedCredential = typeof credentialValue === "string" && credentialValue.length > 0;
     const credential = hasChangedCredential
@@ -148,7 +169,40 @@ export async function updateEmailConfig(
       );
     }
 
-    const row = await upsertConnectorConfig({ ...next, credential, updatedBy: actorId }, trx);
+    const previousSnapshot = current ? publicSnapshot(current) : null;
+    const nextSnapshot = {
+      provider: next.provider,
+      host: next.host,
+      port: next.port,
+      senderEmail: next.senderEmail,
+      senderName: next.senderName,
+      isActive: next.isActive,
+      hasCredential: credential !== null,
+    };
+    const hasConfigurationChanged = previousSnapshot
+      ? canonicalJson(previousSnapshot) !== canonicalJson(nextSnapshot)
+      : Boolean(next.host || next.port || next.senderEmail || next.senderName || next.isActive);
+    // Ligar/desligar não corrige credencial/host: não limpa a saúde operacional.
+    const hasHealthRelevantChange = previousSnapshot
+      ? previousSnapshot.provider !== nextSnapshot.provider ||
+        previousSnapshot.host !== nextSnapshot.host ||
+        previousSnapshot.port !== nextSnapshot.port ||
+        previousSnapshot.senderEmail !== nextSnapshot.senderEmail ||
+        previousSnapshot.senderName !== nextSnapshot.senderName ||
+        previousSnapshot.hasCredential !== nextSnapshot.hasCredential
+      : Boolean(next.host || next.port || next.senderEmail || next.senderName);
+    if (!hasChangedCredential && !hasConfigurationChanged) {
+      throw new AppError("Nenhuma alteração foi informada.", 422, "connector_no_changes");
+    }
+    const row = await upsertConnectorConfig(
+      {
+        ...next,
+        credential,
+        updatedBy: actorId,
+        clearHealth: hasChangedCredential || hasHealthRelevantChange,
+      },
+      trx,
+    );
 
     await recordConnectorAudit(trx, {
       actionType: "connector.configure",
@@ -221,37 +275,40 @@ export async function testEmailConnection(
     );
   }
 
+  const rendered = renderTestEmail(await buildEmailPresentation());
+  const resultPayload = JSON.stringify({ to, result: "failure" });
+  const resultPayloadSuccess = JSON.stringify({ to, result: "success" });
+
+  try {
+    await sendEmail(
+      await settingsOf(config, sealed),
+      { to, ...rendered },
+      { signal: AbortSignal.timeout(TEST_SEND_DEADLINE_MS) },
+    );
+  } catch (error) {
+    await recordConnectorTestResult("failure", { snapshot: config });
+    const sanitized = sanitizeProviderError(error);
+    await db.transaction(async (trx) => {
+      await recordConnectorAudit(trx, {
+        actionType: "connector.test",
+        userId: actorId,
+        newValue: resultPayload,
+        note: `Teste de e-mail: falha (${sanitized})`,
+      });
+    });
+    throw new AppError("Não foi possível enviar o e-mail de teste.", 502, "connector_send_failed");
+  }
+
+  await recordConnectorTestResult("success", { snapshot: config });
   await db.transaction(async (trx) => {
     await recordConnectorAudit(trx, {
       actionType: "connector.test",
       userId: actorId,
-      note: "Teste de envio do Conector de e-mail solicitado",
+      newValue: resultPayloadSuccess,
+      note: "Teste de e-mail: sucesso",
     });
   });
-
-  const rendered = renderTestEmail(await buildEmailPresentation());
-
-  let sendError: unknown;
-  try {
-    await sendEmail(await settingsOf(config, sealed), { to, ...rendered });
-  } catch (error) {
-    sendError = error;
-  }
-
-  if (sendError === undefined) {
-    // Falha de banco aqui NÃO é erro do provedor: o envio já aconteceu.
-    await markSyncResult({ lastSyncAt: new Date(), lastError: null, errorKind: null });
-    return { sent: true, provider: config.provider };
-  }
-
-  const classification = classifyFailure(sendError);
-  const errorKind: ConnectorErrorKind = classification.kind;
-  await markSyncResult({
-    lastSyncAt: new Date(),
-    lastError: sanitizeProviderError(sendError),
-    errorKind,
-  });
-  throw new AppError("Não foi possível enviar o e-mail de teste.", 502, "connector_send_failed");
+  return { sent: true, provider: config.provider };
 }
 
 export async function listPendingOperations(limit: number): Promise<PendingOperationDto[]> {
@@ -277,7 +334,7 @@ export async function reprocessOperations(
 ): Promise<{ reprocessed: number }> {
   return db.transaction(async (trx) => {
     if (operationId) {
-      const operation = await findOperation(operationId, trx);
+      const operation = await lockEmailOperation(operationId, trx);
       if (!operation) {
         throw new AppError("Operação não encontrada.", 404, "connector_operation_not_found");
       }
@@ -288,9 +345,23 @@ export async function reprocessOperations(
           "connector_operation_already_sent",
         );
       }
+      if (!REPROCESSABLE_OPERATION_STATUSES.some((status) => status === operation.status)) {
+        throw new AppError(
+          "Operação ainda não é elegível para reprocesso.",
+          409,
+          "connector_operation_not_reprocessable",
+        );
+      }
     }
 
     const reprocessed = await resetOperations(operationId ? [operationId] : null, trx);
+    if (reprocessed === 0) {
+      throw new AppError(
+        "Não há operações pendentes elegíveis para reprocesso.",
+        409,
+        "connector_no_reprocessable_operations",
+      );
+    }
 
     await recordConnectorAudit(trx, {
       actionType: "connector.reprocess",

@@ -108,9 +108,12 @@ describe("persistência do Conector de e-mail (RF31)", () => {
       .whereIn("profiles.name", ["Administrador", "Admin Root"])
       .select("profiles.name", "profile_permissions.custody");
 
-    expect(grants).toEqual([
-      expect.objectContaining({ name: "Administrador", custody: "global" }),
-      expect.objectContaining({ name: "Admin Root", custody: "global" }),
-    ]);
+    expect(grants).toHaveLength(2);
+    expect(grants).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "Administrador", custody: "global" }),
+        expect.objectContaining({ name: "Admin Root", custody: "global" }),
+      ]),
+    );
   });
 });

@@ -13,7 +13,8 @@ export const updateEmailConfigSchema = z
     isActive: z.boolean().optional(),
     credential: z.string().max(1024).nullable().optional(),
   })
-  .strict();
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, "Informe ao menos um campo para alterar.");
 
 export type UpdateEmailConfigBody = z.infer<typeof updateEmailConfigSchema>;
 

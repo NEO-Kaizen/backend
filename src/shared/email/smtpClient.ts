@@ -1,22 +1,14 @@
 import { randomUUID } from "node:crypto";
-import net from "node:net";
+import { lookup as dnsLookup } from "node:dns";
+import net, { isIP } from "node:net";
 import tls from "node:tls";
 import Config from "../../configs.ts";
 
-/**
- * Transporte SMTP genérico (Gmail, Outlook ou qualquer servidor).
- *
- * Sem biblioteca de e-mail: o necessário é o handshake SMTP com STARTTLS/TLS,
- * AUTH e o comando DATA. Toda chamada externa tem timeout; erros são
- * classificados em transitório/permanente para a política de retentativa.
- * Nenhuma mensagem de erro carrega credencial.
- */
-
+/** Transporte SMTP com TLS obrigatório, timeout total e proteção contra SSRF. */
 const COMMAND_TIMEOUT_MS = 10_000;
 const MAX_LINE_BYTES = 512 * 1024;
 const IMPLICIT_TLS_PORT = 465;
-
-/** Respostas SMTP usadas no handshake — números nomeados (§1). */
+const DATA_LINE_BYTES = 76;
 const SMTP_REPLY = {
   SERVICE_READY: 220,
   AUTH_OK: 235,
@@ -29,6 +21,32 @@ const SMTP_REPLY = {
 const TRANSIENT_CODE_MIN = 400;
 const TRANSIENT_CODE_MAX = 500;
 const DATA_TERMINATOR = ".";
+const SMTP_MESSAGE_ID_DOMAIN = "maat.invalid";
+const TRANSIENT_SOCKET_CODES = new Set([
+  "EAI_AGAIN",
+  "ETIMEDOUT",
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "EPIPE",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "ENETDOWN",
+]);
+const PRIVATE_IPV4_RANGES: readonly [number, number][] = [
+  [0x00000000, 8],
+  [0x0a000000, 8],
+  [0x64400000, 10],
+  [0x7f000000, 8],
+  [0xa9fe0000, 16],
+  [0xac100000, 12],
+  [0xc0000000, 24],
+  [0xc0000200, 24],
+  [0xc0a80000, 16],
+  [0xc6120000, 15],
+  [0xc6336400, 24],
+  [0xcb007100, 24],
+  [0xe0000000, 4],
+];
 
 export interface SmtpSettings {
   readonly host: string;
@@ -47,6 +65,7 @@ export interface OutgoingEmail {
 }
 
 export interface DeliveryResult {
+  /** UUID local estável e limitado ao varchar(255); não copia texto SMTP. */
   readonly providerMessageId: string;
 }
 
@@ -67,8 +86,213 @@ interface SmtpReply {
   readonly lines: readonly string[];
 }
 
-/** Leitor de respostas SMTP multi-linha com timeout e limite de tamanho. */
-function readReply(
+function isPrivateIpv4(address: string): boolean {
+  const octets = address.split(".").map(Number);
+  if (
+    octets.length !== 4 ||
+    octets.some((value) => !Number.isInteger(value) || value < 0 || value > 255)
+  ) {
+    return true;
+  }
+  const value = octets.reduce((result, octet) => (result * 256 + octet) >>> 0, 0);
+  return PRIVATE_IPV4_RANGES.some(([network, prefix]) => {
+    const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+    return (value & mask) === (network & mask);
+  });
+}
+
+function isPrivateIpv6(address: string): boolean {
+  const normalized = address.toLowerCase();
+  if (normalized.startsWith("::ffff:")) {
+    const mapped = normalized.slice("::ffff:".length);
+    if (isIP(mapped) === 4) return isPrivateIpv4(mapped);
+  }
+  const firstGroup = Number.parseInt(normalized.split(":")[0] || "0", 16);
+  return firstGroup < 0x2000 || firstGroup > 0x3fff || normalized.startsWith("2001:db8:");
+}
+
+function assertPublicAddress(address: string): void {
+  const family = isIP(address);
+  const blocked =
+    family === 4 ? isPrivateIpv4(address) : family === 6 ? isPrivateIpv6(address) : true;
+  if (blocked) {
+    throw new EmailDeliveryError("Host SMTP resolve para um endereço não público.", false);
+  }
+}
+
+export function assertSmtpHostSyntax(host: string): void {
+  if (
+    !/^[a-zA-Z0-9.-]+$/.test(host) ||
+    host.startsWith(".") ||
+    host.endsWith(".") ||
+    host.includes("..") ||
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal")
+  ) {
+    throw new EmailDeliveryError("Host SMTP inválido ou não público.", false);
+  }
+  const family = isIP(host);
+  if (family === 4) assertPublicAddress(host);
+  if (family === 6) throw new EmailDeliveryError("Host SMTP IPv6 não permitido.", false);
+}
+
+async function resolvePublicAddresses(
+  host: string,
+  allowPrivateHost: boolean,
+): Promise<readonly string[]> {
+  if (allowPrivateHost && Config.NODE_ENV === "test") return [host];
+  assertSmtpHostSyntax(host);
+
+  let addresses: { address: string; family: number }[];
+  try {
+    addresses = await new Promise<{ address: string; family: number }[]>((resolve, reject) => {
+      dnsLookup(host, { all: true, verbatim: true }, (error, records) => {
+        if (error) reject(error);
+        else resolve(records);
+      });
+    });
+  } catch (error) {
+    throw classifySocketError(error instanceof Error ? error : new Error("Falha DNS"));
+  }
+  if (addresses.length === 0) {
+    throw new EmailDeliveryError("Host SMTP não resolveu para um endereço.", false);
+  }
+  for (const address of addresses) assertPublicAddress(address.address);
+  return addresses.map((address) => address.address);
+}
+
+export function classifySocketError(error: Error): EmailDeliveryError {
+  const code = "code" in error && typeof error.code === "string" ? error.code : "";
+  if (TRANSIENT_SOCKET_CODES.has(code)) {
+    return new EmailDeliveryError("Falha transitória na conexão com o provedor.", true);
+  }
+  return new EmailDeliveryError("Falha permanente na conexão TLS/rede com o provedor.", false);
+}
+
+function rejectHeaderInjection(value: string, field: string): void {
+  if (/[\r\n\0]/.test(value)) {
+    throw new EmailDeliveryError(`Campo ${field} contém caractere de controle inválido.`, false);
+  }
+}
+
+function validateAddress(address: string, field: string): void {
+  rejectHeaderInjection(address, field);
+  if (address.length > 254 || !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(address)) {
+    throw new EmailDeliveryError(`Endereço ${field} inválido.`, false);
+  }
+}
+
+function encodedWords(value: string): string {
+  rejectHeaderInjection(value, "header");
+  if (/^[\x20-\x7e]*$/.test(value) && value.length <= 78) return value;
+  const chunks: string[] = [];
+  let chunk = "";
+  for (const character of value) {
+    const candidate = chunk + character;
+    if (Buffer.byteLength(candidate, "utf8") > 36 && chunk.length > 0) {
+      chunks.push(chunk);
+      chunk = character;
+    } else {
+      chunk = candidate;
+    }
+  }
+  if (chunk) chunks.push(chunk);
+  return chunks
+    .map((part) => `=?UTF-8?B?${Buffer.from(part, "utf8").toString("base64")}?=`)
+    .join("\r\n ");
+}
+
+function normalizeCrlf(value: string): string {
+  return value
+    .replace(/\r\n|\r|\n/g, "\n")
+    .split("\n")
+    .join("\r\n");
+}
+
+export function dotStuff(lines: readonly string[]): string {
+  return lines.map((line) => (line.startsWith(".") ? `.${line}` : line)).join("\r\n");
+}
+
+function base64Lines(value: string): string[] {
+  const encoded = Buffer.from(value, "utf8").toString("base64");
+  const lines: string[] = [];
+  for (let index = 0; index < encoded.length; index += DATA_LINE_BYTES) {
+    lines.push(encoded.slice(index, index + DATA_LINE_BYTES));
+  }
+  return lines;
+}
+
+export interface SmtpDataInput {
+  readonly senderName: string;
+  readonly senderEmail: string;
+  readonly recipientEmail: string;
+  readonly subject: string;
+  readonly body: string;
+  readonly date: string;
+  readonly messageId: string;
+}
+
+/** Monta bloco DATA completo; terminador fora do dot-stuffing do conteúdo. */
+export function buildSmtpData(input: SmtpDataInput): string {
+  validateAddress(input.senderEmail, "remetente");
+  validateAddress(input.recipientEmail, "destinatário");
+  rejectHeaderInjection(input.senderName, "nome do remetente");
+  rejectHeaderInjection(input.subject, "assunto");
+  if (/\0/.test(input.body)) {
+    throw new EmailDeliveryError("Corpo contém caractere NUL inválido.", false);
+  }
+
+  const subjectLines = encodedWords(input.subject)
+    .split("\r\n ")
+    .map((line, index) => (index === 0 ? `Subject: ${line}` : ` ${line}`));
+  const headers = [
+    `From: ${encodedWords(input.senderName)} <${input.senderEmail}>`,
+    `To: ${input.recipientEmail}`,
+    ...subjectLines,
+    `Date: ${input.date}`,
+    `Message-ID: ${input.messageId}`,
+    "MIME-Version: 1.0",
+    'Content-Type: text/html; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+  ];
+  return `${dotStuff([...headers, ...base64Lines(normalizeCrlf(input.body))])}\r\n${DATA_TERMINATOR}\r\n`;
+}
+
+async function writeRaw(socket: net.Socket, data: string): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    let isSettled = false;
+    const cleanup = () => {
+      socket.off("timeout", onTimeout);
+      socket.setTimeout(0);
+    };
+    const onTimeout = () => {
+      if (isSettled) return;
+      isSettled = true;
+      cleanup();
+      reject(new EmailDeliveryError("Tempo limite ao escrever para o provedor.", true));
+    };
+
+    socket.setTimeout(COMMAND_TIMEOUT_MS);
+    socket.once("timeout", onTimeout);
+    socket.write(data, (error) => {
+      if (isSettled) return;
+      isSettled = true;
+      cleanup();
+      if (error) reject(classifySocketError(error));
+      else resolve();
+    });
+  });
+}
+
+async function write(socket: net.Socket, command: string): Promise<void> {
+  rejectHeaderInjection(command, "SMTP command");
+  await writeRaw(socket, `${command}\r\n`);
+}
+
+async function readReply(
   socket: net.Socket,
   expectCode: number,
   options: { allowForward?: boolean } = {},
@@ -77,56 +301,51 @@ function readReply(
     let pending = "";
     const lines: string[] = [];
     let isSettled = false;
-
-    const onSocketTimeout = () =>
+    const onTimeout = () =>
       fail(new EmailDeliveryError("Tempo limite ao aguardar o provedor.", true));
-
     const cleanup = () => {
       socket.off("data", onData);
       socket.off("error", onError);
       socket.off("close", onClose);
-      socket.off("timeout", onSocketTimeout);
+      socket.off("timeout", onTimeout);
       socket.setTimeout(0);
     };
-
     const fail = (error: EmailDeliveryError) => {
       if (isSettled) return;
       isSettled = true;
       cleanup();
       reject(error);
     };
-
     const onData = (chunk: Buffer) => {
       pending += chunk.toString("utf8");
       if (pending.length > MAX_LINE_BYTES) {
         fail(new EmailDeliveryError("Resposta do provedor muito grande.", true));
         return;
       }
-
       while (true) {
         const end = pending.indexOf("\r\n");
         if (end < 0) return;
         const line = pending.slice(0, end);
         pending = pending.slice(end + 2);
         lines.push(line);
-
         if (!/^\d{3}([ -]|$)/.test(line)) continue;
         const code = Number(line.slice(0, 3));
         if (line[3] === "-") continue;
-
-        if (isSettled) return;
-        isSettled = true;
-        cleanup();
         if (code === expectCode || (options.allowForward && code === SMTP_REPLY.FORWARD_OK)) {
+          isSettled = true;
+          cleanup();
           resolve({ code, lines });
         } else {
+          isSettled = true;
+          cleanup();
           const isTransient = code >= TRANSIENT_CODE_MIN && code < TRANSIENT_CODE_MAX;
-          fail(new EmailDeliveryError(`Provedor recusou o comando (${code}).`, isTransient, code));
+          reject(
+            new EmailDeliveryError(`Provedor recusou o comando (${code}).`, isTransient, code),
+          );
         }
         return;
       }
     };
-
     const onError = (error: Error) => fail(classifySocketError(error));
     const onClose = () =>
       fail(new EmailDeliveryError("Conexão encerrada antes da resposta.", true));
@@ -134,78 +353,17 @@ function readReply(
     socket.on("data", onData);
     socket.once("error", onError);
     socket.once("close", onClose);
-    socket.once("timeout", onSocketTimeout);
-    socket.setTimeout(COMMAND_TIMEOUT_MS);
-  });
-}
-
-const TRANSIENT_SOCKET_CODES = new Set([
-  "EAI_AGAIN",
-  "ETIMEDOUT",
-  "ECONNRESET",
-  "ECONNREFUSED",
-  "EPIPE",
-  "EHOSTUNREACH",
-  "ENETUNREACH",
-  "ENETDOWN",
-]);
-
-export function classifySocketError(error: Error): EmailDeliveryError {
-  const code = "code" in error && typeof error.code === "string" ? error.code : "";
-  if (TRANSIENT_SOCKET_CODES.has(code)) {
-    return new EmailDeliveryError("Falha transitória na conexão com o provedor.", true);
-  }
-  // TLS, handshake, certificado e códigos desconhecidos são permanentes:
-  // retentativa não resolve configuração inválida (critério 8).
-  return new EmailDeliveryError("Falha permanente na conexão com o provedor.", false);
-}
-
-function encodeHeader(value: string): string {
-  // Cabeçalhos RFC 2047 para valores não-ASCII (nome do remetente/assunto).
-  return /^[\x20-\x7e]*$/.test(value)
-    ? value
-    : `=?UTF-8?B?${Buffer.from(value, "utf8").toString("base64")}?=`;
-}
-
-export function dotStuff(lines: readonly string[]): string {
-  return lines.map((line) => (line.startsWith(".") ? `.${line}` : line)).join("\r\n");
-}
-
-async function write(socket: net.Socket, command: string): Promise<void> {
-  await new Promise<void>((resolve, reject) => {
-    const cleanup = () => {
-      socket.off("timeout", onTimeout);
-      socket.setTimeout(0);
-    };
-    const onTimeout = () => {
-      cleanup();
-      reject(new EmailDeliveryError("Tempo limite ao escrever para o provedor.", true));
-    };
-
-    // A escrita também é chamada externa: arma o timeout antes de enviar e só
-    // o desarma quando a resposta de escrita é recebida.
-    socket.setTimeout(COMMAND_TIMEOUT_MS);
     socket.once("timeout", onTimeout);
-    socket.write(`${command}\r\n`, (error) => {
-      cleanup();
-      if (error) reject(classifySocketError(error));
-      else resolve();
-    });
+    socket.setTimeout(COMMAND_TIMEOUT_MS);
   });
 }
 
-async function connect(settings: SmtpSettings): Promise<net.Socket> {
+async function connect(settings: SmtpSettings, address: string): Promise<net.Socket> {
   const isImplicitTls = settings.port === IMPLICIT_TLS_PORT;
-
   return new Promise((resolve, reject) => {
     const socket = isImplicitTls
-      ? tls.connect({
-          host: settings.host,
-          port: settings.port,
-          servername: settings.host,
-        })
-      : net.connect({ host: settings.host, port: settings.port });
-
+      ? tls.connect({ host: address, port: settings.port, servername: settings.host })
+      : net.connect({ host: address, port: settings.port });
     const readyEvent = isImplicitTls ? "secureConnect" : "connect";
     const onError = (error: Error) => fail(classifySocketError(error));
     const onTimeout = () =>
@@ -223,7 +381,6 @@ async function connect(settings: SmtpSettings): Promise<net.Socket> {
       socket.setTimeout(0);
       resolve(socket);
     };
-
     socket.setTimeout(COMMAND_TIMEOUT_MS);
     socket.once("error", onError);
     socket.once("timeout", onTimeout);
@@ -233,10 +390,11 @@ async function connect(settings: SmtpSettings): Promise<net.Socket> {
 
 async function upgradeToTls(socket: net.Socket, host: string): Promise<net.Socket> {
   return new Promise((resolve, reject) => {
-    const secure = tls.connect({ socket, servername: host, rejectUnauthorized: true });
+    // `rejectUnauthorized` mantém o padrão seguro do Node (true); não é
+    // sobrescrito aqui para que o harness de testes possa injetar sua CA.
+    const secure = tls.connect({ socket, servername: host });
     const onError = (error: Error) => fail(classifySocketError(error));
-    const onTimeout = () =>
-      fail(new EmailDeliveryError("Tempo limite no STARTTLS com o provedor.", true));
+    const onTimeout = () => fail(new EmailDeliveryError("Tempo limite no STARTTLS.", true));
     const fail = (error: EmailDeliveryError) => {
       secure.off("error", onError);
       secure.off("timeout", onTimeout);
@@ -250,7 +408,6 @@ async function upgradeToTls(socket: net.Socket, host: string): Promise<net.Socke
       secure.setTimeout(0);
       resolve(secure);
     };
-
     secure.setTimeout(COMMAND_TIMEOUT_MS);
     secure.once("error", onError);
     secure.once("timeout", onTimeout);
@@ -258,61 +415,111 @@ async function upgradeToTls(socket: net.Socket, host: string): Promise<net.Socke
   });
 }
 
+function parseCapabilities(reply: SmtpReply): Set<string> {
+  return new Set(reply.lines.map((line) => line.slice(4).trim().toUpperCase()).filter(Boolean));
+}
+
+function authMechanisms(capabilities: ReadonlySet<string>): ReadonlySet<string> {
+  const auth = [...capabilities].find((capability) => /^AUTH(?:\s|=)/.test(capability)) ?? "";
+  return new Set(
+    auth
+      .replace(/^AUTH(?:\s|=)+/, "")
+      .split(/\s+/)
+      .filter(Boolean),
+  );
+}
+
 /** Envia o e-mail. O chamador decide se a operação é durável ou apenas teste. */
 export async function sendEmail(
   settings: SmtpSettings,
   message: OutgoingEmail,
-  options: { provider?: "smtp" | "fake"; signal?: AbortSignal } = {},
+  options: {
+    provider?: "smtp" | "fake";
+    signal?: AbortSignal;
+    allowPrivateHost?: boolean;
+  } = {},
 ): Promise<DeliveryResult> {
   const provider = options.provider ?? Config.EMAIL_PROVIDER;
-
   if (provider === "fake") {
-    return { providerMessageId: `fake-${randomUUID()}` };
+    if (Config.NODE_ENV !== "development" && Config.NODE_ENV !== "test") {
+      throw new EmailDeliveryError("Provedor fake não permitido neste ambiente.", false);
+    }
+    return { providerMessageId: randomUUID() };
   }
+
+  validateAddress(settings.senderEmail, "remetente");
+  validateAddress(message.to, "destinatário");
+  rejectHeaderInjection(settings.senderName, "nome do remetente");
+  rejectHeaderInjection(message.subject, "assunto");
 
   if (!settings.host || !settings.port || !settings.user || !settings.password) {
     throw new EmailDeliveryError("Conector de e-mail sem host, porta ou credencial.", false);
   }
-
   const signal = options.signal;
-  if (signal?.aborted) {
-    throw new EmailDeliveryError("Tempo limite total do envio.", true);
-  }
-
+  if (signal?.aborted) throw new EmailDeliveryError("Tempo limite total do envio.", true);
+  const resolution = resolvePublicAddresses(settings.host, options.allowPrivateHost === true);
+  const addresses = signal
+    ? await new Promise<readonly string[]>((resolve, reject) => {
+        const cleanup = () => signal.removeEventListener("abort", onAbort);
+        const onAbort = () => {
+          cleanup();
+          reject(new EmailDeliveryError("Tempo limite total do envio.", true));
+        };
+        signal.addEventListener("abort", onAbort, { once: true });
+        void resolution.then(
+          (resolved) => {
+            cleanup();
+            resolve(resolved);
+          },
+          (error: unknown) => {
+            cleanup();
+            reject(error);
+          },
+        );
+      })
+    : await resolution;
+  if (signal?.aborted) throw new EmailDeliveryError("Tempo limite total do envio.", true);
+  const pinnedAddress = addresses[0];
+  if (!pinnedAddress) throw new EmailDeliveryError("Host SMTP sem endereço público.", false);
   let socket: net.Socket | undefined;
   const onAbort = () => socket?.destroy();
   signal?.addEventListener("abort", onAbort, { once: true });
 
   try {
-    socket = await connect(settings);
+    socket = await connect(settings, pinnedAddress);
     await readReply(socket, SMTP_REPLY.SERVICE_READY);
-
-    const domain = settings.senderEmail.split("@")[1] ?? "localhost";
+    const domain = settings.host;
     await write(socket, `EHLO ${domain}`);
-    const ehlo = await readReply(socket, SMTP_REPLY.OK);
-    const advertised = ehlo.lines.join("\n").toUpperCase();
+    let capabilities = parseCapabilities(await readReply(socket, SMTP_REPLY.OK));
+    const isImplicitTls = settings.port === IMPLICIT_TLS_PORT;
 
-    if (settings.port !== IMPLICIT_TLS_PORT && advertised.includes("STARTTLS")) {
+    if (!isImplicitTls) {
+      if (!capabilities.has("STARTTLS")) {
+        throw new EmailDeliveryError("Servidor SMTP não oferece STARTTLS; envio cancelado.", false);
+      }
       await write(socket, "STARTTLS");
       await readReply(socket, SMTP_REPLY.SERVICE_READY);
       socket = await upgradeToTls(socket, settings.host);
       await write(socket, `EHLO ${domain}`);
-      await readReply(socket, SMTP_REPLY.OK);
+      capabilities = parseCapabilities(await readReply(socket, SMTP_REPLY.OK));
     }
 
-    if (advertised.includes("PLAIN")) {
+    const auth = authMechanisms(capabilities);
+    if (auth.has("PLAIN")) {
       await write(
         socket,
         `AUTH PLAIN ${Buffer.from(`\0${settings.user}\0${settings.password}`, "utf8").toString("base64")}`,
       );
       await readReply(socket, SMTP_REPLY.AUTH_OK);
-    } else {
+    } else if (auth.has("LOGIN")) {
       await write(socket, "AUTH LOGIN");
       await readReply(socket, SMTP_REPLY.AUTH_CONTINUE);
       await write(socket, Buffer.from(settings.user, "utf8").toString("base64"));
       await readReply(socket, SMTP_REPLY.AUTH_CONTINUE);
       await write(socket, Buffer.from(settings.password, "utf8").toString("base64"));
       await readReply(socket, SMTP_REPLY.AUTH_OK);
+    } else {
+      throw new EmailDeliveryError("Servidor SMTP não oferece AUTH suportado.", false);
     }
 
     await write(socket, `MAIL FROM:<${settings.senderEmail}>`);
@@ -322,33 +529,29 @@ export async function sendEmail(
     await write(socket, "DATA");
     await readReply(socket, SMTP_REPLY.START_DATA);
 
-    const subject = encodeHeader(message.subject);
-    const from = `${encodeHeader(settings.senderName)} <${settings.senderEmail}>`;
-    const body = [
-      `From: ${from}`,
-      `To: ${message.to}`,
-      `Subject: ${subject}`,
-      "MIME-Version: 1.0",
-      'Content-Type: text/html; charset="UTF-8"',
-      "",
-      message.html || message.text,
-      DATA_TERMINATOR,
-    ].join("\r\n");
-    await write(socket, dotStuff(body.split("\r\n")));
-    const accepted = await readReply(socket, SMTP_REPLY.OK);
+    const trackingId = randomUUID();
+    const data = buildSmtpData({
+      senderName: settings.senderName,
+      senderEmail: settings.senderEmail,
+      recipientEmail: message.to,
+      subject: message.subject,
+      body: message.html || message.text,
+      date: new Date().toUTCString(),
+      messageId: `<${trackingId}@${SMTP_MESSAGE_ID_DOMAIN}>`,
+    });
+    await writeRaw(socket, data);
+    await readReply(socket, SMTP_REPLY.OK);
 
     try {
       await write(socket, "QUIT");
       await readReply(socket, SMTP_REPLY.BYE);
     } catch {
-      // QUIT é cortesia: o resultado do DATA já foi obtido.
+      // QUIT é cortesia: a aceitação de DATA já foi recebida.
     }
 
-    return { providerMessageId: accepted.lines[0] ?? `smtp-${randomUUID()}` };
+    return { providerMessageId: trackingId };
   } catch (error) {
-    if (signal?.aborted) {
-      throw new EmailDeliveryError("Tempo limite total do envio.", true);
-    }
+    if (signal?.aborted) throw new EmailDeliveryError("Tempo limite total do envio.", true);
     if (error instanceof EmailDeliveryError) throw error;
     throw classifySocketError(error instanceof Error ? error : new Error("Falha SMTP"));
   } finally {

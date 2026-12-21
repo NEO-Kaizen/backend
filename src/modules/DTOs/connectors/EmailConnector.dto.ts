@@ -21,6 +21,9 @@ export interface EmailConnectorConfigDto {
   readonly state: ConnectorState;
   readonly lastSyncAt: string | null;
   readonly lastError: string | null;
+  readonly hasTested: boolean;
+  readonly lastTestAt: string | null;
+  readonly lastTestResult: "success" | "failure" | null;
 }
 
 export interface UpdateEmailConfigInput {

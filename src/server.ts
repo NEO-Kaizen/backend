@@ -9,7 +9,7 @@ const PORT = Number(Config.PORT);
 // Ensure default portal assets exist in uploads/portal (no volume persistence, copy defaults)
 await ensureDefaultAssets().catch((e) => console.warn("[assets] ensureDefaultAssets failed", e));
 
-await listenAppServer(PORT);
+const appServer = await listenAppServer(PORT);
 
 console.log(`Server running on http://localhost:${PORT}`);
 
@@ -19,4 +19,15 @@ void bootstrapDuplicateIndex();
 
 // Executor das Operações duráveis de e-mail: recupera pendências sem broker
 // externo (RF31 / ADR 0019).
-startOperationExecutor();
+const stopOperationExecutor = startOperationExecutor();
+
+const shutdown = (): void => {
+  stopOperationExecutor();
+  void appServer.close().catch((error: unknown) => {
+    console.error("[server] falha no shutdown do servidor HTTP", error);
+    process.exitCode = 1;
+  });
+};
+
+process.once("SIGTERM", shutdown);
+process.once("SIGINT", shutdown);

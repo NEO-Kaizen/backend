@@ -17,97 +17,129 @@ erDiagram
 
 ## `connector_configs`
 
-Instância única por finalidade (`kind = email`).
+Instância única por finalidade (`kind = email`), com `provider = smtp`.
 
-| Campo                   | Tipo         | Obrigatório | Restrição / Default                      | Finalidade                                         |
-| ----------------------- | ------------ | ----------- | ---------------------------------------- | -------------------------------------------------- |
-| `connector_id`          | uuid         | sim         | `gen_random_uuid()`                      | Identificador interno                              |
-| `kind`                  | varchar(20)  | sim         | único; `ck_connector_configs_kind`       | Finalidade; hoje só `email`                        |
-| `provider`              | varchar(40)  | sim         | `smtp`                                   | Transporte genérico                                |
-| `host`                  | varchar(255) | não         | —                                        | Servidor SMTP                                      |
-| `port`                  | integer      | não         | `ck_connector_configs_port` (1–65535)    | Porta SMTP                                         |
-| `sender_email`          | varchar(320) | não         | —                                        | Remetente e usuário de autenticação                |
-| `sender_name`           | varchar(120) | não         | —                                        | Nome de exibição                                   |
-| `credential_ciphertext` | text         | não         | —                                        | Segredo cifrado (AES-256-GCM)                      |
-| `credential_iv`         | text         | não         | —                                        | IV da cifragem                                     |
-| `credential_tag`        | text         | não         | —                                        | Tag de autenticidade                               |
-| `is_active`             | boolean      | sim         | `false`                                  | Liga/desliga o Conector                            |
-| `last_sync_at`          | timestamptz  | não         | —                                        | Último sucesso/falha de envio                      |
-| `last_error`            | text         | não         | —                                        | Último erro sanitizado                             |
-| `last_error_kind`       | varchar(24)  | não         | `ck_connector_configs_last_error_kind`   | `auth`, `configuration`, `provider` ou `transient` |
-| `updated_by`            | integer      | não         | FK `users(user_id)` `ON DELETE SET NULL` | Autor da última alteração                          |
-| `created_at`            | timestamptz  | sim         | `now()`                                  | Criação                                            |
-| `updated_at`            | timestamptz  | sim         | `now()`                                  | Atualização                                        |
+| Campo                   | Tipo         | Obrigatório | Restrição / Default                             | Finalidade                                         |
+| ----------------------- | ------------ | ----------- | ----------------------------------------------- | -------------------------------------------------- |
+| `connector_id`          | uuid         | sim         | `gen_random_uuid()`                             | Identificador interno                              |
+| `kind`                  | varchar(20)  | sim         | único; `ck_connector_configs_kind`              | Finalidade; hoje só `email`                        |
+| `provider`              | varchar(40)  | sim         | default `smtp`; `ck_connector_configs_provider` | Transporte genérico                                |
+| `host`                  | varchar(255) | não         | —                                               | Servidor SMTP (validado contra destinos públicos)  |
+| `port`                  | integer      | não         | `ck_connector_configs_port` (1–65535)           | Porta SMTP (TLS implícito em 465)                  |
+| `sender_email`          | varchar(320) | não         | —                                               | Remetente e usuário de autenticação                |
+| `sender_name`           | varchar(120) | não         | —                                               | Nome de exibição                                   |
+| `credential_ciphertext` | text         | não         | —                                               | Segredo cifrado (AES-256-GCM)                      |
+| `credential_iv`         | text         | não         | —                                               | IV da cifragem                                     |
+| `credential_tag`        | text         | não         | —                                               | Tag de autenticidade                               |
+| `is_active`             | boolean      | sim         | `false`                                         | Liga/desliga o Conector                            |
+| `last_sync_at`          | timestamptz  | não         | —                                               | Último sucesso de envio operacional                |
+| `last_error`            | text         | não         | —                                               | Último erro operacional sanitizado                 |
+| `last_error_kind`       | varchar(24)  | não         | `ck_connector_configs_last_error_kind`          | `auth`, `configuration`, `provider` ou `transient` |
+| `has_tested`            | boolean      | sim         | default `false`                                 | Já houve teste real pela configuração vigente      |
+| `last_test_at`          | timestamptz  | não         | —                                               | Instante do último teste real                      |
+| `last_test_result`      | varchar(16)  | não         | `ck_connector_configs_last_test_result`         | `success` ou `failure`                             |
+| `updated_by`            | integer      | não         | FK `users(user_id)` `ON DELETE SET NULL`        | Autor da última alteração                          |
+| `created_at`            | timestamptz  | sim         | `now()`                                         | Criação                                            |
+| `updated_at`            | timestamptz  | sim         | `now()`                                         | Atualização                                        |
+
+Resultado de teste é separado de `last_error*` e `last_sync_at`: o teste não
+contamina a saúde operacional do envio e só é registrado se a configuração
+testada ainda for a vigente. Alterar credencial/host/porta/remetente/provider
+limpa `last_error` e `last_error_kind` na mesma transação do `PATCH`.
 
 ## `external_operations`
 
-| Campo                 | Tipo         | Obrigatório | Restrição / Default                | Finalidade                          |
-| --------------------- | ------------ | ----------- | ---------------------------------- | ----------------------------------- |
-| `operation_id`        | uuid         | sim         | `gen_random_uuid()`                | Identificador público da operação   |
-| `connector_kind`      | varchar(20)  | sim         | `email`                            | Finalidade                          |
-| `event_type`          | varchar(60)  | sim         | —                                  | Evento da Matriz                    |
-| `event_key`           | varchar(120) | sim         | —                                  | Chave do evento de negócio          |
-| `dedup_key`           | varchar(500) | sim         | `uk_external_operations_dedup_key` | Uma entrega por evento×destinatário |
-| `recipient_email`     | varchar(320) | sim         | —                                  | Destinatário (conta ou declarado)   |
-| `recipient_user_id`   | integer      | não         | FK `users` `ON DELETE SET NULL`    | Conta, quando autenticado           |
-| `request_id`          | varchar(32)  | sim         | `not null` (migration de vínculo)  | Solicitação de origem               |
-| `protocol`            | varchar(25)  | não         | —                                  | Protocolo exibido no acompanhamento |
-| `payload`             | jsonb        | sim         | `{}`                               | Payload já filtrado pela allowlist  |
-| `status`              | varchar(24)  | sim         | `ck_external_operations_status`    | Ciclo da operação                   |
-| `claim_token`         | uuid         | não         | —                                  | Token do executor que reivindicou   |
-| `leased_until`        | timestamptz  | não         | —                                  | Expiração do lease                  |
-| `attempts`            | integer      | sim         | `0`, `attempts >= 0`               | Tentativas do ciclo atual           |
-| `next_attempt_at`     | timestamptz  | sim         | `now()`                            | Próxima tentativa                   |
-| `last_error`          | text         | não         | —                                  | Erro sanitizado                     |
-| `provider_message_id` | varchar(255) | não         | —                                  | Identificador devolvido pelo SMTP   |
-| `created_at`          | timestamptz  | sim         | `now()`                            | Criação                             |
-| `updated_at`          | timestamptz  | sim         | `now()`                            | Atualização                         |
-| `completed_at`        | timestamptz  | não         | —                                  | Conclusão da entrega                |
+| Campo                 | Tipo         | Obrigatório | Restrição / Default                                            | Finalidade                          |
+| --------------------- | ------------ | ----------- | -------------------------------------------------------------- | ----------------------------------- |
+| `operation_id`        | uuid         | sim         | `gen_random_uuid()`                                            | Identificador público da operação   |
+| `connector_kind`      | varchar(20)  | sim         | `email`; `ck_external_operations_connector_kind`               | Finalidade                          |
+| `event_type`          | varchar(60)  | sim         | —                                                              | Evento da Matriz                    |
+| `event_key`           | varchar(120) | sim         | —                                                              | Chave do evento de negócio          |
+| `dedup_key`           | varchar(500) | sim         | único; `ck_external_operations_email_dedup_prefix` (`email:%`) | Uma entrega por evento×destinatário |
+| `recipient_email`     | varchar(320) | sim         | —                                                              | Destinatário (conta ou declarado)   |
+| `recipient_user_id`   | integer      | não         | FK `users` `ON DELETE SET NULL`                                | Conta, quando autenticado           |
+| `request_id`          | varchar(32)  | sim         | `not null` (migration de vínculo)                              | Solicitação de origem               |
+| `protocol`            | varchar(25)  | não         | —                                                              | Protocolo exibido no acompanhamento |
+| `payload`             | jsonb        | sim         | `{}`                                                           | Payload já filtrado pela allowlist  |
+| `status`              | varchar(24)  | sim         | `ck_external_operations_status`                                | Ciclo da operação                   |
+| `claim_token`         | uuid         | não         | —                                                              | Token do executor que reivindicou   |
+| `leased_until`        | timestamptz  | não         | —                                                              | Expiração do lease                  |
+| `attempts`            | integer      | sim         | `0`, `ck_external_operations_attempts_nonnegative`             | Tentativas do ciclo atual           |
+| `next_attempt_at`     | timestamptz  | sim         | `now()`                                                        | Próxima tentativa                   |
+| `last_error`          | text         | não         | —                                                              | Erro sanitizado do ciclo            |
+| `last_error_kind`     | varchar(24)  | não         | `ck_external_operations_last_error_kind`                       | Classificação do último erro        |
+| `alert_pending`       | boolean      | sim         | `false`                                                        | Alerta terminal ainda não entregue  |
+| `alert_reason`        | varchar(150) | não         | —                                                              | Motivo fechado exibido no alerta    |
+| `provider_message_id` | varchar(255) | não         | —                                                              | UUID local gerado após aceite SMTP  |
+| `created_at`          | timestamptz  | sim         | `now()`                                                        | Criação                             |
+| `updated_at`          | timestamptz  | sim         | `now()`                                                        | Atualização                         |
+| `completed_at`        | timestamptz  | não         | —                                                              | Conclusão da entrega                |
 
-Estado: `pending` → `in_flight` → `sent`, ou `failed_transient` (reenvia) →
-`exhausted`; falha permanente vai direto a `failed_permanent`. `exhausted`,
-`failed_transient` e `failed_permanent` são reprocessáveis (novo ciclo).
+Estado: `pending` → `in_flight` → `sent`; falha transitória vira
+`failed_transient` (reenvia) e, ao esgotar `attempts`, `exhausted`; falha
+permanente vai direto a `failed_permanent`. `exhausted`, `failed_transient` e
+`failed_permanent` são reprocessáveis (novo ciclo); `pending`, `in_flight` e
+`sent` não são e o reprocesso responde `409`.
 
 ## `delivery_attempts`
 
 Registro operacional sanitizado, separado da Auditoria e da trilha da
 Solicitação. `status` ∈ `sent`, `transient_failure`, `permanent_failure`.
-Chave única `(operation_id, attempt_number)`; `error_sanitized` nunca contém
-segredo, URL, IP ou e-mail.
+Chave única `(operation_id, attempt_number)` com `attempt_number > 0`
+(`ck_delivery_attempts_attempt_number_positive`); `error_sanitized` nunca contém
+segredo, URL, IP, hostname ou e-mail.
 
 ## Índices e constraints
 
 - `uk_external_operations_dedup_key`, `idx_external_operations_due` (`status`,
   `next_attempt_at`), `idx_external_operations_connector_created`,
   `idx_external_operations_lease` (`status`, `leased_until`),
-  `uk_delivery_attempts_operation_number`.
-- `ck_external_operations_status`, `ck_delivery_attempts_status`,
-  `ck_connector_configs_kind`, `ck_connector_configs_port`,
-  `ck_connector_configs_last_error_kind`. O vínculo com o Conector é textual
+  `idx_external_operations_pending_alert` (`connector_kind`, `alert_pending`,
+  `created_at`), `uk_delivery_attempts_operation_number`.
+- `ck_external_operations_status`, `ck_external_operations_connector_kind`,
+  `ck_external_operations_attempts_nonnegative`,
+  `ck_external_operations_email_dedup_prefix`,
+  `ck_external_operations_last_error_kind`, `ck_delivery_attempts_status`,
+  `ck_delivery_attempts_attempt_number_positive`,
+  `ck_connector_configs_kind`, `ck_connector_configs_provider`,
+  `ck_connector_configs_port`, `ck_connector_configs_last_error_kind`,
+  `ck_connector_configs_last_test_result`. O vínculo com o Conector é textual
   (`connector_kind = 'email'`) — não há FK `connector_id`.
 
 ## Regras
 
-- A operação e o ato de domínio nascem juntos; rollback de um remove o outro
-  (incluído no script `verify:notifications:rollback`).
+- A operação e o ato de domínio nascem juntos; rollback de um remove o outro.
+  O script `verify:notifications:rollback` verifica na mesma transação as linhas
+  de `notifications` e `external_operations`.
 - `dedup_key` começa com `email:` para não colidir com a chave do canal in-app;
-  o anônimo usa `email:<eventKey>:anonymous`.
+  o anônimo usa `email:<eventKey>:anonymous`. A allowlist do Payload é validada
+  na porta de e-mail antes da gravação, inclusive no caminho anônimo.
 - Alertas `connector_failed` usam `dedup_key` própria por operação/destinatário.
+  Estado terminal e `alert_pending`/`alert_reason` são persistidos juntos; a
+  criação das notificações do alerta acontece em transação separada e
+  recuperável (`alert_pending = true` permanece se falhar, sem reverter o estado
+  terminal).
 - Conector inativo/incompleto não cria operação; desativar pausa as pendências
   sem apagá-las.
-- Reivindicação usa `FOR UPDATE SKIP LOCKED`, token de lease, deadline total por
-  envio e validação do lease antes de gravar o resultado. A 00400 removeu
-  órfãos antes de tornar `request_id` obrigatório; a 003 não backfillou
-  `last_error_kind` em linhas antigas (valor `null` é válido).
-- `error_sanitized`, `last_error` e mensagens de log são fechadas por
-  classificação: nunca contêm segredo, URL, IP, hostname ou e-mail.
+- Reivindicação usa `FOR UPDATE SKIP LOCKED`, uma operação por vez, token de
+  lease, renovação do lease antes do SMTP, deadline total de 30 s por envio e
+  validação do lease antes de gravar o resultado. Resultado de envio não
+  sobrescreve configuração trocada concorrentemente; falha de credencial só
+  atualiza a saúde se a configuração usada ainda for a vigente.
+- `last_error` e `error_sanitized` são mensagens fechadas por classificação:
+  nunca ecoam `message` de `AppError` nem texto livre do provedor, e nunca
+  contêm segredo, URL, IP, hostname ou e-mail.
+- Resultado de teste grava `has_tested`/`last_test_at`/`last_test_result` e
+  auditoria com destinatário/resultado; não cria Operação nem altera
+  `last_error*`/`last_sync_at`.
 - Sem retenção/limpeza automática na v1.
 
 ## Auditoria e permissões
 
 Atos de ator usam a entidade `connector` em `audit_history` (CHECK ampliado na
 mesma fatia). Tentativas ficam apenas em `delivery_attempts`. Toda rota exige
-`connector:manage`.
+`connector:manage`; `POST /connectors/email/test` tem limite de 5 envios a cada
+10 minutos por conta/IP (`429`).
 
 ## Migrations
 
@@ -117,8 +149,23 @@ mesma fatia). Tentativas ficam apenas em `delivery_attempts`. Toda rota exige
 - `migrations/20261219000300_add_connector_error_kind.js`
 - `migrations/20261219000400_require_operation_request_id.js`
 - `migrations/20261219000500_add_operation_lease.js`
+- `migrations/20261220000000_add_operation_alert_delivery.js`
+- `migrations/20261220000100_strengthen_connector_operation_constraints.js`
 
-Rollback das migrations de tabela/config/lease é reversível; a de auditoria
-(00100) recusa rollback quando já existem eventos `connector`, para não perder
-rastro. O backfill de `connector:manage` também está registrado em
-`docs/database/authentication-persistence.md`.
+Observações de dados e rollback:
+
+- A `002` registra em `connector_permission_backfill` somente os perfis que o
+  backfill inseriu; o `down` remove apenas esses grants e preserva concessões
+  preexistentes.
+- A `003` backfillou `last_error_kind = 'provider'` nas linhas legadas com
+  `last_error` preenchido (o texto histórico foi preservado); o `down` remove a
+  coluna e sua constraint.
+- A `004` **não apaga dados**: se houver Operação sem `request_id`, falha com
+  diagnóstico listando os ids e instrução de backfill preservando tentativas e
+  payloads; sem órfãos, só então aplica `NOT NULL`.
+- A `000`/`001`/`005`/`20000000`/`20000100` removem tabelas/colunas/constraints
+  conforme o caso; a `20000000` recusa `down` enquanto houver `alert_pending`.
+- A migration `00100` recusa rollback quando já existem eventos `connector`,
+  para não perder rastro.
+- O backfill de `connector:manage` também está registrado em
+  `docs/database/authentication-persistence.md`.

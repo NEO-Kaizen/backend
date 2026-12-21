@@ -1,6 +1,7 @@
 import type { Knex } from "knex";
 import { AppError } from "../errors/AppError.ts";
 import {
+  NOTIFICATION_EVENT_TYPES,
   notificationPayloadSchema,
   type NotificationEventType,
   type NotificationPayload,
@@ -50,12 +51,35 @@ function requireSink(): EmailOperationSink {
   return sink;
 }
 
+/**
+ * A porta é o ponto único (autenticado e anônimo): valida o Evento e a
+ * allowlist do Payload antes de gravar qualquer Operação durável.
+ */
+function assertAllowlistedOperation(input: EmailOperationInput): EmailOperationInput {
+  const payload = assertAllowlistedPayload(input.payload);
+  const invalidEvent =
+    !NOTIFICATION_EVENT_TYPES.some((type) => type === input.eventType) ||
+    input.eventType !== payload.type ||
+    input.eventKey.trim().length === 0 ||
+    input.eventKey.length > 120 ||
+    input.dedupKey.trim().length === 0 ||
+    input.dedupKey.length > 500 ||
+    input.requestId.trim().length === 0 ||
+    input.requestId.length > 32 ||
+    input.recipientEmail.trim().length === 0 ||
+    input.recipientEmail.length > 320;
+  if (invalidEvent) {
+    throw new AppError("Evento de e-mail fora do contrato.", 500, "connector_payload_invalid");
+  }
+  return { ...input, payload };
+}
+
 export async function enqueueEmailOperations(
   trx: Knex.Transaction,
   inputs: readonly EmailOperationInput[],
 ): Promise<void> {
   if (inputs.length === 0) return;
-  await requireSink().enqueueBatch(trx, inputs);
+  await requireSink().enqueueBatch(trx, inputs.map(assertAllowlistedOperation));
 }
 
 export async function resolveRecipientEmails(
@@ -99,7 +123,7 @@ export async function enqueueAnonymousRequesterEmail(
 export function assertAllowlistedPayload(payload: NotificationPayload): NotificationPayload {
   const parsed = notificationPayloadSchema.safeParse(payload);
   if (!parsed.success) {
-    throw new AppError("Payload de e-mail fora da allowlist.", 500);
+    throw new AppError("Payload de e-mail fora da allowlist.", 500, "connector_payload_invalid");
   }
   return parsed.data;
 }

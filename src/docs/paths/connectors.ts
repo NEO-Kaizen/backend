@@ -22,8 +22,8 @@ export default {
       summary: "Alterar configuração do Conector de e-mail",
       description:
         "Atualiza a configuração global. Campos ausentes mantêm o valor atual; `credential` vazia/ausente mantém a credencial atual. " +
-        "Ativar sem host, porta, remetente e credencial responde `422`. Configuração, credencial e ativação são auditadas. " +
-        "Exige a chave `connector:manage`.",
+        "Ativar sem host, porta, remetente e credencial, host SMTP não público, porta inválida ou alteração sem efeito respondem `422`. " +
+        "Configuração, credencial e ativação são auditadas. Exige a chave `connector:manage`.",
       operationId: "updateEmailConnectorConfig",
       security: [{ cookieAuth: [] }],
       requestBody: {
@@ -37,7 +37,9 @@ export default {
         "400": error("Body inválido."),
         "401": error("Sem sessão ou token inválido."),
         "403": error("Perfil sem a permissão `connector:manage`."),
-        "422": error("Configuração incompleta para ativar o Conector."),
+        "422": error(
+          "Configuração incompleta, host/porta inválidos ou nenhuma alteração informada.",
+        ),
       },
     },
   },
@@ -47,7 +49,8 @@ export default {
       summary: "Testar envio do Conector de e-mail",
       description:
         "Envia um e-mail de teste real ao destinatário escolhido pelo administrador, usando a credencial cifrada. " +
-        "O envio é auditado como ato e não entra no ciclo de retentativas. Exige a chave `connector:manage`.",
+        "O envio é auditado, não entra no ciclo de retentativas e registra o resultado na saúde do Conector. " +
+        "Limitado a 5 testes a cada 10 minutos por conta. Exige a chave `connector:manage`.",
       operationId: "testEmailConnector",
       security: [{ cookieAuth: [] }],
       requestBody: {
@@ -62,6 +65,7 @@ export default {
         "401": error("Sem sessão ou token inválido."),
         "403": error("Perfil sem a permissão `connector:manage`."),
         "422": error("Conector incompleto: faltam host, porta, remetente ou credencial."),
+        "429": error("Limite de testes de e-mail por conta excedido."),
         "502": error("Falha no provedor SMTP (erro sanitizado)."),
       },
     },
@@ -116,7 +120,9 @@ export default {
         "401": error("Sem sessão ou token inválido."),
         "403": error("Perfil sem a permissão `connector:manage`."),
         "404": error("Operação não encontrada."),
-        "409": error("Operação já concluída."),
+        "409": error(
+          "Operação já concluída, ainda não elegível para reprocesso ou nenhuma pendência reprocessável.",
+        ),
       },
     },
   },
