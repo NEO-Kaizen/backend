@@ -43,6 +43,27 @@ describe("persistência do Conector de e-mail (RF31)", () => {
     expect(rows[0]?.host).toBe("smtp.outlook.com");
   });
 
+  it("invalida o resultado de teste quando a configuração relevante muda", async () => {
+    await repository.upsertConnectorConfig(CONFIG);
+    await testDb("connector_configs").where({ kind: "email" }).update({
+      has_tested: true,
+      last_test_at: testDb.fn.now(),
+      last_test_result: "success",
+    });
+
+    await repository.upsertConnectorConfig({
+      ...CONFIG,
+      host: "smtp.outro.example.com",
+      clearHealth: true,
+    });
+
+    expect(
+      await testDb("connector_configs")
+        .where({ kind: "email" })
+        .first("has_tested", "last_test_at", "last_test_result"),
+    ).toMatchObject({ has_tested: false, last_test_at: null, last_test_result: null });
+  });
+
   it("faz rollback da operação quando a transação do ato de domínio falha", async () => {
     await expect(
       testDb.transaction(async (trx) => {

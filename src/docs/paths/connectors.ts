@@ -102,9 +102,11 @@ export default {
   "/connectors/email/reprocess": {
     post: {
       tags: ["Conectores"],
-      summary: "Reprocessar operações de e-mail pendentes",
+      summary: "Reprocessar operações de e-mail reprocessáveis",
       description:
-        "Inicia um novo ciclo de retentativas para uma operação informada ou para todas as pendentes. " +
+        "Inicia um novo ciclo de retentativas para uma operação informada ou para todas as operações " +
+        "em `failed_transient`, `exhausted` ou `failed_permanent`. " +
+        "Operações `pending`, `in_flight` e `sent` não são elegíveis e respondem `409`. " +
         "O reprocesso é auditado. Exige a chave `connector:manage`.",
       operationId: "reprocessEmailOperations",
       security: [{ cookieAuth: [] }],

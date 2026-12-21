@@ -162,6 +162,10 @@ export async function upsertConnectorConfig(
       ? {
           last_error: null,
           last_error_kind: null,
+          // Resultado de teste só vale para a configuração vigente.
+          has_tested: false,
+          last_test_at: null,
+          last_test_result: null,
         }
       : {}),
   };
@@ -442,9 +446,9 @@ export async function recordTerminalAttempt(
     await trx("connector_configs")
       .where({ kind: CONNECTOR_KIND_EMAIL })
       .update({
-        last_sync_at: trx.fn.now(),
         last_error: outcome.error ?? "Credencial do Conector inválida",
         last_error_kind: "auth",
+        updated_at: trx.fn.now(),
       });
   });
 }

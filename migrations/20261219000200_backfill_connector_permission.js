@@ -13,20 +13,21 @@
 const PERMISSION_KEY = "connector:manage";
 
 export async function up(knex) {
-  // Espelha a seed 014: root por `is_root`; Administrador base por nome, com
-  // `is_root = false` e perfil ativo. Perfis customizados homônimos não entram.
-  const profiles = await knex("profiles")
-    .select("profile_id", "name", "is_root")
-    .where((builder) =>
-      builder
-        .where("is_root", true)
-        .orWhere((base) =>
-          base
-            .where("is_root", false)
-            .whereRaw("lower(name) = 'administrador'")
-            .where("is_active", true),
-        ),
-    );
+  // Espelha a seed 014: Admin Root é identificado por `is_root`; o
+  // Administrador base é a linha não-root de menor `profile_id` com nome
+  // normalizado, escolhida ANTES de filtrar `is_active` — exatamente como a
+  // seed faz (o índice de nome é parcial por `is_active`). Um homônimo
+  // customizado ativo não recebe a concessão no lugar do base.
+  const rootProfiles = await knex("profiles")
+    .select("profile_id", "name", "is_root", "is_active")
+    .where("is_root", true);
+  const baseAdmin = await knex("profiles")
+    .select("profile_id", "name", "is_root", "is_active")
+    .where("is_root", false)
+    .whereRaw("lower(name) = 'administrador'")
+    .orderBy("profile_id", "asc")
+    .first();
+  const profiles = [...rootProfiles, ...(baseAdmin?.is_active ? [baseAdmin] : [])];
 
   await knex.schema.createTable("connector_permission_backfill", (table) => {
     table

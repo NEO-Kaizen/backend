@@ -45,7 +45,8 @@ Instância única por finalidade (`kind = email`), com `provider = smtp`.
 Resultado de teste é separado de `last_error*` e `last_sync_at`: o teste não
 contamina a saúde operacional do envio e só é registrado se a configuração
 testada ainda for a vigente. Alterar credencial/host/porta/remetente/provider
-limpa `last_error` e `last_error_kind` na mesma transação do `PATCH`.
+limpa `last_error`, `last_error_kind`, `has_tested`, `last_test_at` e
+`last_test_result` na mesma transação do `PATCH`.
 
 ## `external_operations`
 
@@ -139,7 +140,8 @@ segredo, URL, IP, hostname ou e-mail.
 Atos de ator usam a entidade `connector` em `audit_history` (CHECK ampliado na
 mesma fatia). Tentativas ficam apenas em `delivery_attempts`. Toda rota exige
 `connector:manage`; `POST /connectors/email/test` tem limite de 5 envios a cada
-10 minutos por conta/IP (`429`).
+10 minutos por conta autenticada, com validação do corpo antes de consumir a
+cota (`429`).
 
 ## Migrations
 

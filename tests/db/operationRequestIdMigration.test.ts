@@ -16,6 +16,62 @@ const MIGRATIONS = [
 beforeEach(resetTestDb);
 afterAll(closeTestDb);
 
+describe("backfill de `connector:manage`", () => {
+  it("escolhe o Administrador base inativo e não concessiona o homônimo ativo", async () => {
+    const name = "20261219000200_backfill_connector_permission.js";
+    let applied = true;
+    let customProfileId: number | undefined;
+    try {
+      await testDb.migrate.down({ name });
+      applied = false;
+
+      const base = await testDb("profiles")
+        .where("is_root", false)
+        .whereRaw("lower(name) = ?", ["administrador"])
+        .orderBy("profile_id", "asc")
+        .first<{ profile_id: number }>("profile_id");
+      expect(base).toBeTruthy();
+      const [custom] = await testDb("profiles")
+        .insert({ name: "Administrador Custom", is_root: false, is_active: true })
+        .returning<{ profile_id: number }[]>("profile_id");
+      if (!custom) throw new Error("Perfil customizado não foi criado");
+      customProfileId = custom.profile_id;
+      await testDb("profiles").where({ profile_id: base.profile_id }).update({ is_active: false });
+      await testDb("profile_permissions")
+        .where({ permission_key: "connector:manage" })
+        .whereIn("profile_id", [base.profile_id, customProfileId])
+        .del();
+
+      await testDb.migrate.up({ name });
+      applied = true;
+
+      const grants = await testDb("profile_permissions")
+        .where({ permission_key: "connector:manage" })
+        .whereIn("profile_id", [base.profile_id, customProfileId]);
+      expect(grants).toHaveLength(0);
+
+      await testDb("profile_permissions").insert({
+        profile_id: customProfileId,
+        permission_key: "connector:manage",
+        custody: "global",
+      });
+      await testDb.migrate.down({ name });
+      applied = false;
+      expect(
+        await testDb("profile_permissions")
+          .where({ profile_id: customProfileId, permission_key: "connector:manage" })
+          .first(),
+      ).toBeTruthy();
+    } finally {
+      if (customProfileId !== undefined) {
+        await testDb("profile_permissions").where({ profile_id: customProfileId }).del();
+        await testDb("profiles").where({ profile_id: customProfileId }).del();
+      }
+      if (!applied) await testDb.migrate.up({ name });
+    }
+  });
+});
+
 describe("migration que torna `request_id` obrigatório", () => {
   it("falha com diagnóstico e preserva operações órfãs, sem apagar tentativas", async () => {
     const rolledBack: string[] = [];

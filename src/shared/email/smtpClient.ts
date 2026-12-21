@@ -42,10 +42,12 @@ const PRIVATE_IPV4_RANGES: readonly [number, number][] = [
   [0xc0000000, 24],
   [0xc0000200, 24],
   [0xc0a80000, 16],
+  [0xc0586300, 24], // 192.88.99.0/24 (6to4 relay anycast)
   [0xc6120000, 15],
   [0xc6336400, 24],
   [0xcb007100, 24],
   [0xe0000000, 4],
+  [0xf0000000, 4], // 240.0.0.0/4 (reservado + broadcast)
 ];
 
 export interface SmtpSettings {
@@ -101,17 +103,41 @@ function isPrivateIpv4(address: string): boolean {
   });
 }
 
+/** Expande um IPv6 para 16 grupos, eliminando variações de escrita. */
+function ipv6Groups(address: string): number[] | null {
+  const normalized = address.toLowerCase().split("%")[0] ?? "";
+  const halves = normalized.split("::");
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(":") : [];
+  const right = halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - left.length - right.length;
+  if (missing < 0) return null;
+  const groups = [...left, ...Array<string>(missing).fill("0"), ...right];
+  if (groups.length !== 8) return null;
+  return groups.map((group) => Number.parseInt(group, 16));
+}
+
 function isPrivateIpv6(address: string): boolean {
   const normalized = address.toLowerCase();
   if (normalized.startsWith("::ffff:")) {
     const mapped = normalized.slice("::ffff:".length);
     if (isIP(mapped) === 4) return isPrivateIpv4(mapped);
   }
-  const firstGroup = Number.parseInt(normalized.split(":")[0] || "0", 16);
-  return firstGroup < 0x2000 || firstGroup > 0x3fff || normalized.startsWith("2001:db8:");
+  const groups = ipv6Groups(normalized);
+  if (!groups || groups.some((value) => !Number.isInteger(value))) return true;
+  const [first, second] = groups;
+  // Somente 2000::/3 é globalmente roteável; 2001:db8::/32 (documentação) e
+  // 2002::/16 (6to4) ficam de fora mesmo em escrita não canônica.
+  return (
+    (first ?? 0) < 0x2000 ||
+    (first ?? 0) > 0x3fff ||
+    (first === 0x2001 && (second ?? 0) === 0x0db8) ||
+    first === 0x2002
+  );
 }
 
-function assertPublicAddress(address: string): void {
+/** Expõe a classificação para testes de allowlistSSRF; o transporte a usa ao fixar o IP. */
+export function assertPublicAddress(address: string): void {
   const family = isIP(address);
   const blocked =
     family === 4 ? isPrivateIpv4(address) : family === 6 ? isPrivateIpv6(address) : true;
@@ -358,7 +384,14 @@ async function readReply(
   });
 }
 
-async function connect(settings: SmtpSettings, address: string): Promise<net.Socket> {
+const abortError = () => new EmailDeliveryError("Tempo limite total do envio.", true);
+
+async function connect(
+  settings: SmtpSettings,
+  address: string,
+  signal?: AbortSignal,
+): Promise<net.Socket> {
+  if (signal?.aborted) throw abortError();
   const isImplicitTls = settings.port === IMPLICIT_TLS_PORT;
   return new Promise((resolve, reject) => {
     const socket = isImplicitTls
@@ -368,50 +401,83 @@ async function connect(settings: SmtpSettings, address: string): Promise<net.Soc
     const onError = (error: Error) => fail(classifySocketError(error));
     const onTimeout = () =>
       fail(new EmailDeliveryError("Tempo limite ao conectar ao provedor.", true));
-    const fail = (error: EmailDeliveryError) => {
+    const onClose = () =>
+      fail(new EmailDeliveryError("Conexão encerrada antes da prontidão.", true));
+    const onAbort = () => fail(abortError());
+    const cleanup = () => {
       socket.off("error", onError);
       socket.off("timeout", onTimeout);
+      socket.off("close", onClose);
+      signal?.removeEventListener("abort", onAbort);
+    };
+    const fail = (error: EmailDeliveryError) => {
+      cleanup();
       socket.off(readyEvent, onReady);
       socket.destroy();
       reject(error);
     };
     const onReady = () => {
-      socket.off("error", onError);
-      socket.off("timeout", onTimeout);
+      cleanup();
+      if (signal?.aborted) {
+        socket.destroy();
+        reject(abortError());
+        return;
+      }
       socket.setTimeout(0);
       resolve(socket);
     };
     socket.setTimeout(COMMAND_TIMEOUT_MS);
     socket.once("error", onError);
     socket.once("timeout", onTimeout);
+    socket.once("close", onClose);
     socket.once(readyEvent, onReady);
+    signal?.addEventListener("abort", onAbort, { once: true });
   });
 }
 
-async function upgradeToTls(socket: net.Socket, host: string): Promise<net.Socket> {
+async function upgradeToTls(
+  socket: net.Socket,
+  host: string,
+  signal?: AbortSignal,
+): Promise<net.Socket> {
+  if (signal?.aborted) throw abortError();
   return new Promise((resolve, reject) => {
     // `rejectUnauthorized` mantém o padrão seguro do Node (true); não é
     // sobrescrito aqui para que o harness de testes possa injetar sua CA.
     const secure = tls.connect({ socket, servername: host });
     const onError = (error: Error) => fail(classifySocketError(error));
     const onTimeout = () => fail(new EmailDeliveryError("Tempo limite no STARTTLS.", true));
-    const fail = (error: EmailDeliveryError) => {
+    const onClose = () =>
+      fail(new EmailDeliveryError("Conexão encerrada durante o STARTTLS.", true));
+    const onAbort = () => fail(abortError());
+    const cleanup = () => {
       secure.off("error", onError);
       secure.off("timeout", onTimeout);
+      secure.off("close", onClose);
+      signal?.removeEventListener("abort", onAbort);
+    };
+    const fail = (error: EmailDeliveryError) => {
+      cleanup();
       secure.off("secureConnect", onReady);
       secure.destroy();
       reject(error);
     };
     const onReady = () => {
-      secure.off("error", onError);
-      secure.off("timeout", onTimeout);
+      cleanup();
+      if (signal?.aborted) {
+        secure.destroy();
+        reject(abortError());
+        return;
+      }
       secure.setTimeout(0);
       resolve(secure);
     };
     secure.setTimeout(COMMAND_TIMEOUT_MS);
     secure.once("error", onError);
     secure.once("timeout", onTimeout);
+    secure.once("close", onClose);
     secure.once("secureConnect", onReady);
+    signal?.addEventListener("abort", onAbort, { once: true });
   });
 }
 
@@ -479,18 +545,54 @@ export async function sendEmail(
       })
     : await resolution;
   if (signal?.aborted) throw new EmailDeliveryError("Tempo limite total do envio.", true);
-  const pinnedAddress = addresses[0];
-  if (!pinnedAddress) throw new EmailDeliveryError("Host SMTP sem endereço público.", false);
+  if (addresses.length === 0) {
+    throw new EmailDeliveryError("Host SMTP sem endereço público.", false);
+  }
+
+  // Endereços resolvidos são tentados em sequência; o endereço fixado (pinned)
+  // é o que efetivamente recebe a credencial em cada tentativa.
+  let lastError: EmailDeliveryError | undefined;
+  for (const address of addresses) {
+    if (signal?.aborted) throw abortError();
+    try {
+      return await sendToAddress(settings, message, address, signal);
+    } catch (error) {
+      if (signal?.aborted) throw abortError();
+      const deliveryError =
+        error instanceof EmailDeliveryError
+          ? error
+          : classifySocketError(error instanceof Error ? error : new Error("Falha SMTP"));
+      // Recusa SMTP é resposta do provedor, não falha de conectividade: não
+      // tentar outro IP evita duplicar aceitação de mensagem.
+      if (deliveryError.smtpCode !== null) throw deliveryError;
+      lastError = deliveryError;
+    }
+  }
+  throw lastError ?? new EmailDeliveryError("Host SMTP sem endereço utilizável.", false);
+}
+
+async function sendToAddress(
+  settings: SmtpSettings,
+  message: OutgoingEmail,
+  address: string,
+  signal?: AbortSignal,
+): Promise<DeliveryResult> {
+  const assertNotAborted = () => {
+    if (signal?.aborted) throw abortError();
+  };
   let socket: net.Socket | undefined;
   const onAbort = () => socket?.destroy();
   signal?.addEventListener("abort", onAbort, { once: true });
 
   try {
-    socket = await connect(settings, pinnedAddress);
+    socket = await connect(settings, address, signal);
+    assertNotAborted();
     await readReply(socket, SMTP_REPLY.SERVICE_READY);
+    assertNotAborted();
     const domain = settings.host;
     await write(socket, `EHLO ${domain}`);
     let capabilities = parseCapabilities(await readReply(socket, SMTP_REPLY.OK));
+    assertNotAborted();
     const isImplicitTls = settings.port === IMPLICIT_TLS_PORT;
 
     if (!isImplicitTls) {
@@ -499,9 +601,12 @@ export async function sendEmail(
       }
       await write(socket, "STARTTLS");
       await readReply(socket, SMTP_REPLY.SERVICE_READY);
-      socket = await upgradeToTls(socket, settings.host);
+      assertNotAborted();
+      socket = await upgradeToTls(socket, settings.host, signal);
+      assertNotAborted();
       await write(socket, `EHLO ${domain}`);
       capabilities = parseCapabilities(await readReply(socket, SMTP_REPLY.OK));
+      assertNotAborted();
     }
 
     const auth = authMechanisms(capabilities);
@@ -521,6 +626,7 @@ export async function sendEmail(
     } else {
       throw new EmailDeliveryError("Servidor SMTP não oferece AUTH suportado.", false);
     }
+    assertNotAborted();
 
     await write(socket, `MAIL FROM:<${settings.senderEmail}>`);
     await readReply(socket, SMTP_REPLY.OK);
@@ -528,6 +634,7 @@ export async function sendEmail(
     await readReply(socket, SMTP_REPLY.OK, { allowForward: true });
     await write(socket, "DATA");
     await readReply(socket, SMTP_REPLY.START_DATA);
+    assertNotAborted();
 
     const trackingId = randomUUID();
     const data = buildSmtpData({
@@ -551,7 +658,7 @@ export async function sendEmail(
 
     return { providerMessageId: trackingId };
   } catch (error) {
-    if (signal?.aborted) throw new EmailDeliveryError("Tempo limite total do envio.", true);
+    if (signal?.aborted) throw abortError();
     if (error instanceof EmailDeliveryError) throw error;
     throw classifySocketError(error instanceof Error ? error : new Error("Falha SMTP"));
   } finally {

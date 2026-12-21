@@ -49,6 +49,7 @@ const ALERT_REASON_CONFIGURATION = "Configuração do Conector incompleta";
 const ALERT_REASON_PERMANENT = "Falha permanente de entrega";
 
 let sweepInFlight: Promise<number> | undefined;
+let sweepAbort: AbortController | undefined;
 let isStopped = false;
 
 function logUnexpectedFailure(scope: string, error: unknown): void {
@@ -85,9 +86,9 @@ async function prepareEmail(
 }
 
 async function sendPreparedEmail(prepared: PreparedEmail) {
-  return sendEmail(prepared.settings, prepared.message, {
-    signal: AbortSignal.timeout(SEND_DEADLINE_MS),
-  });
+  const deadline = AbortSignal.timeout(SEND_DEADLINE_MS);
+  const signal = sweepAbort ? AbortSignal.any([deadline, sweepAbort.signal]) : deadline;
+  return sendEmail(prepared.settings, prepared.message, { signal });
 }
 
 function failureState(
@@ -226,29 +227,48 @@ async function processOne(operation: OperationRow, config: ConnectorConfigRow): 
   await markDeliverySuccess();
 }
 
+async function flushPendingAlerts(limit: number): Promise<void> {
+  try {
+    const deliveries = await deliverPendingOperationAlerts(limit);
+    if (deliveries.length > 0) publishCommittedNotifications(deliveries);
+  } catch (error) {
+    // Falha na etapa de alerta nunca impede o envio das operações.
+    logUnexpectedFailure("alertas", error);
+  }
+}
+
 async function runSweep(limit: number): Promise<number> {
-  const config = await getConnectorConfig();
-  const pendingAlerts = await deliverPendingOperationAlerts(limit);
-  publishCommittedNotifications(pendingAlerts);
-  if (!config?.is_active) return 0;
+  const abort = new AbortController();
+  sweepAbort = abort;
+  await flushPendingAlerts(limit);
 
   let processed = 0;
-  // Claim one at a time: each operation gets a fresh lease, not a lease for the
-  // whole batch while previous SMTP sends are still running.
-  while (processed < limit) {
-    const [operation] = await claimDueOperations(1, LEASE_MS);
-    if (!operation) break;
-    processed += 1;
-    try {
-      await processOne(operation, config);
-    } catch (error) {
-      // Falha de persistência após o envio não é reclassificada: o lease expira
-      // e a varredura seguinte reivindica a operação.
-      logUnexpectedFailure(operation.operation_id, error);
+  try {
+    // Claim one at a time: each operation gets a fresh lease, and the config
+    // is reloaded before each send so a PATCH/deactivate during the sweep is
+    // honored by the remaining operations.
+    while (processed < limit && !isStopped && !abort.signal.aborted) {
+      const config = await getConnectorConfig();
+      if (!config?.is_active) break;
+      const [operation] = await claimDueOperations(1, LEASE_MS);
+      if (!operation) break;
+      if (isStopped || abort.signal.aborted) break;
+      processed += 1;
+      try {
+        await processOne(operation, config);
+        // Publica alertas gerados nesta operação sem esperar o fim do lote.
+        await flushPendingAlerts(limit);
+      } catch (error) {
+        // Falha de persistência após o envio não é reclassificada: o lease expira
+        // e a varredura seguinte reivindica a operação.
+        logUnexpectedFailure(operation.operation_id, error);
+      }
     }
+    // Varredura de recuperação para alertas pendentes de execuções anteriores.
+    await flushPendingAlerts(limit);
+  } finally {
+    if (sweepAbort === abort) sweepAbort = undefined;
   }
-  const newlyPendingAlerts = await deliverPendingOperationAlerts(limit);
-  publishCommittedNotifications(newlyPendingAlerts);
   return processed;
 }
 
@@ -264,9 +284,9 @@ export async function processDueOperations(limit = CLAIM_LIMIT): Promise<number>
   return sweep;
 }
 
-export function startOperationExecutor(): () => void {
+export function startOperationExecutor(): () => Promise<void> {
   if (!Config.EMAIL_OPERATIONS_ENABLED || Config.NODE_ENV === "test") {
-    return () => {};
+    return async () => {};
   }
 
   isStopped = false;
@@ -278,8 +298,10 @@ export function startOperationExecutor(): () => void {
   timer.unref();
   tick();
 
-  return () => {
+  return async () => {
     isStopped = true;
     clearInterval(timer);
+    sweepAbort?.abort();
+    if (sweepInFlight) await sweepInFlight.catch(() => {});
   };
 }

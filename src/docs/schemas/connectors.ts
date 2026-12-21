@@ -191,7 +191,8 @@ export const PendingEmailOperationsResponse = {
 export const ReprocessEmailBody = {
   type: "object",
   additionalProperties: false,
-  description: "Sem `operationId`, reprocessa todas as operações pendentes do Conector.",
+  description:
+    "Sem `operationId`, reprocessa todas as operações reprocessáveis (`failed_transient`, `exhausted`, `failed_permanent`).",
   properties: {
     operationId: {
       type: "string",

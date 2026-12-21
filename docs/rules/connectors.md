@@ -52,9 +52,13 @@ outro). O de calendário vem depois, atrás da mesma ideia de operação duráve
   cabeçalhos rejeitam CR/LF; o `DATA` usa MIME `text/html` UTF-8 em base64, com
   CRLF normalizado, dot-stuffing e terminador `\r\n.\r\n` fora do conteúdo. O
   `provider_message_id` é um UUID local, não a resposta SMTP.
-- Uma varredura roda por vez (single-flight). O alerta gravado usa um `EventEmitter`
-  em processo: a premissa é instância única do executor; em múltiplas réplicas o
-  SSE depende de reconexão/catch-up para ver alertas de outras réplicas.
+- Uma varredura roda por vez (single-flight). A configuração é recarregada antes
+  de cada operação: desativar ou trocar credencial durante o lote vale para as
+  seguintes. O shutdown interrompe o envio corrente e aguarda a varredura.
+  O alerta gravado usa um `EventEmitter` em processo: a premissa é instância
+  única do executor; em múltiplas réplicas o SSE depende de reconexão/catch-up
+  para ver alertas de outras réplicas. A etapa de alerta é isolada: falha nela
+  nunca bloqueia os envios, e cada alerta é publicado logo após seu commit.
 - Uma entrega por evento×destinatário (`dedup_key`), inclusive sob retentativa.
 - Falha transitória (timeout, conexão, 4xx): 1 envio + 3 reenvios em 1/5/15 min;
   pode concluir na retentativa. Falha permanente (destinatário inválido,
@@ -72,7 +76,8 @@ outro). O de calendário vem depois, atrás da mesma ideia de operação duráve
   elegíveis responde `409`. O motivo do alerta distingue esgotamento,
   credencial inválida, configuração e falha permanente.
 - Teste de e-mail envia de verdade ao destinatário escolhido pelo administrador,
-  é limitado a 5 envios/10 min por conta/IP, auditado com destinatário e
+  é limitado a 5 envios/10 min por conta autenticada (a validação do corpo
+  acontece antes de consumir a cota), auditado com destinatário e
   resultado, grava `has_tested`/`last_test_at`/`last_test_result` (não altera
   `last_error*`/`last_sync_at`) e **não** entra no ciclo de retentativas nem no
   registro operacional de entregas.

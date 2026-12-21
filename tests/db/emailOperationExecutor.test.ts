@@ -307,6 +307,23 @@ describe("executor de Operações duráveis de e-mail (banco real)", () => {
     expect(config?.last_error_kind).toBeNull();
   });
 
+  it("recarrega a configuração entre operações e pausa o lote ao desativar", async () => {
+    await createScenario("config-reload");
+    await testDb.transaction((trx) =>
+      repository.insertOperation(trx, operationInput("MAAT-TEST-0001", "config-reload-2")),
+    );
+    vi.mocked(smtp.sendEmail).mockImplementation(async () => {
+      await testDb("connector_configs").where({ kind: "email" }).update({ is_active: false });
+      return { providerMessageId: "smtp-ok" };
+    });
+
+    await expect(executor.processDueOperations()).resolves.toBe(1);
+
+    expect(await testDb("external_operations").where({ status: "sent" })).toHaveLength(1);
+    expect(await testDb("external_operations").where({ status: "pending" })).toHaveLength(1);
+    expect(smtp.sendEmail).toHaveBeenCalledTimes(1);
+  });
+
   it("recusa reprocessar operação não elegível com 409 sem auditar", async () => {
     await createScenario("reprocesso-nao-elegivel");
     const operation = await testDb("external_operations").first();
@@ -350,8 +367,10 @@ describe("executor de Operações duráveis de e-mail (banco real)", () => {
     // Remove a solicitação para que o INSERT da Notificação viole a FK.
     const request = await testDb("requests").where({ protocol }).first();
     await testDb("requests").del();
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    await expect(executor.processDueOperations()).rejects.toThrow();
+    await expect(executor.processDueOperations()).resolves.toBe(1);
+    consoleError.mockRestore();
 
     const operation = await testDb("external_operations").first();
     expect(operation).toMatchObject({ status: "failed_permanent", alert_pending: true });

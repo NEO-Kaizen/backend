@@ -22,8 +22,11 @@ void bootstrapDuplicateIndex();
 const stopOperationExecutor = startOperationExecutor();
 
 const shutdown = (): void => {
-  stopOperationExecutor();
-  void appServer.close().catch((error: unknown) => {
+  void (async () => {
+    // Interrompe e aguarda a varredura em andamento antes de fechar o HTTP.
+    await stopOperationExecutor();
+    await appServer.close();
+  })().catch((error: unknown) => {
     console.error("[server] falha no shutdown do servidor HTTP", error);
     process.exitCode = 1;
   });
