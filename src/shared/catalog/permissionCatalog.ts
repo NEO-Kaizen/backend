@@ -302,6 +302,14 @@ export const PERMISSION_CATALOG = [
     allowedCustodies: ["global"],
     dependencies: ["sla_policy:read"],
   },
+  // § 3.10 — Conectores (RF31). Chave única: configura, testa, reprocessa e lê
+  // a configuração — inclusive a leitura mascarada da credencial.
+  {
+    key: "connector:manage",
+    custodyType: "global",
+    allowedCustodies: ["global"],
+    dependencies: [],
+  },
 ] as const satisfies readonly PermissionDefinition[];
 
 export type PermissionKey = (typeof PERMISSION_CATALOG)[number]["key"];

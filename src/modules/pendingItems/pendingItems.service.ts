@@ -59,6 +59,7 @@ async function readPendingItemNotificationRequest(
   return {
     requestId: request.request_id,
     requesterUserId: request.requester_user_id,
+    requesterEmail: request.requester_email,
     pointer: { protocol: request.protocol, title: request.title },
   };
 }

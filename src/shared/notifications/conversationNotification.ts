@@ -1,6 +1,7 @@
 import type { Knex } from "knex";
 import { ANONYMOUS_AUTHOR_ID } from "../access/publicIdentity.ts";
 import { emitNotification, type CommittedNotification } from "./emitNotification.ts";
+import { enqueueAnonymousRequesterEmail } from "./emailOperationPort.ts";
 import type {
   NotificationEvent,
   NotificationEventBase,
@@ -28,6 +29,8 @@ interface ConversationNotificationBase {
 export interface ConversationMessageNotificationInput extends ConversationNotificationBase {
   readonly eventType:
     "conversation_message_from_responsible" | "conversation_message_from_requester";
+  /** E-mail declarado do Solicitante anônimo, apenas para eventos públicos (RF31). */
+  readonly anonymousRequesterEmail?: string | null;
 }
 
 export interface ConversationResponseNotificationInput extends ConversationNotificationBase {
@@ -136,7 +139,30 @@ export async function emitConversationMessageNotification(
   trx: Knex.Transaction,
   input: ConversationMessageNotificationInput,
 ): Promise<CommittedNotification[]> {
-  const base = messageEventBase(input, `conversation_message.create:${input.auditId}`);
+  const eventKey = `conversation_message.create:${input.auditId}`;
+  const base = messageEventBase(input, eventKey);
+
+  // RF31: a Mensagem do Responsável é um evento público destinado ao
+  // Solicitante. Sem conta, o e-mail declarado é o único canal possível; o
+  // Payload continua sendo ponteiro (nunca o texto da Mensagem).
+  if (
+    input.eventType === "conversation_message_from_responsible" &&
+    input.anonymousRequesterEmail
+  ) {
+    const event = MESSAGE_EVENT_BUILDERS[input.eventType](
+      base,
+      input.requestPointer,
+      actorPayload(input.actor),
+    );
+    await enqueueAnonymousRequesterEmail(trx, {
+      eventType: event.type,
+      eventKey,
+      recipientEmail: input.anonymousRequesterEmail,
+      requestId: input.requestId,
+      payload: event.payload,
+    });
+  }
+
   if (base.recipientUserIds.length === 0) return [];
 
   return emitNotification(

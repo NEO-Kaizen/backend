@@ -10,6 +10,10 @@ Vocabulário do domínio do portal MAAT, que registra e acompanha demandas opera
 O registro submetido por um solicitante para atender uma necessidade operacional, com protocolo próprio e ciclo de vida definido por status.
 _Evitar_: pedido, demanda, requisição, ticket, chamado.
 
+**Rascunho retomável**:
+Estado intermediário do formulário de uma Solicitação salvo por conta autenticada antes do envio, sem Protocolo nem Status. Vinculado à identidade da conta, pode ser retomado em outra sessão ou dispositivo e expira em 7 dias; não é uma Solicitação enquanto não for enviado.
+_Evitar_: minuta, draft, rascunho de pedido.
+
 **Protocolo**:
 Identificador público e curto que permite acompanhar uma solicitação sem expor a identidade interna; é opaco e não é credencial.
 _Evitar_: código, referência, número do pedido, id público.
@@ -349,8 +353,20 @@ Usuário que recebe uma _Notificação_; o vínculo com a solicitação depende 
 _Evitar_: usuário notificado, receptor.
 
 **Canal**:
-Mecanismo de entrega de _Notificações_ (na v1, canal in-app; preparado para e-mail no RF31). Não confundir com a Conversa (RF21), que é o diálogo, não o transporte.
+Mecanismo de entrega de _Notificações_. Há o canal in-app e, desde o RF31, o de e-mail — ambos consomem os mesmos _Eventos_ e a mesma _Matriz de audiência_. Não confundir com a Conversa (RF21), que é o diálogo, não o transporte.
 _Evitar_: meio, adaptador de envio, canal de conversa.
+
+**Conector**:
+Instância global configurada que liga o MAAT a um _Provedor_ externo para uma finalidade (e-mail ou calendário), com credenciais, estado e última sincronização. O mecanismo em código é o adaptador, não o Conector.
+_Evitar_: integração, serviço externo, plug-in.
+
+**Provedor**:
+Serviço externo ao qual um _Conector_ se liga. No e-mail, SMTP genérico configurável para Gmail, Outlook ou outro; não é um Conector por conta própria.
+_Evitar_: fornecedor, servidor, plataforma externa.
+
+**Operação durável**:
+Registro criado na mesma transação do ato de domínio que representa uma entrega externa a ser feita. Vive fora da _Auditoria_ e da trilha da Solicitação, pode ficar pendente e ser reprocessada; a chamada ao provedor acontece depois do commit.
+_Evitar_: outbox, fila, job, tarefa assíncrona.
 
 **Stream**:
 Canal contínuo de entrega de _Notificações_ em tempo real via Server-Sent Events (SSE). Não é o transporte da Conversa, que usa WebSocket próprio.

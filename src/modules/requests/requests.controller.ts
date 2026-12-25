@@ -11,13 +11,16 @@ import {
   createRequestPayloadSchema,
   listAuthenticatedRequestsQuerySchema,
   listRequestsQuerySchema,
+  markDuplicateSchema,
   reopenRequestSchema,
+  saveRequestDraftSchema,
   updateRequestPayloadSchema,
   updateStatusSchema,
 } from "./requests.schema.ts";
 import * as service from "./requests.service.ts";
 import type { TrackingCaller } from "./requests.service.ts";
 import { reopenRequest } from "./requests-reopen.service.ts";
+import { markRequestAsDuplicate } from "./duplicateMarking.service.ts";
 
 /**
  * `req.user` só existe quando o `requireAccessMode`/`authMiddleware` autenticou
@@ -288,6 +291,24 @@ export const patchRequestStatus = async (req: Request, res: Response): Promise<R
   return res.status(200).json(response);
 };
 
+export const postMarkDuplicate = async (req: Request, res: Response): Promise<Response> => {
+  const protocol = assertProtocolParam(req);
+
+  const parsed = markDuplicateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    throw new AppError(formatZodIssues(parsed.error), 400);
+  }
+
+  const response = await markRequestAsDuplicate(
+    protocol,
+    parsed.data.primaryProtocol,
+    actorFromRequest(req),
+    req.ip,
+  );
+
+  return res.status(200).json(response);
+};
+
 export const postCancelRequest = async (req: Request, res: Response): Promise<Response> => {
   const protocol = assertProtocolParam(req);
   const parsed = cancelRequestSchema.safeParse(req.body);
@@ -303,4 +324,31 @@ export const postCancelRequest = async (req: Request, res: Response): Promise<Re
     req.ip,
   );
   return res.status(200).json(response);
+};
+
+// ---- Rascunho retomável (RF19) ---------------------------------------------
+
+export const getRequestDraft = async (req: Request, res: Response): Promise<Response> => {
+  const userId = requireAuthenticatedUserId(req);
+  const response = await service.getRequestDraft(userId);
+  return res.set("Cache-Control", "private, no-store").status(200).json(response);
+};
+
+export const putRequestDraft = async (req: Request, res: Response): Promise<Response> => {
+  const userId = requireAuthenticatedUserId(req);
+  const parsed = saveRequestDraftSchema.safeParse(req.body);
+
+  if (!parsed.success) {
+    const { fields, message } = buildZodFieldErrors(parsed.error);
+    throw new ValidationError(fields, message);
+  }
+
+  const response = await service.saveRequestDraft(userId, parsed.data.draft);
+  return res.set("Cache-Control", "private, no-store").status(200).json(response);
+};
+
+export const deleteRequestDraft = async (req: Request, res: Response): Promise<Response> => {
+  const userId = requireAuthenticatedUserId(req);
+  await service.discardRequestDraft(userId);
+  return res.status(204).send();
 };

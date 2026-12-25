@@ -42,5 +42,15 @@ export function createRateLimiter(options: RateLimitOptions) {
     buckets.clear();
   }
 
-  return { checkRateLimit, isRateLimited, recordAttempt, clearRateLimit };
+  /** Remove chaves cuja janela expirou sem nova tentativa. */
+  function cleanup(): void {
+    const now = Date.now();
+    for (const [key, attempts] of buckets) {
+      const recent = attempts.filter((time) => now - time < windowMs);
+      if (recent.length === 0) buckets.delete(key);
+      else buckets.set(key, recent);
+    }
+  }
+
+  return { checkRateLimit, isRateLimited, recordAttempt, clearRateLimit, cleanup };
 }

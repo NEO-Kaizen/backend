@@ -37,6 +37,8 @@ export const auditCatalog = {
       "reopen",
       "update",
       "triage",
+      // RF25 (issue #304): vínculo Solicitação duplicada → principal.
+      "mark_duplicate",
       // Motor de Status v4 (issue #124): bypass de perfil/restrição do
       // `PATCH /requests/:protocol/status` e tentativas de acesso negado.
       "override_status_admin",
@@ -116,6 +118,13 @@ export const auditCatalog = {
   sla_alert_rule: {
     label: "Gatilhos de consumo",
     actions: ["update"],
+  },
+  // RF31: atos de ator sobre a configuração global dos Conectores. As
+  // tentativas/resultados de entrega ficam no registro operacional próprio,
+  // não nesta trilha.
+  connector: {
+    label: "Conectores",
+    actions: ["configure", "credential_update", "activate", "deactivate", "test", "reprocess"],
   },
 } as const;
 

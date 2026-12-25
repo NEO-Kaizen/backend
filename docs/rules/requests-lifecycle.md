@@ -9,7 +9,10 @@ fixos (`src/shared/types/status.ts`); os valores semeados de referência estão 
 
 **Core** = ids `1, 3, 4, 6, 7, 16, 17`. Não podem ser removidos, renomeados,
 rebaixados, desativados nem ter flags/modos alterados. A ordem de exibição é a
-posição do array na configuração, não um campo `order`.
+posição do array na configuração, não um campo `order`. O Status 19
+(`Duplicada`) é não-core, configurável e pode ser usado como saída de Triagem
+(`triage_mode = conclusion_only`) e como alvo da Marcação de duplicidade do RF25
+([`duplicate-marking.md`](duplicate-marking.md)).
 
 - `isPublic` — o nome pode ser mostrado ao solicitante. Transições para Status
   interno mantêm o último Status público como retrato externo.
@@ -34,6 +37,9 @@ posição do array na configuração, não um campo `order`.
 
 Toda solicitação nasce em `Solicitação enviada` (id 1), que também é o primeiro
 retrato público. O protocolo é gerado na criação e não é reutilizado.
+
+Antes do envio, o preenchimento pode ser salvo como _Rascunho retomável_ da
+conta (ver [`request-draft.md`](request-draft.md)).
 
 ## Cancelamento pelo titular
 
@@ -171,6 +177,24 @@ anexo, retorna `updated: false` sem auditoria.
   Administrador **não** dispensa campos obrigatórios.
 - A auditoria do Administrador usa `request.override_status_admin`; na Linha do
   tempo interna o evento é normalizado para `request.status_change`.
+- O Status 19 (`Duplicada`) não é alvo desta rota
+  (`409 rf25_use_mark_duplicate`); a Solicitação em 19 é imutável por ela
+  (`409 rf25_duplicate_immutable`). Para alcançá-lo, use a conclusão da Triagem
+  (quando o 19 estiver elegível no catálogo) ou a Marcação de duplicidade.
+
+## Marcação de duplicidade (RF25)
+
+- `POST /requests/{protocol}/mark-duplicate` vincula a duplicada à principal e
+  move a duplicada para o Status 19 na mesma transação do vínculo e da Auditoria
+  `request.mark_duplicate`.
+- Exige `request:status_change` + Custódia da duplicada e da principal;
+  protocolo inexistente ou fora da Custódia responde o mesmo `404
+request_not_found`.
+- O vínculo é um-para-muitos, de um nível só, e imutável nesta fatia.
+- Duplicada terminal (16, 17, 19), principal já duplicada, duplicada já
+  principal, vínculo prévio e Status 19 indisponível são recusados sem gravar
+  vínculo, Status ou Auditoria.
+- Regras completas e códigos em [`duplicate-marking.md`](duplicate-marking.md).
 
 ## Restrição e status terminal
 
@@ -186,6 +210,10 @@ anexo, retorna `updated: false` sem auditoria.
   Uma saída direta ou por outro terminal recebe 409. A reabertura formal
   volta ao status inicial, limpa `requests.concluded_at` e remove as custódias
   e projeções vigentes.
+- O Status 19 (`Duplicada`) é terminal e não é reaberto pela RF02: a reabertura
+  permanece restrita a 16/17. A Triagem aceita o 19 quando configurado com
+  `triage_mode = conclusion_only`; o Mapeamento continua recusando-o
+  (`mapping_mode = none`).
 - Após a reabertura, pendências e mapeamentos anteriores permanecem no histórico
   e ficam fora das operações do ciclo atual. A avaliação de prioridade anterior
   também fica fora da projeção vigente, e a projeção de duplicidade volta ao

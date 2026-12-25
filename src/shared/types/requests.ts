@@ -29,7 +29,9 @@ export type TriageResult =
   | "Cancelada"
   | "Backlog";
 
-export type OperationalImpact = "Baixo" | "Médio" | "Alto" | "Crítico";
+export const OPERATIONAL_IMPACTS = ["Baixo", "Médio", "Alto", "Crítico"] as const;
+
+export type OperationalImpact = (typeof OPERATIONAL_IMPACTS)[number];
 
 export type YesNoDetail = false | string;
 

@@ -4,14 +4,18 @@ import { optionalString, requiredString } from "../../shared/validation/fieldSch
 import { buildZodFieldErrors } from "../../shared/validation/zodErrors.ts";
 import { BUSINESS_TIME_ZONE } from "../../shared/datetime/businessDay.ts";
 import { toSaoPauloDateOnly } from "../../shared/utils/date.ts";
+import { OPERATIONAL_IMPACTS, REQUEST_PRIORITIES } from "../../shared/types/requests.ts";
 import type {
   ComplementaryBlock,
   DemandBlock,
   OperationalBlock,
   RequesterBlock,
 } from "../../shared/types/requests.ts";
+import { REQUEST_DRAFT_YES_NO_VALUES } from "../DTOs/requests/RequestRequests.dto.ts";
 import type {
   CreateRequestPayload,
+  RequestDraftPayload,
+  SaveRequestDraftPayload,
   UpdateInternalRequestPayload,
   UpdateRequesterRequestPayload,
 } from "../DTOs/requests/RequestRequests.dto.ts";
@@ -314,3 +318,111 @@ export const updateStatusSchema = z
   .strict();
 
 export type UpdateStatusPayload = z.infer<typeof updateStatusSchema>;
+
+// --- POST /requests/:protocol/mark-duplicate (RF25 — issue #304) -------------
+// O protocolo da principal é a única entrada; qualquer chave extra é recusada
+// pelo schema estrito e responde 400 no controller.
+
+export const markDuplicateSchema = z
+  .object({
+    primaryProtocol: z.string().trim().min(1, "Informe o protocolo da solicitação principal."),
+  })
+  .strict();
+
+export type MarkDuplicatePayload = z.infer<typeof markDuplicateSchema>;
+
+// ---- Rascunho retomável (RF19) ---------------------------------------------
+// Espelha o estado do formulário do frontend (`RequestDraftPayload`): todos os
+// campos são obrigatórios e aceitam string vazia (formulário em preenchimento).
+// A validação semântica dos valores fica para o envio real da solicitação.
+
+const REQUEST_DRAFT_STEP_COUNT = 4;
+const REQUEST_DRAFT_MAX_FILES = 20;
+const REQUEST_DRAFT_MAX_SCHEDULE_OPTIONS = 3;
+
+const draftString = (maxChars: number) =>
+  z.string().max(maxChars, `Máximo de ${maxChars.toLocaleString("pt-BR")} caracteres.`);
+
+const draftYesNoSchema = z.enum(REQUEST_DRAFT_YES_NO_VALUES);
+
+const draftOperationalImpactSchema = z.enum([...OPERATIONAL_IMPACTS, ""] as const);
+
+const draftCriticalitySchema = z.enum([...REQUEST_PRIORITIES, ""] as const);
+
+const draftFileSchema = z.strictObject({
+  id: z.string().min(1, "Campo obrigatório.").max(200),
+  fileName: z.string().min(1, "Campo obrigatório.").max(255),
+  mimeType: draftString(255),
+  sizeBytes: z.number().int().nonnegative(),
+});
+
+const draftIdentificationSchema = z.strictObject({
+  fullName: draftString(150),
+  corporateEmail: draftString(254),
+  area: draftString(100),
+  department: draftString(100),
+  manager: draftString(150),
+  additionalContact: draftString(100),
+}) satisfies z.ZodType<RequestDraftPayload["identification"]>;
+
+const draftDemandSchema = z.strictObject({
+  title: draftString(150),
+  category: draftString(80),
+  processName: draftString(150),
+  requestType: draftString(80),
+  description: draftString(4000),
+  problem: draftString(4000),
+  justification: draftString(4000),
+  expectedResult: draftString(4000),
+}) satisfies z.ZodType<RequestDraftPayload["demand"]>;
+
+const draftOperationalSchema = z.strictObject({
+  processDescription: draftString(4000),
+  processSteps: draftString(4000),
+  systemsUsed: draftString(255),
+  executionFrequency: draftString(50),
+  volumetry: draftString(100),
+  peopleInvolved: draftString(500),
+  averageExecutionTime: draftString(60),
+  monthlyEffortHours: draftString(100),
+  hasManualControls: draftYesNoSchema,
+  hasManualControlsDetail: draftString(1000),
+  mainRisks: draftString(2000),
+  clientImpact: draftString(2000),
+  operationalImpact: draftOperationalImpactSchema,
+  desiredDeadline: draftString(50),
+  perceivedCriticality: draftCriticalitySchema,
+}) satisfies z.ZodType<RequestDraftPayload["operational"]>;
+
+const draftComplementarySchema = z.strictObject({
+  hasProcessDocumentation: draftYesNoSchema,
+  hasProcessDocumentationDetail: draftString(1000),
+  hasSimilarSolution: draftYesNoSchema,
+  hasSimilarSolutionDetail: draftString(1000),
+  dependsOnOtherAreas: draftYesNoSchema,
+  dependsOnOtherAreasDetail: draftString(1000),
+  handlesRestrictedInfo: draftYesNoSchema,
+  handlesRestrictedInfoDetail: draftString(1000),
+  additionalNotes: draftString(2000),
+  files: z.array(draftFileSchema).max(REQUEST_DRAFT_MAX_FILES),
+  preferredSchedule: z.array(draftString(50)).max(REQUEST_DRAFT_MAX_SCHEDULE_OPTIONS),
+}) satisfies z.ZodType<RequestDraftPayload["complementary"]>;
+
+const draftStepNumberSchema = z.number().int().min(1).max(REQUEST_DRAFT_STEP_COUNT);
+
+const draftStepListSchema = z.array(draftStepNumberSchema).max(REQUEST_DRAFT_STEP_COUNT);
+
+export const requestDraftPayloadSchema = z.strictObject({
+  version: z.literal(1),
+  identification: draftIdentificationSchema,
+  demand: draftDemandSchema,
+  operational: draftOperationalSchema,
+  complementary: draftComplementarySchema,
+  currentStep: draftStepNumberSchema,
+  completedSteps: draftStepListSchema,
+  visitedSteps: draftStepListSchema,
+}) satisfies z.ZodType<RequestDraftPayload>;
+
+export const saveRequestDraftSchema = z.strictObject({
+  draft: requestDraftPayloadSchema,
+}) satisfies z.ZodType<SaveRequestDraftPayload>;

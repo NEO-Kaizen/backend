@@ -75,6 +75,16 @@ import {
   RequesterUpdateResponse,
   UpdateStatusPayload,
   UpdateStatusResponse,
+  MarkDuplicatePayload,
+  MarkDuplicateResponse,
+  RequestDraftFile,
+  RequestDraftIdentification,
+  RequestDraftDemand,
+  RequestDraftOperational,
+  RequestDraftComplementary,
+  RequestDraftPayload,
+  SaveRequestDraftPayload,
+  RequestDraftResponse,
 } from "./request.ts";
 
 import {
@@ -234,6 +244,19 @@ import {
 import { StatusTimeInterval, StatusTimeByStatus, StatusTimeResponse } from "./audit.ts";
 
 import {
+  EmailConnectorState,
+  EmailConnectorConfig,
+  UpdateEmailConfigBody,
+  TestEmailBody,
+  TestEmailResponse,
+  PendingEmailOperation,
+  PendingEmailOperationsResponse,
+  ReprocessEmailBody,
+  ReprocessEmailResponse,
+} from "./connectors.ts";
+
+import {
+  NotificationConnectorFailedPayload,
   NotificationStatusChangedPayload,
   NotificationMappingScheduledPayload,
   NotificationPendingItemLifecyclePayload,
@@ -353,6 +376,16 @@ export const schemas = {
   RequesterUpdateResponse,
   UpdateStatusPayload,
   UpdateStatusResponse,
+  MarkDuplicatePayload,
+  MarkDuplicateResponse,
+  RequestDraftFile,
+  RequestDraftIdentification,
+  RequestDraftDemand,
+  RequestDraftOperational,
+  RequestDraftComplementary,
+  RequestDraftPayload,
+  SaveRequestDraftPayload,
+  RequestDraftResponse,
 
   // Duplicate alert (RF16)
   DuplicateCheckRequest,
@@ -476,6 +509,17 @@ export const schemas = {
   StatusTimeByStatus,
   StatusTimeResponse,
 
+  // Conectores (RF31)
+  EmailConnectorState,
+  EmailConnectorConfig,
+  UpdateEmailConfigBody,
+  TestEmailBody,
+  TestEmailResponse,
+  PendingEmailOperation,
+  PendingEmailOperationsResponse,
+  ReprocessEmailBody,
+  ReprocessEmailResponse,
+
   // Prioritization
   PrioritizationCriterion,
   PrioritizationCriteriaList,
@@ -511,6 +555,7 @@ export const schemas = {
   ResumeSlaPayload,
 
   // Notifications
+  NotificationConnectorFailedPayload,
   NotificationStatusChangedPayload,
   NotificationMappingScheduledPayload,
   NotificationPendingItemLifecyclePayload,

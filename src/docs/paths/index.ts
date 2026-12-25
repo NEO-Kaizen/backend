@@ -15,6 +15,7 @@ import attachmentsPaths from "./attachments.ts";
 import conversationPaths from "./conversation.ts";
 import slaPaths from "./sla.ts";
 import slaPolicyPaths from "./slaPolicy.ts";
+import connectorsPaths from "./connectors.ts";
 
 export const paths = {
   ...authPaths,
@@ -34,4 +35,5 @@ export const paths = {
   ...conversationPaths,
   ...slaPaths,
   ...slaPolicyPaths,
+  ...connectorsPaths,
 } as const;

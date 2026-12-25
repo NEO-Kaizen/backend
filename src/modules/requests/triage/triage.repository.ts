@@ -30,6 +30,7 @@ export interface RequestContextRow {
   status_is_terminal: boolean;
   category_name: string | null;
   requester_user_id: number | null;
+  requester_email?: string | null;
   title: string;
 }
 
@@ -38,6 +39,7 @@ export async function findRequestContext(protocol: string): Promise<RequestConte
     .leftJoin("details_professional as dp", "dp.professional_id", "requests.professional_id")
     .leftJoin("statuses as s", "s.status_id", "requests.status_id")
     .leftJoin("categories as c", "c.category_id", "requests.category_id")
+    .leftJoin("requesters", "requesters.requester_id", "requests.requester_id")
     .joinRaw(CURRENT_MAPPING_ASSIGNEE_JOIN)
     .where("requests.protocol", protocol)
     .first({
@@ -53,6 +55,7 @@ export async function findRequestContext(protocol: string): Promise<RequestConte
       status_is_terminal: "s.is_terminal",
       category_name: "c.name",
       requester_user_id: "requests.requester_user_id",
+      requester_email: "requesters.corporate_email",
       title: "requests.title",
     });
 }
@@ -147,8 +150,10 @@ export async function findLatestTriage(protocol: string): Promise<TriageAssessme
 
 /**
  * Resolve a saída da triagem contra `statuses`. Motor de Status v4 (delta
- * §3.1): elegível = `isActive && isRestricted===false && triageMode` em
- * `free`/`conclusion_only` — substitui o antigo filtro `isTriageExit`.
+ * §3.1): elegível = `isActive && isRestricted===false && triage_mode =
+ * conclusion_only` — substitui o antigo filtro `isTriageExit`. O modo
+ * `free` não é modo de conclusão e, portanto, não é aceito como saída da
+ * triagem (saídas sem modo de conclusão são recusadas — critério 3).
  * Contrato puro: só id numérico — literais antigos (nomes) são rejeitados
  * com 422 (`contract-triage_04.md` §Observações).
  *

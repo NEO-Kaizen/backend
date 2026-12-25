@@ -6,7 +6,7 @@ const nullableString = { type: "string", nullable: true } as const;
 export const RequestStatus = {
   type: "string",
   description:
-    "Nome do Status do ciclo de vida (`statuses.name`). O catálogo é administrável em `PATCH /portal-config/statuses`; os 17 valores semeados são a referência base.",
+    "Nome do Status do ciclo de vida (`statuses.name`). O catálogo é administrável em `PATCH /portal-config/statuses`; os 18 valores semeados (ids 1–17 e 19; o id 18 não existe) são a referência base.",
   example: "Em triagem",
 };
 
@@ -129,6 +129,204 @@ export const ComplementaryBlock = {
     dependsOnOtherAreas: { $ref: "#/components/schemas/YesNoDetail" },
     handlesRestrictedInfo: { $ref: "#/components/schemas/YesNoDetail" },
     additionalNotes: { type: "string", maxLength: 2000 },
+  },
+};
+
+const draftString = (maxLength: number) => ({ type: "string", maxLength });
+
+const draftYesNo = { type: "string", enum: ["Sim", "Não", ""] } as const;
+const draftOperationalImpact = {
+  type: "string",
+  enum: ["Baixo", "Médio", "Alto", "Crítico", ""],
+} as const;
+const draftCriticality = {
+  type: "string",
+  enum: ["Baixa", "Média", "Alta", "Crítica", ""],
+} as const;
+const draftStepNumber = { type: "integer", minimum: 1, maximum: 4 } as const;
+
+export const RequestDraftFile = {
+  type: "object",
+  additionalProperties: false,
+  required: ["id", "fileName", "mimeType", "sizeBytes"],
+  properties: {
+    id: { type: "string", minLength: 1, maxLength: 200 },
+    fileName: { type: "string", minLength: 1, maxLength: 255 },
+    mimeType: { type: "string", maxLength: 255 },
+    sizeBytes: { type: "integer", minimum: 0 },
+  },
+};
+
+export const RequestDraftIdentification = {
+  type: "object",
+  additionalProperties: false,
+  required: ["fullName", "corporateEmail", "area", "department", "manager", "additionalContact"],
+  properties: {
+    fullName: draftString(150),
+    corporateEmail: draftString(254),
+    area: draftString(100),
+    department: draftString(100),
+    manager: draftString(150),
+    additionalContact: draftString(100),
+  },
+};
+
+export const RequestDraftDemand = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "title",
+    "category",
+    "processName",
+    "requestType",
+    "description",
+    "problem",
+    "justification",
+    "expectedResult",
+  ],
+  properties: {
+    title: draftString(150),
+    category: draftString(80),
+    processName: draftString(150),
+    requestType: draftString(80),
+    description: draftString(4000),
+    problem: draftString(4000),
+    justification: draftString(4000),
+    expectedResult: draftString(4000),
+  },
+};
+
+export const RequestDraftOperational = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "processDescription",
+    "processSteps",
+    "systemsUsed",
+    "executionFrequency",
+    "volumetry",
+    "peopleInvolved",
+    "averageExecutionTime",
+    "monthlyEffortHours",
+    "hasManualControls",
+    "hasManualControlsDetail",
+    "mainRisks",
+    "clientImpact",
+    "operationalImpact",
+    "desiredDeadline",
+    "perceivedCriticality",
+  ],
+  properties: {
+    processDescription: draftString(4000),
+    processSteps: draftString(4000),
+    systemsUsed: draftString(255),
+    executionFrequency: draftString(50),
+    volumetry: draftString(100),
+    peopleInvolved: draftString(500),
+    averageExecutionTime: draftString(60),
+    monthlyEffortHours: draftString(100),
+    hasManualControls: draftYesNo,
+    hasManualControlsDetail: draftString(1000),
+    mainRisks: draftString(2000),
+    clientImpact: draftString(2000),
+    operationalImpact: draftOperationalImpact,
+    desiredDeadline: draftString(50),
+    perceivedCriticality: draftCriticality,
+  },
+};
+
+export const RequestDraftComplementary = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "hasProcessDocumentation",
+    "hasProcessDocumentationDetail",
+    "hasSimilarSolution",
+    "hasSimilarSolutionDetail",
+    "dependsOnOtherAreas",
+    "dependsOnOtherAreasDetail",
+    "handlesRestrictedInfo",
+    "handlesRestrictedInfoDetail",
+    "additionalNotes",
+    "files",
+    "preferredSchedule",
+  ],
+  properties: {
+    hasProcessDocumentation: draftYesNo,
+    hasProcessDocumentationDetail: draftString(1000),
+    hasSimilarSolution: draftYesNo,
+    hasSimilarSolutionDetail: draftString(1000),
+    dependsOnOtherAreas: draftYesNo,
+    dependsOnOtherAreasDetail: draftString(1000),
+    handlesRestrictedInfo: draftYesNo,
+    handlesRestrictedInfoDetail: draftString(1000),
+    additionalNotes: draftString(2000),
+    files: {
+      type: "array",
+      maxItems: 20,
+      items: { $ref: "#/components/schemas/RequestDraftFile" },
+    },
+    preferredSchedule: {
+      type: "array",
+      maxItems: 3,
+      items: draftString(50),
+    },
+  },
+};
+
+export const RequestDraftPayload = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "version",
+    "identification",
+    "demand",
+    "operational",
+    "complementary",
+    "currentStep",
+    "completedSteps",
+    "visitedSteps",
+  ],
+  properties: {
+    version: { type: "integer", enum: [1] },
+    identification: { $ref: "#/components/schemas/RequestDraftIdentification" },
+    demand: { $ref: "#/components/schemas/RequestDraftDemand" },
+    operational: { $ref: "#/components/schemas/RequestDraftOperational" },
+    complementary: { $ref: "#/components/schemas/RequestDraftComplementary" },
+    currentStep: draftStepNumber,
+    completedSteps: {
+      type: "array",
+      maxItems: 4,
+      items: draftStepNumber,
+    },
+    visitedSteps: {
+      type: "array",
+      maxItems: 4,
+      items: draftStepNumber,
+    },
+  },
+};
+
+export const SaveRequestDraftPayload = {
+  type: "object",
+  additionalProperties: false,
+  required: ["draft"],
+  properties: {
+    draft: { $ref: "#/components/schemas/RequestDraftPayload" },
+  },
+};
+
+export const RequestDraftResponse = {
+  type: "object",
+  additionalProperties: false,
+  required: ["draft", "updatedAt"],
+  properties: {
+    draft: {
+      type: "object",
+      nullable: true,
+      allOf: [{ $ref: "#/components/schemas/RequestDraftPayload" }],
+    },
+    updatedAt: { type: "string", format: "date-time", nullable: true },
   },
 };
 
@@ -360,6 +558,8 @@ export const InternalRequestDetail = {
   required: [
     "protocol",
     "status",
+    "duplicateOfProtocol",
+    "duplicateProtocols",
     "priority",
     "prioritization",
     "assignee",
@@ -380,6 +580,19 @@ export const InternalRequestDetail = {
   properties: {
     protocol: { type: "string", example: "MAAT-8K3P-9X2M" },
     status: { $ref: "#/components/schemas/RequestStatus" },
+    duplicateOfProtocol: {
+      ...nullableString,
+      description:
+        "Protocolo da Solicitação principal quando esta é a duplicada; `null` caso contrário.",
+      example: "MAAT-8K3P-9X2M",
+    },
+    duplicateProtocols: {
+      type: "array",
+      items: { type: "string" },
+      description:
+        "Protocolos das Solicitações duplicadas quando esta é a principal, em ordem determinística (`created_at`, id). Lista reversa exposta apenas na visão interna.",
+      example: ["MAAT-BBBB-2222"],
+    },
     priority: {
       type: "string",
       allOf: [{ $ref: "#/components/schemas/RequestPriority" }],
@@ -564,6 +777,7 @@ export const PublicRequestDetails = {
   required: [
     "protocol",
     "status",
+    "duplicateOfProtocol",
     "openedAt",
     "lastUpdate",
     "lastTechnicalMessage",
@@ -576,6 +790,12 @@ export const PublicRequestDetails = {
   properties: {
     protocol: { type: "string", example: "MAAT-8K3P-9X2M" },
     status: { $ref: "#/components/schemas/RequestStatus" },
+    duplicateOfProtocol: {
+      ...nullableString,
+      description:
+        "Protocolo da Solicitação principal quando esta é a duplicada; `null` caso contrário. A lista reversa não é exposta no Acompanhamento.",
+      example: "MAAT-8K3P-9X2M",
+    },
     openedAt: dateTime,
     lastUpdate: dateTime,
     lastTechnicalMessage: nullableString,
@@ -672,6 +892,7 @@ export const RequesterRequestDetails = {
   required: [
     "protocol",
     "status",
+    "duplicateOfProtocol",
     "openedAt",
     "lastUpdate",
     "lastTechnicalMessage",
@@ -689,6 +910,12 @@ export const RequesterRequestDetails = {
   properties: {
     protocol: { type: "string", example: "MAAT-8K3P-9X2M" },
     status: { $ref: "#/components/schemas/RequestStatus" },
+    duplicateOfProtocol: {
+      ...nullableString,
+      description:
+        "Protocolo da Solicitação principal quando esta é a duplicada; `null` caso contrário. A lista reversa não é exposta no Acompanhamento.",
+      example: "MAAT-8K3P-9X2M",
+    },
     openedAt: dateTime,
     lastUpdate: dateTime,
     lastTechnicalMessage: nullableString,
@@ -888,5 +1115,33 @@ export const UpdateStatusResponse = {
     previous: { type: "string" },
     next: { type: "string" },
     lastUpdate: dateTime,
+  },
+};
+
+export const MarkDuplicatePayload = {
+  type: "object",
+  required: ["primaryProtocol"],
+  additionalProperties: false,
+  properties: {
+    primaryProtocol: {
+      type: "string",
+      minLength: 1,
+      description: "Protocolo da Solicitação principal; espaços nas extremidades são removidos.",
+      example: "MAAT-8K3P-9X2M",
+    },
+  },
+};
+
+export const MarkDuplicateResponse = {
+  type: "object",
+  required: ["protocol", "status", "primaryProtocol"],
+  properties: {
+    protocol: { type: "string", example: "MAAT-AAAA-1111" },
+    status: {
+      type: "string",
+      description: "Nome vigente do Status 19 (`Duplicada`) no catálogo.",
+      example: "Duplicada",
+    },
+    primaryProtocol: { type: "string", example: "MAAT-8K3P-9X2M" },
   },
 };

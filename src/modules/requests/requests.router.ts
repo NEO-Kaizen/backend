@@ -13,16 +13,20 @@ import {
   duplicateTrackingRateLimit,
 } from "../duplicates/duplicates.rateLimit.ts";
 import {
+  deleteRequestDraft,
   getInternalRequestByProtocol,
+  getRequestDraft,
   getRequestsByEmail,
   getRequestsByProtocol,
   getRequestDuplicates,
   getTracking,
   patchInternalAssignee,
   patchRequestStatus,
+  postMarkDuplicate,
   postReopenRequest,
   postRequest,
   postCancelRequest,
+  putRequestDraft,
   getAssignees,
   patchAssignee,
   patchInternalRequestByProtocol,
@@ -79,6 +83,16 @@ requestsRoutes.patch(
   patchAssignee,
 );
 
+// Rascunho retomável (RF19): um rascunho por usuário autenticado.
+requestsRoutes.get("/draft", authMiddleware, requirePermission("request:create"), getRequestDraft);
+requestsRoutes.put("/draft", authMiddleware, requirePermission("request:create"), putRequestDraft);
+requestsRoutes.delete(
+  "/draft",
+  authMiddleware,
+  requirePermission("request:create"),
+  deleteRequestDraft,
+);
+
 // Acompanhamento do solicitante (regras em `docs/rules/pending-items.md`):
 // dual-auth (cookie de sessão OU header `X-Requester-Identity`). Com sessão,
 // `request:track` gate a operação e a linha é resolvida pela Posse no service.
@@ -118,6 +132,15 @@ requestsRoutes.patch(
   authMiddleware,
   requirePermission("request:status_change"),
   patchRequestStatus,
+);
+
+// RF25 (issue #304): marca a Solicitação como duplicada da principal. Exige a
+// mesma permissão e Custódia do PATCH /status; o Status 19 não é alvo direto.
+requestsRoutes.post(
+  "/:protocol/mark-duplicate",
+  authMiddleware,
+  requirePermission("request:status_change"),
+  postMarkDuplicate,
 );
 
 // Cancelamento pelo titular (RF07). A chave é o gate grosso: `request:track`

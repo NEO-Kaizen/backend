@@ -56,6 +56,10 @@ export const openapiBase = {
       name: "Política de SLA",
       description: "Versão vigente da Política de SLA: metas, calendário e gatilhos",
     },
+    {
+      name: "Conectores",
+      description: "Configuração, teste e reprocesso do Conector de e-mail (RF31)",
+    },
   ],
   security: [
     {

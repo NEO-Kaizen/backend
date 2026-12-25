@@ -21,7 +21,7 @@ import type {
   AssignmentContextRow,
   InternalRequestRow as TrackingRequestRow,
 } from "../../shared/types/requests.ts";
-import { STATUS_IDS } from "../../shared/types/status.ts";
+import { DUPLICATE_STATUS_ID, STATUS_IDS } from "../../shared/types/status.ts";
 import type { AuthenticatedUser } from "../../shared/types/user.ts";
 import type {
   Meeting,
@@ -42,6 +42,8 @@ import { removeFiles } from "../../shared/storage/fileStorage.ts";
 import type {
   CreateRequestPayload,
   ListRequestsInput,
+  RequestDraftPayload,
+  RequestDraftResponse,
   UpdateInternalRequestPayload,
 } from "../DTOs/requests/RequestRequests.dto.ts";
 import { isRequesterUpdateEligible } from "./requests-requester-update.service.ts";
@@ -66,6 +68,7 @@ import {
 } from "../../shared/utils/date.ts";
 import { getCachedAuthState } from "../auth/auth.cache.ts";
 import * as repository from "./requests.repository.ts";
+import * as requestDuplicatesRepository from "./requestDuplicates.repository.ts";
 import { applyStatusTransition } from "./statusTransition.ts";
 import { isReopenableStatus } from "./requests-reopen.service.ts";
 import { publishCommittedNotifications } from "../../shared/notifications/notificationEmitter.ts";
@@ -85,17 +88,16 @@ import type {
 } from "./requests.schema.ts";
 import {
   custodyFor,
-  denyRequestAccess,
   hasAnyResponsibleCustody,
   hasResponsibleCustody,
   isRequesterOwner,
   recordAccessDeniedAttempt,
   requesterOwnershipFromRow,
+  requireRequestCustody,
   type PermissionActor,
 } from "../../shared/access/requestAccess.ts";
 import { hasAdministrativeAuditOrigin } from "../../shared/access/custody.ts";
 import type { UpdateStatusResponse } from "../DTOs/requests/RequestRequests.dto.ts";
-import type { PermissionKey } from "../../shared/catalog/permissionCatalog.ts";
 
 interface AuthenticatedIdentity {
   fullName: string;
@@ -107,27 +109,6 @@ type RequestActor = PermissionActor;
 interface RequestMutationAcknowledgement {
   readonly protocol: string;
   readonly updated: true;
-}
-
-async function requireRequestCustody<T>(
-  request: T | null | undefined,
-  actor: RequestActor,
-  protocol: string,
-  ipAddress: string | undefined,
-  detail: string,
-  canAccess: (request: T) => boolean,
-  deniedPermissionKeys: readonly PermissionKey[],
-): Promise<T> {
-  if (request === null || request === undefined) {
-    // Recurso inexistente não é recusa de Permissão: nenhuma chave vai para a trilha.
-    return denyRequestAccess(protocol, actor.id, ipAddress, detail);
-  }
-
-  if (!canAccess(request)) {
-    return denyRequestAccess(protocol, actor.id, ipAddress, detail, deniedPermissionKeys);
-  }
-
-  return request;
 }
 
 /**
@@ -307,11 +288,14 @@ export async function findInternalByProtocol(
   );
 
   const requestId = request["request_id"] as string;
-  const [attachments, schedulePreferences, evaluation] = await Promise.all([
-    repository.findAttachmentsByRequestId(requestId),
-    repository.findSchedulePreferencesByRequestId(requestId),
-    repository.findEvaluationByProtocol(protocol),
-  ]);
+  const [attachments, schedulePreferences, evaluation, duplicateOfProtocol, duplicateProtocols] =
+    await Promise.all([
+      repository.findAttachmentsByRequestId(requestId),
+      repository.findSchedulePreferencesByRequestId(requestId),
+      repository.findEvaluationByProtocol(protocol),
+      requestDuplicatesRepository.findDuplicateOfProtocol(requestId),
+      requestDuplicatesRepository.findDuplicateProtocolsByPrimaryId(requestId),
+    ]);
 
   const meetingScheduledFor: string | null = request["meeting_scheduled_for"]
     ? new Date(request["meeting_scheduled_for"] as string).toISOString()
@@ -404,6 +388,8 @@ export async function findInternalByProtocol(
   return {
     protocol: request["protocol"] as string,
     status: request["status"] as string,
+    duplicateOfProtocol: duplicateOfProtocol ?? null,
+    duplicateProtocols: duplicateProtocols ?? [],
     priority: parseRequestPriority((request["priority"] as string | null) ?? null),
     prioritization: {
       score: evaluation ? evaluation.score : null,
@@ -615,6 +601,7 @@ function mapRequestAttachment(
 function buildPublicDetails(
   row: TrackingRequestRow,
   attachments: repository.RequestAttachmentRow[],
+  duplicateOfProtocol: string | null,
 ): PublicRequestDetails {
   const openedAt = normalizeIsoDate(row["created_at"]) ?? new Date().toISOString();
   const protocol = row["protocol"] as string;
@@ -622,6 +609,7 @@ function buildPublicDetails(
   return {
     protocol,
     status: (row["public_status"] as string | null) ?? "Solicitação enviada",
+    duplicateOfProtocol: duplicateOfProtocol ?? null,
     openedAt,
     lastUpdate:
       normalizeIsoDate(row["last_external_update_at"]) ??
@@ -707,16 +695,17 @@ async function buildAuthenticatedDetails(
   requesterUserId: number,
 ): Promise<RequesterRequestDetails> {
   const requestId = row.request_id;
-  const [attachments, schedulePreferences] = await Promise.all([
+  const [attachments, schedulePreferences, duplicateOfProtocol] = await Promise.all([
     repository.findAttachmentsByRequestId(requestId),
     repository.findSchedulePreferencesByRequestId(requestId),
+    requestDuplicatesRepository.findDuplicateOfProtocol(requestId),
   ]);
 
   const meeting = mapTrackingMeeting(row);
   const complementary = mapTrackingComplementary(row);
   // O modo autenticado não tem `impacts`: os mesmos campos vivem dentro de
   // `operational` (`RequesterOperational extends PublicOperationalImpacts`).
-  const { impacts, ...base } = buildPublicDetails(row, attachments);
+  const { impacts, ...base } = buildPublicDetails(row, attachments, duplicateOfProtocol ?? null);
   const closureRef =
     row.requester_user_id === requesterUserId && isReopenableStatus(row.status_id)
       ? row.closure_ref
@@ -857,8 +846,14 @@ export async function getTracking(
     };
   }
 
-  const attachments = await repository.findAttachmentsByRequestId(access.row.request_id as string);
-  return { mode: "public", details: buildPublicDetails(access.row, attachments) };
+  const [attachments, duplicateOfProtocol] = await Promise.all([
+    repository.findAttachmentsByRequestId(access.row.request_id as string),
+    requestDuplicatesRepository.findDuplicateOfProtocol(access.row.request_id as string),
+  ]);
+  return {
+    mode: "public",
+    details: buildPublicDetails(access.row, attachments, duplicateOfProtocol ?? null),
+  };
 }
 
 /**
@@ -1613,6 +1608,22 @@ export async function updateRequestStatus(
     ["request:status_change"],
   );
 
+  if (payload.targetStatus === DUPLICATE_STATUS_ID) {
+    throw new AppError(
+      "O Status 19 (Duplicada) não é alvo direto desta rota: use a conclusão da Triagem ou a Marcação de duplicidade.",
+      409,
+      "rf25_use_mark_duplicate",
+    );
+  }
+
+  if (request.current_status_id === DUPLICATE_STATUS_ID) {
+    throw new AppError(
+      "Solicitação no Status Duplicada é imutável nesta operação.",
+      409,
+      "rf25_duplicate_immutable",
+    );
+  }
+
   const target = await repository.findRequestStatusTarget(payload.targetStatus);
   if (!target) {
     throw new AppError("Status de destino não encontrado", 404);
@@ -1745,6 +1756,7 @@ export async function updateRequestStatus(
       newStatus: target.name,
       actorUserId: actor.id,
       requesterUserId: request.requester_user_id,
+      requesterEmail: request.requester_email,
       previousStatusId: request.current_status_id,
       targetStatus: statusTarget,
     });
@@ -1763,4 +1775,63 @@ export async function updateRequestStatus(
     next: target.name,
     lastUpdate,
   };
+}
+
+// ---- Rascunho retomável (RF19) ---------------------------------------------
+
+const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function isExpiredDraft(updatedAt: Date, now: Date): boolean {
+  return now.getTime() - updatedAt.getTime() > DRAFT_TTL_MS;
+}
+
+function withAccountIdentity(
+  draft: RequestDraftPayload,
+  identity: AuthenticatedIdentity,
+): RequestDraftPayload {
+  return {
+    ...draft,
+    identification: {
+      ...draft.identification,
+      fullName: identity.fullName,
+      corporateEmail: identity.email,
+    },
+  };
+}
+
+export async function getRequestDraft(
+  userId: number,
+  now: Date = new Date(),
+): Promise<RequestDraftResponse> {
+  const record = await repository.getRequestDraftByUserId(userId);
+  if (!record) return { draft: null, updatedAt: null };
+
+  if (isExpiredDraft(record.updatedAt, now)) {
+    await repository.deleteRequestDraftByUserId(userId);
+    return { draft: null, updatedAt: null };
+  }
+
+  const identity = await resolveAuthenticatedIdentity(userId);
+  return {
+    draft: withAccountIdentity(record.draft, identity),
+    updatedAt: record.updatedAt.toISOString(),
+  };
+}
+
+export async function saveRequestDraft(
+  userId: number,
+  draft: RequestDraftPayload,
+  now: Date = new Date(),
+): Promise<RequestDraftResponse> {
+  const identity = await resolveAuthenticatedIdentity(userId);
+  const record = await repository.upsertRequestDraft(
+    userId,
+    withAccountIdentity(draft, identity),
+    now,
+  );
+  return { draft: record.draft, updatedAt: record.updatedAt.toISOString() };
+}
+
+export async function discardRequestDraft(userId: number): Promise<void> {
+  await repository.deleteRequestDraftByUserId(userId);
 }

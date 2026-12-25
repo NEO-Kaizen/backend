@@ -19,6 +19,7 @@ import attachmentsRoutes from "./modules/attachments/attachments.router.ts";
 import conversationsRoutes from "./modules/conversations/conversations.router.ts";
 import slaPauseRoutes from "./modules/sla/slaPause.router.ts";
 import slaPolicyRoutes from "./modules/sla/sla.router.ts";
+import connectorsRoutes from "./modules/connectors/connectors.router.ts";
 
 const router = Router();
 
@@ -44,5 +45,6 @@ router.use("/export-presets", exportPresetsRoutes);
 router.use("/audit-history", auditHistoryRoutes);
 router.use("/audit-logs", auditLogsRouter);
 router.use("/notifications", notificationsRoutes);
+router.use("/connectors", connectorsRoutes);
 
 export default router;

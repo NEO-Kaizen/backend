@@ -35,7 +35,7 @@ export const AuditHistorySummary = {
     entity_type: {
       type: "string",
       description:
-        "Valor persistido em `audit_history.entity_type`. O catálogo atual é `user`, `prioritization`, `request`, `mapping`, `settings`, `pending_item`, `queue`, `reports`, `report`, `profile`, `conversation`, `conversation_message`, `sla_policy`, `sla_calendar`, `sla_holiday`, `sla_alert_rule` e `sla_pause`; valores anteriores fora do catálogo continuam legíveis.",
+        "Valor persistido em `audit_history.entity_type`. O catálogo atual é `user`, `prioritization`, `request`, `mapping`, `settings`, `pending_item`, `queue`, `reports`, `report`, `profile`, `conversation`, `conversation_message`, `sla_policy`, `sla_calendar`, `sla_holiday`, `sla_alert_rule`, `sla_pause` e `connector`; valores anteriores fora do catálogo continuam legíveis.",
       example: "request",
     },
     entity_type_label: { type: "string", example: "Usuários" },

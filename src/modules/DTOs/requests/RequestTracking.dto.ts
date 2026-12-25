@@ -58,6 +58,7 @@ export interface RequesterAttachment {
 export interface PublicRequestDetails {
   protocol: string;
   status: RequestStatus;
+  duplicateOfProtocol: string | null;
   openedAt: string;
   lastUpdate: string;
   lastTechnicalMessage: string | null;

@@ -67,9 +67,9 @@ Do NOT close or modify any parent issue.
 
 <issue-template>
 
-## Issue pai
+## Issue pai (opcional)
 
-Uma referência à issue pai no rastreador (se a origem foi uma issue existente; caso contrário, omita esta seção).
+O título da issue pai seguido da referência dela no rastreador.
 
 ## O que construir
 

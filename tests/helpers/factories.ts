@@ -5,7 +5,10 @@ import type { AuthState } from "../../src/modules/auth/auth.repository.ts";
 import { generateToken, type TokenPayload } from "../../src/shared/utils/jwtUtil.ts";
 import type { CriterionRow } from "../../src/shared/types/prioritization.ts";
 import type { LoginResponseDTO } from "../../src/modules/DTOs/auth/LoginResponse.dto.ts";
-import type { CreateRequestPayload } from "../../src/modules/DTOs/requests/RequestRequests.dto.ts";
+import type {
+  CreateRequestPayload,
+  RequestDraftPayload,
+} from "../../src/modules/DTOs/requests/RequestRequests.dto.ts";
 import type { CreateSlaPolicyVersionInput } from "../../src/modules/sla/sla.schema.ts";
 import type { CreateRequestResponse } from "../../src/modules/DTOs/requests/RequestResponse.dto.ts";
 import type { TrackingDetailsResponse } from "../../src/modules/DTOs/requests/RequestTracking.dto.ts";
@@ -23,6 +26,10 @@ import type {
 } from "../../src/shared/types/portalConfig.ts";
 import type { StatusTone } from "../../src/shared/types/systemTheme.ts";
 import Config from "../../src/configs.ts";
+import type {
+  InsertOperationInput,
+  UpsertConfigInput,
+} from "../../src/modules/connectors/connectors.repository.ts";
 
 /** Ids das seeds de referência (`seeds/requester_request/004_users.js`). */
 export const PROFILE_IDS: Record<BaseProfileName, number> = {
@@ -224,6 +231,7 @@ export function makeTrackingResponse(
     details: {
       protocol: "MAAT-ABCD-EFGH",
       status: "Em triagem",
+      duplicateOfProtocol: null,
       openedAt: "2026-01-01T00:00:00.000Z",
       lastUpdate: "2026-01-02T00:00:00.000Z",
       lastTechnicalMessage: null,
@@ -507,5 +515,102 @@ export function makeSlaPolicyPayload(): CreateSlaPolicyVersionInput {
     development: { defaultHours: 40, minHours: 4, maxHours: 160 },
     calendar: { timezone: "America/Sao_Paulo", intervals, holidays: [] },
     consumptionTriggers,
+  };
+}
+
+/** Rascunho do formulário de solicitação no formato trafegado pelo frontend (RF19). */
+export function makeRequestDraftPayload(
+  overrides: Partial<RequestDraftPayload> = {},
+): RequestDraftPayload {
+  return {
+    version: 1,
+    identification: {
+      fullName: "",
+      corporateEmail: "",
+      area: "",
+      department: "",
+      manager: "",
+      additionalContact: "",
+    },
+    demand: {
+      title: "",
+      category: "",
+      processName: "",
+      requestType: "",
+      description: "",
+      problem: "",
+      justification: "",
+      expectedResult: "",
+    },
+    operational: {
+      processDescription: "",
+      processSteps: "",
+      systemsUsed: "",
+      executionFrequency: "",
+      volumetry: "",
+      peopleInvolved: "",
+      averageExecutionTime: "",
+      monthlyEffortHours: "",
+      hasManualControls: "",
+      hasManualControlsDetail: "",
+      mainRisks: "",
+      clientImpact: "",
+      operationalImpact: "",
+      desiredDeadline: "",
+      perceivedCriticality: "",
+    },
+    complementary: {
+      hasProcessDocumentation: "",
+      hasProcessDocumentationDetail: "",
+      hasSimilarSolution: "",
+      hasSimilarSolutionDetail: "",
+      dependsOnOtherAreas: "",
+      dependsOnOtherAreasDetail: "",
+      handlesRestrictedInfo: "",
+      handlesRestrictedInfoDetail: "",
+      additionalNotes: "",
+      files: [],
+      preferredSchedule: [],
+    },
+    currentStep: 1,
+    completedSteps: [],
+    visitedSteps: [1],
+    ...overrides,
+  };
+}
+
+/** Fábricas do Conector de e-mail — evitam duplicar o formato das linhas. */
+export function makeConnectorConfig(overrides: Partial<UpsertConfigInput> = {}): UpsertConfigInput {
+  return {
+    provider: "smtp",
+    host: "smtp.example.com",
+    port: 587,
+    senderEmail: "maat@example.com",
+    senderName: "MAAT",
+    credential: null,
+    isActive: true,
+    updatedBy: null,
+    ...overrides,
+  };
+}
+
+export function makeEmailOperation(
+  overrides: Partial<InsertOperationInput> = {},
+): InsertOperationInput {
+  return {
+    eventType: "status_changed",
+    eventKey: "request.status_change:1",
+    dedupKey: "email:request.status_change:1:7",
+    recipientEmail: "solicitante@example.com",
+    recipientUserId: null,
+    requestId: "1",
+    protocol: "MAAT-8K3P-9X2M",
+    payload: {
+      type: "status_changed",
+      protocol: "MAAT-8K3P-9X2M",
+      title: "Automatizar conciliação",
+      newStatus: "Em mapeamento",
+    },
+    ...overrides,
   };
 }

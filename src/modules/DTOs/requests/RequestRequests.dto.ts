@@ -2,6 +2,8 @@ import type {
   ComplementaryBlock,
   DemandBlock,
   OperationalBlock,
+  OperationalImpact,
+  RequestPriority,
   RequesterBlock,
   SchedulePreferences,
 } from "../../../shared/types/requests.ts";
@@ -71,4 +73,104 @@ export interface UpdateStatusResponse {
   previous: string;
   next: string;
   lastUpdate: string;
+}
+
+/** Payload da Marcação de duplicidade (RF25 — issue #304). */
+export interface MarkDuplicatePayload {
+  primaryProtocol: string;
+}
+
+/** Resposta de `POST /requests/:protocol/mark-duplicate`. */
+export interface MarkDuplicateResponse {
+  protocol: string;
+  status: string;
+  primaryProtocol: string;
+}
+
+// ---- Rascunho retomável (RF19) ---------------------------------------------
+// Espelha o estado do formulário de solicitação do frontend (blocos 1–4).
+// Diferente do POST /requests, os campos aceitam string vazia (formulário em
+// preenchimento) e os blocos são completos, sem chaves opcionais.
+
+export const REQUEST_DRAFT_YES_NO_VALUES = ["Sim", "Não", ""] as const;
+
+export type RequestDraftYesNo = (typeof REQUEST_DRAFT_YES_NO_VALUES)[number];
+
+export interface RequestDraftFile {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+export interface RequestDraftIdentification {
+  fullName: string;
+  corporateEmail: string;
+  area: string;
+  department: string;
+  manager: string;
+  additionalContact: string;
+}
+
+export interface RequestDraftDemand {
+  title: string;
+  category: string;
+  processName: string;
+  requestType: string;
+  description: string;
+  problem: string;
+  justification: string;
+  expectedResult: string;
+}
+
+export interface RequestDraftOperational {
+  processDescription: string;
+  processSteps: string;
+  systemsUsed: string;
+  executionFrequency: string;
+  volumetry: string;
+  peopleInvolved: string;
+  averageExecutionTime: string;
+  monthlyEffortHours: string;
+  hasManualControls: RequestDraftYesNo;
+  hasManualControlsDetail: string;
+  mainRisks: string;
+  clientImpact: string;
+  operationalImpact: OperationalImpact | "";
+  desiredDeadline: string;
+  perceivedCriticality: RequestPriority | "";
+}
+
+export interface RequestDraftComplementary {
+  hasProcessDocumentation: RequestDraftYesNo;
+  hasProcessDocumentationDetail: string;
+  hasSimilarSolution: RequestDraftYesNo;
+  hasSimilarSolutionDetail: string;
+  dependsOnOtherAreas: RequestDraftYesNo;
+  dependsOnOtherAreasDetail: string;
+  handlesRestrictedInfo: RequestDraftYesNo;
+  handlesRestrictedInfoDetail: string;
+  additionalNotes: string;
+  files: RequestDraftFile[];
+  preferredSchedule: string[];
+}
+
+export interface RequestDraftPayload {
+  version: 1;
+  identification: RequestDraftIdentification;
+  demand: RequestDraftDemand;
+  operational: RequestDraftOperational;
+  complementary: RequestDraftComplementary;
+  currentStep: number;
+  completedSteps: number[];
+  visitedSteps: number[];
+}
+
+export interface SaveRequestDraftPayload {
+  draft: RequestDraftPayload;
+}
+
+export interface RequestDraftResponse {
+  draft: RequestDraftPayload | null;
+  updatedAt: string | null;
 }

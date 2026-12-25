@@ -164,6 +164,7 @@ async function commitTriageDecision(
       newStatus: exitStatus.name,
       actorUserId: actor.id,
       requesterUserId: request.requester_user_id,
+      requesterEmail: request.requester_email,
       previousStatusId: request.status_id,
       targetStatus: statusTarget,
     });
