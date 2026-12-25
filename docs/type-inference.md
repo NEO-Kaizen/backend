@@ -7,9 +7,9 @@
 - Arquivos-fonte analisados: **412**.
 - Tipos nomeados: **1000** — 527 interfaces, 467 aliases `type`, 6 classes e 0 enums.
 - Declarações sem anotação explícita: **7381** — 4933 variáveis, 1208 parâmetros e 1240 retornos de funções/métodos.
-- Declarações com tipo efetivo `any` detectado pelo checker: **184**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
+- Declarações com tipo efetivo `any` detectado pelo checker: **177**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **330**; arquivos sem ocorrências são omitidos das seções 2 e 3.
-- Erros de typecheck no momento da geração: **20** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
+- Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
 
 ## Como interpretar
 
@@ -20568,16 +20568,6 @@ interface GroupedIssues {
 ### [src/modules/reports/dashboardIndicators.repository.ts](../src/modules/reports/dashboardIndicators.repository.ts)
 
 - L72 — variável: `result`
-
-### [src/modules/reports/reports.service.ts](../src/modules/reports/reports.service.ts)
-
-- L107 — variável: `lineY`
-- L154 — variável: `range`
-- L157 — variável: `pageIndex`
-- L172 — variável: `footerX`
-- L183 — variável: `doc`
-- L353 — parâmetro: `doc`
-- L461 — parâmetro: `doc`
 
 ### [src/modules/requests/requestDuplicates.repository.ts](../src/modules/requests/requestDuplicates.repository.ts)
 
