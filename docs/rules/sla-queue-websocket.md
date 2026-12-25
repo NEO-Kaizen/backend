@@ -173,5 +173,13 @@ estreitou e uma pendência deixou de ser anunciável.
 - A ligação operacional da fila fornece o destino de avisos ao transporte
   (`notify`) e chama `resume`/`release` no ciclo de vida da observação. O
   endpoint também retoma o estado persistido por conta própria ao conectar.
+- O estado pendente em `sla_publication_state.progress` pode crescer enquanto não
+  houver confirmação; não há política definitiva de retenção nem limpeza
+  automática por tempo
+  ([`../database/sla-publication-persistence.md`](../database/sla-publication-persistence.md)).
+- Com ambas as flags desabilitadas, os runtimes correspondentes deixam de ser
+  iniciados; a desativação não remove a borda WebSocket nem o estado persistido.
+  O comportamento residual das interfaces nessa condição não foi certificado
+  integralmente. A operação em múltiplas instâncias não foi testada.
 - O frontend não faz parte deste repositório; `sla-queue.v1` é a fronteira do
   contrato.

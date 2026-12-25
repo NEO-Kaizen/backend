@@ -21,7 +21,11 @@ ancorada quando surgem outras. O recibo identifica o conjunto disponibilizado.
 A retomada pode reenviar um aviso sem confirmação com o mesmo recibo.
 O consumidor deve deduplicar por recibo e confirmar após a sincronização.
 As alterações posteriores continuam pendentes. Sem confirmação, o histórico
-pendente pode crescer e deve ser acompanhado na operação.
+pendente pode crescer e deve ser acompanhado na operação; não há política
+definitiva de retenção ou purga por tempo.
 
-A reversão remove a tabela e as posições, inclusive avisos não confirmados.
-As avaliações e a fila operacional são preservadas.
+Com ambas as flags desabilitadas, os runtimes correspondentes deixam de ser
+iniciados; a desativação não remove a tabela nem as posições persistidas. O
+comportamento residual das interfaces nessa condição não foi certificado
+integralmente. A reversão remove a tabela e as posições, inclusive avisos não
+confirmados. As avaliações e a fila operacional são preservadas.
