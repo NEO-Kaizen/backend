@@ -5997,7 +5997,7 @@ export type ResultadoCompatibilidade = Readonly<{
 
 ### [src/modules/sla/engine/contracts/evaluationChangeCommunication.ts](../src/modules/sla/engine/contracts/evaluationChangeCommunication.ts)
 
-#### L4 — alias AlteracaoDisponibilizada
+#### L7 — alias AlteracaoDisponibilizada
 
 ```ts
 export type AlteracaoDisponibilizada = Readonly<{
@@ -6015,7 +6015,7 @@ export type AlteracaoDisponibilizada = Readonly<{
 }>;
 ```
 
-#### L19 — alias ParametrosDeComunicacao
+#### L22 — alias ParametrosDeComunicacao
 
 ```ts
 export type ParametrosDeComunicacao = Readonly<{
@@ -6025,7 +6025,7 @@ export type ParametrosDeComunicacao = Readonly<{
 }>;
 ```
 
-#### L25 — alias EntradaComunicacao
+#### L28 — alias EntradaComunicacao
 
 ```ts
 export type EntradaComunicacao = Readonly<{
@@ -6036,7 +6036,7 @@ export type EntradaComunicacao = Readonly<{
 }>;
 ```
 
-#### L32 — alias ComunicacaoConsolidada
+#### L35 — alias ComunicacaoConsolidada
 
 ```ts
 export type ComunicacaoConsolidada = Readonly<{
@@ -6057,14 +6057,14 @@ export type ComunicacaoConsolidada = Readonly<{
 }>;
 ```
 
-#### L49 — alias MotivoDeIgnoracao
+#### L52 — alias MotivoDeIgnoracao
 
 ```ts
 export type MotivoDeIgnoracao =
   "nao-autorizada" | "fora-do-escopo" | "duplicada" | "sem-solicitacao" | "ja-sincronizada";
 ```
 
-#### L52 — alias ResultadoComunicacao
+#### L55 — alias ResultadoComunicacao
 
 ```ts
 export type ResultadoComunicacao = Readonly<{
