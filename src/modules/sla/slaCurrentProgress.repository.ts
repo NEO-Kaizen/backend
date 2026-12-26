@@ -19,10 +19,10 @@ export type CurrentUniverse = Readonly<{
 export type CurrentOutcome = "reused" | "produced" | "indeterminate" | "failed" | "rejected";
 
 const tabela = "sla_current_producer_progress";
+// Cardinalidade: no máximo um resultado corrente por solicitação.
 const correnteMaisRecente = `(
-  SELECT DISTINCT ON (request_id) request_id, valid_until, evaluated_at
+  SELECT request_id, valid_until, evaluated_at
   FROM sla_current_results
-  ORDER BY request_id, corte DESC
 )`;
 const ms = (v: Date | string | null): number | null => {
   if (v === null) return null;

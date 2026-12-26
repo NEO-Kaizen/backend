@@ -101,6 +101,12 @@ it("persiste, recupera, reutiliza e invalida sem compor ou avaliar", async () =>
     condition: "valid-determined",
     result: { classification: "em-curso" },
   });
+  // Nova cardinalidade: uma linha por solicitação; consultar outra execução não localiza.
+  expect(await lookupCurrentResult(testDb, { requestId, executionRef: "exec-outra", now })).toEqual(
+    {
+      condition: "missing",
+    },
+  );
 
   const prioridade = await testDb("priorities").whereNot({ priority_id: 1 }).first("priority_id");
   await testDb("requests")

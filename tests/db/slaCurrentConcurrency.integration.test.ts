@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { closeTestDb, resetTestDb, testDb } from "../helpers/testDb.ts";
+import { closeTestDb, resetTestDb, testDb, updateRequestStatusForTest } from "../helpers/testDb.ts";
 import {
   captureValidityWitness,
   saveCurrentResult,
@@ -8,6 +8,12 @@ import {
   demandCurrentUpdate,
   recordCurrentOutcome,
 } from "../../src/modules/sla/slaCurrentProgress.repository.ts";
+import { applyStatusTransition } from "../../src/modules/requests/statusTransition.ts";
+import { clearReopenedRequestProjections } from "../../src/modules/requests/requests.repository.ts";
+import { recordAudit } from "../../src/shared/audit/auditLogger.ts";
+import { STATUS_IDS } from "../../src/shared/types/status.ts";
+import { derivarIdentidadeDeExecucao } from "../../src/modules/sla/engine/domain/deriveExecutionIdentity.ts";
+import { lookupCurrentResult } from "../../src/modules/sla/slaCurrentResult.repository.ts";
 
 let requester: string;
 let categoria: number;
@@ -67,6 +73,37 @@ async function solicitar(protocolo: string, requestId: number) {
     created_at: new Date(Date.now() - 1000),
   });
   return requestId;
+}
+
+async function reabrirSolicitacao(requestId: number) {
+  const req = await testDb("requests")
+    .where({ request_id: requestId })
+    .first("request_id", "protocol", "meeting_scheduled_for", "meeting_link", "closure_ref");
+  if (!req?.closure_ref) throw new Error("Encerramento ausente");
+  await testDb.transaction(async (trx) => {
+    await applyStatusTransition(trx, {
+      requestId: String(requestId),
+      target: {
+        status_id: STATUS_IDS.requestSent,
+        name: "Solicitação enviada",
+        isPublic: true,
+        isTerminal: false,
+      },
+      updatedBy: "teste",
+      expectedStatusId: STATUS_IDS.completed,
+      lastTechnicalMessage: "Solicitação reaberta pelo titular.",
+    });
+    await clearReopenedRequestProjections(trx, req);
+    await recordAudit(trx, {
+      entityType: "request",
+      entityId: req.protocol,
+      actionType: "request.reopen",
+      userId: null,
+      previousValue: "Concluído",
+      newValue: "Solicitação enviada",
+      changeOrigin: "system",
+    });
+  });
 }
 
 it("confirmação tardia de auditoria altera o testemunho", async () => {
@@ -250,7 +287,7 @@ it("execução que deixou de ser aplicável não é gravada", async () => {
   expect(salvo).toMatchObject({ ok: false, motivo: "stale-witness", requiresUpdate: true });
 });
 
-it("mantém um único resultado por execução e permite execuções distintas", async () => {
+it("mantém um único resultado por solicitação (cardinalidade), inclusive ao atualizar/substituir execução", async () => {
   const protocolo = "CONC-UNI-" + ++sequencia;
   const requestId = await solicitar(protocolo, 992006);
   const witness = await captureValidityWitness(testDb, requestId);
@@ -264,15 +301,253 @@ it("mantém um único resultado por execução e permite execuções distintas",
     validUntil: agora + 60_000,
     witness,
   };
+
   expect(
     (await saveCurrentResult(testDb, { ...comum, executionRef: "exec-1", corte: agora })).ok,
   ).toBe(true);
+  // Atualização sucessiva da mesma execução: uma única linha.
   expect(
-    (await saveCurrentResult(testDb, { ...comum, executionRef: "exec-2", corte: agora + 1 })).ok,
+    (await saveCurrentResult(testDb, { ...comum, executionRef: "exec-1", corte: agora + 1 })).ok,
   ).toBe(true);
-  expect(await testDb("sla_current_results").where({ request_id: requestId })).toHaveLength(2);
+  let linhas = await testDb("sla_current_results").where({ request_id: requestId });
+  expect(linhas).toHaveLength(1);
+  expect(linhas[0]?.execution_ref).toBe("exec-1");
+
+  // Outra execução com testemunho ainda válido substitui a linha (cardinalidade por solicitação).
+  // Aplicabilidade por reabertura é certificada em teste próprio com transição real.
   expect(
-    (await saveCurrentResult(testDb, { ...comum, executionRef: "exec-1", corte: agora + 2 })).ok,
+    (
+      await saveCurrentResult(testDb, {
+        ...comum,
+        executionRef: "exec-2",
+        cycleRef: "ciclo-2",
+        corte: agora + 2,
+        classification: "violado",
+      })
+    ).ok,
   ).toBe(true);
-  expect(await testDb("sla_current_results").where({ request_id: requestId })).toHaveLength(2);
+  linhas = await testDb("sla_current_results").where({ request_id: requestId });
+  expect(linhas).toHaveLength(1);
+  expect(linhas[0]?.execution_ref).toBe("exec-2");
+  expect(linhas[0]?.cycle_ref).toBe("ciclo-2");
+  expect(linhas[0]?.classification).toBe("violado");
+});
+
+it("não permite avaliação anterior sobrescrever resultado posterior (inclusive entre execuções)", async () => {
+  const protocolo = "CONC-ANT-" + ++sequencia;
+  const requestId = await solicitar(protocolo, 992007);
+  const witness = await captureValidityWitness(testDb, requestId);
+  const agora = Date.now();
+  const base = {
+    requestId,
+    knowledgeState: "determinado" as const,
+    publicavel: true,
+    classification: "em-curso",
+    evaluatedAt: agora,
+    validUntil: agora + 60_000,
+    witness,
+  };
+  expect(
+    (await saveCurrentResult(testDb, { ...base, executionRef: "exec-nova", corte: agora + 10 })).ok,
+  ).toBe(true);
+  const antigo = await saveCurrentResult(testDb, {
+    ...base,
+    executionRef: "exec-antiga",
+    corte: agora + 5,
+  });
+  expect(antigo).toMatchObject({ ok: false, motivo: "not-newer", requiresUpdate: true });
+  const linhas = await testDb("sla_current_results").where({ request_id: requestId });
+  expect(linhas).toHaveLength(1);
+  expect(linhas[0]?.execution_ref).toBe("exec-nova");
+});
+
+it("gravações concorrentes preservam unicidade e atualidade", async () => {
+  const protocolo = "CONC-RACE-" + ++sequencia;
+  const requestId = await solicitar(protocolo, 992008);
+  const witness = await captureValidityWitness(testDb, requestId);
+  const agora = Date.now();
+  const entradas = [1, 2, 3, 4].map((n) => ({
+    requestId,
+    executionRef: "exec-" + n,
+    knowledgeState: "determinado" as const,
+    publicavel: true,
+    classification: "em-curso" as const,
+    corte: agora + n,
+    evaluatedAt: agora + n,
+    validUntil: agora + 60_000,
+    witness,
+  }));
+  const resultados = await Promise.all(entradas.map((e) => saveCurrentResult(testDb, e)));
+  expect(resultados.some((r) => r.ok)).toBe(true);
+  const linhas = await testDb("sla_current_results").where({ request_id: requestId });
+  expect(linhas).toHaveLength(1);
+  // O vencedor deve corresponder ao maior corte submetido entre entradas válidas.
+  const vencedor = Math.max(...entradas.map((e) => e.corte));
+  expect(Number(new Date(linhas[0]!.corte as Date).getTime())).toBe(vencedor);
+  expect(linhas[0]?.execution_ref).toBe("exec-4");
+  expect(linhas[0]?.cycle_ref).toBeNull();
+});
+
+it("reabertura real invalida resultado anterior e só aceita gravação da execução aplicável com testemunho atual", async () => {
+  const protocolo = "CONC-REAB-" + ++sequencia;
+  const requestId = await solicitar(protocolo, 992009);
+  const agora = Date.now();
+
+  // Execução aplicável inicial derivada pelo mecanismo real (EXE-001).
+  const reqAntes = await testDb("requests")
+    .where({ request_id: requestId })
+    .first("request_id", "protocol", "created_at", "reopen_ref", "last_reopened_at");
+  const idAntes = derivarIdentidadeDeExecucao({
+    solicitacao: String(reqAntes.request_id),
+    corte: { asOf: agora, origem: "teste", revisao: "1", precisao: "ms", fusoDeclarado: "UTC" },
+    acontecimentos: [
+      {
+        identidade: `req:${reqAntes.request_id}:created`,
+        tipo: "criacao",
+        instante: new Date(reqAntes.created_at as Date).getTime(),
+        referencia: {
+          asOf: new Date(reqAntes.created_at as Date).getTime(),
+          origem: "requests",
+          revisao: String(reqAntes.request_id),
+          precisao: "ms",
+          fusoDeclarado: "UTC",
+        },
+      },
+    ],
+    coberturaDeAcontecimentos: "comprovada",
+  });
+  if (!idAntes.ok || idAntes.valor.conhecimento !== "determinado")
+    throw new Error("identidade inicial não determinada");
+  const execAntes = idAntes.valor.execucoes[0]!.execucao;
+
+  const witnessAntes = await captureValidityWitness(testDb, requestId);
+  const salvoAntes = await saveCurrentResult(testDb, {
+    requestId,
+    executionRef: execAntes,
+    knowledgeState: "determinado",
+    publicavel: true,
+    classification: "em-curso",
+    corte: agora,
+    evaluatedAt: agora,
+    validUntil: agora + 60_000,
+    witness: witnessAntes,
+  });
+  expect(salvoAntes.ok).toBe(true);
+
+  // Transição real de reabertura (encerra e reabre com reopen_ref/last_reopened_at reais).
+  await updateRequestStatusForTest(protocolo, STATUS_IDS.completed);
+  const encerramento = await testDb("audit_history")
+    .where({ entity_type: "request", entity_id: protocolo, action_type: "request.status_change" })
+    .first("audit_id", "occurred_at");
+  await reabrirSolicitacao(requestId);
+  const reqDepois = await testDb("requests")
+    .where({ request_id: requestId })
+    .first("request_id", "protocol", "created_at", "reopen_ref", "last_reopened_at");
+  expect(reqDepois.reopen_ref).toBeTruthy();
+  const instanteReabertura = new Date(reqDepois.last_reopened_at as Date).getTime();
+  // Corte efetivamente posterior/igual ao acontecimento real de reabertura e ao corte anterior.
+  const cortePos = Math.max(instanteReabertura, agora + 1);
+
+  // Invalidação do resultado anterior (testemunho diverge após reabertura real).
+  const lookupApos = await lookupCurrentResult(testDb, {
+    requestId,
+    executionRef: execAntes,
+    now: cortePos,
+  });
+  expect(lookupApos).toMatchObject({ condition: "invalid" });
+  if (lookupApos.condition === "invalid") expect(lookupApos.changed).toContain("request");
+
+  // Rejeição de gravação com testemunho anterior à reabertura.
+  const stale = await saveCurrentResult(testDb, {
+    requestId,
+    executionRef: execAntes,
+    knowledgeState: "determinado",
+    publicavel: true,
+    classification: "em-curso",
+    corte: cortePos,
+    evaluatedAt: cortePos,
+    validUntil: cortePos + 60_000,
+    witness: witnessAntes,
+  });
+  expect(stale).toMatchObject({ ok: false, motivo: "stale-witness", requiresUpdate: true });
+
+  // Nova execução aplicável derivada pelo mecanismo real após reabertura.
+  const fim = `audit:${encerramento.audit_id}`;
+  const reabertura = `req:${reqDepois.request_id}:reopened:${reqDepois.reopen_ref}`;
+  const idDepois = derivarIdentidadeDeExecucao({
+    precedenciasQualificadas: [[fim, reabertura]],
+    solicitacao: String(reqDepois.request_id),
+    corte: { asOf: cortePos, origem: "teste", revisao: "2", precisao: "ms", fusoDeclarado: "UTC" },
+    acontecimentos: [
+      {
+        identidade: `req:${reqDepois.request_id}:created`,
+        tipo: "criacao",
+        instante: new Date(reqDepois.created_at as Date).getTime(),
+        referencia: {
+          asOf: new Date(reqDepois.created_at as Date).getTime(),
+          origem: "requests",
+          revisao: String(reqDepois.request_id),
+          precisao: "ms",
+          fusoDeclarado: "UTC",
+        },
+      },
+      {
+        identidade: fim,
+        tipo: "encerramento",
+        instante: new Date(encerramento.occurred_at).getTime(),
+        referencia: {
+          asOf: cortePos,
+          origem: "audit_history",
+          revisao: String(encerramento.audit_id),
+          precisao: "ms",
+          fusoDeclarado: "UTC",
+        },
+      },
+      {
+        identidade: reabertura,
+        tipo: "reabertura",
+        motivo: "audit_history",
+        referenciaDeReabertura: reqDepois.reopen_ref,
+        instante: instanteReabertura,
+        referencia: {
+          asOf: instanteReabertura,
+          origem: "requests",
+          revisao: String(reqDepois.reopen_ref),
+          precisao: "ms",
+          fusoDeclarado: "UTC",
+        },
+      },
+    ],
+    coberturaDeAcontecimentos: "comprovada",
+  });
+  if (!idDepois.ok || idDepois.valor.conhecimento !== "determinado")
+    throw new Error("identidade pós-reabertura não determinada");
+  const execDepois = idDepois.valor.execucoes.at(-1)!.execucao;
+  expect(execDepois).not.toBe(execAntes);
+
+  // Produção/substituição pelo resultado da nova execução aplicável.
+  const witnessDepois = await captureValidityWitness(testDb, requestId);
+  const salvoDepois = await saveCurrentResult(testDb, {
+    requestId,
+    executionRef: execDepois,
+    knowledgeState: "determinado",
+    publicavel: true,
+    classification: "em-curso",
+    corte: cortePos,
+    evaluatedAt: cortePos,
+    validUntil: cortePos + 60_000,
+    witness: witnessDepois,
+  });
+  expect(salvoDepois.ok).toBe(true);
+  const linhas = await testDb("sla_current_results").where({ request_id: requestId });
+  expect(linhas).toHaveLength(1);
+  expect(linhas[0]?.execution_ref).toBe(execDepois);
+
+  // Execução anterior não é encontrada/publicável; apenas a execução atual persiste.
+  expect(
+    await lookupCurrentResult(testDb, { requestId, executionRef: execAntes, now: cortePos }),
+  ).toEqual({ condition: "missing" });
+  expect(
+    await lookupCurrentResult(testDb, { requestId, executionRef: execDepois, now: cortePos }),
+  ).toMatchObject({ condition: "valid-determined" });
 });

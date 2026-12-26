@@ -6,7 +6,7 @@
 
 - Arquivos-fonte analisados: **407**.
 - Tipos nomeados: **976** — 527 interfaces, 443 aliases `type`, 6 classes e 0 enums.
-- Declarações sem anotação explícita: **7211** — 4850 variáveis, 1162 parâmetros e 1199 retornos de funções/métodos.
+- Declarações sem anotação explícita: **7207** — 4848 variáveis, 1161 parâmetros e 1198 retornos de funções/métodos.
 - Declarações com tipo efetivo `any` detectado pelo checker: **154**; ocorrências com a palavra-chave `any` explícita no código-fonte: **0**.
 - Arquivos com pelo menos uma declaração sem anotação: **327**; arquivos sem ocorrências são omitidos das seções 2 e 3.
 - Erros de typecheck no momento da geração: **0** (mesmo `tsconfig.json`; 0 significa que `npm run typecheck` passa).
@@ -8664,7 +8664,7 @@ type Porta = {
 };
 ```
 
-#### L127 — alias Publicada
+#### L131 — alias Publicada
 
 ```ts
 type Publicada = NonNullable<ReturnType<typeof projetarCorrente>>;
@@ -15345,43 +15345,43 @@ interface GroupedIssues {
 - L188 — variável: `f`
 - L190 — variável: `delay`
 - L220 — variável: `rows`
-- L245 — parâmetro: `r`
-- L245 — retorno da função: `<anônima>()`
-- L265 — retorno da função: `monitoredPage()`
-- L271 — variável: `{ data, signals, reasons }`
-- L275 — parâmetro: `trx`
-- L275 — retorno da função: `<anônima>()`
-- L276 — parâmetro: `i`
-- L276 — parâmetro: `value`
-- L276 — retorno da função: `<anônima>()`
-- L276 — retorno da função: `<anônima>()`
-- L277 — parâmetro: `value`
-- L277 — retorno da função: `<anônima>()`
+- L235 — parâmetro: `r`
+- L235 — retorno da função: `<anônima>()`
+- L255 — retorno da função: `monitoredPage()`
+- L261 — variável: `{ data, signals, reasons }`
+- L265 — parâmetro: `trx`
+- L265 — retorno da função: `<anônima>()`
+- L266 — parâmetro: `i`
+- L266 — parâmetro: `value`
+- L266 — retorno da função: `<anônima>()`
+- L266 — retorno da função: `<anônima>()`
+- L267 — parâmetro: `value`
+- L267 — retorno da função: `<anônima>()`
+- L269 — parâmetro: `i`
+- L269 — retorno da função: `<anônima>()`
+- L272 — variável: `explicar`
+- L275 — variável: `m`
 - L279 — parâmetro: `i`
 - L279 — retorno da função: `<anônima>()`
-- L282 — variável: `explicar`
-- L285 — variável: `m`
-- L289 — parâmetro: `i`
-- L289 — retorno da função: `<anônima>()`
-- L289 — variável: `items`
-- L293 — variável: `matches`
-- L294 — parâmetro: `{ monitoring: m }`
-- L294 — retorno da função: `<anônima>()`
-- L308 — retorno da função: `monitoredMetrics()`
-- L313 — parâmetro: `trx`
-- L313 — retorno da função: `<anônima>()`
-- L313 — variável: `{ data, signals }`
-- L316 — variável: `rows`
-- L317 — variável: `disponivel`
-- L319 — variável: `atrasadas`
-- L320 — parâmetro: `r`
-- L320 — retorno da função: `<anônima>()`
-- L326 — parâmetro: `r`
-- L326 — retorno da função: `<anônima>()`
-- L327 — parâmetro: `r`
-- L327 — retorno da função: `<anônima>()`
-- L328 — parâmetro: `r`
-- L328 — retorno da função: `<anônima>()`
+- L279 — variável: `items`
+- L283 — variável: `matches`
+- L284 — parâmetro: `{ monitoring: m }`
+- L284 — retorno da função: `<anônima>()`
+- L298 — retorno da função: `monitoredMetrics()`
+- L303 — parâmetro: `trx`
+- L303 — retorno da função: `<anônima>()`
+- L303 — variável: `{ data, signals }`
+- L306 — variável: `rows`
+- L307 — variável: `disponivel`
+- L309 — variável: `atrasadas`
+- L310 — parâmetro: `r`
+- L310 — retorno da função: `<anônima>()`
+- L316 — parâmetro: `r`
+- L316 — retorno da função: `<anônima>()`
+- L317 — parâmetro: `r`
+- L317 — retorno da função: `<anônima>()`
+- L318 — parâmetro: `r`
+- L318 — retorno da função: `<anônima>()`
 
 ### [src/modules/queue/queueSla.operational.ts](../src/modules/queue/queueSla.operational.ts)
 
@@ -15554,10 +15554,10 @@ interface GroupedIssues {
 
 - L29 — variável: `ids`
 - L31 — variável: `rows`
-- L57 — parâmetro: `r`
-- L57 — retorno da função: `<anônima>()`
-- L58 — parâmetro: `r`
-- L58 — retorno da função: `<anônima>()`
+- L54 — parâmetro: `r`
+- L54 — retorno da função: `<anônima>()`
+- L55 — parâmetro: `r`
+- L55 — retorno da função: `<anônima>()`
 
 ### [src/modules/queue/queueSla.runtime.ts](../src/modules/queue/queueSla.runtime.ts)
 
@@ -17931,32 +17931,31 @@ interface GroupedIssues {
 - L195 — variável: `semResultado`
 - L218 — variável: `material`
 - L236 — variável: `ids`
-- L244 — variável: `maisRecente`
-- L245 — variável: `linha`
+- L242 — variável: `porSolicitacao`
+- L243 — variável: `linha`
+- L244 — variável: `testemunhos`
+- L245 — variável: `materiais`
 - L246 — variável: `requestId`
-- L249 — variável: `testemunhos`
-- L250 — variável: `materiais`
-- L251 — variável: `requestId`
-- L252 — variável: `witness`
-- L253 — variável: `linha`
-- L261 — variável: `result`
-- L262 — variável: `condition`
-- L295 — variável: `witness`
-- L296 — variável: `politica`
-- L299 — variável: `politicaAtiva`
-- L300 — variável: `estadoDaSolicitacao`
-- L330 — variável: `entrada`
-- L335 — variável: `r`
-- L337 — variável: `valor`
-- L338 — variável: `alvo`
-- L340 — variável: `policyVersionId`
-- L341 — variável: `determinado`
-- L342 — variável: `knowledgeState`
+- L247 — variável: `witness`
+- L248 — variável: `linha`
+- L256 — variável: `result`
+- L257 — variável: `condition`
+- L290 — variável: `witness`
+- L291 — variável: `politica`
+- L294 — variável: `politicaAtiva`
+- L295 — variável: `estadoDaSolicitacao`
+- L325 — variável: `entrada`
+- L330 — variável: `r`
+- L332 — variável: `valor`
+- L333 — variável: `alvo`
+- L335 — variável: `policyVersionId`
+- L336 — variável: `determinado`
+- L337 — variável: `knowledgeState`
 
 ### [src/modules/sla/slaCurrentProgress.repository.ts](../src/modules/sla/slaCurrentProgress.repository.ts)
 
 - L21 — variável: `tabela`
-- L22 — variável: `correnteMaisRecente`
+- L23 — variável: `correnteMaisRecente`
 - L27 — variável: `ms`
 - L29 — variável: `n`
 - L50 — variável: `agora`
@@ -18015,15 +18014,15 @@ interface GroupedIssues {
 - L212 — variável: `result`
 - L213 — variável: `witness`
 - L214 — variável: `condition`
-- L248 — parâmetro: `trx`
-- L248 — retorno da função: `<anônima>()`
-- L252 — variável: `witness`
-- L255 — variável: `existente`
-- L262 — variável: `dados`
-- L285 — variável: `row`
-- L291 — variável: `salvo`
-- L295 — variável: `erro`
-- L296 — variável: `code`
+- L249 — parâmetro: `trx`
+- L249 — retorno da função: `<anônima>()`
+- L253 — variável: `witness`
+- L256 — variável: `existente`
+- L263 — variável: `dados`
+- L286 — variável: `row`
+- L292 — variável: `salvo`
+- L296 — variável: `erro`
+- L297 — variável: `code`
 
 ### [src/modules/sla/slaCurrentResult.ts](../src/modules/sla/slaCurrentResult.ts)
 
@@ -18308,21 +18307,20 @@ interface GroupedIssues {
 - L112 — parâmetro: `i`
 - L112 — retorno da função: `<anônima>()`
 - L112 — variável: `ids`
-- L121 — variável: `testemunhos`
-- L122 — variável: `porSolicitacao`
-- L123 — variável: `linha`
-- L124 — variável: `requestId`
-- L125 — variável: `witness`
-- L127 — variável: `result`
-- L128 — variável: `lista`
-- L151 — retorno da função: `comPosicao()`
-- L162 — variável: `iniciou`
-- L165 — parâmetro: `trx`
-- L165 — retorno da função: `<anônima>()`
-- L166 — variável: `acesso`
-- L176 — variável: `linha`
-- L179 — variável: `retorno`
-- L185 — variável: `erro`
+- L117 — variável: `testemunhos`
+- L118 — variável: `porSolicitacao`
+- L119 — variável: `linha`
+- L120 — variável: `requestId`
+- L121 — variável: `witness`
+- L123 — variável: `result`
+- L147 — retorno da função: `comPosicao()`
+- L158 — variável: `iniciou`
+- L161 — parâmetro: `trx`
+- L161 — retorno da função: `<anônima>()`
+- L162 — variável: `acesso`
+- L172 — variável: `linha`
+- L175 — variável: `retorno`
+- L181 — variável: `erro`
 
 ### [src/modules/sla/slaPublication.ts](../src/modules/sla/slaPublication.ts)
 
@@ -18336,88 +18334,86 @@ interface GroupedIssues {
 - L63 — variável: `hash`
 - L78 — retorno da função: `projetarCorrente()`
 - L86 — variável: `r`
-- L87 — parâmetro: `x`
-- L87 — retorno da função: `<anônima>()`
-- L91 — variável: `linha`
-- L105 — variável: `resultado`
-- L128 — retorno da função: `registrar()`
-- L138 — variável: `grupos`
-- L139 — variável: `l`
-- L140 — variável: `id`
-- L141 — variável: `grupo`
-- L146 — variável: `[id, g]`
-- L148 — variável: `id`
-- L149 — variável: `a`
-- L150 — variável: `b`
-- L152 — variável: `impacto`
-- L153 — variável: `versao`
-- L154 — variável: `ultima`
-- L155 — variável: `inicio`
-- L175 — retorno da função: `abrirPublicacao()`
-- L186 — variável: `id`
-- L188 — variável: `encerrada`
-- L189 — retorno da função: `programar()`
-- L193 — retorno da função: `<anônima>()`
-- L197 — retorno da função: `emitir()`
-- L199 — parâmetro: `_trx`
-- L199 — parâmetro: `acesso`
-- L199 — parâmetro: `estado`
-- L199 — retorno da função: `<anônima>()`
-- L199 — variável: `lote`
-- L200 — variável: `agora`
-- L202 — parâmetro: `a`
-- L202 — retorno da função: `<anônima>()`
-- L205 — variável: `resultado`
-- L207 — parâmetro: `a`
-- L207 — retorno da função: `<anônima>()`
-- L209 — parâmetro: `a`
-- L209 — retorno da função: `<anônima>()`
-- L212 — parâmetro: `a`
-- L212 — retorno da função: `<anônima>()`
-- L212 — variável: `porId`
-- L215 — variável: `c`
-- L220 — variável: `recibo`
-- L221 — parâmetro: `k`
-- L221 — retorno da função: `<anônima>()`
-- L223 — variável: `k`
-- L228 — variável: `a`
-- L230 — retorno da função: `publicar()`
-- L242 — parâmetro: `acesso`
-- L242 — parâmetro: `estado`
-- L242 — parâmetro: `trx`
-- L242 — retorno da função: `<anônima>()`
-- L242 — variável: `snapshot`
-- L243 — variável: `itens`
-- L244 — parâmetro: `i`
-- L244 — retorno da função: `<anônima>()`
-- L244 — variável: `autorizados`
-- L245 — variável: `correntes`
-- L247 — variável: `vistos`
-- L248 — variável: `i`
-- L249 — variável: `k`
-- L253 — variável: `valor`
-- L257 — parâmetro: `a`
-- L257 — parâmetro: `b`
-- L257 — retorno da função: `<anônima>()`
-- L262 — variável: `agora`
-- L264 — parâmetro: `x`
-- L264 — retorno da função: `<anônima>()`
-- L264 — variável: `ids`
-- L265 — variável: `pagina`
-- L266 — parâmetro: `a`
-- L266 — retorno da função: `<anônima>()`
-- L266 — variável: `primeira`
-- L268 — parâmetro: `l`
+- L95 — variável: `linha`
+- L109 — variável: `resultado`
+- L132 — retorno da função: `registrar()`
+- L142 — variável: `grupos`
+- L143 — variável: `l`
+- L144 — variável: `id`
+- L145 — variável: `grupo`
+- L150 — variável: `[id, g]`
+- L152 — variável: `id`
+- L153 — variável: `a`
+- L154 — variável: `b`
+- L156 — variável: `impacto`
+- L157 — variável: `versao`
+- L158 — variável: `ultima`
+- L159 — variável: `inicio`
+- L179 — retorno da função: `abrirPublicacao()`
+- L190 — variável: `id`
+- L192 — variável: `encerrada`
+- L193 — retorno da função: `programar()`
+- L197 — retorno da função: `<anônima>()`
+- L201 — retorno da função: `emitir()`
+- L203 — parâmetro: `_trx`
+- L203 — parâmetro: `acesso`
+- L203 — parâmetro: `estado`
+- L203 — retorno da função: `<anônima>()`
+- L203 — variável: `lote`
+- L204 — variável: `agora`
+- L206 — parâmetro: `a`
+- L206 — retorno da função: `<anônima>()`
+- L209 — variável: `resultado`
+- L211 — parâmetro: `a`
+- L211 — retorno da função: `<anônima>()`
+- L213 — parâmetro: `a`
+- L213 — retorno da função: `<anônima>()`
+- L216 — parâmetro: `a`
+- L216 — retorno da função: `<anônima>()`
+- L216 — variável: `porId`
+- L219 — variável: `c`
+- L224 — variável: `recibo`
+- L225 — parâmetro: `k`
+- L225 — retorno da função: `<anônima>()`
+- L227 — variável: `k`
+- L232 — variável: `a`
+- L234 — retorno da função: `publicar()`
+- L246 — parâmetro: `acesso`
+- L246 — parâmetro: `estado`
+- L246 — parâmetro: `trx`
+- L246 — retorno da função: `<anônima>()`
+- L246 — variável: `snapshot`
+- L247 — variável: `itens`
+- L248 — parâmetro: `i`
+- L248 — retorno da função: `<anônima>()`
+- L248 — variável: `autorizados`
+- L249 — variável: `correntes`
+- L251 — variável: `vistos`
+- L252 — variável: `i`
+- L253 — variável: `k`
+- L257 — variável: `valor`
+- L261 — parâmetro: `a`
+- L261 — parâmetro: `b`
+- L261 — retorno da função: `<anônima>()`
+- L266 — variável: `agora`
+- L268 — parâmetro: `x`
 - L268 — retorno da função: `<anônima>()`
-- L276 — retorno da função: `confirmar()`
-- L278 — parâmetro: `_trx`
-- L278 — parâmetro: `estado`
-- L278 — retorno da função: `<anônima>()`
-- L279 — variável: `antes`
-- L280 — parâmetro: `a`
-- L280 — retorno da função: `<anônima>()`
-- L287 — retorno da função: `<anônima>()`
-- L288 — retorno da função: `fechar()`
+- L268 — variável: `ids`
+- L269 — variável: `pagina`
+- L270 — parâmetro: `a`
+- L270 — retorno da função: `<anônima>()`
+- L270 — variável: `primeira`
+- L272 — parâmetro: `l`
+- L272 — retorno da função: `<anônima>()`
+- L280 — retorno da função: `confirmar()`
+- L282 — parâmetro: `_trx`
+- L282 — parâmetro: `estado`
+- L282 — retorno da função: `<anônima>()`
+- L283 — variável: `antes`
+- L284 — parâmetro: `a`
+- L284 — retorno da função: `<anônima>()`
+- L291 — retorno da função: `<anônima>()`
+- L292 — retorno da função: `fechar()`
 
 ### [src/modules/sla/slaQueueWebSocket.contract.ts](../src/modules/sla/slaQueueWebSocket.contract.ts)
 
@@ -20245,8 +20241,8 @@ interface GroupedIssues {
 
 ### [src/modules/sla/slaCurrentProducer.ts](../src/modules/sla/slaCurrentProducer.ts)
 
-- L296 — variável: `politica`
-- L300 — variável: `estadoDaSolicitacao`
+- L291 — variável: `politica`
+- L295 — variável: `estadoDaSolicitacao`
 
 ### [src/modules/sla/slaCurrentProgress.repository.ts](../src/modules/sla/slaCurrentProgress.repository.ts)
 
@@ -20261,8 +20257,8 @@ interface GroupedIssues {
 - L153 — parâmetro: `id`
 - L157 — variável: `r`
 - L208 — variável: `row`
-- L255 — variável: `existente`
-- L291 — variável: `salvo`
+- L256 — variável: `existente`
+- L292 — variável: `salvo`
 
 ### [src/modules/sla/slaFactsAdapter.ts](../src/modules/sla/slaFactsAdapter.ts)
 
@@ -20285,7 +20281,7 @@ interface GroupedIssues {
 
 ### [src/modules/sla/slaPublication.repository.ts](../src/modules/sla/slaPublication.repository.ts)
 
-- L176 — variável: `linha`
+- L172 — variável: `linha`
 
 ### [src/modules/sla/slaSuspensionSource.ts](../src/modules/sla/slaSuspensionSource.ts)
 

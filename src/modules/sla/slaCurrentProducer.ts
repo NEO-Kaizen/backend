@@ -235,22 +235,17 @@ export async function lookupCurrentResultsForRequests(
 ): Promise<Map<number, CurrentMaterial>> {
   const ids = [...new Set(input.requestIds)];
   if (!ids.length) return new Map();
-  const linhas: Record<string, unknown>[] = await db("sla_current_results")
-    .whereIn("request_id", ids)
-    .orderBy([
-      { column: "request_id", order: "asc" },
-      { column: "corte", order: "desc" },
-    ]);
-  const maisRecente = new Map<number, Record<string, unknown>>();
-  for (const linha of linhas) {
-    const requestId = Number(linha.request_id);
-    if (!maisRecente.has(requestId)) maisRecente.set(requestId, linha);
-  }
+  const linhas: Record<string, unknown>[] = await db("sla_current_results").whereIn(
+    "request_id",
+    ids,
+  );
+  const porSolicitacao = new Map<number, Record<string, unknown>>();
+  for (const linha of linhas) porSolicitacao.set(Number(linha.request_id), linha);
   const testemunhos = await captureValidityWitnesses(db, ids);
   const materiais = new Map<number, CurrentMaterial>();
   for (const requestId of ids) {
     const witness = testemunhos.get(requestId);
-    const linha = maisRecente.get(requestId);
+    const linha = porSolicitacao.get(requestId);
     if (!linha) {
       materiais.set(requestId, {
         lookup: { condition: "missing" },

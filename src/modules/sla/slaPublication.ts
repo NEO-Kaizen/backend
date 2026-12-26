@@ -82,11 +82,15 @@ function projetarCorrente(
   custodia: string,
 ) {
   // A prova de aplicabilidade é a execução/ciclo do item, não a ordem
-  // cronológica das linhas persistidas.
-  const r = materiais?.find(
-    (x) => x.executionRef === i.execucao && (x.cycleRef === null || x.cycleRef === i.ciclo),
-  );
-  if (!r || r.condition !== "valid-determined") return;
+  // cronológica das linhas persistidas. Há no máximo um resultado por solicitação.
+  const r = materiais?.[0];
+  if (
+    !r ||
+    r.executionRef !== i.execucao ||
+    (r.cycleRef !== null && r.cycleRef !== i.ciclo) ||
+    r.condition !== "valid-determined"
+  )
+    return;
   if (r.corte > q.corte || r.evaluatedAt > q.corte) return;
   const linha = {
     evaluationId: r.currentId,

@@ -113,34 +113,30 @@ export async function materiaisCorrentes(
   if (!ids.length) return new Map();
   const linhas: Record<string, unknown>[] = await trx("sla_current_results")
     .whereIn("request_id", ids)
-    .orderBy([
-      { column: "request_id", order: "asc" },
-      { column: "corte", order: "desc" },
-    ])
     .select("*");
   const testemunhos = await captureValidityWitnesses(trx, ids);
-  const porSolicitacao = new Map<number, MaterialCorrente[]>();
+  const porSolicitacao = new Map<number, readonly MaterialCorrente[]>();
   for (const linha of linhas) {
     const requestId = Number(linha.request_id);
     const witness = testemunhos.get(requestId);
     if (!witness) continue;
     const result = mapCurrentResultRow(linha);
-    const lista = porSolicitacao.get(requestId) ?? [];
-    lista.push({
-      currentId: result.currentId,
-      requestId,
-      executionRef: result.executionRef,
-      cycleRef: result.cycleRef,
-      policyVersionId: result.policyVersionId,
-      classification: result.classification,
-      knowledgeState: result.knowledgeState,
-      publicavel: result.publicavel,
-      corte: result.corte,
-      evaluatedAt: result.evaluatedAt,
-      validUntil: result.validUntil,
-      condition: evaluateCurrentCondition({ result, now, witness }),
-    });
-    porSolicitacao.set(requestId, lista);
+    porSolicitacao.set(requestId, [
+      {
+        currentId: result.currentId,
+        requestId,
+        executionRef: result.executionRef,
+        cycleRef: result.cycleRef,
+        policyVersionId: result.policyVersionId,
+        classification: result.classification,
+        knowledgeState: result.knowledgeState,
+        publicavel: result.publicavel,
+        corte: result.corte,
+        evaluatedAt: result.evaluatedAt,
+        validUntil: result.validUntil,
+        condition: evaluateCurrentCondition({ result, now, witness }),
+      },
+    ]);
   }
   return porSolicitacao;
 }

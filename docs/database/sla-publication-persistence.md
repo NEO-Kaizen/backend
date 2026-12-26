@@ -10,9 +10,15 @@ incluindo os filtros externos. A paginação não muda essa identidade.
 O campo JSONB `progress` contém o instante da última publicação, assinaturas
 e posições de classificação por solicitação e alterações ainda sem confirmação.
 Os resultados publicados vêm de `sla_current_results`, revalidados por
-testemunho, validade e identidade de execução. A tabela histórica
-`sla_evaluations` foi removida na F02-C. O progresso do produtor vive em
-`sla_current_producer_progress`.
+testemunho, validade e identidade de execução/ciclo. Há no máximo um resultado
+corrente por solicitação (`request_id` único; migration incremental
+`20261220120000_sla_current_results_one_per_request.js`), preservando
+`execution_ref` e `cycle_ref` como atributos do resultado. Em bancos já
+migrados, a consolidação mantém, por solicitação, o resultado de maior
+`corte` (desempate: `evaluated_at` mais recente, depois `current_id` maior);
+os excedentes são eliminados de forma irreversível (o rollback estrutural não
+recupera linhas removidas). A tabela histórica `sla_evaluations` foi removida
+na F02-C. O progresso do produtor vive em `sla_current_producer_progress`.
 
 A leitura usa `REPEATABLE READ` e bloqueia apenas a posição da visão para
 atualizá-la. As concessões e a custódia são verificadas no banco em cada

@@ -225,7 +225,8 @@ export async function lookupCurrentResult(
 
 /**
  * Grava a corrente somente se o testemunho ainda for o atual e o corte for
- * estritamente posterior ao corrente. A transação e o lock serializam a escrita.
+ * estritamente posterior ao corrente da solicitação. A transação e o lock
+ * serializam a escrita por solicitação, independentemente da execução.
  */
 export async function saveCurrentResult(
   db: Knex,
@@ -247,13 +248,13 @@ export async function saveCurrentResult(
   try {
     return await db.transaction(async (trx) => {
       await trx.raw("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", [
-        JSON.stringify(["sla_current_results", entrada.requestId, entrada.executionRef]),
+        JSON.stringify(["sla_current_results", entrada.requestId]),
       ]);
       const witness = await captureValidityWitness(trx, entrada.requestId);
       if (!sameWitness(entrada.witness, witness))
         return { ok: false as const, motivo: "stale-witness", requiresUpdate: true };
       const existente = await trx("sla_current_results")
-        .where({ request_id: entrada.requestId, execution_ref: entrada.executionRef })
+        .where({ request_id: entrada.requestId })
         .forUpdate()
         .first();
       if (existente && Number(ms(existente.corte)) >= entrada.corte)

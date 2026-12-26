@@ -218,25 +218,15 @@ async function readSlaReasons(
   protocols: readonly string[],
 ): Promise<Map<string, SlaReason[]>> {
   const rows = (await trx("requests as r")
-    .joinRaw(
-      `LEFT JOIN LATERAL (
-        SELECT e.knowledge_state, e.publicavel, e.stage_key, e.policy_version_id,
-          jsonb_build_object(
-            'conhecimento', COALESCE(e.reasons->0, '{}'::jsonb),
-            'limitacoes', '[]'::jsonb
-          ) AS payload
-        FROM sla_current_results e
-        WHERE e.request_id = r.request_id
-        ORDER BY e.corte DESC, e.evaluated_at DESC
-        LIMIT 1
-      ) e ON TRUE`,
-    )
+    .leftJoin("sla_current_results as e", "e.request_id", "r.request_id")
     .select(
       "r.protocol",
       "r.priority_id",
       "e.knowledge_state",
       "e.publicavel",
-      "e.payload",
+      trx.raw(
+        `jsonb_build_object('conhecimento', COALESCE(e.reasons->0, '{}'::jsonb), 'limitacoes', '[]'::jsonb) as payload`,
+      ),
       "e.stage_key",
       "e.policy_version_id",
     )

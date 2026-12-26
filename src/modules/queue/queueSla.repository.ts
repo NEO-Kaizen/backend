@@ -30,18 +30,15 @@ export async function readCurrentCandidates(
   if (!ids.length) return [];
   const rows = (await trx("requests as r")
     .join("statuses as s", "s.status_id", "r.status_id")
-    .joinRaw(
-      `JOIN LATERAL (
-        SELECT cr.cycle_ref AS ciclo_ref, cr.execution_ref AS execucao_ref
-        FROM sla_current_results cr
-        WHERE cr.request_id = r.request_id
-        ORDER BY cr.corte DESC
-        LIMIT 1
-      ) corrente ON TRUE`,
-    )
+    .join("sla_current_results as cr", "cr.request_id", "r.request_id")
     .where("s.is_terminal", false)
     .whereIn("r.request_id", ids)
-    .select("r.request_id", "r.protocol", "corrente.ciclo_ref", "corrente.execucao_ref")) as Array<{
+    .select(
+      "r.request_id",
+      "r.protocol",
+      "cr.cycle_ref as ciclo_ref",
+      "cr.execution_ref as execucao_ref",
+    )) as Array<{
     request_id: number | string;
     protocol: string;
     ciclo_ref: string | null;
