@@ -102,8 +102,8 @@ it("publica somente o resultado corrente válido e retira o inválido", async ()
     classification: "em-curso",
     knowledgeState: "determinado",
     publicavel: true,
-    corte: agora - 1000,
-    evaluatedAt: agora - 1000,
+    corte: agora - 500,
+    evaluatedAt: agora - 500,
     validUntil: agora + 60_000,
     witness,
     reasons: [],
@@ -122,8 +122,7 @@ it("publica somente o resultado corrente válido e retira o inválido", async ()
   const valida = await publicacao.publicar(consulta, fonte);
   expect(valida.linhas).toMatchObject([{ solicitacao: protocolo, classificacao: "em-curso" }]);
 
-  // Uma execução anterior com corte cronologicamente posterior não pode
-  // substituir a execução efetivamente aplicável ao item.
+  // Um corte anterior não pode substituir o resultado corrente da solicitação.
   const antiga = await saveCurrentResult(testDb, {
     requestId,
     executionRef: "exec-antiga",
@@ -133,14 +132,20 @@ it("publica somente o resultado corrente válido e retira o inválido", async ()
     classification: "violado",
     knowledgeState: "determinado",
     publicavel: true,
-    corte: agora - 500,
-    evaluatedAt: agora - 500,
+    corte: agora - 750,
+    evaluatedAt: agora - 750,
     validUntil: agora + 60_000,
     witness,
     reasons: [],
     provenance: { fonte: "teste" },
   });
-  expect(antiga.ok).toBe(true);
+  expect(antiga).toMatchObject({ ok: false, motivo: "not-newer", requiresUpdate: true });
+  expect(await testDb("sla_current_results").where({ request_id: requestId })).toMatchObject([
+    { execution_ref: execucao, cycle_ref: "ciclo-pub", classification: "em-curso" },
+  ]);
+
+  const fonteDivergente = async () => [{ ...item(), execucao: "exec-antiga" }];
+  expect((await publicacao.publicar(consulta, fonteDivergente)).linhas).toHaveLength(0);
   expect((await publicacao.publicar(consulta, fonte)).linhas).toMatchObject([
     { solicitacao: protocolo, classificacao: "em-curso" },
   ]);

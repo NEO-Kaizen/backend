@@ -579,7 +579,7 @@ describe("RF01 com HTTP, PER, OPS e PUB", () => {
     app.locals.queuePublication = () => pub;
     const counts: string[] = [];
     const query = ({ sql }: { sql: string }) => {
-      if (/from\s+"?sla_current_results"?/i.test(sql)) counts.push(sql);
+      if (/\b(?:from|join)\s+"?sla_current_results"?/i.test(sql)) counts.push(sql);
     };
     try {
       await testDb("system_settings")
