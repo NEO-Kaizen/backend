@@ -39,6 +39,13 @@ export default {
       security: [{ cookieAuth: [] }],
       parameters: [
         {
+          in: "query",
+          name: "monitoring",
+          description:
+            "Requer `queue:read`. Filtra abertas antes de paginar. `overdue` e `indeterminate` exigem a publicação do motor disponível; `stopped` independe dela.",
+          schema: { type: "string", enum: ["stopped", "overdue", "indeterminate"] },
+        },
+        {
           name: "page",
           in: "query",
           required: true,
@@ -94,6 +101,7 @@ export default {
         "400": error("Parâmetros ausentes ou inválidos."),
         "401": error("Sem sessão ou token inválido."),
         "403": error("Sem `queue:read`."),
+        "503": error("Filtro de SLA sem publicação do motor disponível."),
       },
     },
   },

@@ -31,12 +31,13 @@ const SNAPSHOT = {
   ],
   targets: [
     {
+      target_id: 1,
       stage_key: "assignment",
       context: "assignment_triage",
       priority_id: 4,
       target_minutes: 240,
     },
-    { stage_key: "triage", context: null, priority_id: 4, target_minutes: 480 },
+    { target_id: 2, stage_key: "triage", context: null, priority_id: 4, target_minutes: 480 },
   ],
   development: { default_hours: 40, min_hours: 4, max_hours: 160 },
   calendar: { timezone: "America/Sao_Paulo" },

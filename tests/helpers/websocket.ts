@@ -74,8 +74,18 @@ export class TestConversationSocket {
     });
   }
 
-  static async connect(url: string, cookie: string): Promise<TestConversationSocket> {
-    const socket = new WebSocket(url, { headers: { cookie } });
+  static async connect(
+    url: string,
+    cookie: string,
+    protocols?: string | string[],
+  ): Promise<TestConversationSocket> {
+    const socket =
+      protocols === undefined
+        ? new WebSocket(url, { headers: { cookie } })
+        : new WebSocket(url, protocols, { headers: { cookie } });
+    // O listener entra antes do handshake terminar: o servidor pode enviar o
+    // primeiro frame no próprio upgrade (ex.: `pronto` da fila de SLA).
+    const wrapper = new TestConversationSocket(socket);
 
     await new Promise<void>((resolve, reject) => {
       const onOpen = (): void => {
@@ -91,7 +101,7 @@ export class TestConversationSocket {
       socket.once("error", onError);
     });
 
-    return new TestConversationSocket(socket);
+    return wrapper;
   }
 
   send(payload: unknown): void {

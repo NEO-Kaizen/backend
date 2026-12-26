@@ -17,6 +17,7 @@ import type {
   SlaTimezoneListResponseDTO,
 } from "../DTOs/sla/SlaPolicy.dto.ts";
 import { auditSlaVersionBlocks } from "./sla.audit.ts";
+import { demandCurrentUpdate } from "./slaCurrentProgress.repository.ts";
 import { getCachedActivePolicy, invalidateActivePolicyCache } from "./sla.cache.ts";
 import {
   toSlaPolicyActiveResponse,
@@ -239,6 +240,9 @@ export async function activateVersion(
         note: activation?.justification ?? version.justification,
         changeOrigin: "user",
       });
+      // Evento coletivo: alcança solicitações vinculadas à versão ativada e
+      // as ainda sem resultado, sem invalidar indiscriminadamente todo o universo.
+      await demandCurrentUpdate(trx, { now: Date.now(), policyVersionIds: [policyVersionId] });
 
       return response;
     });

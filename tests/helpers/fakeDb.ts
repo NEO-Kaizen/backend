@@ -3,7 +3,8 @@
  *
  * Diferente do fake genérico anterior, este helper é fail-closed e
  * observável:
- * - só aceita a query de auditoria e a expressão `trx.raw` usada por ela;
+ * - só aceita a query de auditoria, a marcação de demanda do produtor corrente
+ *   e a expressão `trx.raw` usada por ela;
  * - qualquer outra tabela, expressão SQL, método ou query fora de transação lança erro;
  * - os eventos de auditoria ficam registrados para asserções;
  * - commit/rollback são contados, mas a atomicidade real é provada na suíte
@@ -16,6 +17,7 @@ export interface FakeAuditRow {
 
 interface FakeDbState {
   auditRows: FakeAuditRow[];
+  demandas: string[];
   transactions: number;
   commits: number;
   rollbacks: number;
@@ -23,6 +25,7 @@ interface FakeDbState {
 
 export const fakeDbState: FakeDbState = {
   auditRows: [],
+  demandas: [],
   transactions: 0,
   commits: 0,
   rollbacks: 0,
@@ -30,6 +33,7 @@ export const fakeDbState: FakeDbState = {
 
 export function resetFakeDb(): void {
   fakeDbState.auditRows.length = 0;
+  fakeDbState.demandas.length = 0;
   fakeDbState.transactions = 0;
   fakeDbState.commits = 0;
   fakeDbState.rollbacks = 0;
@@ -80,6 +84,10 @@ export function createFakeDb(): FakeDb {
   const trx = (table: string) => auditBuilder(table);
   trx.fn = { now: () => new Date() };
   trx.raw = (sql: string) => {
+    if (sql.startsWith("INSERT INTO sla_current_producer_progress")) {
+      fakeDbState.demandas.push(sql);
+      return { rowCount: 0 };
+    }
     if (sql !== "pg_current_xact_id()") {
       return unexpected(`raw() inesperado: "${sql}".`);
     }

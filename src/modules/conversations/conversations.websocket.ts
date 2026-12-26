@@ -1,9 +1,15 @@
-import type { IncomingMessage, Server as HttpServer } from "node:http";
+import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 import Config from "../../configs.ts";
 import type { NamedPermissionActor } from "../../shared/access/permissionActor.ts";
 import { AppError } from "../../shared/errors/AppError.ts";
+import {
+  isAllowedOrigin,
+  readCookie,
+  rejectUpgrade,
+  type WebSocketUpgradeRouter,
+} from "../../shared/transport/websocket.ts";
 import { authenticateSessionToken } from "../auth/auth.session.ts";
 import { resolveSessionPermissions } from "../auth/auth.permissions.ts";
 import { conversationTypingKind, requireReadableConversation } from "./conversations.service.ts";
@@ -37,46 +43,6 @@ export interface ConversationWebSocketServer {
   close(): Promise<void>;
 }
 
-function readCookie(header: string | undefined, name: string): string | null {
-  if (!header) return null;
-
-  for (const part of header.split(";")) {
-    const separator = part.indexOf("=");
-    if (separator <= 0) continue;
-
-    const key = part.slice(0, separator).trim();
-    if (key !== name) continue;
-
-    try {
-      return decodeURIComponent(part.slice(separator + 1).trim());
-    } catch {
-      return part.slice(separator + 1).trim();
-    }
-  }
-
-  return null;
-}
-
-function isAllowedOrigin(origin: string | undefined): boolean {
-  // Navegadores sempre enviam Origin; clientes fora do navegador podem omitir.
-  // Quando presente, precisa estar na mesma allowlist do CORS (defesa CSWSH).
-  if (origin === undefined) return true;
-  return Config.CORS_ORIGINS.includes(origin);
-}
-
-function rejectUpgrade(socket: Duplex, statusCode: number, message: string): void {
-  if (socket.destroyed) return;
-
-  socket.write(
-    `HTTP/1.1 ${statusCode} ${message}\r\n` +
-      "Connection: close\r\n" +
-      "Content-Type: text/plain; charset=utf-8\r\n" +
-      `Content-Length: ${Buffer.byteLength(message)}\r\n\r\n` +
-      message,
-  );
-  socket.destroy();
-}
-
 function send(socket: WebSocket, payload: unknown): void {
   if (socket.readyState === WebSocket.OPEN) {
     socket.send(JSON.stringify(payload));
@@ -93,7 +59,9 @@ function send(socket: WebSocket, payload: unknown): void {
  * estados chegam pelo mesmo service e são publicados depois do commit;
  * “digitando” é efêmero e não toca o banco.
  */
-export function attachConversationWebSocket(httpServer: HttpServer): ConversationWebSocketServer {
+export function attachConversationWebSocket(
+  upgrades: WebSocketUpgradeRouter,
+): ConversationWebSocketServer {
   const wss = new WebSocketServer({
     noServer: true,
     maxPayload: MAX_CLIENT_PAYLOAD_BYTES,
@@ -288,14 +256,8 @@ export function attachConversationWebSocket(httpServer: HttpServer): Conversatio
 
   const handleUpgrade = (request: IncomingMessage, socket: Duplex, head: Buffer): void => {
     void (async (): Promise<void> => {
-      const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
-      if (pathname !== CONVERSATION_WS_PATH) {
-        rejectUpgrade(socket, 404, "Not Found");
-        return;
-      }
-
       const origin = request.headers.origin;
-      if (!isAllowedOrigin(typeof origin === "string" ? origin : undefined)) {
+      if (!isAllowedOrigin(typeof origin === "string" ? origin : undefined, Config.CORS_ORIGINS)) {
         rejectUpgrade(socket, 403, "Origem não permitida");
         return;
       }
@@ -374,7 +336,7 @@ export function attachConversationWebSocket(httpServer: HttpServer): Conversatio
     })();
   };
 
-  httpServer.on("upgrade", handleUpgrade);
+  const unregisterUpgrade = upgrades.register(CONVERSATION_WS_PATH, handleUpgrade);
 
   const heartbeat = setInterval(() => {
     for (const socket of wss.clients) {
@@ -402,7 +364,7 @@ export function attachConversationWebSocket(httpServer: HttpServer): Conversatio
 
       clearInterval(heartbeat);
       unsubscribeEvents();
-      httpServer.off("upgrade", handleUpgrade);
+      unregisterUpgrade();
 
       for (const socket of wss.clients) {
         socket.terminate();

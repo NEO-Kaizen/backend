@@ -1760,7 +1760,29 @@
           "totalRequests": { "type": "integer", "example": 128 },
           "unassignedRequests": { "type": "integer", "example": 31 },
           "inProgressRequests": { "type": "integer", "example": 54 },
-          "overdueRequests": { "type": "integer", "example": 9 }
+          "overdueRequests": {
+            "type": "integer",
+            "nullable": true,
+            "example": 9,
+            "description": "Indicador oficial de atrasadas: resultado válido e aplicável do motor de SLA. `null` quando o motor não está disponível; nunca usa `desired_deadline` como substituto."
+          },
+          "stoppedRequests": {
+            "type": "integer",
+            "description": "Abertas paradas por inatividade; independe da disponibilidade do motor."
+          },
+          "slaOverdueRequests": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Alias de compatibilidade com a mesma autoridade de `overdueRequests`."
+          },
+          "slaIndeterminateRequests": {
+            "type": "integer",
+            "description": "Abertas sem resultado válido atual, com o motor disponível."
+          },
+          "slaUnavailableRequests": {
+            "type": "integer",
+            "description": "Abertas quando a publicação do motor não está disponível."
+          }
         }
       },
       "QueueAssignee": {
@@ -1787,6 +1809,77 @@
           "requesterEmail"
         ],
         "properties": {
+          "monitoring": {
+            "type": "object",
+            "nullable": true,
+            "description": "Presente para quem possui `queue:read`. Nulo apenas quando o item não participa do conjunto autorizado; encerradas não recebem sinais.",
+            "required": [
+              "isStopped",
+              "isSlaOverdue",
+              "requiresAttention",
+              "entryOrder",
+              "lastActivityAt",
+              "ageMilliseconds",
+              "idleMilliseconds"
+            ],
+            "properties": {
+              "isStopped": { "type": "boolean" },
+              "isSlaOverdue": {
+                "type": "boolean",
+                "nullable": true,
+                "description": "Nulo quando indeterminado ou indisponível; `slaState` distingue os dois. A classificação é sempre a publicada."
+              },
+              "slaState": {
+                "type": "string",
+                "enum": ["valid", "indeterminate", "unavailable"],
+                "description": "`valid`: resultado atual do motor; `indeterminate`: motor disponível sem resultado válido; `unavailable`: publicação do motor indisponível."
+              },
+              "slaClassification": {
+                "type": "string",
+                "nullable": true,
+                "enum": ["em-curso", "no-limite", "violado", "cumprido", null],
+                "description": "Classificação publicada pelo Motor de SLA. Nula quando não há publicação."
+              },
+              "slaReasons": {
+                "type": "array",
+                "nullable": true,
+                "description": "Motivos curados da indeterminação (apenas quando isSlaOverdue é nulo). Não expõe payload interno.",
+                "items": {
+                  "type": "object",
+                  "required": ["code", "label"],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "sem-avaliacao",
+                        "sem-prioridade",
+                        "aguardando-publicacao",
+                        "politica-inaplicavel",
+                        "configuracao-incompleta",
+                        "historico-insuficiente",
+                        "informacao-insuficiente",
+                        "nao-classificado"
+                      ]
+                    },
+                    "label": { "type": "string" },
+                    "stage": { "type": "string" },
+                    "policyVersion": { "type": "string" }
+                  }
+                }
+              },
+              "requiresAttention": {
+                "type": "boolean",
+                "description": "Sinal individual: parada ou com atraso oficial. Não há indicador agregado de atenção."
+              },
+              "entryOrder": {
+                "type": "integer",
+                "description": "Posição por abertura e ID no conjunto autorizado antes dos filtros, iniciando em 1."
+              },
+              "lastActivityAt": { "type": "string", "format": "date-time" },
+              "ageMilliseconds": { "type": "integer", "format": "int64" },
+              "idleMilliseconds": { "type": "integer", "format": "int64" }
+            }
+          },
           "protocol": { "type": "string", "example": "MAAT-8K3P-9X2M" },
           "createdAt": { "type": "string", "format": "date-time" },
           "processName": { "type": "string", "example": "Conciliação bancária mensal" },
@@ -8112,6 +8205,12 @@
         "security": [{ "cookieAuth": [] }],
         "parameters": [
           {
+            "in": "query",
+            "name": "monitoring",
+            "description": "Requer `queue:read`. Filtra abertas antes de paginar. `overdue` e `indeterminate` exigem a publicação do motor disponível; `stopped` independe dela.",
+            "schema": { "type": "string", "enum": ["stopped", "overdue", "indeterminate"] }
+          },
+          {
             "name": "page",
             "in": "query",
             "required": true,
@@ -8218,6 +8317,12 @@
           },
           "403": {
             "description": "Sem `queue:read`.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          "503": {
+            "description": "Filtro de SLA sem publicação do motor disponível.",
             "content": {
               "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
             }

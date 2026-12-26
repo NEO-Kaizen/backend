@@ -117,6 +117,7 @@ describe("E2E — GET /queue com filtros e ordenação", () => {
         email: "teste@neo.com",
         permissions: expect.arrayContaining([{ key: "queue:read", custody: "all" }]),
       }),
+      { custodia: "all", publication: undefined },
     );
   });
 

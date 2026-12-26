@@ -73,6 +73,7 @@ export interface SlaPauseRecord {
   statusAtPause: SlaPauseStatusSnapshot | null;
   startedAt: Date;
   endedAt: Date | null;
+  createdAt: Date;
   createdBy: { userId: number; displayName: string } | null;
   endedBy: { userId: number; displayName: string } | null;
   resumeNote: string | null;
@@ -148,6 +149,7 @@ function mapSlaPauseRow(row: Record<string, unknown>): SlaPauseRecord {
     statusAtPause,
     startedAt: toDate(parsed.started_at),
     endedAt: toOptionalDate(parsed.ended_at),
+    createdAt: toDate(parsed.created_at),
     createdBy:
       parsed.created_by_user_id === null
         ? null
@@ -266,6 +268,24 @@ export async function listPauses(
   queryable: Knex | Knex.Transaction = db,
 ): Promise<SlaPauseRecord[]> {
   const rows = await pauseQuery(queryable, requestId)
+    .orderBy("p.started_at", "desc")
+    .orderBy("p.created_at", "desc");
+
+  return (rows as Record<string, unknown>[]).map(mapSlaPauseRow);
+}
+
+/**
+ * Leitura pela autoridade da RF14, delimitada pelo protocolo. Reutiliza a
+ * mesma projeção e o mesmo mapeamento de `listPauses`; não decide efeitos
+ * temporais de SLA.
+ */
+export async function listPausesForProtocol(
+  protocol: string,
+  queryable: Knex | Knex.Transaction = db,
+): Promise<SlaPauseRecord[]> {
+  const rows = await pauseQuery(queryable)
+    .join("requests as request", "request.request_id", "p.request_id")
+    .where("request.protocol", protocol.trim())
     .orderBy("p.started_at", "desc")
     .orderBy("p.created_at", "desc");
 

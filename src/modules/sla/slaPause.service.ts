@@ -17,6 +17,7 @@ import type {
 } from "../DTOs/sla/Sla.dto.ts";
 import { summarizePauses } from "./slaPause.ts";
 import * as repository from "./slaPause.repository.ts";
+import { demandCurrentUpdate } from "./slaCurrentProgress.repository.ts";
 import type { SlaPauseRecord, SlaRequestRef } from "./slaPause.repository.ts";
 
 const READ_PERMISSION: PermissionKey = "request:read";
@@ -169,6 +170,7 @@ export async function pauseSla(
       ipAddress: ipAddress ?? null,
       changeOrigin: changeOriginFor(actor),
     });
+    await demandCurrentUpdate(trx, { now: now.getTime(), requestIds: [Number(locked.requestId)] });
 
     const pauses = await repository.listPauses(locked.requestId, trx);
     return buildState(locked.protocol, pauses, now);
@@ -216,6 +218,7 @@ export async function resumeSla(
       ipAddress: ipAddress ?? null,
       changeOrigin: changeOriginFor(actor),
     });
+    await demandCurrentUpdate(trx, { now: now.getTime(), requestIds: [Number(locked.requestId)] });
 
     const pauses = await repository.listPauses(locked.requestId, trx);
     return buildState(locked.protocol, pauses, now);

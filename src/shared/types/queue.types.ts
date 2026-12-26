@@ -21,11 +21,39 @@ export interface RequestSummary {
   requesterAvatarUrl: string | null;
 }
 
+/** Classificação publicada pelo Motor de SLA; nunca recalculada na fila. */
+export type SlaClassification = "em-curso" | "no-limite" | "violado" | "cumprido";
+
+/** Códigos estáveis da explicação de SLA indeterminado. */
+export type SlaReasonCode =
+  | "sem-avaliacao"
+  | "sem-prioridade"
+  | "aguardando-publicacao"
+  | "politica-inaplicavel"
+  | "configuracao-incompleta"
+  | "historico-insuficiente"
+  | "informacao-insuficiente"
+  | "nao-classificado";
+
+export interface SlaReason {
+  code: SlaReasonCode;
+  label: string;
+  stage?: string;
+  policyVersion?: string;
+}
+
 export interface QueueMetricsResponse {
+  stoppedRequests?: number;
+  /** Alias de compatibilidade com a mesma autoridade de `overdueRequests`. */
+  slaOverdueRequests?: number | null;
+  slaIndeterminateRequests?: number;
+  /** Solicitações abertas sem publicação do motor disponível. */
+  slaUnavailableRequests?: number;
   totalRequests: number;
   unassignedRequests: number;
   inProgressRequests: number;
-  overdueRequests: number;
+  /** Indicador oficial de atrasadas; `null` quando o motor não está disponível. */
+  overdueRequests: number | null;
 }
 
 export type QueuePriorityFilter = RequestPriority | "nenhum";
@@ -64,6 +92,7 @@ export type QueueExportQuery = QueueFilterQuery & QueueSortQuery;
 
 /** Query completa aceita por `GET /queue` — validada por `queueQuerySchema`. */
 export interface QueueQuery extends QueueFilterQuery, QueueSortQuery {
+  monitoring?: "stopped" | "overdue" | "indeterminate";
   page: number;
   pageSize: number;
 }
@@ -74,6 +103,15 @@ export interface QueueAssignee {
 }
 
 export interface QueueItem extends RequestSummary {
+  monitoring?:
+    | (import("../requestMonitoring.ts").RequestMonitoring & {
+        entryOrder: number;
+        isSlaOverdue: boolean | null;
+        slaClassification?: SlaClassification | null;
+        slaState?: "valid" | "indeterminate" | "unavailable";
+        slaReasons?: SlaReason[] | null;
+      })
+    | null;
   requesterEmail: string;
   assigneeId: string | null;
 }

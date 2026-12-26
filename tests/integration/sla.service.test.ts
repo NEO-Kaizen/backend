@@ -95,6 +95,7 @@ function makePause(overrides: Partial<SlaPauseRecord> = {}): SlaPauseRecord {
     statusAtPause: { statusId: 7, name: "Em mapeamento" },
     startedAt: new Date("2026-12-04T11:00:00.000Z"),
     endedAt: null,
+    createdAt: new Date("2026-12-04T11:00:00.000Z"),
     createdBy: { userId: OWNER_ID, displayName: "Analista Teste" },
     endedBy: null,
     resumeNote: null,

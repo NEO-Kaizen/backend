@@ -4,12 +4,18 @@ import path from "node:path";
 import { expect } from "vitest";
 import { listenAppServer, type AppServer } from "../../src/bootstrap.ts";
 import { CONVERSATION_WS_PATH } from "../../src/modules/conversations/conversations.websocket.ts";
+import { SLA_QUEUE_WS_PATH } from "../../src/modules/sla/slaQueueWebSocket.contract.ts";
+import type { SlaQueueWebSocketServer } from "../../src/modules/sla/slaQueueWebSocket.ts";
 import Config from "../../src/configs.ts";
 
 export interface TestServer {
   baseUrl: string;
   /** URL do WebSocket da Conversa, já no mesmo HTTP server dos testes. */
   wsUrl: string;
+  /** URL do WebSocket da fila de SLA, no mesmo HTTP server. */
+  slaQueueWsUrl: string;
+  /** Borda real da fila de SLA, para exercitar o destino de avisos da publicação. */
+  slaQueueWebSocket: SlaQueueWebSocketServer;
   close: () => Promise<void>;
 }
 
@@ -27,6 +33,8 @@ export async function startTestServer(): Promise<TestServer> {
   return {
     baseUrl,
     wsUrl: `ws://127.0.0.1:${address.port}${CONVERSATION_WS_PATH}`,
+    slaQueueWsUrl: `ws://127.0.0.1:${address.port}${SLA_QUEUE_WS_PATH}`,
+    slaQueueWebSocket: appServer.slaQueueWebSocket,
     close: () => appServer.close(),
   };
 }

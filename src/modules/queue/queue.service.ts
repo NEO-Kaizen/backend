@@ -1,4 +1,9 @@
 import {
+  monitoredPage,
+  monitoredMetrics,
+  type MonitoringContext,
+} from "./queueMonitoring.repository.ts";
+import {
   findQueueRequests,
   fetchQueueMetrics,
   fetchAllAssignees,
@@ -44,7 +49,9 @@ const resolveNoteCustodianUserId = (actor: PermissionActor): number | undefined 
 
 export const getQueueMetricsService = async (
   actor: PermissionActor,
+  context?: MonitoringContext,
 ): Promise<QueueMetricsResponse> => {
+  if (context) return monitoredMetrics(actor.id, resolveQueueScope(actor), context);
   return await fetchQueueMetrics(resolveQueueScope(actor));
 };
 
@@ -56,8 +63,12 @@ function toIso(value: string | Date): string {
 export const listQueueService = async (
   filters: QueueQuery,
   actor: PermissionActor,
+  context?: MonitoringContext,
 ): Promise<QueueResponse> => {
-  const { page, pageSize, assigneeId, sortBy, sortOrder, ...queueFilters } = filters;
+  if (filters.monitoring && !context) throw new AppError("Filtro de monitoramento restrito.", 403);
+  if (filters.monitoring && filters.monitoring !== "stopped" && !context?.publication)
+    throw new AppError("Monitoramento de SLA indisponível.", 503, "sla_monitoring_unavailable");
+  const { page, pageSize, assigneeId, sortBy, sortOrder, monitoring, ...queueFilters } = filters;
   const offset = (page - 1) * pageSize;
 
   const repoUnassigned = Boolean(queueFilters.unassigned || assigneeId === "unassigned");
@@ -66,20 +77,21 @@ export const listQueueService = async (
   const scopedUserId = resolveQueueScope(actor);
   const noteCustodianUserId = resolveNoteCustodianUserId(actor);
 
+  const params = {
+    ...queueFilters,
+    assigneeId: repoAssigneeId,
+    unassigned: repoUnassigned,
+    sortBy,
+    sortOrder,
+    // Escopo da fila e custódia da nota são regras diferentes, resolvidas
+    // por chaves distintas (`queue:read` e `internal_note:read`).
+    scopedUserId,
+    noteCustodianUserId,
+    limit: pageSize,
+    offset,
+  };
   const [{ items, total }, assignees, departments] = await Promise.all([
-    findQueueRequests({
-      ...queueFilters,
-      assigneeId: repoAssigneeId,
-      unassigned: repoUnassigned,
-      sortBy,
-      sortOrder,
-      // Escopo da fila e custódia da nota são regras diferentes, resolvidas
-      // por chaves distintas (`queue:read` e `internal_note:read`).
-      scopedUserId,
-      noteCustodianUserId,
-      limit: pageSize,
-      offset,
-    }),
+    context ? monitoredPage(actor.id, params, context, monitoring) : findQueueRequests(params),
     fetchAllAssignees(),
     fetchAllDepartments(),
   ]);
@@ -90,6 +102,7 @@ export const listQueueService = async (
   const effectivePage = totalPages === 0 ? 1 : Math.min(page, totalPages);
 
   const formattedData = items.map((item) => ({
+    ...(context ? { monitoring: item.monitoring } : {}),
     protocol: item.protocol,
     createdAt: toIso(item.createdAt),
     processName: item.processName,

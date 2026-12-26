@@ -78,6 +78,9 @@ export default defineConfig({
           include: ["tests/e2e/**/*.test.ts"],
           testTimeout: 20_000,
           hookTimeout: 20_000,
+          // E2E divide UPLOAD_DIR por project; arquivos em paralelo apagariam
+          // o diretório uns dos outros no afterAll.
+          fileParallelism: false,
           ...mockReset,
         },
       },

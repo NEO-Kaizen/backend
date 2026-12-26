@@ -23,8 +23,15 @@ const IN_PROGRESS_STATUS_NAMES = [
   "Em homologação",
 ] as const;
 
-export const fetchQueueMetrics = async (scopedUserId?: number): Promise<QueueMetricsResponse> => {
-  const query = db("requests").leftJoin("statuses as s", "s.status_id", "requests.status_id");
+export const fetchQueueMetrics = async (
+  scopedUserId?: number,
+  connection = db,
+): Promise<QueueMetricsResponse> => {
+  const query = connection("requests").leftJoin(
+    "statuses as s",
+    "s.status_id",
+    "requests.status_id",
+  );
 
   // `applyQueueFilters` aplica o mesmo escopo à lista e à exportação:
   // Responsável da solicitação ou do Mapeamento corrente.
@@ -49,11 +56,6 @@ export const fetchQueueMetrics = async (scopedUserId?: number): Promise<QueueMet
         `COUNT(CASE WHEN s.name IN (${IN_PROGRESS_STATUS_NAMES.map(() => "?").join(",")}) THEN 1 END)::int as "inProgressRequests"`,
         [...IN_PROGRESS_STATUS_NAMES],
       ),
-      // Atrasadas: prazo (`date`) já vencido — vence hoje ainda não é atraso —
-      // e status não terminal (flag do catálogo v4).
-      db.raw(
-        'COUNT(CASE WHEN requests.desired_deadline < CURRENT_DATE AND s.is_terminal = FALSE THEN 1 END)::int as "overdueRequests"',
-      ),
     )
     .first();
 
@@ -61,16 +63,14 @@ export const fetchQueueMetrics = async (scopedUserId?: number): Promise<QueueMet
     totalRequests: result?.totalRequests || 0,
     unassignedRequests: result?.unassignedRequests || 0,
     inProgressRequests: result?.inProgressRequests || 0,
-    overdueRequests: result?.overdueRequests || 0,
+    // O atraso oficial é exclusivamente o resultado válido do motor de SLA,
+    // acrescentado pela camada de monitoramento. Sem ele, o valor é indisponível.
+    overdueRequests: null,
   };
 };
 
-export const findQueueRequests = async (
-  params: FindQueueParams,
-): Promise<{ items: QueueItem[]; total: number }> => {
-  const { limit, offset } = params;
-
-  const baseQuery = db("requests")
+export function queueBase(connection = db) {
+  return connection("requests")
     .join("requesters as requester", "requester.requester_id", "requests.requester_id")
     .join("statuses as status", "status.status_id", "requests.status_id")
     .leftJoin("priorities as priority_tbl", "priority_tbl.priority_id", "requests.priority_id")
@@ -91,7 +91,14 @@ export const findQueueRequests = async (
       "mapping_custodian_user.user_id",
       "mapping_custodian.user_id",
     );
-
+}
+export const findQueueRequests = async (
+  params: FindQueueParams,
+  connection = db,
+  allMatches = false,
+): Promise<{ items: QueueItem[]; total: number }> => {
+  const { limit, offset } = params;
+  const baseQuery = queueBase(connection);
   applyQueueFilters(baseQuery, params);
 
   const countQuery = baseQuery.clone().count("* as total").first();
@@ -112,6 +119,10 @@ export const findQueueRequests = async (
   );
 
   applyQueueSort(itemsQuery, params.sortBy, params.sortOrder);
+  if (allMatches) {
+    const items = await itemsQuery;
+    return { items, total: items.length };
+  }
   itemsQuery.limit(limit).offset(offset);
 
   const [countResult, items] = await Promise.all([countQuery, itemsQuery]);
@@ -127,23 +138,26 @@ export const findQueueRequests = async (
  * grafia em ordem alfabética.
  */
 export const fetchAllDepartments = async (): Promise<string[]> => {
+  // A grafia canônica é a da solicitação mais antiga; a deduplicação é
+  // case-insensitive, alinhada ao filtro `department`.
   const rows = (await db("requests")
     .join("requesters as requester", "requester.requester_id", "requests.requester_id")
-    .select(db.raw(`trim(requester.department) as department`))
+    .select(db.raw(`trim(requester.department) as department`), "requests.request_id as requestId")
     .whereNotNull("requester.department")
     .andWhereRaw("trim(requester.department) <> ''")
-    .distinct()
-    .orderByRaw("trim(requester.department) asc")) as Array<{ department: string }>;
+    .orderBy("requests.request_id", "asc")) as Array<{
+    department: string;
+    requestId: number | string;
+  }>;
 
-  const seen = new Set<string>();
-  return rows
-    .map((row) => row.department)
-    .filter((department) => {
-      const key = department.toLowerCase();
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+  const porChave = new Map<string, string>();
+  for (const row of rows) {
+    const chave = row.department.toLowerCase();
+    if (!porChave.has(chave)) porChave.set(chave, row.department);
+  }
+  return [...porChave.values()].sort((a, b) =>
+    a.localeCompare(b, "pt-BR", { sensitivity: "base" }),
+  );
 };
 
 export const fetchAllAssignees = async (): Promise<{ id: string; name: string }[]> => {

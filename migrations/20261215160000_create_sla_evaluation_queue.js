@@ -1,0 +1,53 @@
+/** Uma linha por obrigação. A geração pendente pode avançar durante um lease. */
+export async function up(knex) {
+  await knex.schema.createTable("sla_evaluation_dispatch", (t) => {
+    t.boolean("singleton").primary();
+    t.check("singleton");
+    t.bigInteger("next_batch_ms");
+    t.boolean("aging_turn").notNullable();
+    t.integer("capacity");
+  });
+  await knex("sla_evaluation_dispatch").insert({ singleton: true, aging_turn: false });
+  await knex.schema.createTable("sla_evaluation_work", (t) => {
+    t.uuid("work_id").primary().defaultTo(knex.raw("gen_random_uuid()"));
+    t.bigInteger("request_id").notNullable().references("requests.request_id").onDelete("CASCADE");
+    t.text("protocol").notNullable();
+    t.text("cycle_ref").notNullable();
+    t.text("execution_ref").notNullable();
+    t.unique(["request_id", "cycle_ref", "execution_ref"]);
+    t.bigInteger("generation").notNullable();
+    t.bigInteger("completed_generation").notNullable();
+    t.boolean("pending").notNullable();
+    t.bigInteger("queued_ms").notNullable();
+    t.bigInteger("evidence_ms").notNullable();
+    t.bigInteger("priority").notNullable();
+    t.boolean("interactive").notNullable();
+    t.text("mode").notNullable();
+    t.check("mode in ('recuperacao','transicao-prevista','recalculo')");
+    t.uuid("lease_token");
+    t.text("worker");
+    t.bigInteger("lease_until_ms");
+    t.bigInteger("leased_generation");
+    t.check("num_nonnulls(lease_token,worker,lease_until_ms,leased_generation) IN (0,4)");
+    t.check("lease_token IS NULL OR (pending AND leased_generation <= generation)");
+    t.uuid("evaluation_id").references("sla_evaluations.evaluation_id").onDelete("SET NULL");
+  });
+  await knex.raw(
+    "CREATE INDEX idx_sla_work_pending ON sla_evaluation_work (interactive, priority DESC, queued_ms) WHERE pending",
+  );
+  await knex.raw(
+    "CREATE INDEX idx_sla_work_leases ON sla_evaluation_work (lease_until_ms) WHERE lease_token IS NOT NULL",
+  );
+  await knex.schema.createTable("sla_evaluation_receipts", (t) => {
+    t.uuid("work_id").notNullable().references("sla_evaluation_work.work_id").onDelete("CASCADE");
+    t.text("source_id").notNullable();
+    t.jsonb("source").notNullable();
+    t.bigInteger("generation").notNullable();
+    t.primary(["work_id", "source_id"]);
+  });
+}
+export async function down(knex) {
+  await knex.schema.dropTable("sla_evaluation_receipts");
+  await knex.schema.dropTable("sla_evaluation_work");
+  await knex.schema.dropTable("sla_evaluation_dispatch");
+}
