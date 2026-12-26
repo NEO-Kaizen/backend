@@ -30,8 +30,11 @@ As alterações posteriores continuam pendentes. Sem confirmação, o histórico
 pendente pode crescer e deve ser acompanhado na operação; não há política
 definitiva de retenção ou purga por tempo.
 
-Com ambas as flags desabilitadas, os runtimes correspondentes deixam de ser
-iniciados; a desativação não remove a tabela nem as posições persistidas. O
-comportamento residual das interfaces nessa condição não foi certificado
-integralmente. A reversão remove a tabela e as posições, inclusive avisos não
+Com ambas as flags desabilitadas, o processo não inicia o produtor nem a
+publicação da fila. O WebSocket permanece registrado. Após autenticação e
+revalidação da custódia, pode entregar ou reenviar janelas já persistidas e
+receber confirmações. A retomada não executa o avaliador. Ver
+[protocolo](../rules/sla-queue-websocket.md) e [ADR 0021](../adr/0021-resultado-corrente-e-publicacao-rf01.md).
+
+A reversão remove a tabela e as posições, inclusive avisos não
 confirmados. As avaliações e a fila operacional são preservadas.

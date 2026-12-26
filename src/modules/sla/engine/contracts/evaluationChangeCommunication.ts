@@ -1,6 +1,9 @@
 import type { Conhecimento } from "./foundation.ts";
 
-/** Alteração efetivamente disponibilizada por PUB-001/002. */
+/**
+ * Somente alterações já publicadas entram na janela de confirmação e retomada.
+ * Ver docs/adr/0021-resultado-corrente-e-publicacao-rf01.md.
+ */
 export type AlteracaoDisponibilizada = Readonly<{
   identidade: string;
   solicitacao: string;

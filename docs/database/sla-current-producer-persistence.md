@@ -1,9 +1,12 @@
 # Persistência do produtor do resultado corrente
 
-O resultado corrente de SLA vive em `sla_current_results` (migration
-`20261218120000_create_sla_current_results.js`): uma linha por
-`(request_id, execution_ref)`, com corte, validade, testemunho e proveniência.
-A leitura corrente usa a linha de maior `corte` por solicitação.
+A tabela `sla_current_results` foi criada por `20261218120000_create_sla_current_results.js`.
+A migration `20261220120000_sla_current_results_one_per_request.js` substitui a
+unicidade inicial do par `(request_id, execution_ref)` por `UNIQUE(request_id)`.
+Cada solicitação tem no máximo um resultado corrente. Execução, ciclo, corte,
+validade, testemunho e proveniência qualificam esse resultado.
+Ver a [decisão de persistência](../adr/0021-resultado-corrente-e-publicacao-rf01.md)
+e a [consolidação dos registros existentes](sla-publication-persistence.md).
 
 A migration `20261218140000_create_sla_current_producer_progress.js` cria
 `sla_current_producer_progress` para dar ao ciclo uma memória durável, sem
